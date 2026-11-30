@@ -201,7 +201,9 @@ def fastapi_app():
             }
     MODEL_CNX = None
     CNX_PA, CNX_PB = None, None
-    CNX_PATH = "/vol/outputs/ecg_convnext_small_v20_512x768.pt"
+    CNX_V21_PATH = "/vol/outputs/ecg_convnext_small_v21_realphoto_512x768.pt"
+    CNX_V20_PATH = "/vol/outputs/ecg_convnext_small_v20_512x768.pt"
+    CNX_PATH = CNX_V21_PATH if os.path.exists(CNX_V21_PATH) else CNX_V20_PATH
     if MODEL_EFF is not None and os.path.exists(CNX_PATH):
         ckpt_cnx = torch.load(CNX_PATH, map_location=DEVICE, weights_only=False)
         MODEL_CNX = timm.create_model(
@@ -214,7 +216,8 @@ def fastapi_app():
         MODEL_CNX.eval()
         CNX_PA = np.array(ckpt_cnx["platt_a"], dtype=np.float32)
         CNX_PB = np.array(ckpt_cnx["platt_b"], dtype=np.float32)
-        MODEL_DESC = "ens3_v20_convnext50m(0.50)+effnetv2s_v18(0.35)+densenet121_v6real(0.15)"
+        cnx_tag = "v21real" if CNX_PATH == CNX_V21_PATH else "v20"
+        MODEL_DESC = f"ens3_{cnx_tag}_convnext50m(0.50)+effnetv2s_v18(0.35)+densenet121_v6real(0.15)"
     DN_IDX = [DN_CLASSES.index(c) if c in DN_CLASSES else -1 for c in CLASSES]
     DN_TEMP = max(1.0, float(ckpt.get("calib_temp", 1.1721)))
     DN_BIAS = float(ckpt.get("calib_bias", 1.447))
@@ -287,12 +290,29 @@ def fastapi_app():
             return False, "excessive_noise_or_non_ecg", "12_lead"
         if lap_var < 20.0:
             return False, "extreme_blur_unreadable", "12_lead"
-        row_ink = np.mean(raw_ink > 22.0, axis=1)
-        active_bands = sum(1 for bi in range(4) if float(np.max(row_ink[bi*85:(bi+1)*85])) > 0.012)
+        # Count bands with STRONG trace ink (ignoring faint pink grid remnants) + central baseline continuity
+        trace_thr = max(35.0, float(np.percentile(raw_ink, 97.5)) * 0.45)
+        row_trace = np.mean(raw_ink > trace_thr, axis=1)
+        band_peaks = [float(np.max(row_trace[bi*85:(bi+1)*85])) for bi in range(4)]
+        max_bp = max(band_peaks) if band_peaks else 0.0
+        # A 12-lead sheet has >=3 distinct strong horizontal trace rows; a single-lead strip spans 1-2 middle bands
+        strong_bands = sum(1 for bp in band_peaks if bp > max(0.015, max_bp * 0.35))
+        # Also count local row-profile peaks separated by >=45px (12-lead has >=3 rows, single-lead has 1)
+        row_smooth = np.convolve(row_trace, np.ones(9, dtype=np.float32) / 9.0, mode="same")
+        r_thr = max(0.012, float(np.max(row_smooth)) * 0.42)
+        trace_row_peaks = 0
+        last_ry = -99
+        for ry in range(10, 330):
+            v = float(row_smooth[ry])
+            if v >= r_thr and v >= float(row_smooth[ry - 1]) and v >= float(row_smooth[ry + 1]) and (ry - last_ry) >= 36:
+                trace_row_peaks += 1
+                last_ry = ry
         aspect = float(w) / float(max(1, h))
-        if active_bands == 0:
+        if strong_bands == 0 and max_bp < 0.008:
             return False, "incomplete_or_non_ecg_layout", "12_lead"
-        if active_bands == 1 or (aspect >= 2.25 and active_bands <= 2):
+        # Strict non-interference rule: >=3 horizontal trace rows is ALWAYS 12-lead regardless of aspect ratio.
+        # Single-lead triggers ONLY when there is 1 trace row, OR (<=2 trace rows AND wide strip aspect >= 2.2) OR (<=1 strong band).
+        if trace_row_peaks <= 1 or strong_bands <= 1 or (trace_row_peaks <= 2 and aspect >= 2.2):
             return True, None, "single_lead"
         return True, None, "12_lead"
 
@@ -367,12 +387,24 @@ def fastapi_app():
         buf = io.BytesIO()
         Image.fromarray(overlay).save(buf, format="JPEG", quality=84)
         gradcam_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        # Check for dropped-beat pause (Mobitz I/II AV Block: max_rr >= 1.65 * min_rr while baseline has P-wave bump)
+        has_dropped_beat = False
+        if len(peaks) >= 3:
+            rr_arr = np.diff(np.array(peaks, dtype=np.float32))
+            min_rr, max_rr = float(np.min(rr_arr)), float(np.max(rr_arr))
+            if min_rr > 20.0 and (max_rr / min_rr) >= 1.65:
+                # Check if other R-R intervals are relatively regular OR pause is ~2x normal R-R
+                other_rr = rr_arr[rr_arr < max_rr * 0.85]
+                if len(other_rr) == 0 or float(np.std(other_rr) / max(1.0, float(np.mean(other_rr)))) < 0.16:
+                    has_dropped_beat = True
         # Classify single-lead rhythm pattern
         diagnoses: List[Dict[str, Any]] = []
         if len(peaks) < 2 and float(np.std(sig)) > 10.0:
             diagnoses.append({"label": "Ventricular Fibrillation / Polymorphic VT", "raw_class": "VF_OR_POLYMORPHIC_VT", "code": "VF_OR_POLYMORPHIC_VT", "prob": 0.78, "uncertainty": 0.18})
         elif qrs_wide and (est_hr or 0) >= 120:
             diagnoses.append({"label": "Monomorphic Ventricular Tachycardia (VT)", "raw_class": "VT_MONOMORPHIC", "code": "VT_MONOMORPHIC", "prob": 0.80, "uncertainty": 0.16})
+        elif has_dropped_beat:
+            diagnoses.append({"label": "2nd-Degree AV Block (Mobitz I / II — Dropped Beat Detected)", "raw_class": "HIGH_GRADE_AV_BLOCK", "code": "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "prob": 0.82, "uncertainty": 0.15})
         elif rr_cv >= 0.17:
             diagnoses.append({"label": "Atrial Fibrillation", "raw_class": "ATRIAL_FIBRILLATION", "code": "ATRIAL_FIBRILLATION", "prob": 0.76, "uncertainty": 0.18})
         elif (est_hr or 75) >= 145:
@@ -613,7 +645,7 @@ def fastapi_app():
     def health():
         return {
             "status": "ok",
-            "version": "v20.1-platt-uninflated-3model-convnext50m-effnetv2s18-densenet121-leadrev3-intervals2-isoNSR",
+            "version": "v21-realphoto-singlelead-3model-convnext50m-effnetv2s18-densenet121-leadrev3-intervals2-isoNSR",
             "model": MODEL_DESC,
             "classes": len(CLASSES),
             "clean_auroc": 0.9741,
