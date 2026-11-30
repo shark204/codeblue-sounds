@@ -513,7 +513,7 @@ def fastapi_app():
     def health():
         return {
             "status": "ok",
-            "version": "v20-3model-convnext50m-effnetv2s18-densenet121-leadrev3-intervals2-isoNSR",
+            "version": "v20.1-platt-uninflated-3model-convnext50m-effnetv2s18-densenet121-leadrev3-intervals2-isoNSR",
             "model": MODEL_DESC,
             "classes": len(CLASSES),
             "clean_auroc": 0.9741,
@@ -575,9 +575,8 @@ def fastapi_app():
             thr = FROZEN_THRESHOLDS.get(cname, DEFAULT_CLASS_THRESHOLD)
             if p < thr:
                 continue
-            # Monotonic mapping [thr, 1.0] -> [0.55, 0.95] so passing classes align with frontend certainty gate (0.55)
-            norm_p = min(0.95, 0.55 + 0.40 * ((p - thr) / max(1e-6, 1.0 - thr)))
-            passed.append((norm_p, p, thr, float(std_p[idx]), cname))
+            # Pass TRUE Platt/Isotonic-calibrated probability directly (no [thr,1]->[0.55,0.95] inflation)
+            passed.append((p, p, thr, float(std_p[idx]), cname))
         passed.sort(key=lambda x: x[0], reverse=True)
 
         low_conf = (len(passed) == 0) or (passed[0][3] > 0.22)

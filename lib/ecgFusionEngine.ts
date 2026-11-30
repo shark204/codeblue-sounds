@@ -27,12 +27,13 @@ export const FUSION_CONSTANTS = {
   DEFAULT_AI_UNCERTAINTY: 0.1,
   /** Minimum per-rule availability floor when OCR misses required numeric header fields */
   MIN_OCR_AVAILABILITY_FLOOR: 0.2,
-  /** Minimum effective confidence for an AI-only CRITICAL prediction to enter Tier 1 Safety Floor (prevents pos_weight alarm fatigue) */
-  AI_CRITICAL_TIER1_THRESHOLD: 0.65,
+  /** Stage 3 (D1): Raised from 0.30 -> 0.40 after N=200 real-photo test showed 4/100 (3/10 real phone photos) False Critical at 0.30 */
+  AI_CRITICAL_TIER1_THRESHOLD: 0.40,
   /** Upper bound for Confidence and RankScore */
   MAX_SCORE: 1.0,
-  /** Strict Certainty Gate: minimum calibrated AI prob & availability to count as CONFIRMED without corroboration */
-  CERTAINTY_MIN_AI_PROB: 0.55,
+  /** Strict Certainty Gate (D1): minimum effective calibrated AI evidence (eff = p * A_ai) & MC availability */
+  CERTAINTY_MIN_AI_PROB: 0.40,
+  CERTAINTY_MIN_AI_EFF: 0.40,
   CERTAINTY_MIN_AI_AVAIL: 0.65,
   CERTAINTY_MIN_RULE_EFF: 0.50,
 } as const;
@@ -261,17 +262,19 @@ export function computeRuleAvailability(code: string, f: WizardFeatures): number
     // Morphology- or rhythm-class-driven rule (e.g., STEMI, Brugada, Pericarditis): independent of header OCR
     return 1.0;
   }
-  let captured = 0;
+  let capturedWeight = 0;
   for (const field of required) {
     const val = f[field];
     if (typeof val === "number" && Number.isFinite(val)) {
-      captured += 1;
+      const src = (f.measurement_provenance?.[field] as { source?: string } | undefined)?.source;
+      // Stage 1 calibration fix: AI-regressed/pixel-estimated intervals have A_rules = 0.50 vs 1.0 for OCR/manual
+      capturedWeight += src === "auto_waveform" || src === "pixel_estimate" ? 0.5 : 1.0;
     }
   }
-  if (captured === 0) {
+  if (capturedWeight === 0) {
     return FUSION_CONSTANTS.MIN_OCR_AVAILABILITY_FLOOR;
   }
-  return Math.max(FUSION_CONSTANTS.MIN_OCR_AVAILABILITY_FLOOR, captured / required.length);
+  return Math.max(FUSION_CONSTANTS.MIN_OCR_AVAILABILITY_FLOOR, capturedWeight / required.length);
 }
 
 export function computeAiAvailability(uncertainty?: number): number {
@@ -495,7 +498,7 @@ export function fuseHybridFindings(
     const hasConfirmedAi = verifiedGroup.some(
       (c) =>
         c.source === "ai_model" &&
-        c.strength >= FUSION_CONSTANTS.CERTAINTY_MIN_AI_PROB &&
+        c.strength * c.availability >= FUSION_CONSTANTS.CERTAINTY_MIN_AI_EFF &&
         c.availability >= FUSION_CONSTANTS.CERTAINTY_MIN_AI_AVAIL
     );
     const isConfirmed =

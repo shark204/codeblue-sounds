@@ -9,6 +9,11 @@ import type { ContextAdjustment, WizardFeatures } from "@/lib/ecgHybridEngine";
  *  - Multi-vital critical emergencies (Septic Shock, Massive PE, Severe DKA, Cushing's Reflex, Cardiogenic Shock)
  *  - EM Cases / CAEP AFIB secondary-trigger rules
  */
+/** Feature flag: enabled by default in v20.4 production (set SYNCOPE_OVERRIDE_ENABLED=false for ablation replay) */
+export function isSyncopeOverrideEnabled(): boolean {
+  return typeof process === "undefined" || process.env?.SYNCOPE_OVERRIDE_ENABLED !== "false";
+}
+
 export function evaluateVitalsContext(
   f: WizardFeatures,
   ruleCodes: Set<string>,
@@ -523,6 +528,162 @@ export function evaluateVitalsContext(
       action_en: "Compare with prior ECG, check serial hs-Troponin, inflammatory markers, and schedule echocardiography.",
       action_ar: "قارن بتخطيط سابق، افحص التروبونين المتسلسل ومؤشرات الالتهاب، ورتّب فحص إيكو.",
     });
+  }
+
+
+  // =========================================================================
+  // D. 9-RULE SYNCOPE CONTEXT OVERRIDE (Gated behind SYNCOPE_OVERRIDE_ENABLED)
+  // =========================================================================
+  if (isSyncopeOverrideEnabled() && f.syncope_or_family_scd) {
+    const hasHighGradeAvb = hasCode("COMPLETE_HEART_BLOCK", "HIGH_GRADE_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "MOBITZ_II_AV_BLOCK");
+    const hasTrifascicular =
+      hasCode("TRIFASCICULAR_BLOCK", "TRIFASCICULAR_PATTERN") ||
+      (hasCode("RBBB", "COMPLETE_RBBB") && hasCode("LAFB", "LPFB", "LAFB_LPFB", "FASCICULAR_BLOCK") && hasCode("FIRST_DEGREE_AV_BLOCK"));
+    const hasVtTdp = hasCode("VENTRICULAR_TACHYCARDIA", "TORSADES_DE_POINTES", "VENTRICULAR_FIBRILLATION") || Boolean(f.polymorphic_vt);
+    const hasWpw = hasCode("WPW_PATTERN", "WPW_PREEXCITATION");
+    const hasPreExcitedAf = hasCode("PRE_EXCITED_AFIB", "PREEXCITED_AF");
+    const hasLongQtCrit = hasCode("LONG_QT_CRITICAL", "TORSADES_DE_POINTES");
+    const hasSevereBrady = f.hr_bpm != null && Number.isFinite(f.hr_bpm) && f.hr_bpm < 40;
+    const hasBenignAvb = hasCode("FIRST_DEGREE_AV_BLOCK", "MOBITZ_I_AV_BLOCK");
+    const nsrAiProb = (f.ai_predictions || []).find((p) => p.code === "NORMAL_SINUS_RHYTHM" || p.label === "NORMAL_SINUS_RHYTHM")?.prob ?? null;
+    const isHighConfNormal = ruleCodes.has("NORMAL_SINUS_RHYTHM") || (nsrAiProb !== null && nsrAiProb >= 0.75);
+    const hasNormalEcg = hasCode("NORMAL_SINUS_RHYTHM") && isHighConfNormal && !hasIschemia && !hasHighGradeAvb && !hasBrugada && !hasLongQt && !hasVtTdp && !hasWpw;
+    const isLowConfNormalOnly = hasCode("NORMAL_SINUS_RHYTHM") && !isHighConfNormal && !hasIschemia && !hasHighGradeAvb && !hasBrugada && !hasLongQt && !hasVtTdp && !hasWpw;
+    const hasBenignOnly =
+      !hasIschemia && !hasHighGradeAvb && !hasBrugada && !hasLongQtCrit && !hasVtTdp && !hasWpw && !hasSevereBrady &&
+      (Boolean(f.early_repolarization) || hasLvh || (f.hr_bpm != null && f.hr_bpm >= 50 && f.hr_bpm < 60));
+
+    // Guard: never escalate blindly when ECG has zero readable signal/measurements
+    const hasAnyReadableEcg = ruleCodes.size > 0 || aiCodes.size > 0 || f.hr_bpm != null;
+
+    if (!hasAnyReadableEcg || isLowConfNormalOnly) {
+      add({
+        code: "SYNCOPE_NEEDS_ECG_VERIFICATION",
+        urgency: "URGENT",
+        title_en: "Syncope Reported — ECG Measurements Required Before Risk Stratification",
+        title_ar: "إغماء مُبلَّغ عنه — يلزم التحقق من قياسات تخطيط القلب قبل التصنيف",
+        reason_en: "Syncope cannot be safely stratified without verified rhythm/interval data (HR, PR, QRS, QTc).",
+        reason_ar: "لا يمكن تصنيف خطورة الإغماء بأمان بدون التحقق من النظم وقياسات HR/PR/QRS/QTc.",
+        action_en: "Verify 12-lead ECG intervals manually, keep patient on telemetry, and check orthostatic vitals.",
+        action_ar: "تحقق يدوياً من قياسات تخطيط القلب، أبقِ المريض على المونيتور، وقس الضغط الوضعي.",
+      });
+    } else if (hasBrugada) {
+      // Rule 1: Syncope + Brugada Type 1 -> CRITICAL
+      add({
+        code: "SYNCOPE_BRUGADA_CRITICAL",
+        urgency: "CRITICAL",
+        title_en: "Arrhythmogenic Syncope with Brugada Pattern (High SCD Risk)",
+        title_ar: "إغماء اضطرابي مع نمط بروغادا (خطر موت قلبي مفاجئ مرتفع)",
+        reason_en: "Syncope with Brugada pattern carries high risk of polymorphic VT/VF and sudden cardiac death.",
+        reason_ar: "اجتماع الإغماء مع نمط بروغادا يحمل خطراً عالياً لحدوث تسارع بطيني خبيث وموت قلبي مفاجئ.",
+        action_en: "Immediate continuous cardiac monitoring, emergent EP consultation (ICD evaluation), treat fever aggressively, avoid sodium-channel blockers.",
+        action_ar: "مراقبة قلبية فورية، استشارة كهرباء قلب عاجلة لتقييم جهاز ICD، خفض أي حرارة فوراً، وتجنب حاصرات قنوات الصوديوم.",
+      });
+    } else if (hasLongQtCrit) {
+      // Rule 2: Syncope + Long QT Critical (QTc >= 500) -> CRITICAL
+      add({
+        code: "SYNCOPE_LONG_QT_CRITICAL",
+        urgency: "CRITICAL",
+        title_en: "Syncope with Critical QTc Prolongation (Imminent Torsades Risk)",
+        title_ar: "إغماء مع تطاول حرج في QTc (خطر تورساد وشيك)",
+        reason_en: "Syncope with QTc >= 500ms suggests self-terminating Torsades de Pointes.",
+        reason_ar: "الإغماء مع تطاول QTc >= 500ms يرجّح نوبات تورساد دي بوانت عابرة قابلة للتكرار.",
+        action_en: "Immediate IV Magnesium Sulfate 2g, correct K+ (>4.0) and Mg2+, stop all QT-prolonging drugs, continuous telemetry.",
+        action_ar: "أعطِ مغنيسيوم وريدي 2 جم فوراً، صحح البوتاسيوم والمغنيسيوم، أوقف جميع الأدوية المطيلة للـ QT، مع مراقبة مستمرة.",
+      });
+    } else if (hasHighGradeAvb) {
+      // Rule 3: Syncope + CHB / Mobitz II -> CRITICAL
+      add({
+        code: "SYNCOPE_HIGH_GRADE_AVB_CRITICAL",
+        urgency: "CRITICAL",
+        title_en: "Stokes-Adams Syncope with High-Grade / Complete AV Block",
+        title_ar: "إغماء ستوكس-آدامز مع إحصار أذيني بطيني عالي الدرجة / تام",
+        reason_en: "Syncope paired with Mobitz II or 3rd-degree AV block indicates intermittent ventricular standstill.",
+        reason_ar: "اجتماع الإغماء مع إحصار موبيتز 2 أو الإحصار التام يعني توقفاً بطينياً متقطعاً يهدد الحياة.",
+        action_en: "Apply transcutaneous pacing pads immediately, prepare transvenous/permanent pacemaker, continuous monitoring.",
+        action_ar: "جهّز ألواح التنظيم القلبي الخارجي فوراً وحضّر لمنظم ضربات وريدي/دائم مع مراقبة مستمرة.",
+      });
+    } else if (hasTrifascicular) {
+      // Rule 4: Syncope + Trifascicular Pattern -> CRITICAL
+      add({
+        code: "SYNCOPE_TRIFASCICULAR_CRITICAL",
+        urgency: "CRITICAL",
+        title_en: "Syncope with Trifascicular Block Pattern (Impending Complete Heart Block)",
+        title_ar: "إغماء مع نمط إحصار ثلاثي الحزم (تطور وشيك لإحصار تام)",
+        reason_en: "Syncope with RBBB + fascicular block + 1st-degree AVB strongly suggests paroxysmal complete heart block (Stokes-Adams).",
+        reason_ar: "الإغماء مع RBBB وإحصار حزمي وإحصار درجة أولى يرجّح بقوة إحصاراً قلبياً تاماً متقطعاً.",
+        action_en: "Admit to telemetry/CCU, place pacing pads on standby, urgent cardiology/EP evaluation for permanent pacemaker.",
+        action_ar: "حجز فوري على المونيتور/العناية، تجهيز ألواح التنظيم القلبي، وتقييم عاجل لتركيب منظم ضربات دائم.",
+      });
+    } else if (hasVtTdp) {
+      // Rule 5: Syncope + VT / Torsades -> CRITICAL
+      add({
+        code: "SYNCOPE_VT_CRITICAL",
+        urgency: "CRITICAL",
+        title_en: "Arrhythmogenic Syncope with Ventricular Tachycardia / Torsades",
+        title_ar: "إغماء اضطرابي مع تسارع بطيني / تورساد",
+        reason_en: "Ventricular tachyarrhythmia presenting with syncope carries imminent risk of cardiac arrest.",
+        reason_ar: "التسارع البطيني المصحوب بإغماء يحمل خطراً وشيكاً لتوقف القلب.",
+        action_en: "Defibrillator pads on immediately; synchronized cardioversion if unstable, urgent antiarrhythmic/electrolyte/EP management.",
+        action_ar: "ضع ألواح الصدمات فوراً؛ تقويم كهربائي متزامن عند عدم الاستقرار وعلاج فوري للشوارد واضطراب النظم.",
+      });
+    } else if (hasSevereBrady) {
+      // Rule 6: Syncope + Severe Bradycardia (HR < 40, measured) -> CRITICAL
+      add({
+        code: "SYNCOPE_SEVERE_BRADY_CRITICAL",
+        urgency: "CRITICAL",
+        title_en: "Symptomatic Severe Bradycardia with Syncope (HR < 40 bpm)",
+        title_ar: "بطء قلب شديد عرضي مع إغماء (النبض < 40)",
+        reason_en: "Measured HR < 40 bpm with syncope indicates cerebral hypoperfusion from severe bradyarrhythmia.",
+        reason_ar: "النبض المقاس < 40 مع إغماء يعني نقص تروية دماغية بسبب بطء قلب شديد.",
+        action_en: "Follow ACLS symptomatic bradycardia protocol (IV Atropine 1mg, transcutaneous pacing standby, check K+/drugs/ischemia).",
+        action_ar: "اتبع بروتوكول بطء القلب العرضي (أتروبين 1 مجم وريدياً، تجهيز منظم خارجي، فحص البوتاسيوم والأدوية والإقفار).",
+      });
+    } else if (hasWpw) {
+      // Rule 7: Syncope + WPW -> CRITICAL only if pre-excited AF/rapid tachy, else URGENT
+      add({
+        code: "SYNCOPE_WPW_EVAL",
+        urgency: hasPreExcitedAf || hasTachy ? "CRITICAL" : "URGENT",
+        title_en: hasPreExcitedAf || hasTachy
+          ? "Syncope with Pre-Excited Tachyarrhythmia (WPW — High VF Risk)"
+          : "Syncope with WPW Pattern — Urgent Electrophysiology Evaluation",
+        title_ar: hasPreExcitedAf || hasTachy
+          ? "إغماء مع تسارع وتنبيه مبكر WPW (خطر رجفان بطيني)"
+          : "إغماء مع نمط WPW — تقييم عاجل لكهرباء القلب",
+        reason_en: "Syncope in WPW warrants urgent EP risk stratification; escalate to CRITICAL if accompanied by rapid AFib or tachyarrhythmia.",
+        reason_ar: "الإغماء مع WPW يتطلب تقييماً عاجلاً لكهرباء القلب، ويُصعَّد إلى حرج عند وجود تسارع أو رجفان أذيني سريع.",
+        action_en: hasPreExcitedAf || hasTachy
+          ? "Avoid AV-nodal blockers (adenosine/verapamil/diltiazem/digoxin); prepare synchronized cardioversion or IV procainamide."
+          : "Continuous telemetry monitoring and urgent EP referral for accessory pathway ablation assessment.",
+        action_ar: hasPreExcitedAf || hasTachy
+          ? "تجنب مثبطات العقدة الأذينية البطينية تماماً؛ جهّز للتقويم الكهربائي أو بروكاييناميد وريدياً."
+          : "مراقبة على المونيتور وإحالة عاجلة لكهرباء القلب لتقييم كي المسار الإضافي.",
+      });
+    } else if (f.is_competitive_athlete && hasBenignAvb && !isUnstableOrLowBp) {
+      // Rule 9: Syncope + Athlete + Benign AVB -> ABNORMAL (prevent false critical / false urgent)
+      add({
+        code: "SYNCOPE_ATHLETE_BENIGN_AVB",
+        urgency: "ABNORMAL",
+        title_en: "Syncope in Competitive Athlete with Benign AV Conduction Variant",
+        title_ar: "إغماء لدى رياضي مع تباطؤ توصيل أذيني بطيني حميد",
+        reason_en: "Benign vagal 1st-degree or Mobitz I AV block in a competitive athlete with stable vitals does not warrant emergent CRITICAL escalation; evaluate for exertional vs vasovagal etiology.",
+        reason_ar: "الإحصار الحميد (درجة أولى أو موبيتز 1) لدى رياضي مستقر لا يستدعي تصعيداً حرجاً؛ قيّم إن كان الإغماء مجهودياً أم وعائياً مبهمياً.",
+        action_en: "Distinguish exertional syncope (requires urgent echo/EP) from post-exertional vasovagal syncope; avoid unnecessary pacing.",
+        action_ar: "فرّق بين الإغماء أثناء المجهود (يتطلب إيكو وكهرباء قلب) والإغماء الوعائي بعد المجهود؛ تجنب التنظيم القلبي غير المبرر.",
+      });
+    } else if (hasNormalEcg || hasBenignOnly) {
+      // Rule 7b & 8: Syncope + Normal ECG or Benign-only findings -> URGENT (never CRITICAL)
+      add({
+        code: "SYNCOPE_NORMAL_OR_BENIGN_ECG_WORKUP",
+        urgency: "URGENT",
+        title_en: "Unexplained Syncope with Normal / Benign ECG — Urgent Risk Stratification",
+        title_ar: "إغماء غير مفسّر مع تخطيط طبيعي / تغيرات حميدة — تقييم عاجل",
+        reason_en: "A normal or benign-variant ECG reduces immediate arrhythmic risk but does not exclude occult structural heart disease, PE, or intermittent arrhythmia.",
+        reason_ar: "التخطيط الطبيعي أو التغيرات الحميدة تقلل خطر الاضطراب الفوري لكنها لا تستبعد مرضاً بنيوياً خفياً أو جلطة رئوية أو اضطراب نظم متقطع.",
+        action_en: "Perform Canadian Syncope Risk Score, orthostatic vitals, targeted history (exertional/prodrome/family SCD), and observation/telemetry as indicated.",
+        action_ar: "طبّق مقياس خطورة الإغماء الكندي، قس الضغط الوضعي، استكمل القصة المرضية بدقة، وراقب المريض حسب الخطورة.",
+      });
+    }
   }
 
   return out;
