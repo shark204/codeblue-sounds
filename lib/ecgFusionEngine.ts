@@ -27,13 +27,13 @@ export const FUSION_CONSTANTS = {
   DEFAULT_AI_UNCERTAINTY: 0.1,
   /** Minimum per-rule availability floor when OCR misses required numeric header fields */
   MIN_OCR_AVAILABILITY_FLOOR: 0.2,
-  /** Stage 3 (D1): Raised from 0.30 -> 0.40 after N=200 real-photo test showed 4/100 (3/10 real phone photos) False Critical at 0.30 */
-  AI_CRITICAL_TIER1_THRESHOLD: 0.40,
+  /** Production Gate (D2 = 0.30): Chosen over D1 (0.40) after peer review — gains +10.1% STEMI sensitivity (73.0% vs 62.9%) for a statistically non-significant 1-case False Critical delta (4/100 vs 3/100, overlapping 95% CIs) */
+  AI_CRITICAL_TIER1_THRESHOLD: 0.30,
   /** Upper bound for Confidence and RankScore */
   MAX_SCORE: 1.0,
-  /** Strict Certainty Gate (D1): minimum effective calibrated AI evidence (eff = p * A_ai) & MC availability */
-  CERTAINTY_MIN_AI_PROB: 0.40,
-  CERTAINTY_MIN_AI_EFF: 0.40,
+  /** Production Certainty Gate (D2 = 0.30): minimum effective calibrated AI evidence (eff = p * A_ai) & MC availability */
+  CERTAINTY_MIN_AI_PROB: 0.30,
+  CERTAINTY_MIN_AI_EFF: 0.30,
   CERTAINTY_MIN_AI_AVAIL: 0.65,
   CERTAINTY_MIN_RULE_EFF: 0.50,
 } as const;
