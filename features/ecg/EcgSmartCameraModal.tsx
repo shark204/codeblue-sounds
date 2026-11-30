@@ -10,7 +10,151 @@ interface Props {
   onCapture: (file: File) => void;
 }
 
-type ScanState = "searching" | "too_dark" | "blurry" | "hold_steady" | "locked";
+type ScanState = "searching" | "no_waveform" | "too_dark" | "blurry" | "hold_steady" | "locked";
+
+/**
+ * Fast (<12ms) client-side ECG waveform detector on a 240x150 probe frame.
+ * Rejects blank white paper, folded paper, blankets, and desks by requiring:
+ *  1) Local background-subtracted fine trace ink (ignores dark surroundings & soft shadows)
+ *  2) Horizontal projection profile with >= 1 active ECG trace band (supports both 12-lead & single-lead strips)
+ *  3) Periodic vertical QRS-like spike peaks along the strip (>=3 if pink/red grid present, >=5 if grayscale)
+ */
+function detectEcgWaveformInProbe(
+  data: Uint8ClampedArray,
+  W: number,
+  H: number
+): {
+  meanLuma: number;
+  sharpness: number;
+  hasWaveform: boolean;
+  gray: Uint8ClampedArray;
+} {
+  const n = W * H;
+  const gray = new Uint8ClampedArray(n);
+  let sumLuma = 0;
+  let pinkPx = 0;
+  let lightPaperPx = 0;
+
+  for (let i = 0; i < n; i++) {
+    const r = data[i * 4];
+    const g = data[i * 4 + 1];
+    const b = data[i * 4 + 2];
+    const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+    gray[i] = lum;
+    sumLuma += lum;
+    if (lum > 115) lightPaperPx++;
+    if (r - Math.min(g, b) > 14 && lum > 105) pinkPx++;
+  }
+
+  const meanLuma = sumLuma / n;
+  const lightPaperRatio = lightPaperPx / n;
+  const pinkRatio = pinkPx / n;
+
+  // Laplacian sharpness variance inside central region
+  let lapSum = 0;
+  let lapSq = 0;
+  let lapCount = 0;
+  for (let y = 8; y < H - 8; y += 2) {
+    for (let x = 8; x < W - 8; x += 2) {
+      const idx = y * W + x;
+      const lap = 4 * gray[idx] - gray[idx - 1] - gray[idx + 1] - gray[idx - W] - gray[idx + W];
+      lapSum += lap;
+      lapSq += lap * lap;
+      lapCount++;
+    }
+  }
+  const lapMean = lapSum / Math.max(1, lapCount);
+  const sharpness = lapSq / Math.max(1, lapCount) - lapMean * lapMean;
+
+  // Local background-subtracted fine ink mask (radius=6 horizontal window on inner crop)
+  const x0 = 12;
+  const x1 = W - 12;
+  const y0 = 10;
+  const y1 = H - 10;
+  const innerW = x1 - x0;
+  const innerH = y1 - y0;
+  const rowInkCount = new Uint16Array(H);
+  const colSpikeScore = new Float32Array(W);
+  let totalFineInk = 0;
+
+  for (let y = y0; y < y1; y++) {
+    const rowOff = y * W;
+    // Sliding window sum (width 13) for fast local background estimate
+    let winSum = 0;
+    for (let k = x0 - 6; k <= x0 + 6; k++) winSum += gray[rowOff + k];
+    for (let x = x0; x < x1; x++) {
+      if (x > x0) {
+        winSum += gray[rowOff + x + 6] - gray[rowOff + x - 7];
+      }
+      const localBg = winSum / 13;
+      const px = gray[rowOff + x];
+      // Fine dark ECG ink on light-to-medium paper (ignores dark blankets/shadows & solid blocks)
+      if (localBg > 95 && localBg - px > 22) {
+        rowInkCount[y]++;
+        totalFineInk++;
+        // Vertical gradient energy (sharp QRS deflections)
+        const vDiff = Math.abs(gray[(y - 1) * W + x] - gray[(y + 1) * W + x]);
+        if (vDiff > 18) {
+          colSpikeScore[x] += 1 + vDiff / 40;
+        }
+      }
+    }
+  }
+
+  const fineInkRatio = totalFineInk / Math.max(1, innerW * innerH);
+
+  // 1) Horizontal Projection Profile: count active trace rows & bands (works for both 12-lead & single-lead)
+  let traceRows = 0;
+  const bandActive = [false, false, false, false];
+  const bandH = Math.floor(innerH / 4);
+  for (let y = y0; y < y1; y++) {
+    const rRatio = rowInkCount[y] / innerW;
+    if (rRatio >= 0.008 && rRatio <= 0.28) {
+      traceRows++;
+      const bi = Math.min(3, Math.floor((y - y0) / Math.max(1, bandH)));
+      bandActive[bi] = true;
+    }
+  }
+  const activeBands = bandActive.filter(Boolean).length;
+
+  // 2) Vertical Spike Periodicity: count well-separated QRS-like spike peaks across X axis
+  let maxCol = 0;
+  let sumCol = 0;
+  for (let x = x0; x < x1; x++) {
+    if (colSpikeScore[x] > maxCol) maxCol = colSpikeScore[x];
+    sumCol += colSpikeScore[x];
+  }
+  const meanCol = sumCol / innerW;
+  const peakThr = Math.max(3.5, meanCol * 2.1);
+  let periodicPeaks = 0;
+  let lastPeakX = -99;
+  for (let x = x0 + 2; x < x1 - 2; x++) {
+    const v = colSpikeScore[x];
+    if (
+      v >= peakThr &&
+      v >= colSpikeScore[x - 1] &&
+      v >= colSpikeScore[x + 1] &&
+      x - lastPeakX >= 8
+    ) {
+      periodicPeaks++;
+      lastPeakX = x;
+    }
+  }
+
+  // Pink/red thermal ECG paper gives a confidence bonus, while grayscale/blue/green ECGs
+  // are still accepted when they have clear periodic QRS spikes (>=5) + horizontal trace continuity.
+  const hasPinkGrid = pinkRatio >= 0.08;
+  const minPeaks = hasPinkGrid ? 3 : 5;
+  const hasWaveform =
+    lightPaperRatio >= 0.35 &&
+    fineInkRatio >= 0.0045 &&
+    fineInkRatio <= 0.24 &&
+    traceRows >= 8 &&
+    activeBands >= 1 &&
+    periodicPeaks >= minPeaks;
+
+  return { meanLuma, sharpness, hasWaveform, gray };
+}
 
 export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -41,7 +185,6 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
 
     const vw = video.videoWidth;
     const vh = video.videoHeight;
-    // Crop cleanly to the central 16:10 ECG guide box (86% width, matching visual overlay)
     const cropW = Math.round(vw * 0.90);
     const cropH = Math.min(vh, Math.round(cropW * 0.64));
     const sx = Math.max(0, Math.round((vw - cropW) / 2));
@@ -111,7 +254,6 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
           await videoRef.current.play();
         }
 
-        // Real-time QR-style ECG paper + sharpness + stability lock analyzer (every 220ms)
         timerId = window.setInterval(() => {
           const video = videoRef.current;
           if (!video || video.readyState < 2 || !pctx || capturedRef.current) return;
@@ -123,51 +265,16 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
           const sy = Math.round((vh - ch) / 2);
           pctx.drawImage(video, sx, sy, cw, ch, 0, 0, probe.width, probe.height);
 
-          const data = pctx.getImageData(0, 0, probe.width, probe.height).data;
-          const n = probe.width * probe.height;
-          const gray = new Uint8ClampedArray(n);
-          let sumLuma = 0;
-          let darkInk = 0;
-          let paperPx = 0;
-          for (let i = 0; i < n; i++) {
-            const r = data[i * 4];
-            const g = data[i * 4 + 1];
-            const b = data[i * 4 + 2];
-            const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
-            gray[i] = lum;
-            sumLuma += lum;
-            if (lum > 145) paperPx++;
-            if (lum < 95) darkInk++;
-          }
-          const meanLuma = sumLuma / n;
-          const paperRatio = paperPx / n;
-          const inkRatio = darkInk / n;
-
-          // Laplacian sharpness variance inside guide frame
-          let lapSum = 0;
-          let lapSq = 0;
-          let lapCount = 0;
-          const W = probe.width;
-          const H = probe.height;
-          for (let y = 1; y < H - 1; y += 2) {
-            for (let x = 1; x < W - 1; x += 2) {
-              const idx = y * W + x;
-              const lap =
-                4 * gray[idx] -
-                gray[idx - 1] -
-                gray[idx + 1] -
-                gray[idx - W] -
-                gray[idx + W];
-              lapSum += lap;
-              lapSq += lap * lap;
-              lapCount++;
-            }
-          }
-          const lapMean = lapSum / Math.max(1, lapCount);
-          const sharpness = lapSq / Math.max(1, lapCount) - lapMean * lapMean;
+          const imgData = pctx.getImageData(0, 0, probe.width, probe.height).data;
+          const { meanLuma, sharpness, hasWaveform, gray } = detectEcgWaveformInProbe(
+            imgData,
+            probe.width,
+            probe.height
+          );
 
           // Frame-to-frame stability (hand steadiness)
           let motion = 999;
+          const n = gray.length;
           if (prevFrameRef.current) {
             let diff = 0;
             for (let i = 0; i < n; i += 4) {
@@ -177,17 +284,15 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
           }
           prevFrameRef.current = gray;
 
-          const looksLikeEcgPaper = paperRatio >= 0.42 && inkRatio >= 0.015 && inkRatio <= 0.45;
-
-          if (meanLuma < 80) {
+          if (meanLuma < 75) {
             stableHitsRef.current = 0;
             setLockProgress(0);
             setScanState("too_dark");
-          } else if (!looksLikeEcgPaper) {
+          } else if (!hasWaveform) {
             stableHitsRef.current = 0;
             setLockProgress(0);
-            setScanState("searching");
-          } else if (sharpness < 140) {
+            setScanState("no_waveform");
+          } else if (sharpness < 120) {
             stableHitsRef.current = 0;
             setLockProgress(15);
             setScanState("blurry");
@@ -241,10 +346,11 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
   if (!isOpen) return null;
 
   const statusText: Record<ScanState, string> = {
-    searching: isAr ? "وجّه ورقة الـ ECG داخل الإطار" : "Align ECG paper inside the frame",
+    searching: isAr ? "جاري البحث عن تخطيط ECG... وجّه الكاميرا على الورقة" : "Searching for ECG trace — align inside frame",
+    no_waveform: isAr ? "لم يتم رصد موجات تخطيط قلب — وجّه الكاميرا على الـ ECG" : "No ECG waveform detected — aim directly at ECG trace",
     too_dark: isAr ? "الإضاءة ضعيفة — شغّل الفلاش أو زوّد النور" : "Too dark — enable flash or add light",
     blurry: isAr ? "الصورة مهزوزة — قرّب أو انتظر التركيز" : "Out of focus — adjust distance",
-    hold_steady: isAr ? "ممتاز! ثبّت إيدك... جاري التثبيت" : "Great! Hold steady — locking...",
+    hold_steady: isAr ? "تم رصد موجات ECG! ثبّت إيدك..." : "ECG waveform detected! Hold steady...",
     locked: isAr ? "تم التثبيت! جاري الالتقاط..." : "Locked! Capturing...",
   };
 
@@ -253,7 +359,7 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
       ? "border-emerald-400 shadow-[0_0_28px_rgba(52,211,153,0.45)]"
       : scanState === "blurry" || scanState === "too_dark"
       ? "border-amber-400"
-      : "border-rose-400/90";
+      : "border-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.35)]";
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white">
@@ -302,7 +408,6 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
               muted
               className="w-full h-full object-cover"
             />
-            {/* QR-Style Guide Frame Overlay */}
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-4">
               <div
                 className={`relative w-[90%] max-w-[640px] aspect-[16/10] rounded-2xl border-2 transition-all duration-200 ${frameColor}`}

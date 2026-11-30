@@ -8,7 +8,7 @@ import {
   CheckCircle2,
   Download,
   Loader2,
-  Flame,
+  Flame, GraduationCap,
   FlaskConical,
   Minus,
   Pill,
@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { HybridDiagnosisResult, WizardFeatures } from "@/lib/ecgHybridEngine";
 import { getClinicalInvTtt } from "@/lib/ecgClinicalLibrary";
+import { getEducationalPearl } from "@/lib/ecgEducationalPearls";
 import { downloadEcgReportSlide } from "@/lib/ecgReportSlide";
 
 interface Props {
@@ -537,20 +538,32 @@ export function EcgGradCamPanel({
   cardCls,
   gradcamUrl,
   gradcamFocusRegion,
+  primaryCode,
+  primaryLabel,
+  isSingleLead,
 }: {
   isAr: boolean;
   isLight: boolean;
   cardCls: string;
   gradcamUrl: string;
   gradcamFocusRegion?: string | null;
+  primaryCode?: string | null;
+  primaryLabel?: string | null;
+  isSingleLead?: boolean;
 }) {
+  const pearl = getEducationalPearl(primaryCode, primaryLabel);
   return (
-    <div className={`rounded-2xl border p-3 space-y-2 ${cardCls}`}>
+    <div className={`rounded-2xl border p-3 space-y-2.5 ${cardCls}`}>
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <div className="text-xs font-black flex items-center gap-1.5">
           <Flame className="w-4 h-4 text-rose-400 shrink-0" />
           <span>{isAr ? "منطقة التركيز البصري (Grad-CAM)" : "Visual Focus Zone (Grad-CAM)"}</span>
         </div>
+        {isSingleLead && (
+          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40">
+            {isAr ? "شريط Lead واحد — وضع تعليمي (بدون كاردس)" : "Single-Lead Strip — Study Mode (Cards Bypassed)"}
+          </span>
+        )}
         {gradcamFocusRegion && (
           <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-rose-500/20 text-rose-200 border border-rose-400/35">
             {gradcamFocusRegion}
@@ -571,6 +584,26 @@ export function EcgGradCamPanel({
           <strong className="text-rose-300">{isAr ? "الجزء المُركّز عليه: " : "Focused Segment: "}</strong>
           {gradcamFocusRegion}
         </p>
+      )}
+
+      {pearl && (
+        <div className={`rounded-xl border p-3 space-y-2 ${isLight ? "bg-indigo-50/85 border-indigo-200 text-slate-800" : "bg-indigo-950/35 border-indigo-400/30 text-slate-100"}`}>
+          <div className="flex items-center gap-1.5 text-xs font-black text-indigo-400">
+            <GraduationCap className="w-4 h-4 shrink-0" />
+            <span>{isAr ? `الشرح التعليمي: ${pearl.title_ar}` : `Educational Pearl: ${pearl.title_en}`}</span>
+          </div>
+          <p className={`text-[11.5px] leading-relaxed ${isLight ? "text-slate-700" : "text-slate-200"}`}>
+            {isAr ? pearl.explanation_ar : pearl.explanation_en}
+          </p>
+          <ul className="space-y-1 ps-4 list-disc text-[11px] leading-snug opacity-90">
+            {(isAr ? pearl.key_criteria_ar : pearl.key_criteria_en).map((c, idx) => (
+              <li key={idx}>{c}</li>
+            ))}
+          </ul>
+          <p className={`text-[11px] font-semibold pt-1 border-t ${isLight ? "border-indigo-200 text-indigo-800" : "border-white/10 text-amber-200"}`}>
+            {isAr ? `💡 نقطة سريرية: ${pearl.pearl_ar}` : `💡 Clinical Pearl: ${pearl.pearl_en}`}
+          </p>
+        </div>
       )}
     </div>
   );

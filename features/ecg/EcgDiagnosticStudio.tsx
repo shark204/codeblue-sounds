@@ -55,7 +55,7 @@ export function EcgDiagnosticStudio() {
   const [zoom, setZoom] = useState<number>(1);
   const [highContrast, setHighContrast] = useState<boolean>(false);
   const [gradcamUrl, setGradcamUrl] = useState<string | null>(null);
-  const [gradcamFocusRegion, setGradcamFocusRegion] = useState<string | null>(null);
+  const [gradcamFocusRegion, setGradcamFocusRegion] = useState<string | null>(null); const [layoutMode, setLayoutMode] = useState<"12_lead" | "single_lead">("12_lead");
   const [measurementSource, setMeasurementSource] = useState<"device_ocr" | "auto_waveform" | "manual" | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [pasteMenu, setPasteMenu] = useState<{ x: number; y: number } | null>(null);
@@ -128,7 +128,7 @@ export function EcgDiagnosticStudio() {
     setAnalyzingImg(true);
     setRemoteAnalysis(null);
     setGradcamUrl(null);
-    setGradcamFocusRegion(null);
+    setGradcamFocusRegion(null); setLayoutMode("12_lead");
     try {
       try {
         const blob = rawFile ?? (await dataUrlToBlob(dataUrl));
@@ -162,7 +162,7 @@ export function EcgDiagnosticStudio() {
             if (typeof j.gradcam_focus_region === "string") {
               setGradcamFocusRegion(j.gradcam_focus_region);
             }
-            setBackendSource("modal-ai");
+            const isSingle = j.layout_mode === "single_lead"; setLayoutMode(isSingle ? "single_lead" : "12_lead"); if (isSingle) { setShowResults(true); } setBackendSource("modal-ai");
             setRemoteAnalysis({
               hr_bpm: bm.hr_bpm ?? null,
               pr_ms: bm.pr_ms ?? null,
@@ -370,8 +370,9 @@ export function EcgDiagnosticStudio() {
   };
   const hybridResult = useMemo(() => {
     if (!showResults) return null;
-    try { return runHybridEcgDiagnosis(features); } catch (err) { console.error("Hybrid ECG diagnosis error:", err); return null; }
-  }, [showResults, features]);
+    const effFeatures = layoutMode === "single_lead" ? { ...INITIAL_WIZARD_FEATURES, paper_speed_mm_s: features.paper_speed_mm_s, gain_mm_mv: features.gain_mm_mv, hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg, measurement_provenance: features.measurement_provenance, ai_predictions: features.ai_predictions } : features;
+    try { return runHybridEcgDiagnosis(effFeatures); } catch (err) { console.error("Hybrid ECG diagnosis error:", err); return null; }
+  }, [showResults, features, layoutMode]);
   const cardCls = isLight
     ? "cb-glass-card text-slate-900"
     : "cb-glass-card text-slate-100";
@@ -528,11 +529,10 @@ export function EcgDiagnosticStudio() {
             {/* Grad-CAM Visual Focus Panel directly below ECG Image inside the scrollable column */}
             {showResults && gradcamUrl && (
                 <EcgGradCamPanel
-                  isAr={isAr}
-                  isLight={isLight}
-                  cardCls={cardCls}
-                  gradcamUrl={gradcamUrl}
-                  gradcamFocusRegion={gradcamFocusRegion}
+                  isAr={isAr} isLight={isLight} cardCls={cardCls} gradcamUrl={gradcamUrl} gradcamFocusRegion={gradcamFocusRegion}
+                  primaryCode={hybridResult?.primaryFindings?.[0]?.code ?? features.ai_predictions?.[0]?.code ?? null}
+                  primaryLabel={hybridResult?.primaryFindings?.[0]?.name_en ?? features.ai_predictions?.[0]?.label ?? null}
+                  isSingleLead={layoutMode === "single_lead"}
                 />
             )}
 
@@ -962,7 +962,7 @@ export function EcgDiagnosticStudio() {
           addFiles(dt.files);
         }}
       />
-      {activeImage && !showResults && !cardsInView && !cameraOpen && (
+      {activeImage && !showResults && !cardsInView && !cameraOpen && layoutMode !== "single_lead" && (
         <button type="button" onClick={() => cardsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} className={`lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 min-h-[44px] px-5 py-2.5 rounded-full border text-xs font-extrabold flex items-center justify-center gap-2 whitespace-nowrap shadow-2xl backdrop-blur-xl cursor-pointer transition active:scale-95 ${isLight ? "border-cyan-600 bg-cyan-600/95 hover:bg-cyan-700 text-white shadow-cyan-900/25" : "border-cyan-400/60 bg-slate-900/90 hover:bg-slate-800/95 text-cyan-100 shadow-cyan-950/60"}`}>
           <ArrowDown className="w-4 h-4 animate-bounce shrink-0" />
           <span>{isAr ? `انتقل للبطاقة ${step} (${step === 1 ? "العلامات الحيوية" : step === 2 ? "الأعراض" : "المتابعة السريرية"})` : `Go to Card ${step} (${step === 1 ? "Vitals" : step === 2 ? "Symptoms" : "Clinical Follow-up"})`}</span>
