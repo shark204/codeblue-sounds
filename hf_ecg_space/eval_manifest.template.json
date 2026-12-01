@@ -1,0 +1,51 @@
+{
+  "dataset_name": "Code Blue Independent Real-World ECG E2E Benchmark v1",
+  "leakage_attestation": "These images were NOT used in any training, Platt/Isotonic calibration, or threshold tuning (strictly excluded from PTB-XL Folds 1-9 and LITFL Odd-Train).",
+  "cases": [
+    {
+      "case_id": "CRIT_001",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/crit_001_ant_stemi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": ["STEMI", "STEMI_ANTERIOR"],
+        "source": "Cath Lab: 100% proximal LAD occlusion",
+        "verified_by": "Dr. Mohamed El-Sharkawy"
+      },
+      "clinical_cards": {
+        "chest_pain_or_shock": true,
+        "bp_status": "normal",
+        "symptom_onset": "acute"
+      }
+    },
+    {
+      "case_id": "CRIT_002",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/crit_002_brugada_t1.jpg",
+      "ground_truth": {
+        "primary": "BRUGADA_TYPE_1",
+        "acceptable_codes": ["BRUGADA_TYPE_1"],
+        "source": "Published EP-confirmed Brugada Type 1 case",
+        "verified_by": "Dr. Mohamed El-Sharkawy"
+      },
+      "clinical_cards": {
+        "syncope_or_family_scd": true,
+        "bp_status": "normal"
+      }
+    },
+    {
+      "case_id": "NORM_001",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/norm_001_nsr.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": ["NORMAL_SINUS_RHYTHM"],
+        "source": "Routine pre-op screening ECG, normal echo & troponin",
+        "verified_by": "Dr. Mohamed El-Sharkawy"
+      },
+      "clinical_cards": {
+        "bp_status": "normal"
+      }
+    }
+  ]
+}

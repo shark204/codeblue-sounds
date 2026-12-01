@@ -284,8 +284,48 @@ def fastapi_app():
     except Exception as e:
         logger.warning(f"RapidOCR init skipped: {e}")
 
+    def _detect_grid_y_bounds(small_bgr: np.ndarray) -> Optional[Tuple[int, int]]:
+        """Locate vertical [y1, y2] of colored ECG grid (excludes title banners & stock footers)."""
+        hsv = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2HSV)
+        b, g, r = cv2.split(small_bgr.astype(np.float32))
+        luma = 0.55 * r + 0.35 * g + 0.10 * b
+        colored = ((hsv[:, :, 1] > 8) & (hsv[:, :, 2] > 110) & (luma > 105)) | (((r - np.minimum(g, b)) > 6) & (luma > 105))
+        grid_rows = np.where(np.mean(colored, axis=1) > 0.16)[0]
+        if len(grid_rows) < 40:
+            return None
+        best_s = best_e = cur_s = cur_e = int(grid_rows[0])
+        for y in grid_rows[1:]:
+            yi = int(y)
+            if yi - cur_e <= 10:
+                cur_e = yi
+            else:
+                if (cur_e - cur_s) > (best_e - best_s):
+                    best_s, best_e = cur_s, cur_e
+                cur_s = cur_e = yi
+        if (cur_e - cur_s) > (best_e - best_s):
+            best_s, best_e = cur_s, cur_e
+        return (best_s, best_e) if (best_e - best_s) >= 55 else None
+
+    def _crop_single_lead_roi(img_bgr: np.ndarray) -> np.ndarray:
+        """Auto-crop top title text & bottom watermark/black bars on single-lead strips."""
+        h, w = img_bgr.shape[:2]
+        small = cv2.resize(img_bgr, (512, 340), interpolation=cv2.INTER_AREA)
+        gb = _detect_grid_y_bounds(small)
+        if gb is not None:
+            gy1, gy2 = gb
+            y1, y2 = max(0, int((gy1 / 340.0) * h)), min(h, int((gy2 / 340.0) * h))
+            if int(h * 0.25) <= (y2 - y1) <= int(h * 0.93):
+                return img_bgr[y1:y2, :]
+        gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+        non_dark = np.where(np.mean(gray < 75, axis=1) <= 0.60)[0]
+        if len(non_dark) >= 80:
+            y1, y2 = max(0, int((int(non_dark[0]) / 340.0) * h)), min(h, int((int(non_dark[-1]) / 340.0) * h))
+            if int(h * 0.35) <= (y2 - y1) <= int(h * 0.95):
+                return img_bgr[y1:y2, :]
+        return img_bgr
+
     def validate_ecg_image(img_bgr: np.ndarray) -> Tuple[bool, Optional[str], str]:
-        """Fast (<15ms) physics-based OOD Gate + Auto Single-Lead vs 12-Lead Layout Detector."""
+        """Fast (<15ms) physics-based OOD Gate + Grid-Aware Single-Lead vs 12-Lead Detector."""
         if img_bgr is None or img_bgr.size == 0:
             return False, "empty_image", "12_lead"
         h, w = img_bgr.shape[:2]
@@ -307,29 +347,51 @@ def fastapi_app():
             return False, "excessive_noise_or_non_ecg", "12_lead"
         if lap_var < 20.0:
             return False, "extreme_blur_unreadable", "12_lead"
-        # Count bands with STRONG trace ink (ignoring faint pink grid remnants) + central baseline continuity
-        trace_thr = max(35.0, float(np.percentile(raw_ink, 97.5)) * 0.45)
-        row_trace = np.mean(raw_ink > trace_thr, axis=1)
-        band_peaks = [float(np.max(row_trace[bi*85:(bi+1)*85])) for bi in range(4)]
-        max_bp = max(band_peaks) if band_peaks else 0.0
-        # A 12-lead sheet has >=3 distinct strong horizontal trace rows; a single-lead strip spans 1-2 middle bands
-        strong_bands = sum(1 for bp in band_peaks if bp > max(0.015, max_bp * 0.35))
-        # Also count local row-profile peaks separated by >=45px (12-lead has >=3 rows, single-lead has 1)
+        # Mask out solid dark banners (e.g., stock watermarks, black borders) + 14px margin
+        valid_y = np.ones(340, dtype=bool)
+        for y in np.where(np.mean(luma < 85.0, axis=1) > 0.55)[0]:
+            valid_y[max(0, int(y) - 16):min(340, int(y) + 17)] = False
+        # Restrict row-counting to colored ECG grid when present (excludes title headers & footers)
+        gb = _detect_grid_y_bounds(small)
+        if gb is not None:
+            roi_mask = np.zeros(340, dtype=bool)
+            roi_mask[max(0, gb[0] + 4):min(340, gb[1] - 4)] = True
+            valid_y = valid_y & roi_mask
+        else:
+            valid_y[:24] = False
+            valid_y[320:] = False
+        if int(np.sum(valid_y)) < 30:
+            valid_y = np.ones(340, dtype=bool)
+        ink_roi = raw_ink[valid_y]
+        trace_thr = max(35.0, float(np.percentile(ink_roi, 97.5)) * 0.45)
+        bin_ink = (raw_ink > trace_thr).astype(np.float32)
+        row_trace = np.mean(bin_ink, axis=1) * valid_y.astype(np.float32)
         row_smooth = np.convolve(row_trace, np.ones(9, dtype=np.float32) / 9.0, mode="same")
-        r_thr = max(0.012, float(np.max(row_smooth)) * 0.42)
-        trace_row_peaks = 0
+        ys = np.where(valid_y)[0]
+        y_lo, y_hi = int(ys[0]) + 4, int(ys[-1]) - 4
+        r_thr = max(0.012, float(np.max(row_smooth)) * 0.38)
+        peak_ys = []
         last_ry = -99
-        for ry in range(10, 330):
+        for ry in range(max(4, y_lo), min(336, y_hi)):
             v = float(row_smooth[ry])
-            if v >= r_thr and v >= float(row_smooth[ry - 1]) and v >= float(row_smooth[ry + 1]) and (ry - last_ry) >= 36:
-                trace_row_peaks += 1
-                last_ry = ry
+            if v >= r_thr and v >= float(row_smooth[ry - 1]) and v >= float(row_smooth[ry + 1]) and (ry - last_ry) >= 34:
+                band = bin_ink[max(0, ry - 10):min(340, ry + 11), 20:492]
+                if sum(1 for bi in range(8) if np.mean(band[:, bi*59:(bi+1)*59]) > 0.008) >= 5:
+                    peak_ys.append(ry)
+                    last_ry = ry
+        if gb is None and len(peak_ys) == 2 and peak_ys[0] < 72 and (peak_ys[1] - peak_ys[0]) > 55:
+            if float(np.mean(row_smooth[peak_ys[0] + 14 : peak_ys[1] - 14])) < r_thr * 0.25:
+                peak_ys = [peak_ys[1]]
+        trace_row_peaks = len(peak_ys)
+        roi_h = max(1, y_hi - y_lo)
+        band_peaks = [float(np.max(row_smooth[y_lo + (bi * roi_h) // 4 : max(y_lo + (bi * roi_h) // 4 + 1, y_lo + ((bi + 1) * roi_h) // 4)])) for bi in range(4)]
+        max_bp = max(band_peaks) if band_peaks else 0.0
+        strong_bands = sum(1 for bp in band_peaks if bp > max(0.012, max_bp * 0.35))
         aspect = float(w) / float(max(1, h))
         if strong_bands == 0 and max_bp < 0.008:
             return False, "incomplete_or_non_ecg_layout", "12_lead"
-        # Strict non-interference rule: >=3 horizontal trace rows is ALWAYS 12-lead regardless of aspect ratio.
-        # Single-lead triggers ONLY when there is 1 trace row, OR (<=2 trace rows AND wide strip aspect >= 2.2) OR (<=1 strong band).
-        if trace_row_peaks <= 1 or strong_bands <= 1 or (trace_row_peaks <= 2 and aspect >= 2.2):
+        # Non-interference guardrails: portrait A4 scans (aspect < 1.15) or >=3 strong bands always stay 12_lead
+        if aspect >= 1.15 and strong_bands <= 2 and (trace_row_peaks <= 1 or strong_bands <= 1 or (trace_row_peaks <= 2 and aspect >= 2.2)):
             return True, None, "single_lead"
         return True, None, "12_lead"
 
@@ -679,6 +741,7 @@ def fastapi_app():
 
     def analyze_single_lead_deep(img_bgr: np.ndarray, t0: float, ocr_info: Dict[str, Any]) -> Dict[str, Any]:
         """Dedicated 14-class EfficientNetV2-S Single-Lead Educational Classifier + Real Grad-CAM."""
+        img_bgr = _crop_single_lead_roi(img_bgr)
         x_sl, _ = normalize_ecg_to_clean_ink(img_bgr, (256, 768))
         xb = x_sl.unsqueeze(0).to(DEVICE)
         feats, grads = {}, {}
@@ -717,16 +780,36 @@ def fastapi_app():
             "SINUS_TACHYCARDIA": "Sinus Tachycardia", "STEMI_ST_ELEVATION": "ST-Elevation Pattern (STEMI / Territory)",
             "ISCHEMIA_ST_T_CHANGES": "ST-T Ischemic Changes (NSTEMI / Wellens / De Winter)", "WPW_OR_PVC_ECTOPY": "WPW / Ventricular Ectopy (PVC)",
         }
+        # Single-lead physiology & accuracy calibration:
+        # Rhythm/conduction classes have 0.94-0.998 AUROC on 1 lead, while morphological STEMI/LVH on 1 lead
+        # is prone to secondary discordant ST-elevation false positives during LBBB or ventricular escape (AVB).
+        rhythm_priority = {
+            "HIGH_GRADE_AV_BLOCK", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER",
+            "SVT_TACHYCARDIA", "FIRST_DEGREE_AV_BLOCK", "SINUS_TACHYCARDIA", "SINUS_BRADYCARDIA",
+        }
         passed = []
         for idx, cname in enumerate(SL_CLASSES):
             p = float(probs[idx])
             thr = float(SL_THR.get(cname, 0.30))
+            if cname == "STEMI_ST_ELEVATION":
+                thr = max(thr, 0.55)
             if p >= thr:
                 passed.append((p, cname))
         if not passed:
             bi = int(np.argmax(probs))
             passed.append((float(probs[bi]), SL_CLASSES[bi]))
         passed.sort(key=lambda z: z[0], reverse=True)
+        passed_names = {c for _, c in passed}
+        # Suppress secondary discordant ST-elevation when LBBB or High-Grade AV Block (wide escape) is detected
+        if ("LBBB" in passed_names or "HIGH_GRADE_AV_BLOCK" in passed_names) and len(passed) > 1:
+            top_c = passed[0][1]
+            if top_c != "STEMI_ST_ELEVATION":
+                passed = [(p, c) for p, c in passed if c != "STEMI_ST_ELEVATION"]
+        # Prioritize high-AUROC primary rhythm (e.g., High-Grade AV Block) over secondary morphology (LBBB escape)
+        rhythm_hits = [(p, c) for p, c in passed if c in rhythm_priority]
+        if rhythm_hits and passed[0][1] == "LBBB" and rhythm_hits[0][0] >= 0.45:
+            rh = rhythm_hits[0]
+            passed = [rh] + [x for x in passed if x[1] != rh[1]]
         ai_dx = [{
             "label": sl_pretty.get(c, PRETTY_LABEL.get(c, c)), "raw_class": c,
             "code": sl_code_map.get(c, c), "prob": round(p, 4), "uncertainty": 0.14,

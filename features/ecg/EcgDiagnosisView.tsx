@@ -236,13 +236,15 @@ export function EcgResultsPanel({
                 )}
                 <span className="truncate">{isAr ? "تحميل تقرير سلايد" : "Download Slide Report"}</span>
               </button>
-              <button
-                type="button"
-                onClick={onEditInputs}
-                className={`inline-flex items-center justify-center min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 py-2 rounded-full border text-[11px] sm:text-xs font-bold cursor-pointer sm:shrink-0 cb-hover-lift ${isLight ? "bg-white/75 border-slate-300 text-slate-900 hover:bg-white" : "bg-black/30 hover:bg-black/45 border-white/20 text-white"}`}
-              >
-                {isAr ? "تعديل الاختيارات" : "Edit Inputs"}
-              </button>
+              {!isSingleLead && (
+                <button
+                  type="button"
+                  onClick={onEditInputs}
+                  className={`inline-flex items-center justify-center min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 py-2 rounded-full border text-[11px] sm:text-xs font-bold cursor-pointer sm:shrink-0 cb-hover-lift ${isLight ? "bg-white/75 border-slate-300 text-slate-900 hover:bg-white" : "bg-black/30 hover:bg-black/45 border-white/20 text-white"}`}
+                >
+                  {isAr ? "تعديل الاختيارات" : "Edit Inputs"}
+                </button>
+              )}
             </div>
           </div>
 
@@ -507,7 +509,7 @@ export function EcgResultsPanel({
         )}
 
         {/* 1/3 Width: Clinical Pitfalls & Traps */}
-        {result.aggregatedPitfalls.length > 0 && (
+        {!isSingleLead && result.aggregatedPitfalls.length > 0 && (
           <div
             className={`${
               isAfibCase || result.lookAlikeWarnings.length > 0 ? "lg:col-span-4" : "lg:col-span-12"
@@ -522,7 +524,7 @@ export function EcgResultsPanel({
                 <div key={idx} className="rounded-xl bg-amber-950/20 border border-amber-500/25 p-2.5 space-y-1 text-[11.5px]">
                   <div className="font-extrabold text-amber-300 leading-snug">⚠ {p.trap}</div>
                   <div className={`leading-snug ${isLight ? "text-slate-600" : "text-slate-300"}`}>
-                    {p.why_it_misleads}
+                    {p.why_it_misleads.replace(/^Per source text,\s*/i, "").replace(/^[a-z]/, (c) => c.toUpperCase())}
                   </div>
                   <div className="text-emerald-400 font-semibold leading-snug">✓ {p.how_to_avoid}</div>
                 </div>

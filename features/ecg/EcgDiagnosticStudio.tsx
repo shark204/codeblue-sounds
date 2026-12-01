@@ -5,6 +5,7 @@ import {
 import { INITIAL_WIZARD_FEATURES, WizardFeatures, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
 import { EcgResultsPanel, EcgGradCamPanel } from "@/features/ecg/EcgDiagnosisView";
+import { EcgSingleLeadCard } from "@/features/ecg/EcgSingleLeadCard";
 import { EcgSmartCameraModal } from "@/features/ecg/EcgSmartCameraModal";
 import { EcgQuickCropModal } from "@/features/ecg/EcgQuickCropModal";
 import { EcgCompareModal } from "@/features/ecg/EcgCompareModal";
@@ -164,7 +165,7 @@ export function EcgDiagnosticStudio() {
             if (typeof j.gradcam_focus_region === "string") {
               setGradcamFocusRegion(j.gradcam_focus_region);
             }
-            const isSingle = j.layout_mode === "single_lead"; setLayoutMode(isSingle ? "single_lead" : "12_lead"); if (isSingle) { setShowResults(true); } setBackendSource("modal-ai");
+            const isSingle = j.layout_mode === "single_lead"; setLayoutMode(isSingle ? "single_lead" : "12_lead"); if (isSingle) { setSmartConfirmOpen(false); setSymptomChoice(null); setShowResults(true); } setBackendSource("modal-ai");
             setRemoteAnalysis({
               hr_bpm: bm.hr_bpm ?? null,
               pr_ms: bm.pr_ms ?? null,
@@ -371,9 +372,8 @@ export function EcgDiagnosticStudio() {
     return Number.isFinite(n) ? n : null;
   };
   const hybridResult = useMemo(() => {
-    if (!showResults) return null;
-    const effFeatures = layoutMode === "single_lead" ? { ...INITIAL_WIZARD_FEATURES, paper_speed_mm_s: features.paper_speed_mm_s, gain_mm_mv: features.gain_mm_mv, hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg, measurement_provenance: features.measurement_provenance, ai_predictions: features.ai_predictions } : features;
-    try { return runHybridEcgDiagnosis(effFeatures); } catch (err) { console.error("Hybrid ECG diagnosis error:", err); return null; }
+    if (!showResults || layoutMode === "single_lead") return null;
+    try { return runHybridEcgDiagnosis(features); } catch (err) { console.error("Hybrid ECG diagnosis error:", err); return null; }
   }, [showResults, features, layoutMode]);
   const cardCls = isLight
     ? "cb-glass-card text-slate-900"
@@ -929,19 +929,10 @@ export function EcgDiagnosticStudio() {
                 onConfirm={() => { setSmartConfirmOpen(false); setShowResults(true); }}
                 onSkip={() => { setSmartConfirmOpen(false); setShowResults(true); }}
               />
+            ) : layoutMode === "single_lead" ? (
+              <EcgSingleLeadCard predictions={remoteAnalysis?.ai_diagnoses ?? features.ai_predictions ?? []} measurements={{ hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }} isAr={isAr} isLight={isLight} cardCls={cardCls} onNewCase={resetAll} />
             ) : (
-                            hybridResult && (
-                <EcgResultsPanel
-                  result={hybridResult}
-                  isAr={isAr}
-                  isLight={isLight}
-                  cardCls={cardCls}
-                  onEditInputs={() => setShowResults(false)}
-                  onApplyCheck={handleApplyCheck}
-                  measurementSource={measurementSource}
-                  ecgImageDataUrl={activeImage?.dataUrl ?? null} isSingleLead={layoutMode === "single_lead"}
-                />
-              )
+              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => setShowResults(false)} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} ecgImageDataUrl={activeImage?.dataUrl ?? null} />
             )}
           </div>
         </div>

@@ -1,0 +1,3069 @@
+{
+  "dataset_name": "Code Blue Independent Held-Out ECG E2E Benchmark (N=100 CRITICAL + N=100 NORMAL)",
+  "leakage_attestation": "These images were NOT used in any training (PTB-XL Folds 1-8), Platt/Isotonic calibration (Fold-9), or threshold tuning. Includes real PM-ECG-ID hospital phone photos + thin-line PTB-XL Fold-10 sheets, all SHA-256 unique.",
+  "diagnostics": {
+    "ptbxl_fold10_records": 2198,
+    "pmcardio_total_images_found": 5564,
+    "pmcardio_fold10_matched": 631,
+    "pmcardio_fold10_top_scps": {
+      "NORM": 522,
+      "IRBBB": 54
+    },
+    "pmcardio_real_phone_crit_exported": 0,
+    "pmcardio_real_phone_normal_exported": 10,
+    "total_crit_exported": 100,
+    "total_norm_exported": 100
+  },
+  "class_distribution_critical": {
+    "INFERIOR_POSTERIOR_MI": 37,
+    "ANTERIOR_SEPTAL_MI": 37,
+    "HIGH_GRADE_AV_BLOCK": 3,
+    "LATERAL_MI": 15,
+    "WPW_PREEXCITATION": 8
+  },
+  "cases": [
+    {
+      "case_id": "CRIT_001",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_210_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=210 (SCP={'IMI': 80.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_002",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_271_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=271 (SCP={'ASMI': 100.0, 'LVH': 100.0, 'ISC_': 100.0, 'PAC': 0.0, 'STD_': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_003",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_959_high_grade_av_block.jpg",
+      "ground_truth": {
+        "primary": "HIGH_GRADE_AV_BLOCK",
+        "acceptable_codes": [
+          "COMPLETE_HEART_BLOCK",
+          "HIGH_GRADE_AV_BLOCK",
+          "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+          "MOBITZ_II_AV_BLOCK"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=959 (SCP={'ASMI': 15.0, 'IRBBB': 100.0, '3AVB': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_004",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1812_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1812 (SCP={'INJAS': 100.0, 'INJAL': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_005",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_4825_wpw_preexcitation.jpg",
+      "ground_truth": {
+        "primary": "WPW_PREEXCITATION",
+        "acceptable_codes": [
+          "PRE_EXCITED_AFIB",
+          "WPW_PATTERN",
+          "WPW_PREEXCITATION"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=4825 (SCP={'WPW': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_006",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_274_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=274 (SCP={'ASMI': 100.0, 'LVH': 100.0, 'ISC_': 100.0, 'LAO/LAE': 50.0, 'VCLVH': 0.0, 'INVT': 0.0, 'STD_': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_007",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_968_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=968 (SCP={'ASMI': 50.0, 'INJIL': 100.0, 'INVT': 0.0, 'STD_': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_008",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_6751_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=6751 (SCP={'INJAS': 100.0, 'INJAL': 100.0, 'INJIN': 50.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_009",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_9823_wpw_preexcitation.jpg",
+      "ground_truth": {
+        "primary": "WPW_PREEXCITATION",
+        "acceptable_codes": [
+          "PRE_EXCITED_AFIB",
+          "WPW_PATTERN",
+          "WPW_PREEXCITATION"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=9823 (SCP={'WPW': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_010",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_11500_high_grade_av_block.jpg",
+      "ground_truth": {
+        "primary": "HIGH_GRADE_AV_BLOCK",
+        "acceptable_codes": [
+          "COMPLETE_HEART_BLOCK",
+          "HIGH_GRADE_AV_BLOCK",
+          "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+          "MOBITZ_II_AV_BLOCK"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=11500 (SCP={'ASMI': 15.0, 'CRBBB': 100.0, 'LAFB': 100.0, '3AVB': 100.0, 'ABQRS': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_011",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_512_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=512 (SCP={'CRBBB': 100.0, 'ASMI': 100.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_012",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1157_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1157 (SCP={'CRBBB': 100.0, 'LPFB': 100.0, 'IMI': 100.0, 'PVC': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_013",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_6852_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=6852 (SCP={'LAFB': 100.0, 'INJAL': 100.0, 'ISCIN': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_014",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_10822_wpw_preexcitation.jpg",
+      "ground_truth": {
+        "primary": "WPW_PREEXCITATION",
+        "acceptable_codes": [
+          "PRE_EXCITED_AFIB",
+          "WPW_PATTERN",
+          "WPW_PREEXCITATION"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=10822 (SCP={'WPW': 50.0, 'SR': 0.0, 'SARRH': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_015",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_19164_high_grade_av_block.jpg",
+      "ground_truth": {
+        "primary": "HIGH_GRADE_AV_BLOCK",
+        "acceptable_codes": [
+          "COMPLETE_HEART_BLOCK",
+          "HIGH_GRADE_AV_BLOCK",
+          "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+          "MOBITZ_II_AV_BLOCK"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=19164 (SCP={'ISCIL': 100.0, '2AVB': 100.0, 'AFIB': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_016",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_514_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=514 (SCP={'ILMI': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_017",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1391_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1391 (SCP={'IMI': 100.0, 'ASMI': 100.0, 'LAFB': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_018",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_7876_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=7876 (SCP={'LMI': 100.0, 'LVH': 100.0, 'ISC_': 100.0, 'LAO/LAE': 100.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_019",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_14653_wpw_preexcitation.jpg",
+      "ground_truth": {
+        "primary": "WPW_PREEXCITATION",
+        "acceptable_codes": [
+          "PRE_EXCITED_AFIB",
+          "WPW_PATTERN",
+          "WPW_PREEXCITATION"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=14653 (SCP={'WPW': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_020",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_526_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=526 (SCP={'ASMI': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_021",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1737_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1737 (SCP={'IMI': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_022",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_8178_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=8178 (SCP={'IMI': 15.0, 'INJAS': 100.0, 'INJAL': 100.0, 'IRBBB': 100.0, 'STD_': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_023",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_17885_wpw_preexcitation.jpg",
+      "ground_truth": {
+        "primary": "WPW_PREEXCITATION",
+        "acceptable_codes": [
+          "PRE_EXCITED_AFIB",
+          "WPW_PATTERN",
+          "WPW_PREEXCITATION"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=17885 (SCP={'WPW': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_024",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_564_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=564 (SCP={'ASMI': 100.0, 'ANEUR': 50.0, 'ISCAL': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_025",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1747_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1747 (SCP={'IMI': 100.0, 'ABQRS': 0.0, 'SARRH': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_026",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_8609_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=8609 (SCP={'IMI': 100.0, 'INJAL': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_027",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_19147_wpw_preexcitation.jpg",
+      "ground_truth": {
+        "primary": "WPW_PREEXCITATION",
+        "acceptable_codes": [
+          "PRE_EXCITED_AFIB",
+          "WPW_PATTERN",
+          "WPW_PREEXCITATION"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=19147 (SCP={'WPW': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_028",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_581_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=581 (SCP={'ASMI': 100.0, 'IVCD': 100.0, 'NST_': 0.0, 'AFIB': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_029",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1853_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1853 (SCP={'IMI': 100.0, 'AMI': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_030",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_8772_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=8772 (SCP={'INJAS': 100.0, 'INJAL': 100.0, 'LVH': 50.0, 'AFIB': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_031",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_19330_wpw_preexcitation.jpg",
+      "ground_truth": {
+        "primary": "WPW_PREEXCITATION",
+        "acceptable_codes": [
+          "PRE_EXCITED_AFIB",
+          "WPW_PATTERN",
+          "WPW_PREEXCITATION"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=19330 (SCP={'WPW': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_032",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_723_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=723 (SCP={'ASMI': 100.0, 'ISCIN': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_033",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_2422_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=2422 (SCP={'IMI': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_034",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_9144_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=9144 (SCP={'ASMI': 100.0, 'LMI': 100.0, 'INJLA': 100.0, '1AVB': 100.0, 'IVCD': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_035",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_19920_wpw_preexcitation.jpg",
+      "ground_truth": {
+        "primary": "WPW_PREEXCITATION",
+        "acceptable_codes": [
+          "PRE_EXCITED_AFIB",
+          "WPW_PATTERN",
+          "WPW_PREEXCITATION"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=19920 (SCP={'WPW': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_036",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_765_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=765 (SCP={'IMI': 15.0, 'INJAS': 100.0, 'INVT': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_037",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_2569_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=2569 (SCP={'IMI': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_038",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_14005_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=14005 (SCP={'INJAL': 100.0, 'LAFB': 100.0, 'INVT': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_039",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_854_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=854 (SCP={'ASMI': 100.0, 'ISCAL': 100.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_040",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_2627_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=2627 (SCP={'IMI': 80.0, 'QWAVE': 0.0, 'SARRH': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_041",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_16077_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=16077 (SCP={'ASMI': 100.0, 'LMI': 100.0, 'LAFB': 100.0, '1AVB': 100.0, 'PVC': 100.0, 'LPR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_042",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_943_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=943 (SCP={'ASMI': 100.0, 'LAO/LAE': 100.0, 'RAO/RAE': 100.0, 'STACH': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_043",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3052_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3052 (SCP={'IMI': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_044",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_16463_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=16463 (SCP={'INJAS': 100.0, 'INJAL': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_045",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_947_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=947 (SCP={'ILMI': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_046",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3122_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3122 (SCP={'IMI': 80.0, 'QWAVE': 0.0, 'STD_': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_047",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_16566_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=16566 (SCP={'ASMI': 100.0, 'INJAL': 100.0, 'AFIB': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_048",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1014_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1014 (SCP={'AMI': 100.0, '1AVB': 100.0, 'NT_': 0.0, 'LPR': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_049",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3241_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3241 (SCP={'IMI': 100.0, 'ASMI': 50.0, 'ABQRS': 0.0, 'AFIB': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_050",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_16782_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=16782 (SCP={'INJAL': 100.0, 'PVC': 100.0, 'LOWT': 0.0, 'INVT': 0.0, 'STD_': 0.0, 'AFIB': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_051",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1056_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1056 (SCP={'ILMI': 100.0, 'ASMI': 100.0, 'CLBBB': 100.0, '1AVB': 100.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_052",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3582_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3582 (SCP={'IMI': 100.0, 'ASMI': 100.0, 'CRBBB': 100.0, 'ABQRS': 0.0, 'STACH': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_053",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_17904_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=17904 (SCP={'IMI': 15.0, 'INJAS': 100.0, 'INJAL': 100.0, 'PVC': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_054",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1275_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1275 (SCP={'ASMI': 100.0, 'PVC': 100.0, 'AFIB': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_055",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3696_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3696 (SCP={'IMI': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_056",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_20313_lateral_mi.jpg",
+      "ground_truth": {
+        "primary": "LATERAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "LATERAL_MI",
+          "STEMI"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=20313 (SCP={'AMI': 15.0, 'INJAS': 100.0, 'INJAL': 100.0, 'LAFB': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_057",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1405_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1405 (SCP={'ASMI': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_058",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3827_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3827 (SCP={'IMI': 100.0, 'ASMI': 100.0, 'LVH': 80.0, 'ISC_': 100.0, 'LAFB': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_059",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1901_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1901 (SCP={'ASMI': 80.0, 'ABQRS': 0.0, 'AFIB': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_060",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3910_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3910 (SCP={'IMI': 100.0, 'LVH': 100.0, 'ISC_': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_061",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1944_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1944 (SCP={'ILMI': 100.0, 'ISCAL': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_062",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_4225_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=4225 (SCP={'IMI': 80.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_063",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1950_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1950 (SCP={'ILMI': 100.0, 'QWAVE': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_064",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_5163_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=5163 (SCP={'IMI': 100.0, 'LVH': 50.0, 'ISC_': 100.0, 'IVCD': 100.0, 'ABQRS': 0.0, 'AFIB': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_065",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1961_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1961 (SCP={'ASMI': 80.0, 'LVH': 100.0, 'STD_': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_066",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_5185_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=5185 (SCP={'IMI': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_067",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_2019_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=2019 (SCP={'ASMI': 100.0, 'IRBBB': 100.0, 'LAFB': 100.0, 'PVC': 100.0, 'QWAVE': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_068",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_5343_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=5343 (SCP={'IMI': 100.0, 'ASMI': 100.0, '1AVB': 100.0, 'LAO/LAE': 100.0, 'ABQRS': 0.0, 'SVARR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_069",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_2050_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=2050 (SCP={'INJAS': 100.0, 'ISCAL': 100.0, 'LOWT': 0.0, 'STD_': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_070",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_5777_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=5777 (SCP={'IMI': 100.0, 'PVC': 100.0, 'ABQRS': 0.0, 'AFIB': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_071",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_2104_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=2104 (SCP={'ASMI': 100.0, 'LVH': 100.0, 'ISC_': 100.0, 'LPR': 0.0, 'INVT': 0.0, 'STD_': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_072",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_5810_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=5810 (SCP={'IMI': 100.0, 'LVH': 100.0, 'ISC_': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_073",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_2235_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=2235 (SCP={'ILMI': 100.0, 'ASMI': 15.0, 'LPR': 0.0, 'QWAVE': 0.0, 'LOWT': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_074",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_6042_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=6042 (SCP={'IMI': 100.0, 'IVCD': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_075",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_2322_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=2322 (SCP={'ASMI': 100.0, 'LVH': 50.0, 'ISC_': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_076",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_6230_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=6230 (SCP={'IMI': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_077",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_2324_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=2324 (SCP={'ASMI': 100.0, 'IRBBB': 100.0, 'LAO/LAE': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_078",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_6231_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=6231 (SCP={'IMI': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_079",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_2549_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=2549 (SCP={'INJAS': 100.0, 'ISCIL': 100.0, 'AFIB': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_080",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_6251_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=6251 (SCP={'IPLMI': 100.0, 'LAFB': 100.0, 'ABQRS': 0.0, 'LVOLT': 0.0, 'STACH': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_081",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_2605_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=2605 (SCP={'ILMI': 100.0, 'PVC': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_082",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_6313_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=6313 (SCP={'IMI': 80.0, 'NDT': 100.0, '1AVB': 100.0, 'LPR': 0.0, 'QWAVE': 0.0, 'LOWT': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_083",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_2776_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=2776 (SCP={'ASMI': 100.0, 'IMI': 15.0, 'QWAVE': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_084",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_6353_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=6353 (SCP={'IMI': 80.0, 'LVH': 100.0, 'ISC_': 80.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_085",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3272_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3272 (SCP={'ASMI': 80.0, 'NST_': 100.0, 'DIG': 100.0, 'PAC': 0.0, 'LOWT': 0.0, 'STD_': 0.0, 'STACH': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_086",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_6683_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=6683 (SCP={'IMI': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_087",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3544_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3544 (SCP={'ASMI': 100.0, 'AFIB': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_088",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_6788_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=6788 (SCP={'IMI': 100.0, 'LVH': 100.0, 'ISC_': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_089",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3568_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3568 (SCP={'ASMI': 50.0, 'ALMI': 100.0, 'IRBBB': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_090",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_6962_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=6962 (SCP={'IPLMI': 100.0, 'QWAVE': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_091",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3606_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3606 (SCP={'ASMI': 100.0, 'LVH': 50.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_092",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_7700_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=7700 (SCP={'IMI': 80.0, 'LVH': 80.0, 'ISC_': 100.0, 'IRBBB': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_093",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3613_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3613 (SCP={'ILMI': 100.0, 'IVCD': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_094",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_7822_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=7822 (SCP={'IMI': 100.0, 'ASMI': 100.0, 'LVH': 100.0, 'ISC_': 100.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_095",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3805_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3805 (SCP={'ASMI': 100.0, 'LMI': 15.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_096",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_8241_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=8241 (SCP={'ASMI': 80.0, 'IMI': 80.0, 'LVH': 100.0, 'ISC_': 100.0, 'NST_': 0.0, 'AFIB': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_097",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3855_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3855 (SCP={'ASMI': 100.0, '1AVB': 100.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_098",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_8344_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=8344 (SCP={'IMI': 80.0, 'QWAVE': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_099",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_3908_anterior_septal_mi.jpg",
+      "ground_truth": {
+        "primary": "ANTERIOR_SEPTAL_MI",
+        "acceptable_codes": [
+          "ANTERIOR_SEPTAL_MI",
+          "STEMI",
+          "STEMI_ANTERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=3908 (SCP={'ASMI': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "CRIT_100",
+      "cohort": "CRITICAL",
+      "image_path": "eval_images/ptbxl_thin_f10_8442_inferior_posterior_mi.jpg",
+      "ground_truth": {
+        "primary": "INFERIOR_POSTERIOR_MI",
+        "acceptable_codes": [
+          "INFERIOR_POSTERIOR_MI",
+          "POSTERIOR_STEMI",
+          "STEMI",
+          "STEMI_INFERIOR"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=8442 (SCP={'IMI': 80.0, 'ISCAS': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_001",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/pmcardio_real_f10_9_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PM-ECG-ID REAL Phone Photo / PTB-XL Fold-10 ecg_id=9 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Real Phone Photo, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_002",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/pmcardio_real_f10_38_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PM-ECG-ID REAL Phone Photo / PTB-XL Fold-10 ecg_id=38 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Real Phone Photo, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_003",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/pmcardio_real_f10_40_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PM-ECG-ID REAL Phone Photo / PTB-XL Fold-10 ecg_id=40 (Pure NORM, SCP={'NORM': 80.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Real Phone Photo, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_004",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/pmcardio_real_f10_57_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PM-ECG-ID REAL Phone Photo / PTB-XL Fold-10 ecg_id=57 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Real Phone Photo, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_005",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/pmcardio_real_f10_59_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PM-ECG-ID REAL Phone Photo / PTB-XL Fold-10 ecg_id=59 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Real Phone Photo, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_006",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/pmcardio_real_f10_75_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PM-ECG-ID REAL Phone Photo / PTB-XL Fold-10 ecg_id=75 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Real Phone Photo, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_007",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/pmcardio_real_f10_76_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PM-ECG-ID REAL Phone Photo / PTB-XL Fold-10 ecg_id=76 (Pure NORM, SCP={'NORM': 80.0, 'SARRH': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Real Phone Photo, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_008",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/pmcardio_real_f10_79_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PM-ECG-ID REAL Phone Photo / PTB-XL Fold-10 ecg_id=79 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Real Phone Photo, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_009",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/pmcardio_real_f10_93_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PM-ECG-ID REAL Phone Photo / PTB-XL Fold-10 ecg_id=93 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Real Phone Photo, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_010",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/pmcardio_real_f10_100_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PM-ECG-ID REAL Phone Photo / PTB-XL Fold-10 ecg_id=100 (Pure NORM, SCP={'NORM': 80.0, 'SARRH': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Real Phone Photo, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_011",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_115_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=115 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_012",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_117_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=117 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_013",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_129_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=129 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_014",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_201_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=201 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_015",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_203_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=203 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_016",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_208_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=208 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_017",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_241_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=241 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_018",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_243_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=243 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_019",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_245_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=245 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_020",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_252_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=252 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_021",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_334_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=334 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_022",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_361_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=361 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_023",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_364_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=364 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_024",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_397_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=397 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_025",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_405_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=405 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_026",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_417_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=417 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_027",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_440_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=440 (Pure NORM, SCP={'NORM': 100.0, 'SARRH': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_028",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_472_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=472 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_029",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_473_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=473 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_030",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_504_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=504 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_031",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_559_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=559 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_032",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_570_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=570 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_033",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_582_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=582 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_034",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_611_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=611 (Pure NORM, SCP={'NORM': 100.0, 'SBRAD': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_035",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_619_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=619 (Pure NORM, SCP={'NORM': 100.0, 'NT_': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_036",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_687_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=687 (Pure NORM, SCP={'NORM': 100.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_037",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_694_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=694 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_038",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_732_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=732 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_039",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_751_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=751 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_040",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_764_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=764 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_041",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_775_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=775 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_042",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_779_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=779 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_043",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_795_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=795 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_044",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_848_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=848 (Pure NORM, SCP={'NORM': 100.0, 'NT_': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_045",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_886_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=886 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_046",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_911_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=911 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_047",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_917_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=917 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_048",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_928_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=928 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_049",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_935_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=935 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_050",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_949_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=949 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_051",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_952_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=952 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_052",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_958_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=958 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_053",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1016_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1016 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_054",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1031_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1031 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_055",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1051_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1051 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_056",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1054_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1054 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_057",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1078_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1078 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_058",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1094_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1094 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_059",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1100_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1100 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_060",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1101_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1101 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_061",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1113_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1113 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_062",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1133_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1133 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_063",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1147_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1147 (Pure NORM, SCP={'NORM': 100.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_064",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1158_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1158 (Pure NORM, SCP={'NORM': 100.0, 'PAC': 0.0, 'NT_': 0.0, 'STACH': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_065",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1169_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1169 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_066",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1172_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1172 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_067",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1186_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1186 (Pure NORM, SCP={'NORM': 100.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_068",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1197_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1197 (Pure NORM, SCP={'NORM': 100.0, 'SARRH': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_069",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1246_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1246 (Pure NORM, SCP={'NORM': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_070",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1251_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1251 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_071",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1266_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1266 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_072",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1280_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1280 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_073",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1287_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1287 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_074",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1311_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1311 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_075",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1315_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1315 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_076",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1351_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1351 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_077",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1353_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1353 (Pure NORM, SCP={'NORM': 100.0, 'STD_': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_078",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1355_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1355 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_079",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1458_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1458 (Pure NORM, SCP={'NORM': 100.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_080",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1468_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1468 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_081",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1479_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1479 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_082",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1487_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1487 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_083",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1491_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1491 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_084",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1498_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1498 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_085",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1589_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1589 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_086",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1618_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1618 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_087",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1632_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1632 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_088",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1639_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1639 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_089",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1655_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1655 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_090",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1697_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1697 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_091",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1700_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1700 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_092",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1705_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1705 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_093",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1708_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1708 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_094",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1741_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1741 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_095",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1757_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1757 (Pure NORM, SCP={'NORM': 100.0, 'ABQRS': 0.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_096",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1775_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1775 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_097",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1780_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1780 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_098",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1790_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1790 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_099",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1825_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1825 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    },
+    {
+      "case_id": "NORM_100",
+      "cohort": "NORMAL",
+      "image_path": "eval_images/ptbxl_thin_f10_1835_normal.jpg",
+      "ground_truth": {
+        "primary": "NORMAL_SINUS_RHYTHM",
+        "acceptable_codes": [
+          "NORMAL_SINUS_RHYTHM"
+        ],
+        "source": "PTB-XL Fold-10 Thin-Line Thermal Sheet ecg_id=1835 (Pure NORM, SCP={'NORM': 100.0, 'SR': 0.0})",
+        "verified_by": "PTB-XL Cardiologist SCP Ground Truth (Fold-10 Held-Out, No LLM)"
+      },
+      "clinical_cards": {}
+    }
+  ]
+}
