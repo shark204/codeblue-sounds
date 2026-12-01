@@ -71,8 +71,8 @@ export default function SoundsLabPage() {
           }
         });
         if (mq.matches) {
-          fetch("/anatomy/heart.glb", { cache: "force-cache" }).catch(() => {});
-          fetch("/anatomy/lungs.glb", { cache: "force-cache" }).catch(() => {});
+          fetch("/anatomy/atlas_heart.glb", { cache: "force-cache" }).catch(() => {});
+          fetch("/anatomy/atlas_lungs.glb", { cache: "force-cache" }).catch(() => {});
         }
       } catch {}
     };
@@ -144,7 +144,7 @@ export default function SoundsLabPage() {
                 Code Blue
               </div>
               <div className={`text-[10px] font-mono ${isLight ? "text-[#9f1239]" : "text-[#fb7185]"}`}>
-                codeblue-ecg&amp;sounds
+                codeblue-ecg
               </div>
             </div>
           </div>

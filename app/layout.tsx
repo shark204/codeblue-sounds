@@ -1,18 +1,18 @@
-﻿import type { Metadata } from "next";
+import type { Metadata } from "next";
 import Script from "next/script";
 import "./globals.css";
 import "./glass-theme.css";
 import SkyBackground from "@/components/SkyBackground";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://codeblue-sounds.vercel.app"),
-  title: "Code Blue — ECG & Sounds",
+  metadataBase: new URL("https://codeblue-ecg.vercel.app"),
+  title: "Code Blue — ECG",
   description: "Hybrid ECG Diagnostic Engine, Interactive 3D Heart Auscultation, Live ECG Rhythms, Murmurs, and Breath Sounds Lab.",
   openGraph: {
-    title: "Code Blue — ECG & Sounds",
+    title: "Code Blue — ECG",
     description: "Hybrid ECG Diagnostic Engine, Interactive 3D Heart Auscultation, Live ECG Rhythms, Murmurs, and Breath Sounds Lab.",
-    url: "https://codeblue-sounds.vercel.app",
-    siteName: "Code Blue — ECG & Sounds",
+    url: "https://codeblue-ecg.vercel.app",
+    siteName: "Code Blue — ECG",
     type: "website",
     images: [
       {
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Code Blue — ECG & Sounds",
+    title: "Code Blue — ECG",
     description: "Hybrid ECG Diagnostic Engine, Interactive 3D Heart Auscultation, Live ECG Rhythms, Murmurs, and Breath Sounds Lab.",
     images: ["/og-image.jpg"],
   },

@@ -574,11 +574,12 @@ export function EcgGradCamPanel({
 }) {
   const [openPearls, setOpenPearls] = useState<Record<string, boolean>>({});
   const intervalNotes = explainExtractedIntervals(measurements);
+  const narrowQrs = measurements?.qrs_ms != null && measurements.qrs_ms < 110;
   const pearls = getEducationalPearlsForFindings(
     extractedFindings && extractedFindings.length > 0
       ? extractedFindings
       : [{ code: primaryCode, label: primaryLabel }]
-  );
+  ).filter((p) => !(narrowQrs && (p.code === "RBBB" || p.code === "LBBB")));
   return (
     <div className={`rounded-2xl border p-3 space-y-2.5 ${cardCls}`}>
       <div className="flex flex-wrap items-center justify-between gap-1.5">

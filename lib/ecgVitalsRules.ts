@@ -50,6 +50,8 @@ export function evaluateVitalsContext(
 
   const isUnstableOrLowBp = f.hemodynamic_unstable || f.bp_status === "low";
   const isHighBp = f.bp_status === "high";
+  // High BP (hypertensive emergency) must never trigger contradictory hypotensive-shock cards
+  const isHypotensiveOrShock = !isHighBp && isUnstableOrLowBp;
   const isLowSpo2 = f.spo2_status === "low";
   const isFever = f.temp_status === "fever";
   const isHypothermia = f.temp_status === "hypothermia";
@@ -63,7 +65,7 @@ export function evaluateVitalsContext(
   // =========================================================================
   // A. MULTI-VITAL CRITICAL EMERGENCIES (2+ Abnormal Vitals Combined)
   // =========================================================================
-  if (isFever && isUnstableOrLowBp) {
+  if (isFever && isHypotensiveOrShock) {
     add({
       code: "SEPTIC_SHOCK_CARDIAC_STRESS",
       urgency: "CRITICAL",
@@ -76,7 +78,7 @@ export function evaluateVitalsContext(
     });
   }
 
-  if (isLowSpo2 && isUnstableOrLowBp) {
+  if (isLowSpo2 && isHypotensiveOrShock) {
     add({
       code: "MASSIVE_PE_OR_OBSTRUCTIVE_SHOCK",
       urgency: "CRITICAL",
@@ -138,7 +140,7 @@ export function evaluateVitalsContext(
         action_ar: "أعطِ أتروبين 1 مجم وريدياً وجهّز منظم ضربات خارجي فوري (Transcutaneous Pacing) خاصة في الإحصار عالي الدرجة/الكامل.",
       });
     }
-    if (hasIschemia) {
+    if (hasIschemia && isHypotensiveOrShock) {
       matchedLowBpSpecific = true;
       // Strict territory split: V4R / preload guidance applies ONLY to Inferior STEMI (NOT isolated Posterior STD, NOT Anterior/De Winter, NOT unspecified territory)
       const hasInferiorStemi =
@@ -183,7 +185,7 @@ export function evaluateVitalsContext(
         });
       }
     }
-    if (hasPericarditisOrLowVolt) {
+    if (hasPericarditisOrLowVolt && isHypotensiveOrShock) {
       matchedLowBpSpecific = true;
       add({
         code: "OBSTRUCTIVE_SHOCK_TAMPONADE",
@@ -196,7 +198,7 @@ export function evaluateVitalsContext(
         action_ar: "اعمل إيكو طوارئ فوري (POCUS) وجهّز لبزل التامور العاجل مع سوائل وريدية كجسر مؤقت.",
       });
     }
-    if (!matchedLowBpSpecific) {
+    if (!matchedLowBpSpecific && isHypotensiveOrShock) {
       add({
         code: "SHOCK_OR_HYPOTENSION_STANDALONE",
         urgency: "CRITICAL",

@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — Code Blue: ECG & Sounds",
-  description: "Privacy Policy and Medical Disclaimer for Code Blue: ECG & Sounds.",
+  title: "Privacy Policy — Code Blue ECG",
+  description: "Privacy Policy and Medical Disclaimer for Code Blue ECG.",
 };
 
 export default function PrivacyPolicyPage() {
@@ -13,7 +13,7 @@ export default function PrivacyPolicyPage() {
         <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-4">
           <div>
             <h1 className="text-2xl font-black text-white">Privacy Policy</h1>
-            <p className="text-xs text-rose-300 mt-1">Code Blue: ECG &amp; Sounds · Effective November 28, 2026</p>
+            <p className="text-xs text-rose-300 mt-1">Code Blue ECG · Effective November 28, 2026</p>
           </div>
           <Link href="/" className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-white/10">
             Back to App
@@ -41,7 +41,7 @@ export default function PrivacyPolicyPage() {
         <section className="space-y-2 text-sm leading-relaxed text-slate-200">
           <h2 className="text-base font-extrabold text-white">3. Medical Disclaimer</h2>
           <p>
-            Code Blue: ECG &amp; Sounds is intended strictly for medical education, training, and clinical reference for
+            Code Blue ECG is intended strictly for medical education, training, and clinical reference for
             healthcare students and professionals. It is not a certified medical device and must not be used as a
             substitute for independent clinical judgment or emergency care.
           </p>

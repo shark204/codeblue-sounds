@@ -1,5 +1,5 @@
 {
-  "name": "Code Blue: ECG & Sounds",
+  "name": "Code Blue ECG",
   "short_name": "Code Blue ECG",
   "description": "Medical education & clinical decision support for 12-lead ECG interpretation, heart murmurs, and breath sounds.",
   "start_url": "/",

@@ -591,6 +591,12 @@ def fastapi_app():
         m_pr = re.search(r"\b(?:PR|PQ)\s*(?:int(?:erval)?)?\s*[:=]?\s*(0\.\d{2,3}|\d{2,3})(?:\s*m?s)?\b", joined, re.I)
         if m_pr:
             out["pr_ms"] = _to_ms(m_pr.group(1), 70, 420)
+        elif re.search(r"\b(?:PR|PQ)\s*(?:int(?:erval)?)?\s*[:=]?\s*(?:-{2,}|\*{2,}|N/?A)\b", joined, re.I):
+            out["pr_absent"] = True
+        if re.search(r"\bright\s+axis\s+deviation\b", joined, re.I):
+            out["axis_hint"] = "RAD"
+        elif re.search(r"\bleft\s+axis\s+deviation\b", joined, re.I):
+            out["axis_hint"] = "LAD"
 
         m_qrs = re.search(r"\bQRSd?\s*(?:dur(?:ation)?)?[^\d]{0,14}(0\.\d{2,3}|\d{2,3})(?:\s*m?s)?\b", joined, re.I)
         if m_qrs:
@@ -610,13 +616,17 @@ def fastapi_app():
             if m_qtc:
                 out["qtc_ms"] = _to_ms(m_qtc.group(1), 260, 750)
 
-        m_prt = re.search(r"P[-/\s]?(?:R|QRS)[-/\s]?T\s*(?:axes?|axis)?[^\d*•-]{0,45}(?:\*|•|-?\d{1,3})\s*[/,\s]+(-?\d{1,3})\b", joined, re.I)
-        if m_prt and -180 <= int(m_prt.group(1)) <= 180:
-            out["axis_deg"] = int(m_prt.group(1))
+        def _parse_signed_deg(s: str) -> Optional[int]:
+            v = int(re.sub(r"\s+", "", s.replace("−", "-").replace("–", "-")))
+            return v if -180 <= v <= 180 else None
+
+        m_prt = re.search(r"P[-/\s]?(?:R|QRS)[-/\s]?T\s*(?:axes?|axis)?[^\d*•−–-]{0,45}(?:\*|•|-{2,}|[-−–]?\s*\d{1,3})\s*[/,\s]+([-−–]?\s*\d{1,3})\b", joined, re.I)
+        if m_prt:
+            out["axis_deg"] = _parse_signed_deg(m_prt.group(1))
         else:
-            m_ax = re.search(r"\b(?:QRS\s*)?axis\s*[:=]?\s*(-?\d{1,3})\b", joined, re.I)
-            if m_ax and -180 <= int(m_ax.group(1)) <= 180:
-                out["axis_deg"] = int(m_ax.group(1))
+            m_ax = re.search(r"\b(?:QRS\s*)?axis\s*[:=]?\s*([-−–]?\s*\d{1,3})\b", joined, re.I)
+            if m_ax:
+                out["axis_deg"] = _parse_signed_deg(m_ax.group(1))
         return out
 
     def run_mc_and_gradcam(img_bgr: np.ndarray, n_passes: int = 2) -> Tuple[np.ndarray, np.ndarray, str, str]:
@@ -932,13 +942,15 @@ def fastapi_app():
                 x_int, _ = normalize_ecg_to_clean_ink(img_bgr)
                 with torch.no_grad():
                     iv = MODEL_INT(x_int.unsqueeze(0).to(DEVICE)).cpu().numpy()[0]
-                has_af_afl = any(d.get("raw_class") in ("ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER") for d in ai_diagnoses)
+                has_af_afl = any(d.get("raw_class") in ("ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER") for d in ai_diagnoses) or bool(ocr_info.get("pr_absent"))
                 hr_v = int(round(max(25.0, min(250.0, float(iv[0]) * INT_SCALES[0]))))
                 pr_v = None if has_af_afl else int(round(max(60.0, min(420.0, float(iv[1]) * INT_SCALES[1]))))
                 qrs_v = int(round(max(50.0, min(240.0, float(iv[2]) * INT_SCALES[2]))))
                 qt_v = int(round(max(220.0, min(700.0, float(iv[3]) * INT_SCALES[3]))))
                 qtc_v = int(round(max(250.0, min(720.0, float(iv[4]) * INT_SCALES[4]))))
-                ax_v = int(round(_math.degrees(_math.atan2(float(iv[5]), float(iv[6])))))
+                ax_raw = int(round(_math.degrees(_math.atan2(float(iv[5]), float(iv[6])))))
+                ax_hint = ocr_info.get("axis_hint")
+                ax_v = None if ((ax_hint == "RAD" and ax_raw < 90) or (ax_hint == "LAD" and ax_raw > -30)) else ax_raw
                 ai_intervals = {"hr_bpm": hr_v, "pr_ms": pr_v, "qrs_ms": qrs_v, "qt_ms": qt_v, "qtc_ms": qtc_v, "axis_deg": ax_v}
             except Exception as _ie:
                 logger.warning(f"Interval regressor skipped: {_ie}")
