@@ -264,12 +264,12 @@ def fastapi_app():
     MODEL_SL = None
     SL_CLASSES: List[str] = []
     SL_PA, SL_PB, SL_THR = None, None, {}
-    SL_PATH = "/vol/outputs/ecg_single_lead_v1_256x768.pt"
+    SL_PATH = "/vol/outputs/ecg_single_lead_v2_256x768.pt" if os.path.exists("/vol/outputs/ecg_single_lead_v2_256x768.pt") else "/vol/outputs/ecg_single_lead_v1_256x768.pt"
     if os.path.exists(SL_PATH):
         ck_sl = torch.load(SL_PATH, map_location=DEVICE, weights_only=False)
         SL_CLASSES = list(ck_sl["classes"])
         MODEL_SL = timm.create_model(ck_sl.get("arch", "tf_efficientnetv2_s.in21k_ft_in1k"), pretrained=False, num_classes=len(SL_CLASSES), drop_rate=0.2).to(DEVICE)
-        MODEL_SL.load_state_dict(ck_sl["state_dict"])
+        MODEL_SL.load_state_dict(ck_sl.get("state_dict") or ck_sl["model_state"])
         MODEL_SL.eval()
         SL_PA = np.array(ck_sl["platt_a"], dtype=np.float32)
         SL_PB = np.array(ck_sl["platt_b"], dtype=np.float32)
@@ -391,7 +391,7 @@ def fastapi_app():
         if strong_bands == 0 and max_bp < 0.008:
             return False, "incomplete_or_non_ecg_layout", "12_lead"
         # Non-interference guardrails: portrait A4 scans (aspect < 1.15) or >=3 strong bands always stay 12_lead
-        if aspect >= 1.15 and strong_bands <= 2 and (trace_row_peaks <= 1 or strong_bands <= 1 or (trace_row_peaks <= 2 and aspect >= 2.2)):
+        if aspect >= 1.15 and (trace_row_peaks == 1 or (strong_bands <= 2 and (trace_row_peaks == 0 or strong_bands <= 1 or (trace_row_peaks <= 2 and aspect >= 2.2)))):
             return True, None, "single_lead"
         return True, None, "12_lead"
 
@@ -740,8 +740,16 @@ def fastapi_app():
         }
 
     def analyze_single_lead_deep(img_bgr: np.ndarray, t0: float, ocr_info: Dict[str, Any]) -> Dict[str, Any]:
-        """Dedicated 14-class EfficientNetV2-S Single-Lead Educational Classifier + Real Grad-CAM."""
+        """Dedicated Single-Lead Educational Classifier (v2/v1) + Aspect-Preserving Pad + Real Grad-CAM."""
         img_bgr = _crop_single_lead_roi(img_bgr)
+        sh, sw = img_bgr.shape[:2]
+        if (float(sw) / float(max(1, sh))) < 2.2:
+            nw = min(768, max(160, int(round(256 * (float(sw) / float(max(1, sh))) * 1.05))))
+            rs = cv2.resize(img_bgr, (nw, 256), interpolation=cv2.INTER_AREA)
+            pad_bgr = np.full((256, 768, 3), 255, dtype=np.uint8)
+            x0 = (768 - nw) // 2
+            pad_bgr[:, x0:x0 + nw] = rs
+            img_bgr = pad_bgr
         x_sl, _ = normalize_ecg_to_clean_ink(img_bgr, (256, 768))
         xb = x_sl.unsqueeze(0).to(DEVICE)
         feats, grads = {}, {}
@@ -773,19 +781,42 @@ def fastapi_app():
             "SINUS_BRADYCARDIA": "BRADYCARDIA", "ATRIAL_FIBRILLATION": "ATRIAL_FIBRILLATION",
             "ATRIAL_FLUTTER": "ATRIAL_FLUTTER", "SVT_TACHYCARDIA": "SVT_NARROW",
             "FIRST_DEGREE_AV_BLOCK": "FIRST_DEGREE_AV_BLOCK", "HIGH_GRADE_AV_BLOCK": "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+            "MOBITZ_TYPE_1_WENCKEBACH": "MOBITZ_TYPE_1_WENCKEBACH", "MOBITZ_TYPE_2_AV_BLOCK": "MOBITZ_TYPE_2_AV_BLOCK",
+            "THIRD_DEGREE_COMPLETE_AV_BLOCK": "THIRD_DEGREE_COMPLETE_AV_BLOCK",
             "RBBB": "RBBB", "LBBB": "LBBB", "LVH_RVH": "LVH",
-            "STEMI_ST_ELEVATION": "STEMI", "ISCHEMIA_ST_T_CHANGES": "NSTEMI_ISCHEMIA", "WPW_OR_PVC_ECTOPY": "WPW_PATTERN",
+            "STEMI_ST_ELEVATION": "STEMI", "ISCHEMIA_ST_T_CHANGES": "NSTEMI_ISCHEMIA",
+            "WPW_OR_PVC_ECTOPY": "WPW_PATTERN", "WPW_PREEXCITATION": "WPW_PATTERN",
+            "PVC_VENTRICULAR_ECTOPY": "PVC_VENTRICULAR_ECTOPY", "PAC_ATRIAL_ECTOPY": "PAC_ATRIAL_ECTOPY",
+            "JUNCTIONAL_RHYTHM": "JUNCTIONAL_RHYTHM", "PACED_RHYTHM": "PACEMAKER_RHYTHM",
+            "VT_VF_TORSADES": "VT_MONOMORPHIC", "VT_MONOMORPHIC": "VT_MONOMORPHIC",
+            "TORSADES_OR_VF": "VF_OR_POLYMORPHIC_VT", "LONG_QT_SYNDROME": "LONG_QT",
+            "ASYSTOLE_OR_SINUS_ARREST": "ASYSTOLE_OR_SINUS_ARREST",
         }
         sl_pretty = {
-            "SINUS_TACHYCARDIA": "Sinus Tachycardia", "STEMI_ST_ELEVATION": "ST-Elevation Pattern (STEMI / Territory)",
-            "ISCHEMIA_ST_T_CHANGES": "ST-T Ischemic Changes (NSTEMI / Wellens / De Winter)", "WPW_OR_PVC_ECTOPY": "WPW / Ventricular Ectopy (PVC)",
+            "SINUS_TACHYCARDIA": "Sinus Tachycardia",
+            "MOBITZ_TYPE_1_WENCKEBACH": "2nd-Degree AV Block — Mobitz Type I (Wenckebach)",
+            "MOBITZ_TYPE_2_AV_BLOCK": "2nd-Degree AV Block — Mobitz Type II",
+            "THIRD_DEGREE_COMPLETE_AV_BLOCK": "3rd-Degree (Complete) AV Block",
+            "STEMI_ST_ELEVATION": "ST-Elevation Pattern (Requires 12-Lead Confirmation)",
+            "ISCHEMIA_ST_T_CHANGES": "ST-T Ischemic Changes (NSTEMI / Wellens / De Winter)",
+            "WPW_OR_PVC_ECTOPY": "WPW / Ventricular Ectopy (PVC)",
+            "WPW_PREEXCITATION": "Wolff-Parkinson-White (WPW) Pre-excitation",
+            "PVC_VENTRICULAR_ECTOPY": "Premature Ventricular Contractions (PVCs / Ectopy)",
+            "PAC_ATRIAL_ECTOPY": "Premature Atrial Contractions (PACs)",
+            "JUNCTIONAL_RHYTHM": "Junctional Escape Rhythm",
+            "PACED_RHYTHM": "Paced Rhythm (Pacemaker Spikes)",
+            "VT_VF_TORSADES": "Ventricular Tachycardia / Torsades / VF",
+            "VT_MONOMORPHIC": "Monomorphic Ventricular Tachycardia (VT)",
+            "TORSADES_OR_VF": "Torsades de Pointes / Ventricular Fibrillation (VF)",
+            "LONG_QT_SYNDROME": "Prolonged QT Interval (Long QT)",
+            "ASYSTOLE_OR_SINUS_ARREST": "Sinus Arrest / Pause or Asystole",
         }
-        # Single-lead physiology & accuracy calibration:
-        # Rhythm/conduction classes have 0.94-0.998 AUROC on 1 lead, while morphological STEMI/LVH on 1 lead
-        # is prone to secondary discordant ST-elevation false positives during LBBB or ventricular escape (AVB).
         rhythm_priority = {
-            "HIGH_GRADE_AV_BLOCK", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER",
-            "SVT_TACHYCARDIA", "FIRST_DEGREE_AV_BLOCK", "SINUS_TACHYCARDIA", "SINUS_BRADYCARDIA",
+            "ASYSTOLE_OR_SINUS_ARREST", "TORSADES_OR_VF", "VT_MONOMORPHIC", "VT_VF_TORSADES",
+            "THIRD_DEGREE_COMPLETE_AV_BLOCK", "MOBITZ_TYPE_2_AV_BLOCK", "MOBITZ_TYPE_1_WENCKEBACH",
+            "HIGH_GRADE_AV_BLOCK", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA",
+            "PACED_RHYTHM", "JUNCTIONAL_RHYTHM", "FIRST_DEGREE_AV_BLOCK", "PVC_VENTRICULAR_ECTOPY",
+            "PAC_ATRIAL_ECTOPY", "SINUS_TACHYCARDIA", "SINUS_BRADYCARDIA",
         }
         passed = []
         for idx, cname in enumerate(SL_CLASSES):
@@ -801,7 +832,7 @@ def fastapi_app():
         passed.sort(key=lambda z: z[0], reverse=True)
         passed_names = {c for _, c in passed}
         # Suppress secondary discordant ST-elevation when LBBB or High-Grade AV Block (wide escape) is detected
-        if ("LBBB" in passed_names or "HIGH_GRADE_AV_BLOCK" in passed_names) and len(passed) > 1:
+        if ({"LBBB", "HIGH_GRADE_AV_BLOCK", "THIRD_DEGREE_COMPLETE_AV_BLOCK", "PACED_RHYTHM", "VT_MONOMORPHIC"} & passed_names) and len(passed) > 1:
             top_c = passed[0][1]
             if top_c != "STEMI_ST_ELEVATION":
                 passed = [(p, c) for p, c in passed if c != "STEMI_ST_ELEVATION"]
@@ -856,7 +887,7 @@ def fastapi_app():
                 "lead_reversal_prob": 0.0, "lead_reversal_alert": False,
             }
         ocr_info = extract_header_ocr(pil_img, extra_pdf_text=pdf_text)
-        if layout_hint == "single_lead" or layout_mode == "single_lead":
+        if layout_hint == "single_lead" or (layout_hint != "12_lead" and layout_mode == "single_lead"):
             if MODEL_SL is not None:
                 return analyze_single_lead_deep(img_bgr, t0, ocr_info)
             return analyze_single_lead_strip(img_bgr, t0, ocr_info)

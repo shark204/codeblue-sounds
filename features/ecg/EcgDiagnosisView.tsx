@@ -6,6 +6,8 @@ import {
   AlertOctagon,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   Loader2,
   Flame, GraduationCap,
@@ -570,6 +572,7 @@ export function EcgGradCamPanel({
   measurements?: ExtractedMeasurementsInput | null;
   isSingleLead?: boolean;
 }) {
+  const [openPearls, setOpenPearls] = useState<Record<string, boolean>>({});
   const intervalNotes = explainExtractedIntervals(measurements);
   const pearls = getEducationalPearlsForFindings(
     extractedFindings && extractedFindings.length > 0
@@ -610,51 +613,55 @@ export function EcgGradCamPanel({
         </p>
       )}
 
-      {(pearls.length > 0 || intervalNotes.length > 0) && (() => {
-        const synthesis = buildClinicalSynthesis(pearls, intervalNotes, Boolean(isSingleLead), isAr);
-        return (
-          <div className="space-y-2">
-            {intervalNotes.length > 0 && (
-              <div className={`rounded-xl border p-3 space-y-1.5 ${isLight ? "bg-slate-50/90 border-slate-200 text-slate-800" : "bg-slate-900/55 border-white/10 text-slate-100"}`}>
-                <div className="text-[11px] font-black text-cyan-400">
-                  {isAr ? "شرح القياسات المستخرجة من الصورة" : "Extracted ECG Measurements Explained"}
-                </div>
-                <ul className="space-y-1 text-[11px] leading-snug">
-                  {intervalNotes.map((n) => (
-                    <li key={n.label}>
-                      <strong className="font-mono text-cyan-300">{n.label} ({n.value}): </strong>
-                      <span className="opacity-90">{isAr ? n.note_ar : n.note_en}</span>
-                    </li>
-                  ))}
-                </ul>
+      {(pearls.length > 0 || intervalNotes.length > 0) && (
+        <div className="space-y-2">
+          {intervalNotes.length > 0 && (
+            <div className={`rounded-xl border p-3 space-y-1.5 ${isLight ? "bg-slate-50/90 border-slate-200 text-slate-800" : "bg-slate-900/55 border-white/10 text-slate-100"}`}>
+              <div className="text-[11px] font-black text-cyan-400">
+                {isAr ? "شرح القياسات المستخرجة من الصورة" : "Extracted ECG Measurements Explained"}
               </div>
-            )}
-            {pearls.map((pearl) => (
-              <div key={pearl.code} className={`rounded-xl border p-3 space-y-1.5 ${isLight ? "bg-indigo-50/85 border-indigo-200 text-slate-800" : "bg-indigo-950/35 border-indigo-400/30 text-slate-100"}`}>
-                <div className="flex items-center gap-1.5 text-xs font-black text-indigo-400">
-                  <GraduationCap className="w-4 h-4 shrink-0" />
-                  <span>{isAr ? pearl.title_ar : pearl.title_en}</span>
-                </div>
-                  <p className={`text-[11.5px] leading-relaxed ${isLight ? "text-slate-700" : "text-slate-200"}`}>
-                  {isSingleLead
-                    ? (isAr ? pearl.simple_ar : pearl.simple_en)
-                    : (isAr ? pearl.explanation_ar : pearl.explanation_en)}
-                </p>
-                <ul className="space-y-1 ps-4 list-disc text-[11px] leading-snug opacity-95">
-                  {(isAr ? pearl.key_criteria_ar : pearl.key_criteria_en).map((c, idx) => (
-                    <li key={idx}>{c}</li>
-                  ))}
-                </ul>
+              <ul className="space-y-1 text-[11px] leading-snug">
+                {intervalNotes.map((n) => (
+                  <li key={n.label}>
+                    <strong className="font-mono text-cyan-300">{n.label} ({n.value}): </strong>
+                    <span className="opacity-90">{isAr ? n.note_ar : n.note_en}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {pearls.map((pearl) => {
+            const isOpen = Boolean(openPearls[pearl.code]);
+            return (
+              <div key={pearl.code} className={`rounded-xl border overflow-hidden ${isLight ? "bg-indigo-50/80 border-indigo-200 text-slate-800" : "bg-indigo-950/30 border-indigo-400/25 text-slate-100"}`}>
+                <button
+                  type="button"
+                  onClick={() => setOpenPearls((prev) => ({ ...prev, [pearl.code]: !prev[pearl.code] }))}
+                  className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-start cursor-pointer hover:bg-white/5 transition"
+                >
+                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-indigo-400">
+                    <GraduationCap className="w-4 h-4 shrink-0" />
+                    <span>{isAr ? pearl.title_ar : pearl.title_en}</span>
+                  </span>
+                  {isOpen ? <ChevronUp className="w-4 h-4 text-indigo-300 shrink-0" /> : <ChevronDown className="w-4 h-4 text-indigo-300 shrink-0" />}
+                </button>
+                {isOpen && (
+                  <div className="px-3 pb-3 pt-1 space-y-1.5 border-t border-white/10">
+                    <p className={`text-[11.5px] leading-relaxed ${isLight ? "text-slate-700" : "text-slate-200"}`}>
+                      {isSingleLead ? (isAr ? pearl.simple_ar : pearl.simple_en) : (isAr ? pearl.explanation_ar : pearl.explanation_en)}
+                    </p>
+                    <ul className="space-y-1 ps-4 list-disc text-[11px] leading-snug opacity-95">
+                      {(isAr ? pearl.key_criteria_ar : pearl.key_criteria_en).map((c, idx) => (
+                        <li key={idx}>{c}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
-            ))}
-            {synthesis && (
-              <div className={`rounded-xl border p-3 text-[11.5px] leading-relaxed font-medium ${isLight ? "bg-emerald-50/85 border-emerald-200 text-emerald-950" : "bg-emerald-950/30 border-emerald-400/30 text-emerald-100"}`}>
-                {synthesis}
-              </div>
-            )}
-          </div>
-        );
-      })()}
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
