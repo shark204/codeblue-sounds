@@ -1,11 +1,13 @@
 "use client";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
-  ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, HeartPulse, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, ZoomIn, ZoomOut } from "lucide-react";
+  ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, HeartPulse, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, ZoomIn, ZoomOut, Crop, Columns2, X } from "lucide-react";
 import { INITIAL_WIZARD_FEATURES, WizardFeatures, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
 import { EcgResultsPanel, EcgGradCamPanel } from "@/features/ecg/EcgDiagnosisView";
 import { EcgSmartCameraModal } from "@/features/ecg/EcgSmartCameraModal";
+import { EcgQuickCropModal } from "@/features/ecg/EcgQuickCropModal";
+import { EcgCompareModal } from "@/features/ecg/EcgCompareModal";
 import { EcgSmartConfirmCard, getRelevantWizardSteps, getSmartConfirmGroup } from "@/features/ecg/EcgSmartConfirmCard";
 import { makeProvenanced } from "@/lib/ecgMeasurementUncertainty";
 import { useAtlasLocale } from "@/lib/atlasI18n";
@@ -55,12 +57,12 @@ export function EcgDiagnosticStudio() {
   const [zoom, setZoom] = useState<number>(1);
   const [highContrast, setHighContrast] = useState<boolean>(false);
   const [gradcamUrl, setGradcamUrl] = useState<string | null>(null);
-  const [gradcamFocusRegion, setGradcamFocusRegion] = useState<string | null>(null); const [layoutMode, setLayoutMode] = useState<"12_lead" | "single_lead">("12_lead"); const [inputLeadMode, setInputLeadMode] = useState<"multi_lead" | "single_lead">("multi_lead");
+  const [gradcamFocusRegion, setGradcamFocusRegion] = useState<string | null>(null); const [layoutMode, setLayoutMode] = useState<"12_lead" | "single_lead">("12_lead"); const [showLeadRuleToast, setShowLeadRuleToast] = useState(true);
   const [measurementSource, setMeasurementSource] = useState<"device_ocr" | "auto_waveform" | "manual" | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [pasteMenu, setPasteMenu] = useState<{ x: number; y: number } | null>(null);
   const [pasteHint, setPasteHint] = useState<string | null>(null);
-  const [cameraOpen, setCameraOpen] = useState<boolean>(false);
+  const [cameraOpen, setCameraOpen] = useState<boolean>(false); const [cropOpen, setCropOpen] = useState(false); const [compareOpen, setCompareOpen] = useState(false);
   const handlePasteFromClipboard = async () => {
     setPasteMenu(null);
     setPasteHint(null);
@@ -133,7 +135,7 @@ export function EcgDiagnosticStudio() {
       try {
         const blob = rawFile ?? (await dataUrlToBlob(dataUrl));
         const fd = new FormData();
-        fd.append("file", blob, rawFile?.name || "ecg.png"); fd.append("layout_hint", inputLeadMode === "single_lead" ? "single_lead" : "auto");
+        fd.append("file", blob, rawFile?.name || "ecg.png"); fd.append("layout_hint", "auto");
         const resp = await fetch(ECG_ANALYZE_ENDPOINT, {
           method: "POST",
           body: fd,
@@ -162,7 +164,7 @@ export function EcgDiagnosticStudio() {
             if (typeof j.gradcam_focus_region === "string") {
               setGradcamFocusRegion(j.gradcam_focus_region);
             }
-            const isSingle = j.layout_mode === "single_lead" || inputLeadMode === "single_lead"; setLayoutMode(isSingle ? "single_lead" : "12_lead"); if (isSingle) { setShowResults(true); } setBackendSource("modal-ai");
+            const isSingle = j.layout_mode === "single_lead"; setLayoutMode(isSingle ? "single_lead" : "12_lead"); if (isSingle) { setShowResults(true); } setBackendSource("modal-ai");
             setRemoteAnalysis({
               hr_bpm: bm.hr_bpm ?? null,
               pr_ms: bm.pr_ms ?? null,
@@ -440,18 +442,11 @@ export function EcgDiagnosticStudio() {
                     <button type="button" onClick={() => setZoom((z) => Math.min(3, Number((z + 0.5).toFixed(1))))} className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 cursor-pointer">
                       <ZoomIn className="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" onClick={() => setHighContrast((v) => !v)} className={`p-1.5 rounded-lg cursor-pointer ${highContrast ? "bg-cyan-500/30 text-cyan-200" : "bg-slate-800/80 text-slate-300"}`}>
-                      <Eye className="w-3.5 h-3.5" />
-                    </button>
+                    <button type="button" onClick={() => setHighContrast((v) => !v)} className={`p-1.5 rounded-lg cursor-pointer ${highContrast ? "bg-cyan-500/30 text-cyan-200" : "bg-slate-800/80 text-slate-300"}`} title={isAr ? "تباين عالٍ" : "High Contrast"}><Eye className="w-3.5 h-3.5" /></button>
+                    <button type="button" onClick={() => setCropOpen(true)} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/40 text-[10px] font-bold cursor-pointer" title={isAr ? "قصّ الصورة" : "Crop ECG"}><Crop className="w-3 h-3" /><span>{isAr ? "قصّ" : "Crop"}</span></button>
+                    <button type="button" onClick={() => setCompareOpen(true)} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 text-[10px] font-bold cursor-pointer" title={isAr ? "مقارنة بتخطيط قديم" : "Compare Prior ECG"}><Columns2 className="w-3 h-3" /><span>{isAr ? "مقارنة" : "Compare"}</span></button>
                   </div>
                 )}
-              </div>
-              <div className={`rounded-xl border p-2.5 space-y-2 text-[11px] ${isLight ? "bg-slate-50/90 border-slate-200 text-slate-700" : "bg-slate-900/60 border-white/10 text-slate-300"}`}>
-                <div className="font-bold">{isAr ? "قاعدة الإدخال: للتشخيص السريري أدخل تخطيط 12-Lead كامل أو مجموعات ليدز معاً (مثل V1–V4 أمامي، II/III/aVF سفلي، I/aVL/V5–V6 جانبي)." : "Input Rule: For clinical diagnosis, upload a full 12-lead ECG or grouped leads (e.g., V1–V4 anterior, II/III/aVF inferior, I/aVL/V5–V6 lateral)."}</div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button type="button" onClick={() => setInputLeadMode("multi_lead")} className={`px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer transition ${inputLeadMode === "multi_lead" ? "bg-emerald-500/20 border-emerald-400 text-emerald-300" : "border-white/15 opacity-75 hover:opacity-100"}`}>{isAr ? "12-Lead / مجموعات ليدز (تشخيصي)" : "12-Lead / Lead Groups (Clinical)"}</button>
-                  <button type="button" onClick={() => setInputLeadMode("single_lead")} className={`px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer transition ${inputLeadMode === "single_lead" ? "bg-cyan-500/20 border-cyan-400 text-cyan-200" : "border-white/15 opacity-75 hover:opacity-100"}`}>{isAr ? "ليد واحد (تعليمي — ليس تشخيصياً)" : "Single Lead (Educational — Not Diagnostic)"}</button>
-                </div>
               </div>
               {activeImage ? (
                 <div className="space-y-2">
@@ -952,21 +947,30 @@ export function EcgDiagnosticStudio() {
         </div>
 
       </div>
-      <EcgSmartCameraModal
-        isOpen={cameraOpen}
-        isAr={isAr}
-        onClose={() => setCameraOpen(false)}
-        onCapture={(file) => {
-          const dt = new DataTransfer();
-          dt.items.add(file);
-          addFiles(dt.files);
-        }}
-      />
+      <EcgSmartCameraModal isOpen={cameraOpen} isAr={isAr} onClose={() => setCameraOpen(false)} onCapture={(file) => { const dt = new DataTransfer(); dt.items.add(file); addFiles(dt.files); }} />
+      {activeImage && <EcgQuickCropModal isOpen={cropOpen} isAr={isAr} imageDataUrl={activeImage.dataUrl} onClose={() => setCropOpen(false)} onApplyCrop={(url, file) => { setImages((prev) => prev.map((im, i) => (i === activeImgIdx ? { ...im, dataUrl: url, name: file.name } : im))); void runImageExtraction(url, file); }} />}
+      {activeImage && <EcgCompareModal isOpen={compareOpen} isAr={isAr} currentImageUrl={activeImage.dataUrl} onClose={() => setCompareOpen(false)} />}
       {activeImage && !showResults && !cardsInView && !cameraOpen && layoutMode !== "single_lead" && (
         <button type="button" onClick={() => cardsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} className={`lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 min-h-[44px] px-5 py-2.5 rounded-full border text-xs font-extrabold flex items-center justify-center gap-2 whitespace-nowrap shadow-2xl backdrop-blur-xl cursor-pointer transition active:scale-95 ${isLight ? "border-cyan-600 bg-cyan-600/95 hover:bg-cyan-700 text-white shadow-cyan-900/25" : "border-cyan-400/60 bg-slate-900/90 hover:bg-slate-800/95 text-cyan-100 shadow-cyan-950/60"}`}>
           <ArrowDown className="w-4 h-4 animate-bounce shrink-0" />
           <span>{isAr ? `انتقل للبطاقة ${step} (${step === 1 ? "العلامات الحيوية" : step === 2 ? "الأعراض" : "المتابعة السريرية"})` : `Go to Card ${step} (${step === 1 ? "Vitals" : step === 2 ? "Symptoms" : "Clinical Follow-up"})`}</span>
         </button>
+      )}
+      {showLeadRuleToast && !activeImage && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 w-[92%] max-w-xl z-50 rounded-2xl border border-rose-300/30 bg-[#3a0d1c]/92 px-4 py-2.5 text-[11px] leading-relaxed text-rose-100/90 shadow-xl backdrop-blur-xl flex items-start gap-2.5">
+          <div className="space-y-1.5 flex-1 text-center">
+            <div className="font-bold text-rose-200/95 text-xs">{isAr ? "إرشاد الإدخال التلقائي للتخطيط" : "Auto-Detection ECG Input Notice"}</div>
+            <div className="text-rose-100/80">{isAr ? "للتشخيص السريري أدخل تخطيط 12-Lead كامل أو مجموعات الليدز التالية معاً:" : "For clinical diagnosis, provide a full 12-lead ECG or grouped leads together:"}</div>
+            <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5 text-[10px] font-semibold">
+              <span className="px-2 py-0.5 rounded-md border border-rose-300/35 bg-rose-400/15 text-rose-100/90">{isAr ? "12-Lead كامل (تشخيصي)" : "Full 12-Lead (Clinical)"}</span>
+              <span className="px-2 py-0.5 rounded-md border border-sky-300/30 bg-sky-400/12 text-sky-200/90">{isAr ? "الأمامي: V1–V4" : "Anterior: V1–V4"}</span>
+              <span className="px-2 py-0.5 rounded-md border border-amber-300/30 bg-amber-400/12 text-amber-200/90">{isAr ? "السفلي: II, III, aVF" : "Inferior: II, III, aVF"}</span>
+              <span className="px-2 py-0.5 rounded-md border border-emerald-300/30 bg-emerald-400/12 text-emerald-200/90">{isAr ? "الجانبي: I, aVL, V5–V6" : "Lateral: I, aVL, V5–V6"}</span>
+              <span className="px-2 py-0.5 rounded-md border border-violet-300/30 bg-violet-400/12 text-violet-200/90">{isAr ? "ليد واحد: تعليمي فقط" : "Single-Lead: Educational Only"}</span>
+            </div>
+          </div>
+          <button type="button" onClick={() => setShowLeadRuleToast(false)} className="p-1 rounded-lg hover:bg-white/10 text-rose-200/75 hover:text-rose-100 cursor-pointer shrink-0"><X className="w-3.5 h-3.5" /></button>
+        </div>
       )}
       {pasteHint && (
         <div className="fixed bottom-5 end-5 z-50 rounded-xl border border-amber-400/50 bg-slate-950/95 px-4 py-2.5 text-xs font-bold text-amber-200 shadow-2xl backdrop-blur-md">

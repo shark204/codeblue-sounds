@@ -201,9 +201,10 @@ def fastapi_app():
             }
     MODEL_CNX = None
     CNX_PA, CNX_PB = None, None
+    CNX_V22_PATH = "/vol/outputs/ecg_convnext_small_v22_cal_512x768.pt"
     CNX_V21_PATH = "/vol/outputs/ecg_convnext_small_v21_realphoto_512x768.pt"
     CNX_V20_PATH = "/vol/outputs/ecg_convnext_small_v20_512x768.pt"
-    CNX_PATH = CNX_V21_PATH if os.path.exists(CNX_V21_PATH) else CNX_V20_PATH
+    CNX_PATH = CNX_V22_PATH if os.path.exists(CNX_V22_PATH) else (CNX_V21_PATH if os.path.exists(CNX_V21_PATH) else CNX_V20_PATH)
     if MODEL_EFF is not None and os.path.exists(CNX_PATH):
         ckpt_cnx = torch.load(CNX_PATH, map_location=DEVICE, weights_only=False)
         MODEL_CNX = timm.create_model(
@@ -216,7 +217,7 @@ def fastapi_app():
         MODEL_CNX.eval()
         CNX_PA = np.array(ckpt_cnx["platt_a"], dtype=np.float32)
         CNX_PB = np.array(ckpt_cnx["platt_b"], dtype=np.float32)
-        cnx_tag = "v21real" if CNX_PATH == CNX_V21_PATH else "v20"
+        cnx_tag = "v22cal" if CNX_PATH == CNX_V22_PATH else ("v21real" if CNX_PATH == CNX_V21_PATH else "v20")
         MODEL_DESC = f"ens3_{cnx_tag}_convnext50m(0.50)+effnetv2s_v18(0.35)+densenet121_v6real(0.15)"
     DN_IDX = [DN_CLASSES.index(c) if c in DN_CLASSES else -1 for c in CLASSES]
     DN_TEMP = max(1.0, float(ckpt.get("calib_temp", 1.1721)))

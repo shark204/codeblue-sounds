@@ -9,6 +9,8 @@ import { useHeartStore } from "@/stores/heartStore";
 import { useSceneStore } from "@/stores/sceneStore";
 
 import { EcgStrip, HEART_TRACE } from "./EcgStrip";
+import { LivePhonoSyncBar, pushPhonoEvent } from "./LivePhonoSyncBar";
+import { OsceAuscultationModal } from "./OsceAuscultationModal";
 import {
   playDub,
   playExtra,
@@ -179,6 +181,7 @@ export function HeartControls({ onClose }: { onClose?: () => void } = {}) {
   const hideAllSystems = useSceneStore((s) => s.hideAllSystems);
 
   const [panelMinimized, setPanelMinimized] = useState(false);
+  const [osceOpen, setOsceOpen] = useState(false);
 
   useEffect(() => {
     if (enabled) {
@@ -229,21 +232,27 @@ export function HeartControls({ onClose }: { onClose?: () => void } = {}) {
       HEART_TRACE.player = playerRef.current;
       HEART_TRACE.now = nowSec;
       HEART_TRACE.clock.push(nowSec, after);
-      if (hState.sound && before > 0.02) {
+      if (before > 0.02) {
         if (hState.rhythm === "ventricular_fibrillation") {
-          stopAsystoleTone();
           if (nowSec - lastVfRef.current >= 0.13) {
-            lastVfRef.current = nowSec;
-            playVentricularFibrillationTick(0.85);
+            pushPhonoEvent("vf", 0.9);
+            if (hState.sound) {
+              stopAsystoleTone();
+              lastVfRef.current = nowSec;
+              playVentricularFibrillationTick(0.85);
+            } else {
+              lastVfRef.current = nowSec;
+            }
           }
         } else if (hState.rhythm === "asystole") {
-          startAsystoleTone();
+          if (hState.sound) startAsystoleTone();
+          else stopAsystoleTone();
         } else {
+          for (const level of beat.lub) { pushPhonoEvent("s1", level); if (hState.sound) playLub(level); }
+          for (const level of beat.dub) { pushPhonoEvent("s2", level); if (hState.sound) playDub(level); }
+          for (const murmur of beat.murmurs) { pushPhonoEvent("murmur", 0.9); if (hState.sound) playMurmur(murmur); }
+          for (const kind of beat.extras) { pushPhonoEvent("extra", 0.8); if (hState.sound) playExtra(kind); }
           stopAsystoleTone();
-          for (const level of beat.lub) playLub(level);
-          for (const level of beat.dub) playDub(level);
-          for (const murmur of beat.murmurs) playMurmur(murmur);
-          for (const kind of beat.extras) playExtra(kind);
         }
       } else {
         stopAsystoleTone();
@@ -335,6 +344,7 @@ export function HeartControls({ onClose }: { onClose?: () => void } = {}) {
 
           <div className="my-2 rounded-xl border border-[#26324d] bg-[#0b1120] p-1.5">
             <EcgStrip />
+            <LivePhonoSyncBar isAr={isAr} soundOn={sound} rhythmId={rhythmId} />
           </div>
 
           {breathing && (
@@ -369,6 +379,13 @@ export function HeartControls({ onClose }: { onClose?: () => void } = {}) {
                 <span>{at("تشغيل أصوات القلب والنفخات (S1/S2 & Murmurs)", "Play Heart Sounds (S1/S2 & Murmurs)")}</span>
               </>
             )}
+          </button>
+          <button
+            type="button"
+            onClick={() => { setSound(false); setOsceOpen(true); }}
+            className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-cyan-400/50 bg-cyan-500/15 px-3 py-1.5 text-[10.5px] font-black text-cyan-200 hover:bg-cyan-500/25 transition cursor-pointer"
+          >
+            <span>{at("🩺 امتحان OSCE المجهول للتسمّع (اختبر نفسك)", "🩺 Blind Auscultation OSCE Exam")}</span>
           </button>
 
           {/* Direct Complete List of all 8 Heart Rhythms & Valvular Murmurs */}
@@ -487,6 +504,7 @@ export function HeartControls({ onClose }: { onClose?: () => void } = {}) {
           </div>
         </div>
       )}
+      <OsceAuscultationModal isOpen={osceOpen} isAr={isAr} onClose={() => setOsceOpen(false)} />
     </div>
   );
 }

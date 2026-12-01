@@ -148,6 +148,7 @@ function StandaloneAudioAndMotionDriver({ mode }: { mode: "heart" | "breath" }) 
 function SpecimenMesh({ url, mode }: { url: string; mode: "heart" | "breath" }) {
   const { scene } = useGLTF(url);
   const groupRef = useRef<THREE.Group>(null);
+  const smoothFillRef = useRef(0);
 
   // Clone once and auto-center/normalize scale so both heart.glb and lungs.glb frame cleanly at origin
   const normalized = useMemo(() => {
@@ -164,7 +165,7 @@ function SpecimenMesh({ url, mode }: { url: string; mode: "heart" | "breath" }) 
     return clone;
   }, [scene, mode]);
 
-  useFrame((state) => {
+  useFrame((state, rawDelta) => {
     if (!groupRef.current) return;
 
     if (mode === "heart") {
@@ -197,11 +198,17 @@ function SpecimenMesh({ url, mode }: { url: string; mode: "heart" | "breath" }) 
       const sz = 1 - vNorm * 0.055 + aNorm * 0.016 + thrill;
       groupRef.current.scale.set(sx, sy, sz);
     } else {
-      const fill = Math.max(0, Math.min(1.5, BREATH_NOW.fill || 0));
-      const expX = 1 + fill * 0.072;
-      const expY = 1 + fill * 0.038;
-      const expZ = 1 + fill * 0.062;
+      const dt = Math.min(rawDelta, 0.05);
+      const targetFill = Math.max(0, Math.min(1.35, BREATH_NOW.fill || 0));
+      // Smooth damped interpolation eliminates abrupt snapping & phase jitter across patterns
+      smoothFillRef.current += (targetFill - smoothFillRef.current) * Math.min(1, dt * 6.5);
+      const f = smoothFillRef.current;
+      // Anatomically coordinated expansion: lateral ribcage + anterior-posterior + downward diaphragmatic descent (apex stays anchored)
+      const expX = 1 + f * 0.068;
+      const expY = 1 + f * 0.048;
+      const expZ = 1 + f * 0.058;
       groupRef.current.scale.set(expX, expY, expZ);
+      groupRef.current.position.y = -f * 0.045;
     }
   });
 
