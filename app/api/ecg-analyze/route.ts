@@ -20,6 +20,8 @@ export async function POST(req: NextRequest) {
     const outForm = new FormData();
     const fileName = (file as File).name || "ecg.png";
     outForm.append("file", file, fileName);
+    const layoutHint = form.get("layout_hint");
+    if (typeof layoutHint === "string" && layoutHint) outForm.append("layout_hint", layoutHint);
 
     const resp = await fetch(`${DENSENET_BACKEND_URL}/analyze-ecg`, {
       method: "POST",

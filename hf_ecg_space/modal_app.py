@@ -54,7 +54,7 @@ def fastapi_app():
     import torch
     import torch.nn as nn
     from PIL import Image
-    from fastapi import FastAPI, File, UploadFile
+    from fastapi import FastAPI, File, Form, UploadFile
     from fastapi.middleware.cors import CORSMiddleware
 
     logging.basicConfig(level=logging.INFO)
@@ -258,6 +258,22 @@ def fastapi_app():
         MODEL_INT.eval()
         INT_SCALES = list(ck_int.get("scales", INT_SCALES))
         logger.info("Loaded Deep ECG Interval Regressor (HR/PR/QRS/QT/QTc/Axis)")
+
+    # --- Optional Dedicated 14-Class Single-Lead Educational Deep Classifier (256x768) ---
+    MODEL_SL = None
+    SL_CLASSES: List[str] = []
+    SL_PA, SL_PB, SL_THR = None, None, {}
+    SL_PATH = "/vol/outputs/ecg_single_lead_v1_256x768.pt"
+    if os.path.exists(SL_PATH):
+        ck_sl = torch.load(SL_PATH, map_location=DEVICE, weights_only=False)
+        SL_CLASSES = list(ck_sl["classes"])
+        MODEL_SL = timm.create_model(ck_sl.get("arch", "tf_efficientnetv2_s.in21k_ft_in1k"), pretrained=False, num_classes=len(SL_CLASSES), drop_rate=0.2).to(DEVICE)
+        MODEL_SL.load_state_dict(ck_sl["state_dict"])
+        MODEL_SL.eval()
+        SL_PA = np.array(ck_sl["platt_a"], dtype=np.float32)
+        SL_PB = np.array(ck_sl["platt_b"], dtype=np.float32)
+        SL_THR = dict(ck_sl.get("thresholds", {}))
+        logger.info(f"Loaded Dedicated Single-Lead Educational Model ({len(SL_CLASSES)} classes, 256x768)")
 
     # --- Load RapidOCR once ---
     OCR_ENGINE = None
@@ -660,8 +676,73 @@ def fastapi_app():
             "resolution": f"{IMG_H}x{IMG_W}",
         }
 
+    def analyze_single_lead_deep(img_bgr: np.ndarray, t0: float, ocr_info: Dict[str, Any]) -> Dict[str, Any]:
+        """Dedicated 14-class EfficientNetV2-S Single-Lead Educational Classifier + Real Grad-CAM."""
+        x_sl, _ = normalize_ecg_to_clean_ink(img_bgr, (256, 768))
+        xb = x_sl.unsqueeze(0).to(DEVICE)
+        feats, grads = {}, {}
+        def _f(_m, _i, o): feats["a"] = o
+        def _b(_m, _gi, go): grads["g"] = go[0]
+        target = MODEL_SL.conv_head if hasattr(MODEL_SL, "conv_head") else list(MODEL_SL.children())[-3]
+        h1, h2 = target.register_forward_hook(_f), target.register_full_backward_hook(_b)
+        try:
+            logits = MODEL_SL(xb)
+            lg = logits.detach().cpu().numpy()[0]
+            probs = 1.0 / (1.0 + np.exp(-np.clip(SL_PA * lg + SL_PB, -30, 30)))
+            top_i = int(np.argmax(probs))
+            MODEL_SL.zero_grad()
+            logits[0, top_i].backward()
+            w = grads["g"].mean(dim=(2, 3), keepdim=True)
+            cam = torch.relu((w * feats["a"]).sum(dim=1)).squeeze().detach().numpy()
+            cam = cv2.resize(cam / (cam.max() + 1e-8), (768, 256))
+            heat = cv2.cvtColor(cv2.applyColorMap(np.uint8(255 * cam), cv2.COLORMAP_JET), cv2.COLOR_BGR2RGB)
+            orig = cv2.cvtColor(cv2.resize(img_bgr, (768, 256), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
+            ov = (0.64 * orig + 0.36 * heat).astype(np.uint8)
+            buf = io.BytesIO()
+            Image.fromarray(ov).save(buf, format="JPEG", quality=84)
+            gradcam_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        finally:
+            h1.remove()
+            h2.remove()
+        sl_code_map = {
+            "NORMAL_SINUS_RHYTHM": "NORMAL_SINUS_RHYTHM", "SINUS_TACHYCARDIA": "SINUS_TACHYCARDIA",
+            "SINUS_BRADYCARDIA": "BRADYCARDIA", "ATRIAL_FIBRILLATION": "ATRIAL_FIBRILLATION",
+            "ATRIAL_FLUTTER": "ATRIAL_FLUTTER", "SVT_TACHYCARDIA": "SVT_NARROW",
+            "FIRST_DEGREE_AV_BLOCK": "FIRST_DEGREE_AV_BLOCK", "HIGH_GRADE_AV_BLOCK": "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+            "RBBB": "RBBB", "LBBB": "LBBB", "LVH_RVH": "LVH",
+            "STEMI_ST_ELEVATION": "STEMI", "ISCHEMIA_ST_T_CHANGES": "NSTEMI_ISCHEMIA", "WPW_OR_PVC_ECTOPY": "WPW_PATTERN",
+        }
+        sl_pretty = {
+            "SINUS_TACHYCARDIA": "Sinus Tachycardia", "STEMI_ST_ELEVATION": "ST-Elevation Pattern (STEMI / Territory)",
+            "ISCHEMIA_ST_T_CHANGES": "ST-T Ischemic Changes (NSTEMI / Wellens / De Winter)", "WPW_OR_PVC_ECTOPY": "WPW / Ventricular Ectopy (PVC)",
+        }
+        passed = []
+        for idx, cname in enumerate(SL_CLASSES):
+            p = float(probs[idx])
+            thr = float(SL_THR.get(cname, 0.30))
+            if p >= thr:
+                passed.append((p, cname))
+        if not passed:
+            bi = int(np.argmax(probs))
+            passed.append((float(probs[bi]), SL_CLASSES[bi]))
+        passed.sort(key=lambda z: z[0], reverse=True)
+        ai_dx = [{
+            "label": sl_pretty.get(c, PRETTY_LABEL.get(c, c)), "raw_class": c,
+            "code": sl_code_map.get(c, c), "prob": round(p, 4), "uncertainty": 0.14,
+        } for p, c in passed[:3]]
+        return {
+            "ok": True, "engine": "single-lead-deep-v1", "layout_mode": "single_lead",
+            "bypass_clinical_cards": True, "educational_only": True, "elapsed_sec": round(time.time() - t0, 2),
+            "detected_speed_mm_s": ocr_info["speed_mm_s"], "detected_gain_mm_mv": ocr_info["gain_mm_mv"],
+            "low_confidence": passed[0][0] < 0.35,
+            "measurements": {"hr_bpm": ocr_info["hr_bpm"], "pr_ms": ocr_info["pr_ms"], "qrs_ms": ocr_info["qrs_ms"], "qt_ms": ocr_info["qt_ms"], "qtc_ms": ocr_info["qtc_ms"], "axis_deg": None},
+            "ai_diagnoses": ai_dx, "gradcam_data_url": gradcam_url,
+            "gradcam_focus_region": f"Single-Lead Educational Deep Model ({ai_dx[0]['label']})",
+            "lead_reversal_prob": 0.0, "lead_reversal_alert": False, "ai_intervals": None,
+        }
+
     @api.post("/analyze-ecg")
-    async def analyze_ecg(file: UploadFile = File(...)):
+    async def analyze_ecg(file: UploadFile = File(...), layout_hint: str = Form("auto")):
         t0 = time.time()
         raw = await file.read()
         fname = (file.filename or "").lower()
@@ -691,7 +772,9 @@ def fastapi_app():
                 "lead_reversal_prob": 0.0, "lead_reversal_alert": False,
             }
         ocr_info = extract_header_ocr(pil_img, extra_pdf_text=pdf_text)
-        if layout_mode == "single_lead":
+        if layout_hint == "single_lead" or layout_mode == "single_lead":
+            if MODEL_SL is not None:
+                return analyze_single_lead_deep(img_bgr, t0, ocr_info)
             return analyze_single_lead_strip(img_bgr, t0, ocr_info)
         mean_p, std_p, gradcam_url, focus_region = run_mc_and_gradcam(img_bgr, n_passes=4)
         lead_rev_prob = 0.0

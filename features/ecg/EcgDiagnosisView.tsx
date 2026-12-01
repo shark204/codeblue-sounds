@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { HybridDiagnosisResult, WizardFeatures } from "@/lib/ecgHybridEngine";
 import { getClinicalInvTtt } from "@/lib/ecgClinicalLibrary";
-import { getEducationalPearl } from "@/lib/ecgEducationalPearls";
+import { buildClinicalSynthesis, explainExtractedIntervals, ExtractedMeasurementsInput, getEducationalPearlsForFindings } from "@/lib/ecgEducationalPearls";
 import { downloadEcgReportSlide } from "@/lib/ecgReportSlide";
 
 interface Props {
@@ -31,6 +31,7 @@ interface Props {
   measurementSource?: "device_ocr" | "auto_waveform" | "manual" | null;
   showCalibratedPercent?: boolean;
   ecgImageDataUrl?: string | null;
+  isSingleLead?: boolean;
 }
 
 export function EcgResultsPanel({
@@ -43,6 +44,7 @@ export function EcgResultsPanel({
   measurementSource,
   showCalibratedPercent = false,
   ecgImageDataUrl = null,
+  isSingleLead = false,
 }: Props) {
   const [exportingSlide, setExportingSlide] = useState(false);
   // Expandable inline Inv/TTT drawer for each Co-Existing Confirmed Diagnosis inside the main panel
@@ -243,6 +245,17 @@ export function EcgResultsPanel({
               </button>
             </div>
           </div>
+
+          {isSingleLead && (
+            <div className={`rounded-xl border px-3.5 py-2.5 text-xs font-extrabold flex items-start gap-2 ${isLight ? "bg-cyan-100/90 border-cyan-500/80 text-cyan-950" : "bg-cyan-950/60 border-cyan-400/60 text-cyan-100"}`}>
+              <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-cyan-400" />
+              <span>
+                {isAr
+                  ? "⚠️ وضع تعليمي فقط (ليد واحد): لم يتم الاعتماد على البطاقات السريرية لأن الإدخال ليد واحد — هذه النتيجة تعليمية وليست تشخيصية سريرية."
+                  : "⚠️ Educational Mode Only (Single-Lead): Clinical cards were NOT used because a single lead was provided — this output is educational, not clinical diagnosis."}
+              </span>
+            </div>
+          )}
 
           {/* Mandatory Safety Warning on Insufficient Certainty (never looks normal/green) */}
           {isInsufficient && (
@@ -540,6 +553,8 @@ export function EcgGradCamPanel({
   gradcamFocusRegion,
   primaryCode,
   primaryLabel,
+  extractedFindings,
+  measurements,
   isSingleLead,
 }: {
   isAr: boolean;
@@ -549,9 +564,16 @@ export function EcgGradCamPanel({
   gradcamFocusRegion?: string | null;
   primaryCode?: string | null;
   primaryLabel?: string | null;
+  extractedFindings?: Array<{ code?: string | null; label?: string | null }>;
+  measurements?: ExtractedMeasurementsInput | null;
   isSingleLead?: boolean;
 }) {
-  const pearl = getEducationalPearl(primaryCode, primaryLabel);
+  const intervalNotes = explainExtractedIntervals(measurements);
+  const pearls = getEducationalPearlsForFindings(
+    extractedFindings && extractedFindings.length > 0
+      ? extractedFindings
+      : [{ code: primaryCode, label: primaryLabel }]
+  );
   return (
     <div className={`rounded-2xl border p-3 space-y-2.5 ${cardCls}`}>
       <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -586,25 +608,51 @@ export function EcgGradCamPanel({
         </p>
       )}
 
-      {pearl && (
-        <div className={`rounded-xl border p-3 space-y-2 ${isLight ? "bg-indigo-50/85 border-indigo-200 text-slate-800" : "bg-indigo-950/35 border-indigo-400/30 text-slate-100"}`}>
-          <div className="flex items-center gap-1.5 text-xs font-black text-indigo-400">
-            <GraduationCap className="w-4 h-4 shrink-0" />
-            <span>{isAr ? `الشرح التعليمي: ${pearl.title_ar}` : `Educational Pearl: ${pearl.title_en}`}</span>
-          </div>
-          <p className={`text-[11.5px] leading-relaxed ${isLight ? "text-slate-700" : "text-slate-200"}`}>
-            {isAr ? pearl.explanation_ar : pearl.explanation_en}
-          </p>
-          <ul className="space-y-1 ps-4 list-disc text-[11px] leading-snug opacity-90">
-            {(isAr ? pearl.key_criteria_ar : pearl.key_criteria_en).map((c, idx) => (
-              <li key={idx}>{c}</li>
+      {(pearls.length > 0 || intervalNotes.length > 0) && (() => {
+        const synthesis = buildClinicalSynthesis(pearls, intervalNotes, Boolean(isSingleLead), isAr);
+        return (
+          <div className="space-y-2">
+            {intervalNotes.length > 0 && (
+              <div className={`rounded-xl border p-3 space-y-1.5 ${isLight ? "bg-slate-50/90 border-slate-200 text-slate-800" : "bg-slate-900/55 border-white/10 text-slate-100"}`}>
+                <div className="text-[11px] font-black text-cyan-400">
+                  {isAr ? "شرح القياسات المستخرجة من الصورة" : "Extracted ECG Measurements Explained"}
+                </div>
+                <ul className="space-y-1 text-[11px] leading-snug">
+                  {intervalNotes.map((n) => (
+                    <li key={n.label}>
+                      <strong className="font-mono text-cyan-300">{n.label} ({n.value}): </strong>
+                      <span className="opacity-90">{isAr ? n.note_ar : n.note_en}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {pearls.map((pearl) => (
+              <div key={pearl.code} className={`rounded-xl border p-3 space-y-1.5 ${isLight ? "bg-indigo-50/85 border-indigo-200 text-slate-800" : "bg-indigo-950/35 border-indigo-400/30 text-slate-100"}`}>
+                <div className="flex items-center gap-1.5 text-xs font-black text-indigo-400">
+                  <GraduationCap className="w-4 h-4 shrink-0" />
+                  <span>{isAr ? pearl.title_ar : pearl.title_en}</span>
+                </div>
+                  <p className={`text-[11.5px] leading-relaxed ${isLight ? "text-slate-700" : "text-slate-200"}`}>
+                  {isSingleLead
+                    ? (isAr ? pearl.simple_ar : pearl.simple_en)
+                    : (isAr ? pearl.explanation_ar : pearl.explanation_en)}
+                </p>
+                <ul className="space-y-1 ps-4 list-disc text-[11px] leading-snug opacity-95">
+                  {(isAr ? pearl.key_criteria_ar : pearl.key_criteria_en).map((c, idx) => (
+                    <li key={idx}>{c}</li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
-          <p className={`text-[11px] font-semibold pt-1 border-t ${isLight ? "border-indigo-200 text-indigo-800" : "border-white/10 text-amber-200"}`}>
-            {isAr ? `💡 نقطة سريرية: ${pearl.pearl_ar}` : `💡 Clinical Pearl: ${pearl.pearl_en}`}
-          </p>
-        </div>
-      )}
+            {synthesis && (
+              <div className={`rounded-xl border p-3 text-[11.5px] leading-relaxed font-medium ${isLight ? "bg-emerald-50/85 border-emerald-200 text-emerald-950" : "bg-emerald-950/30 border-emerald-400/30 text-emerald-100"}`}>
+                {synthesis}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

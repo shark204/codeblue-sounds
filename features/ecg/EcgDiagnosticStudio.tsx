@@ -55,7 +55,7 @@ export function EcgDiagnosticStudio() {
   const [zoom, setZoom] = useState<number>(1);
   const [highContrast, setHighContrast] = useState<boolean>(false);
   const [gradcamUrl, setGradcamUrl] = useState<string | null>(null);
-  const [gradcamFocusRegion, setGradcamFocusRegion] = useState<string | null>(null); const [layoutMode, setLayoutMode] = useState<"12_lead" | "single_lead">("12_lead");
+  const [gradcamFocusRegion, setGradcamFocusRegion] = useState<string | null>(null); const [layoutMode, setLayoutMode] = useState<"12_lead" | "single_lead">("12_lead"); const [inputLeadMode, setInputLeadMode] = useState<"multi_lead" | "single_lead">("multi_lead");
   const [measurementSource, setMeasurementSource] = useState<"device_ocr" | "auto_waveform" | "manual" | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [pasteMenu, setPasteMenu] = useState<{ x: number; y: number } | null>(null);
@@ -133,7 +133,7 @@ export function EcgDiagnosticStudio() {
       try {
         const blob = rawFile ?? (await dataUrlToBlob(dataUrl));
         const fd = new FormData();
-        fd.append("file", blob, rawFile?.name || "ecg.png");
+        fd.append("file", blob, rawFile?.name || "ecg.png"); fd.append("layout_hint", inputLeadMode === "single_lead" ? "single_lead" : "auto");
         const resp = await fetch(ECG_ANALYZE_ENDPOINT, {
           method: "POST",
           body: fd,
@@ -162,7 +162,7 @@ export function EcgDiagnosticStudio() {
             if (typeof j.gradcam_focus_region === "string") {
               setGradcamFocusRegion(j.gradcam_focus_region);
             }
-            const isSingle = j.layout_mode === "single_lead"; setLayoutMode(isSingle ? "single_lead" : "12_lead"); if (isSingle) { setShowResults(true); } setBackendSource("modal-ai");
+            const isSingle = j.layout_mode === "single_lead" || inputLeadMode === "single_lead"; setLayoutMode(isSingle ? "single_lead" : "12_lead"); if (isSingle) { setShowResults(true); } setBackendSource("modal-ai");
             setRemoteAnalysis({
               hr_bpm: bm.hr_bpm ?? null,
               pr_ms: bm.pr_ms ?? null,
@@ -446,6 +446,13 @@ export function EcgDiagnosticStudio() {
                   </div>
                 )}
               </div>
+              <div className={`rounded-xl border p-2.5 space-y-2 text-[11px] ${isLight ? "bg-slate-50/90 border-slate-200 text-slate-700" : "bg-slate-900/60 border-white/10 text-slate-300"}`}>
+                <div className="font-bold">{isAr ? "قاعدة الإدخال: للتشخيص السريري أدخل تخطيط 12-Lead كامل أو مجموعات ليدز معاً (مثل V1–V4 أمامي، II/III/aVF سفلي، I/aVL/V5–V6 جانبي)." : "Input Rule: For clinical diagnosis, upload a full 12-lead ECG or grouped leads (e.g., V1–V4 anterior, II/III/aVF inferior, I/aVL/V5–V6 lateral)."}</div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button type="button" onClick={() => setInputLeadMode("multi_lead")} className={`px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer transition ${inputLeadMode === "multi_lead" ? "bg-emerald-500/20 border-emerald-400 text-emerald-300" : "border-white/15 opacity-75 hover:opacity-100"}`}>{isAr ? "12-Lead / مجموعات ليدز (تشخيصي)" : "12-Lead / Lead Groups (Clinical)"}</button>
+                  <button type="button" onClick={() => setInputLeadMode("single_lead")} className={`px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer transition ${inputLeadMode === "single_lead" ? "bg-cyan-500/20 border-cyan-400 text-cyan-200" : "border-white/15 opacity-75 hover:opacity-100"}`}>{isAr ? "ليد واحد (تعليمي — ليس تشخيصياً)" : "Single Lead (Educational — Not Diagnostic)"}</button>
+                </div>
+              </div>
               {activeImage ? (
                 <div className="space-y-2">
                   <div className="relative w-full overflow-auto rounded-xl border border-slate-700/70 bg-black/60">
@@ -488,11 +495,9 @@ export function EcgDiagnosticStudio() {
                 >
                   <ImagePlus className="cb-drop-icon w-7 h-7 text-rose-400" />
                   <div className="text-xs font-bold text-center">{isAr ? "اسحب صورة الـ ECG هنا أو اضغط للرفع — أو كليك يمين للصق" : "Drop ECG image(s) here, click to upload, or right-click to Paste"}</div>
-                  
                   <input type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={(e) => addFiles(e.target.files)} />
                 </label>
               )}
-
               <button
                 type="button"
                 onClick={() => setCameraOpen(true)}
@@ -501,7 +506,6 @@ export function EcgDiagnosticStudio() {
                 <Camera className="w-4 h-4" />
                 <span>{isAr ? "مسح الـ ECG بالكاميرا الذكية (التقاط تلقائي)" : "Smart Camera ECG Scan (Auto-Capture)"}</span>
               </button>
-
               {/* Live Auto-Extraction Status Banner (100% Automatic from Image) */}
               {activeImage && analyzingImg && (
                 <div className="rounded-xl bg-cyan-500/10 border border-cyan-400/30 px-3 py-2 text-xs text-cyan-200 flex items-center gap-2">
@@ -509,7 +513,6 @@ export function EcgDiagnosticStudio() {
                   <span>{isAr ? "جاري قراءة الصورة..." : "Reading image..."}</span>
                 </div>
               )}
-
               {activeImage && !analyzingImg && (remoteAnalysis || imgAnalysis) && (
                 <div className="rounded-xl bg-emerald-500/12 border border-emerald-400/35 px-3 py-2 text-xs font-bold text-emerald-300 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -525,17 +528,15 @@ export function EcgDiagnosticStudio() {
                 </div>
               )}
             </div>
-
             {/* Grad-CAM Visual Focus Panel directly below ECG Image inside the scrollable column */}
             {showResults && gradcamUrl && (
                 <EcgGradCamPanel
                   isAr={isAr} isLight={isLight} cardCls={cardCls} gradcamUrl={gradcamUrl} gradcamFocusRegion={gradcamFocusRegion}
                   primaryCode={hybridResult?.primaryFindings?.[0]?.code ?? features.ai_predictions?.[0]?.code ?? null}
                   primaryLabel={hybridResult?.primaryFindings?.[0]?.name_en ?? features.ai_predictions?.[0]?.label ?? null}
-                  isSingleLead={layoutMode === "single_lead"}
+                  extractedFindings={[...(hybridResult?.primaryFindings ?? []).map((f) => ({ code: f.code, label: f.name_en })), ...(features.ai_predictions ?? []).map((a) => ({ code: a.code, label: a.label }))]} measurements={hybridResult?.rulesResult?.measurements ?? { hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }} isSingleLead={layoutMode === "single_lead"}
                 />
             )}
-
             {/* Auto-Filled Printed Header Numbers (hidden on Diagnosis Results screen to avoid repetition) */}
             {!showResults && (
             <div className={`rounded-2xl border p-3 space-y-2 ${cardCls}`}>
@@ -771,7 +772,6 @@ export function EcgDiagnosticStudio() {
                       </div>
                     </div>
 
-
                   </div>
                 )}
 
@@ -944,7 +944,7 @@ export function EcgDiagnosticStudio() {
                   onEditInputs={() => setShowResults(false)}
                   onApplyCheck={handleApplyCheck}
                   measurementSource={measurementSource}
-                  ecgImageDataUrl={activeImage?.dataUrl ?? null}
+                  ecgImageDataUrl={activeImage?.dataUrl ?? null} isSingleLead={layoutMode === "single_lead"}
                 />
               )
             )}

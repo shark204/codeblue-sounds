@@ -1,8 +1,10 @@
 /**
- * Bilingual Educational ECG Pearls displayed directly beneath the Grad-CAM Heatmap.
- * Covers all high-yield 12-lead and single-lead exam & ICU patterns (Rhythms, AV Blocks,
- * Chamber Enlargement, Bundle Branch Blocks, STEMI Wall Localization, Wellens, De Winter,
- * Sgarbossa 5/3/2, Left Main aVR, Posterior MI V1-V2 -> V7-V9, Pericarditis, WPW, Long QT).
+ * Bilingual Textbook ECG Explanation & Clinical Synthesis Engine
+ * Standard clinical electrocardiography reference explanations.
+ *
+ * Explains EVERY signal extracted from the ECG image (intervals + axis + visual/rule findings),
+ * then synthesizes how those findings link to the diagnosis — using natural medical Arabic
+ * (non-literal) and a simpler student-friendly style when in Single-Lead Educational Mode.
  */
 
 export interface EcgEducationalPearl {
@@ -11,353 +13,455 @@ export interface EcgEducationalPearl {
   title_en: string;
   explanation_ar: string;
   explanation_en: string;
+  simple_ar: string;
+  simple_en: string;
   key_criteria_ar: string[];
   key_criteria_en: string[];
-  pearl_ar: string;
-  pearl_en: string;
+}
+
+export interface ExtractedMeasurementsInput {
+  hr_bpm?: number | null;
+  pr_ms?: number | null;
+  qrs_ms?: number | null;
+  qt_ms?: number | null;
+  qtc_ms?: number | null;
+  axis_deg?: number | null;
+}
+
+export interface IntervalNote {
+  label: string;
+  value: string;
+  note_ar: string;
+  note_en: string;
 }
 
 const PEARLS: Record<string, EcgEducationalPearl> = {
   NORMAL_SINUS_RHYTHM: {
     code: "NORMAL_SINUS_RHYTHM",
     title_ar: "نظم جيبي طبيعي (Normal Sinus Rhythm)",
-    title_en: "Normal Sinus Rhythm (NSR)",
-    explanation_ar: "إيقاع منتظم يبدأ من العقدة الجيبية (SA Node) بمعدل 60–100 ضربة/دقيقة، مع موجة P موجبة قبل كل مركب QRS وبنفس الشكل.",
-    explanation_en: "Regular rhythm originating from the SA node at 60–100 bpm, with an upright P wave preceding every QRS complex.",
+    title_en: "Normal Sinus Rhythm",
+    explanation_ar: "الإشارة الكهربائية تنطلق بانتظام من العقدة الجيبية (SA Node) بمعدل طبيعي (60–100/دقيقة)، وتنتقل بسلاسة عبر العقدة الأذينية البطينية والبطينين دون تأخر أو خلل في إعادة الاستقطاب.",
+    explanation_en: "Regular sinus impulse origination (60–100 bpm) with smooth AV nodal and intraventricular conduction and normal repolarization.",
+    simple_ar: "نظم قلب طبيعي ومنتظم؛ كل ضربة تبدأ بموجة P واضحة يتبعها مركب QRS ضيق بمسافات متساوية.",
+    simple_en: "Regular normal heartbeat: every narrow QRS is preceded by a normal upright P wave at equal intervals.",
     key_criteria_ar: [
-      "معدل النبض: 60–100 ضربة/دقيقة (3–5 مربعات كبيرة بين R-R)",
-      "مسافة PR طبيعية: 120–200 ms (3–5 مربعات صغيرة)",
-      "مركب QRS ضيق < 120 ms (< 3 مربعات صغيرة)",
+      "معدل النبض 60–100 ضربة/دقيقة، ومسافات R-R منتظمة",
+      "فترة PR طبيعية (120–200 ms) وعرض QRS ضيق (< 120 ms)",
+      "تدرّج طبيعي لموجة R من V1 إلى V6 بدون تغيّرات إقفارية في ST-T",
     ],
     key_criteria_en: [
-      "Rate: 60–100 bpm (3–5 large boxes between R-R)",
-      "Normal PR interval: 120–200 ms (3–5 small squares)",
-      "Narrow QRS < 120 ms (< 3 small squares)",
+      "Rate 60–100 bpm with regular R-R intervals",
+      "Normal PR (120–200 ms) and narrow QRS (< 120 ms)",
+      "Normal precordial R-wave progression (V1→V6) with isoelectric ST segments",
     ],
-    pearl_ar: "تذكّر قاعدة الطوارئ: التخطيط الطبيعي لا ينفي الذبحة الصدرية (Normal ECG does NOT exclude ischemia) — أعد التخطيط خلال 15–30 دقيقة مع استمرار ألم الصدر.",
-    pearl_en: "ED Golden Rule: A normal ECG does NOT exclude acute coronary ischemia — repeat serial ECGs in 15–30 min if anginal pain persists.",
   },
 
   STEMI: {
     code: "STEMI",
-    title_ar: "احتشاء عضلة القلب بارتفاع ST (STEMI) وتوطين الجدار",
-    title_en: "ST-Elevation Myocardial Infarction (STEMI) & Wall Localization",
-    explanation_ar: "ارتفاع قطعة ST في اتجاهين متجاورين أو أكثر لنفس الجدار، وغالباً يصحبه انخفاض مقابل (Reciprocal ST depression) في الجدار المقابل.",
-    explanation_en: "ST-segment elevation in ≥2 contiguous leads of the same anatomical territory, frequently accompanied by reciprocal ST depression.",
+    title_ar: "احتشاء حاد في عضلة القلب بارتفاع ST (Acute STEMI)",
+    title_en: "Acute ST-Elevation Myocardial Infarction (STEMI)",
+    explanation_ar: "ارتفاع قطعة ST في اتجاهين متجاورين أو أكثر يعكس إصابة عابرة لجدار العضلة (Transmural Injury) بسبب انسداد شريان تاجي، وغالباً يصحبه انخفاض مقابل (Reciprocal ST Depression) في الاتجاهات المقابلة.",
+    explanation_en: "Territorial ST-segment elevation in ≥2 contiguous leads reflecting acute transmural myocardial injury, typically paired with reciprocal ST depression.",
+    simple_ar: "ارتفاع واضح في قطعة ST فوق الخط الأساسي بعد مركب QRS — علامة إقفار حاد تحتاج تقييم تخطيط 12-Lead كامل لتحديد الجدار المصاب.",
+    simple_en: "Clear ST-segment elevation above baseline after the QRS — requires a full 12-lead ECG to confirm contiguous wall territory.",
     key_criteria_ar: [
-      "العتبة: ارتفاع ST ≥ 1 mm في اتجاهين متجاورين (في V2–V3: ≥ 2 mm للرجال > 40، ≥ 2.5 mm < 40، ≥ 1.5 mm للنساء)",
-      "Septal: V1–V2 (LAD) | Anterior: V3–V4 (LAD) | Lateral: I, aVL, V5–V6 (LCx)",
-      "Inferior: II, III, aVF (RCA) مع Reciprocal STD في I, aVL",
-      "Posterior STEMI: انخفاض ST معزول ≥ 0.5 mm في V1–V2 → اطلب اتجاهات خلفية V7–V9 فوراً",
+      "الجدار الأمامي/الحاجزي (LAD): V1–V4 | الجانبي (LCx): I, aVL, V5–V6",
+      "الجدار السفلي (RCA): II, III, aVF مع انخفاض ST مقابل في I وaVL",
+      "الجدار الخلفي: انخفاض ST معزول في V1–V3 مع R طويلة ← يُؤكَّد بـ V7–V9",
     ],
     key_criteria_en: [
-      "Threshold: STE ≥ 1 mm in ≥2 contiguous leads (V2–V3: ≥ 2 mm men >40, ≥ 2.5 mm men <40, ≥ 1.5 mm women)",
-      "Septal: V1–V2 (LAD) | Anterior: V3–V4 (LAD) | Lateral: I, aVL, V5–V6 (LCx)",
-      "Inferior: II, III, aVF (RCA) with reciprocal STD in I, aVL",
-      "Posterior STEMI: isolated STD ≥ 0.5 mm in V1–V2 → obtain posterior leads V7–V9 immediately",
+      "Anterior/Septal (LAD): V1–V4 | Lateral (LCx): I, aVL, V5–V6",
+      "Inferior (RCA): II, III, aVF with reciprocal STD in I & aVL",
+      "Posterior: isolated STD in V1–V3 with tall R → confirm on V7–V9",
     ],
-    pearl_ar: "في الـ Inferior STEMI افحص دائماً V4R لاستبعاد احتشاء البطين الأيمن (RV MI) قبل إعطاء النترات، ولا تنسَ مكافئات STEMI: De Winter وWellens وaVR STE.",
-    pearl_en: "In Inferior STEMI, always check V4R for RV infarction before nitrates, and watch for STEMI equivalents (De Winter, Wellens, Left Main aVR STE).",
   },
 
   NSTEMI_ISCHEMIA: {
     code: "NSTEMI_ISCHEMIA",
-    title_ar: "نقص التروية القلبية (Ischemia / NSTEMI) ومكافئات LAD",
-    title_en: "Myocardial Ischemia / NSTEMI & High-Risk LAD Equivalents",
-    explanation_ar: "انخفاض قطعة ST أو انقلاب موجة T في اتجاهين متجاورين يدل على نقص تروية تحت الشغاف أو انسداد حرج في الشرايين التاجية.",
-    explanation_en: "Horizontal/downsloping ST depression or T-wave inversion in ≥2 contiguous leads indicating subendocardial ischemia or critical stenosis.",
+    title_ar: "نقص تروية قلبي / متلازمة Wellens و De Winter",
+    title_en: "Myocardial Ischemia / NSTEMI, Wellens & De Winter",
+    explanation_ar: "انخفاض أفقي أو هابط في قطعة ST (نقص تروية تحت الشغاف) أو انعكاس عميق متماثل/ثنائي الطور لموجة T في V2–V3 (نمط Wellens) يشير لتضيّق حرج في الشريان التاجي.",
+    explanation_en: "Horizontal/downsloping ST depression (subendocardial ischemia) or deep symmetric/biphasic precordial T-wave inversions (Wellens) pointing to critical coronary stenosis.",
+    simple_ar: "انخفاض قطعة ST تحت الخط الأساسي أو انقلاب واضح لموجة T — يدل على نقص تروية أو تغيّر في إعادة الاستقطاب.",
+    simple_en: "ST-segment depression below baseline or deep T-wave inversion suggesting myocardial ischemia or repolarization strain.",
     key_criteria_ar: [
-      "Wellens Type A: موجة T ثنائية الطور (Biphasic) في V2–V3 | Type B: موجة T مقلوبة بعمق في V2–V3 → تضيق حرج في LAD الداني",
-      "De Winter Syndrome: انخفاض ST صاعد > 1 mm عند نقطة J + موجة T طويلة متماثلة في V1–V6 → انسداد كامل في LAD",
-      "Left Main / MVD: ارتفاع ST في aVR مع انخفاض ST منتشر في ≥ 6 اتجاهات",
+      "نقص تروية تحت الشغاف: انخفاض ST أفقي/هابط ≥ 0.5 mm في اتجاهين متجاورين",
+      "نمط Wellens: موجة T ثنائية الطور أو مقلوبة بعمق في V2–V3 (تضيّق LAD داني)",
+      "ارتفاع ST في aVR مع انخفاض ST منتشر (≥ 6 اتجاهات) = اشتباه Left Main / MVD",
     ],
     key_criteria_en: [
-      "Wellens Type A (biphasic T) & Type B (deeply inverted T) in V2–V3 → critical proximal LAD stenosis",
-      "De Winter: upsloping ST depression > 1 mm at J-point + tall symmetrical T waves in precordial leads → total LAD occlusion",
-      "Left Main / MVD: ST elevation in aVR + diffuse ST depression in ≥ 6 leads",
+      "Subendocardial ischemia: horizontal/downsloping STD ≥ 0.5 mm in ≥2 contiguous leads",
+      "Wellens: biphasic or deeply inverted T waves in V2–V3 (proximal LAD)",
+      "aVR STE with diffuse STD (≥6 leads) raises concern for Left Main / multivessel disease",
     ],
-    pearl_ar: "ممنوع منعاً باتاً عمل اختبار مجهود (Stress Test) لمريض Wellens لأنه معرض لاحتشاء أمامي واسع مفاجئ — يحتاج قسطرة قلبية.",
-    pearl_en: "Never perform a stress test in Wellens syndrome due to high risk of sudden extensive anterior MI — arrange urgent angiography.",
   },
 
   ATRIAL_FIBRILLATION: {
     code: "ATRIAL_FIBRILLATION",
-    title_ar: "الرجفان الأذيني (Atrial Fibrillation)",
+    title_ar: "رجفان أذيني (Atrial Fibrillation)",
     title_en: "Atrial Fibrillation (AFib)",
-    explanation_ar: "إيقاع غير منتظم على الإطلاق (Irregularly Irregular) مع غياب موجات P الواضحة واستبدالها بخط أساسي مرتجف (Fibrillatory f-waves).",
-    explanation_en: "Irregularly irregular rhythm with absent discrete P waves, replaced by chaotic baseline fibrillatory (f) waves.",
+    explanation_ar: "نشاط كهربائي أذيني فوضوي يلغي الانقباض الأذيني المنتظم فتغيب موجات P وتظهر تموّجات عشوائية (f-waves) مع استجابة بطينية غير منتظمة إطلاقاً (Irregularly Irregular).",
+    explanation_en: "Chaotic atrial electrical activity eliminating discrete P waves in favor of fibrillatory (f) waves with an irregularly irregular ventricular response.",
+    simple_ar: "المسافات بين ضربات القلب (R-R) غير متساوية تماماً، ولا توجد موجة P واضحة قبل الضربات بل خط أساسي مهتز.",
+    simple_en: "Completely irregular spacing between heartbeats with no clear P waves and a wavy baseline.",
     key_criteria_ar: [
       "مسافات R-R غير منتظمة بشكل عشوائي تماماً",
-      "غياب تام لموجات P المنتظمة",
-      "مركب QRS ضيق عادةً (إلا في وجود BBB أو Pre-excitation مثل WPW)",
+      "غياب تام لموجات P واستبدالها بخط أساسي مرتجف (تظهر بوضوح في V1)",
+      "مع معدل بطيني > 100/دقيقة يُصنَّف كـ AF with RVR",
     ],
     key_criteria_en: [
       "Irregularly irregular R-R intervals",
-      "No discrete P waves; chaotic fibrillatory baseline",
-      "Usually narrow QRS unless aberrant conduction (BBB) or WPW pre-excitation",
+      "No discrete P waves; chaotic fibrillatory baseline (best seen in V1)",
+      "Ventricular rate > 100 bpm = AF with Rapid Ventricular Response (RVR)",
     ],
-    pearl_ar: "تحذير حرج: لو رأيت AFib سريع جداً مع QRS عريض متفاوت العرض (AF with Pre-excitation / WPW)، تجنّب حاصرات العقدة AV (Adenosine/Verapamil/Digoxin) لأنها قد تتحول إلى VF.",
-    pearl_en: "Critical pitfall: Rapid irregular wide-complex tachycardia suggests pre-excited AF (WPW) — avoid AV nodal blockers (adenosine, verapamil, digoxin).",
   },
 
   ATRIAL_FLUTTER: {
     code: "ATRIAL_FLUTTER",
-    title_ar: "الرفرفة الأذينية — أسنان المنشار (Atrial Flutter)",
+    title_ar: "رفرفة أذينية (Atrial Flutter)",
     title_en: "Atrial Flutter (Sawtooth Pattern)",
-    explanation_ar: "موجات رفرفة أذينية منتظمة تشبه أسنان المنشار (Sawtooth F-waves) بمعدل أذيني ~300/دقيقة، غالباً بتوصيل 2:1 (نبض بطيني ~150) أو 3:1 (~100).",
-    explanation_en: "Regular sawtooth atrial flutter (F) waves at ~300 bpm, typically conducted with 2:1 (~150 bpm) or 3:1 (~100 bpm) AV block.",
+    explanation_ar: "دائرة إعادة دخول كبيرة في الأذين الأيمن تولّد موجات منتظمة تشبه أسنان المنشار (Sawtooth F-waves) بمعدل ~300/دقيقة وتوصيل بطيني بنسبة 2:1 أو 3:1 أو متغير.",
+    explanation_en: "Macro-reentrant atrial circuit generating regular sawtooth F-waves (~300 bpm) conducted with fixed (2:1, 3:1) or variable AV block.",
+    simple_ar: "الخط الأساسي بين الضربات يشبه «أسنان المنشار» المتكررة بانتظام، وعندما يكون النبض قريباً من 150 غالباً التوصيل 2:1.",
+    simple_en: "Regular 'sawtooth' baseline waves between beats; a steady rate near 150 bpm strongly suggests 2:1 flutter.",
     key_criteria_ar: [
-      "موجات أسنان المنشار (Sawtooth) واضحة خاصة في II, III, aVF و V1",
-      "لا يوجد خط أفقي مستوٍ (Isoelectric baseline) بين موجات F",
-      "قاعدة سريعة: أي تسرع قلبي منتظم بـ QRS ضيق ومعدل ≈ 150 bpm فكّر في Flutter 2:1",
+      "موجات أسنان المنشار (Sawtooth) دون خط أفقي مستوٍ في II وIII وaVF",
+      "المعدل الأذيني ~300/دقيقة؛ والتوصيل 2:1 يعطي نبضاً منتظماً ~150/دقيقة",
     ],
     key_criteria_en: [
-      "Classic sawtooth F-waves best seen in II, III, aVF, and V1",
-      "Absent flat isoelectric baseline between flutter waves",
-      "Quick rule: Regular narrow-complex tachycardia at ~150 bpm → suspect 2:1 Atrial Flutter",
+      "Continuous sawtooth F-waves in II, III, aVF without flat isoelectric baseline",
+      "Atrial rate ~300 bpm; 2:1 block yields a regular ventricular rate near ~150 bpm",
     ],
-    pearl_ar: "مناورة Vagal أو Adenosine تكشف أسنان المنشار بوضوح مؤقتاً عبر إبطاء التوصيل في العقدة AV بدون إنهاء الرفرفة نفسها.",
-    pearl_en: "Vagal maneuvers or adenosine transiently increase AV block to unmask underlying sawtooth flutter waves.",
   },
 
   SVT_NARROW: {
     code: "SVT_NARROW",
-    title_ar: "تسرع القلب فوق البطيني (SVT)",
+    title_ar: "تسرّع فوق بطيني (SVT — AVNRT / AVRT)",
     title_en: "Supraventricular Tachycardia (SVT)",
-    explanation_ar: "تسرع قلبي منتظم وسريع جداً (عادة 150–250 ضربة/دقيقة) بمركب QRS ضيق وموجات P غير مرئية أو مدفونة داخل QRS/T.",
-    explanation_en: "Rapid, regular narrow-complex tachycardia (typically 150–250 bpm) with hidden or retrograde P waves.",
+    explanation_ar: "تسرع قلبي منتظم وسريع بمركب QRS ضيق (< 120 ms) ينشأ فوق البطينين عبر دائرة إعادة دخول (AVNRT/AVRT) أو بؤرة أذينية نشطة.",
+    explanation_en: "Rapid, regular narrow-complex tachycardia (QRS < 120 ms) originating above the ventricles via reentry (AVNRT/AVRT) or focal atrial automaticity.",
+    simple_ar: "نبض سريع جداً ومنتظم بضربات رفيعة (QRS ضيق)، وموجات P غالباً مخفية أو غير واضحة بسبب السرعة.",
+    simple_en: "Very fast, strictly regular rhythm with narrow QRS spikes and hidden P waves.",
     key_criteria_ar: [
-      "معدل نبض سريع جداً (> 150 bpm) ومنتظم تماماً",
-      "مركب QRS ضيق (< 120 ms)",
-      "موجات P غالباً مخفية داخل الـ QRS أو تظهر كـ Pseudo-R' في V1",
+      "معدل سريع ومنتظم (غالباً 150–250/دقيقة) مع QRS ضيق (< 120 ms)",
+      "اختفاء موجة P داخل QRS أو ظهور موجة P راجعة (pseudo-r' في V1)",
     ],
     key_criteria_en: [
-      "Very fast (> 150 bpm), strictly regular rhythm",
-      "Narrow QRS complex (< 120 ms)",
-      "P waves buried in QRS or retrograde (pseudo-R' in V1)",
+      "Fast, regular rate (typically 150–250 bpm) with narrow QRS (< 120 ms)",
+      "P waves buried in QRS or retrograde pseudo-r' in V1",
     ],
-    pearl_ar: "الخط الأول للمريض المستقر: Modified Valsalva ثم Adenosine 6 mg سريعاً، وللمريض غير المستقر (هبوط ضغط/ألم صدر/تغير وعي): صدمة كهربائية متزامنة (Synchronized Cardioversion).",
-    pearl_en: "Stable patient: Modified Valsalva → rapid IV Adenosine; unstable patient → immediate synchronized cardioversion.",
+  },
+
+  SINUS_TACHYCARDIA: {
+    code: "SINUS_TACHYCARDIA",
+    title_ar: "تسرّع جيبي (Sinus Tachycardia)",
+    title_en: "Sinus Tachycardia",
+    explanation_ar: "تسارع منتظم في إطلاق العقدة الجيبية فوق 100 ضربة/دقيقة مع بقاء موجة P طبيعية تسبق كل مركب QRS، وغالباً يكون استجابة فسيولوجية أو ثانوية (حمى، ألم، نقص سوائل، فقر دم، انصمام رئوي).",
+    explanation_en: "Regular SA-node acceleration > 100 bpm with preserved 1:1 upright sinus P waves, typically secondary to physiologic or systemic stress.",
+    simple_ar: "نظم جيبي طبيعي الشكل لكنه سريع (> 100 ضربة/دقيقة) — كل ضربة تسبقها موجة P واضحة.",
+    simple_en: "Normal sinus rhythm running faster than 100 bpm, with a clear P wave before every narrow QRS.",
+    key_criteria_ar: [
+      "معدل النبض > 100/دقيقة ومنتظم مع QRS ضيق",
+      "وجود موجة P جيبية واضحة قبل كل QRS بنسبة 1:1",
+    ],
+    key_criteria_en: [
+      "Regular rate > 100 bpm with narrow QRS",
+      "Visible upright sinus P wave preceding every QRS (1:1)",
+    ],
   },
 
   VT_MONOMORPHIC: {
     code: "VT_MONOMORPHIC",
-    title_ar: "تسرع القلب البطيني أحادي الشكل (Monomorphic VT)",
+    title_ar: "تسرّع بطيني أحادي الشكل (Monomorphic VT)",
     title_en: "Monomorphic Ventricular Tachycardia (VT)",
-    explanation_ar: "تسرع قلبي منتظم بمركبات QRS عريضة (> 120 ms) متشابهة الشكل ناتجة عن بؤرة بطينية.",
-    explanation_en: "Regular wide-complex tachycardia (QRS > 120 ms) with uniform beat-to-beat morphology originating in the ventricles.",
+    explanation_ar: "تسرع قلبي منتظم بمركبات QRS عريضة (≥ 120 ms) ومتشابهة الشكل ينشأ من بؤرة بطينية، ويتأكد بوجود انفصال أذيني بطيني (AV Dissociation) أو ضربات التقاط/دمج (Capture/Fusion).",
+    explanation_en: "Regular wide-complex tachycardia (QRS ≥ 120 ms) of uniform ventricular morphology, confirmed by AV dissociation, capture/fusion beats, or precordial concordance.",
+    simple_ar: "ضربات سريعة جداً ومنتظمة لكنها عريضة وسميكة ومتشابهة الشكل (Wide QRS) — علامة تسرّع بطيني خطير.",
+    simple_en: "Very fast, regular, broad identical-looking QRS waves — classic hallmark of ventricular tachycardia.",
     key_criteria_ar: [
-      "مركب QRS عريض جداً (> 120–140 ms) وبشكل موحد متكرر",
-      "معدل سريع (> 120–200 bpm) ومنتظم",
-      "وجود AV dissociation أو Capture/Fusion beats يؤكد VT بنسبة 100%",
+      "مركبات QRS عريضة (> 120–140 ms) ومنتظمة الشكل",
+      "علامات مؤكدة: AV Dissociation أو Capture/Fusion beats أو التوافق الصدري",
     ],
     key_criteria_en: [
-      "Wide QRS (> 120–140 ms) with uniform morphology",
-      "Fast regular rate (120–250 bpm)",
-      "AV dissociation, capture beats, or fusion beats confirm VT",
+      "Broad uniform QRS complexes (> 120–140 ms)",
+      "Diagnostic hallmarks: AV dissociation, capture/fusion beats, precordial concordance",
     ],
-    pearl_ar: "قاعدة الأمان الذهبية: أي تسرع قلبي بمركب QRS عريض يُعامل كـ VT حتى يثبت العكس. بدون نبض = إنعاش وصدمة غير متزامنة (Defibrillation) فوراً.",
-    pearl_en: "Safety rule: Treat every regular wide-complex tachycardia as VT until proven otherwise. Pulseless VT = immediate defibrillation + CPR.",
   },
 
   VF_OR_POLYMORPHIC_VT: {
     code: "VF_OR_POLYMORPHIC_VT",
-    title_ar: "الرجفان البطيني / تورساد دي بوانت (VF / Torsades de Pointes)",
-    title_en: "Ventricular Fibrillation (Coarse/Fine VF) & Torsades de Pointes",
-    explanation_ar: "نشاط كهربائي بطيني فوضوي قاتل بدون مركبات QRS منتظمة (VF)، أو تسرع بطيني متغير المحور يلتف حول الخط الأساسي (Torsades).",
-    explanation_en: "Chaotic lethal ventricular activity without organized QRS complexes (VF), or twisting-axis polymorphic VT around the baseline (Torsades).",
+    title_ar: "رجفان بطيني / تورساد دي بوانت (VF / Torsades de Pointes)",
+    title_en: "Ventricular Fibrillation / Torsades de Pointes",
+    explanation_ar: "اضطراب بطيني فوضوي قاتل بدون مركبات QRS منتظمة (VF)، أو تسرع بطيني متعدد الأشكال يلتف محوره حول الخط الأساسي (Torsades) على خلفية تطاول QT.",
+    explanation_en: "Chaotic lethal ventricular activity without organized QRS (VF) or twisting-axis polymorphic VT (Torsades) associated with prolonged QT.",
+    simple_ar: "موجات فوضوية غير منتظمة تماماً بدون ضربات واضحة (رجفان بطيني) أو موجات تتسع وتضيق بالتبادل حول الخط الأساسي (تورساد).",
+    simple_en: "Completely chaotic undulating waves without clear beats (VF) or twisting spindle-shaped waves (Torsades).",
     key_criteria_ar: [
-      "Coarse VF: موجات فوضوية عالية السعة | Fine VF: موجات فوضوية منخفضة السعة",
-      "Torsades de Pointes: موجات QRS عريضة تتغير سعتها ومحورها بشكل مغزلي مع تطاول QT",
-      "حالة توقف قلب (Cardiac Arrest) تستوجب صدمة فورية",
+      "Torsades de Pointes: تغير مغزلي في سعة ومحور الموجات مع تطاول QT",
+      "Fine / Coarse VF: تموّجات بطينية فوضوية بدون مركبات QRS",
     ],
     key_criteria_en: [
-      "Coarse vs Fine VF: disorganized undulating waves with zero effective cardiac output",
-      "Torsades de Pointes: spindle-shaped polymorphic VT twisting around the isoelectric line (long QT)",
-      "Immediate cardiac arrest rhythm",
+      "Torsades de Pointes: twisting spindle-shaped QRS amplitude on prolonged QT",
+      "Fine/Coarse VF: disorganized ventricular undulations with no QRS",
     ],
-    pearl_ar: "في Torsades de Pointes العلاج النوعي هو Magnesium Sulfate 2g IV حتى لو كان المغنيسيوم بالدم طبيعياً، مع الصدمة الفورية عند عدم الاستقرار.",
-    pearl_en: "In Torsades de Pointes, give IV Magnesium Sulfate 2 g immediately (even if serum Mg is normal) and defibrillate if unstable/pulseless.",
   },
 
   BRADYCARDIA: {
     code: "BRADYCARDIA",
-    title_ar: "بطء القلب الجيبي / النظم الوصلي (Sinus Bradycardia / Nodal)",
-    title_en: "Sinus Bradycardia & Junctional (Nodal) Rhythm",
-    explanation_ar: "معدل نبض أقل من 60 ضربة/دقيقة؛ يكون جيبياً إذا سبقت كل QRS موجة P طبيعية، أو وصلياً (Nodal) عند غياب P أو انقلابها مع QRS ضيق بمعدل 40–60.",
-    explanation_en: "Heart rate < 60 bpm; Sinus Bradycardia has upright P waves with normal PR, while Junctional/Nodal rhythm lacks upright P waves at 40–60 bpm.",
+    title_ar: "بطء القلب الجيبي / النظم الوصلي (Sinus Bradycardia / Junctional)",
+    title_en: "Sinus Bradycardia / Junctional Escape Rhythm",
+    explanation_ar: "تباطؤ النبض تحت 60 ضربة/دقيقة؛ يكون جيبياً عند وجود موجة P طبيعية وPR طبيعي، أو نظماً وصلياً (Junctional) بمعدل 40–60/دقيقة عند غياب موجة P أو انقلابها مع QRS ضيق.",
+    explanation_en: "Ventricular rate < 60 bpm; sinus when preceded by upright P waves with normal PR, or junctional escape (40–60 bpm) when P waves are absent or inverted.",
+    simple_ar: "نبض قلب بطيء ومنتظم (< 60/دقيقة، أي أكثر من 5 مربعات كبيرة بين الضربات).",
+    simple_en: "Slow, regular heartbeat (< 60 bpm, more than 5 large boxes between R waves).",
     key_criteria_ar: [
-      "Sinus Bradycardia: منتظم، HR < 60 bpm، ومسافة PR طبيعية (120–200 ms)",
-      "Nodal / Junctional Rhythm: QRS ضيق منتظم (40–60 bpm) مع غياب P أو P مقلوبة",
-      "تأكّد دائماً من استبعاد AV Block وفرط البوتاسيوم وتأثير حاصرات بيتا",
+      "Sinus Bradycardia: منتظم، HR < 60 bpm، موجة P جيبية و PR طبيعي",
+      "Junctional Rhythm: معدل 40–60 bpm مع QRS ضيق وغياب أو انقلاب P",
     ],
     key_criteria_en: [
-      "Sinus Bradycardia: regular HR < 60 bpm with normal upright P and PR 120–200 ms",
-      "Junctional/Nodal rhythm: regular narrow QRS (40–60 bpm) with absent or inverted P waves",
-      "Always rule out AV block, hyperkalemia, inferior MI, and beta-blocker toxicity",
+      "Sinus Bradycardia: regular HR < 60 bpm with normal P and PR (120–200 ms)",
+      "Junctional Rhythm: regular narrow QRS (40–60 bpm) with absent or inverted P",
     ],
-    pearl_ar: "في الرياضيين الأصحاء قد يكون HR 45–55 طبيعياً تماماً بدون أعراض — العلاج (Atropine / Pacing) فقط عند وجود أعراض نقص تروية أو هبوط ضغط.",
-    pearl_en: "Asymptomatic bradycardia (45–55 bpm) is benign in athletes; treat with atropine/pacing only when symptomatic or hypotensive.",
   },
 
   FIRST_DEGREE_AV_BLOCK: {
     code: "FIRST_DEGREE_AV_BLOCK",
     title_ar: "إحصار أذيني بطيني من الدرجة الأولى (1st-Degree AV Block)",
     title_en: "First-Degree AV Block",
-    explanation_ar: "تأخر ثابت في التوصيل عبر العقدة الأذينية البطينية مع وصول كل ضربة أذينية إلى البطين (لا توجد ضربات ساقطة).",
-    explanation_en: "Constant conduction delay through the AV node where every atrial impulse still conducts to the ventricles (no dropped beats).",
+    explanation_ar: "تأخر ثابت في التوصيل عبر العقدة الأذينية البطينية (PR > 200 ms) مع استمرار وصول كل ضربة أذينية إلى البطين دون أي ضربات ساقطة.",
+    explanation_en: "Fixed AV nodal conduction delay (PR > 200 ms) with preserved 1:1 conduction and no dropped beats.",
+    simple_ar: "المسافة بين موجة P وبداية مركب QRS أطول من مربع كبير واحد (> 200 ms) وثابتة، وكل موجة P يتبعها QRS.",
+    simple_en: "The gap from P wave to QRS (PR interval) is wider than 1 large box (> 200 ms) and constant, with no dropped beats.",
     key_criteria_ar: [
-      "مسافة PR أطول من 200 ms (> مربع كبير واحد / 5 مربعات صغيرة)",
-      "مسافة PR ثابتة في كل الضربات",
-      "كل موجة P يتبعها مركب QRS (نسبة 1:1)",
+      "فترة PR أطول من 200 ms (> 5 مربعات صغيرة) وثابتة",
+      "نسبة توصيل 1:1 (لا توجد ضربات ساقطة)",
     ],
     key_criteria_en: [
-      "PR interval > 200 ms (> 1 large box / 5 small squares)",
-      "PR interval remains constant from beat to beat",
-      "Every P wave is followed by a QRS (1:1 conduction)",
+      "Constant PR interval > 200 ms (> 5 small squares)",
+      "Preserved 1:1 P-to-QRS conduction (no dropped beats)",
     ],
-    pearl_ar: "عادةً حميد ولا يحتاج منظم ضربات، لكن راقب تطوره لدرجة أعلى خاصة في الاحتشاء السفلي (Inferior MI) أو مع أدوية تبطئ العقدة AV.",
-    pearl_en: "Usually benign and requires no pacing, but monitor for progression in inferior MI or AV-nodal blocking therapy.",
   },
 
   HIGH_GRADE_OR_2_TO_1_AV_BLOCK: {
     code: "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
-    title_ar: "إحصار أذيني بطيني من الدرجة الثانية والثالثة (2nd & 3rd-Degree AV Block)",
-    title_en: "Second-Degree (Mobitz I/II) & Third-Degree (Complete) AV Block",
-    explanation_ar: "فشل جزئي (Mobitz I/II) أو كامل (3rd Degree) في وصول الإشارات الأذينية إلى البطينين مما يسبب بطء قلب خطير.",
-    explanation_en: "Intermittent (Mobitz I/II) or complete (3rd-degree) failure of atrial impulses to reach the ventricles.",
+    title_ar: "إحصار أذيني بطيني — الدرجة الثانية والثالثة (Mobitz I/II & Complete HB)",
+    title_en: "2nd-Degree (Mobitz I/II, 2:1) & 3rd-Degree Complete AV Block",
+    explanation_ar: "فشل متقطع في وصول بعض الإشارات الأذينية للبطين (Mobitz I بتطاول تدريجي في PR، أو Mobitz II بـ PR ثابت)، أو انقطاع توصيل كامل (الدرجة الثالثة) مع انفصال تام بين الأذين والبطين.",
+    explanation_en: "Intermittent AV conduction block (Mobitz I progressive PR prolongation; Mobitz II fixed PR) or complete AV dissociation (3rd-degree) with an independent escape rhythm.",
+    simple_ar: "بعض موجات P لا يتبعها مركب QRS (ضربة ساقطة — الدرجة الثانية)، أو يعمل الأذين والبطين كلٌّ على حدة دون أي ارتباط بينهما (الدرجة الثالثة).",
+    simple_en: "Some P waves are not followed by a QRS (dropped beat = 2nd-degree), or P waves and QRS march completely independently (3rd-degree).",
     key_criteria_ar: [
-      "Mobitz I (Wenckebach): تطاول تدريجي في PR ثم سقوط ضربة (Dropped QRS)",
-      "Mobitz II: مسافة PR ثابتة تماماً ثم سقوط مفاجئ لمركب QRS (خطير!)",
-      "3rd-Degree (Complete HB): انفصال تام (AV Dissociation) — الأذين (P-P) والبطين (R-R) يعمل كل منهما بشكل مستقل تماماً",
+      "Mobitz I (Wenckebach): تطاول تدريجي في PR ثم سقوط ضربة",
+      "Mobitz II: مسافة PR ثابتة تماماً ثم سقوط مفاجئ لمركب QRS",
+      "3rd-Degree Complete HB: انفصال أذيني بطيني تام (AV Dissociation)",
     ],
     key_criteria_en: [
-      "Mobitz I (Wenckebach): progressive PR prolongation until a dropped QRS",
-      "Mobitz II: constant PR interval followed by sudden unexpected dropped QRS (high risk!)",
-      "3rd-Degree (Complete HB): complete AV dissociation — regular P-P and regular R-R marching independently",
+      "Mobitz I (Wenckebach): progressive PR lengthening until a dropped QRS",
+      "Mobitz II: fixed PR interval with sudden dropped QRS",
+      "3rd-Degree Complete HB: complete AV dissociation with independent escape rhythm",
     ],
-    pearl_ar: "Mobitz II والدرجة الثالثة (Complete Heart Block) حالتان حرجتان معرضتان للتوقف المفاجئ (Asystole) وتحتاجان تحضير Transcutaneous Pacing فوراً.",
-    pearl_en: "Mobitz II and 3rd-degree AV block carry high risk of sudden asystole — place transcutaneous pacing pads immediately.",
   },
 
   RBBB: {
     code: "RBBB",
-    title_ar: "إحصار الغصن الأيمن — قاعدة MaRRoW (RBBB)",
-    title_en: "Right Bundle Branch Block (RBBB — MaRRoW)",
-    explanation_ar: "الجزء الأول من مركب QRS يكون طبيعياً، بينما يتأخر تنبيه البطين الأيمن في النصف الثاني من QRS ليظهر بشكل حرف M في V1 و W في V6.",
-    explanation_en: "Initial QRS depolarization is normal, followed by delayed right ventricular activation creating an M-pattern in V1 and slurred S in V6.",
+    title_ar: "إحصار الغصن الأيمن وإحصار الحزم (RBBB / LAFB)",
+    title_en: "Right Bundle Branch Block (RBBB) & Fascicular Block",
+    explanation_ar: "تأخر تنبيه البطين الأيمن يؤدي لاتساع الجزء النهائي من QRS (≥ 120 ms) مع شكل rSR' في V1 وموجة S عريضة مجرورة في I وV6.",
+    explanation_en: "Delayed right ventricular depolarization widening the terminal QRS (≥ 120 ms), producing rSR' in V1 and broad slurred S waves in I and V6.",
+    simple_ar: "مركب QRS عريض يظهر بشكل حرف M في V1 (أو rSR') وموجة S عريضة في V6.",
+    simple_en: "Widened QRS showing an rSR' ('M') pattern in V1 and a broad slurred S wave in V6.",
     key_criteria_ar: [
-      "مركب QRS عريض ≥ 120 ms (أو 100–119 ms في Incomplete RBBB)",
-      "في V1: شكل rSR' أو حرف 'M' (أذنا الأرنب)",
-      "في V6 و I: موجة S عريضة ومجرورة (Slurred S) تشبه 'W'",
+      "QRS ≥ 120 ms (و 100–119 ms في Incomplete RBBB)",
+      "V1: شكل rSR' مع انقلاب T ثانوي | I و V6: موجة S عريضة مجرورة",
+      "اجتماع RBBB مع انحراف المحور لليسار (LAFB) = Bifascicular Block",
     ],
     key_criteria_en: [
-      "Wide QRS ≥ 120 ms (100–119 ms = incomplete RBBB)",
-      "V1: rSR' or M-shaped complex ('rabbit ears')",
-      "V6 & Lead I: broad slurred S wave ('W' pattern)",
+      "QRS ≥ 120 ms (100–119 ms = incomplete RBBB)",
+      "V1: rSR' with secondary T inversion | Leads I & V6: broad slurred S wave",
+      "RBBB + Left Axis Deviation (LAFB) = Bifascicular Block",
     ],
-    pearl_ar: "تذكّر كلمة MaRRoW: حرف M في V1 وحرف W في V6 = RBBB. ولا يمنع RBBB تشخيص الـ STEMI لأن ارتفاع ST يظل واضحاً.",
-    pearl_en: "Mnemonic MaRRoW: M in V1, W in V6 = RBBB. Unlike LBBB, RBBB does NOT mask classic STEMI criteria.",
   },
 
   LBBB: {
     code: "LBBB",
-    title_ar: "إحصار الغصن الأيسر — قاعدة WiLLiaM ومعايير Sgarbossa (LBBB)",
-    title_en: "Left Bundle Branch Block (LBBB — WiLLiaM & Sgarbossa)",
-    explanation_ar: "مركب QRS يكون غير طبيعي وعريضاً من البداية (≥ 120 ms) مع شكل W عميق في V1 وموجة R عريضة مشقوقة (M) بدون موجة q في V6.",
-    explanation_en: "QRS is abnormal from onset (≥ 120 ms) with deep QS/rS ('W') in V1 and broad notched R ('M') with absent q wave in V6.",
+    title_ar: "إحصار الغصن الأيسر (Complete LBBB)",
+    title_en: "Left Bundle Branch Block (LBBB)",
+    explanation_ar: "اتساع مركب QRS ≥ 120 ms من بدايته نتيجة انعكاس تنبيه الحاجز البطيني، فتغيب موجة q وتظهر R عريضة مشقوقة في I وV5–V6 وQS عميقة في V1، مع تغيرات ST-T ثانوية معاكسة لاتجاه QRS.",
+    explanation_en: "QRS ≥ 120 ms from onset due to reversed septal depolarization: broad notched R without q waves in I, aVL, V5–V6, deep QS in V1, and discordant ST-T segments.",
+    simple_ar: "مركب QRS عريض جداً بـ S عميقة في V1 و R عريضة مشقوقة في V6؛ وتغيّرات ST-T فيه غالباً ثانوية معاكسة لاتجاه QRS.",
+    simple_en: "Broad QRS with deep QS in V1 and wide notched R in V6; ST-T changes are usually discordant (opposite to QRS).",
     key_criteria_ar: [
-      "في V1: موجة QS أو rS عميقة (شكل W) | في V6: موجة R عريضة بدون q (شكل M)",
-      "معايير Sgarbossa لتشخيص MI داخل LBBB (مجموع ≥ 3 نقاط = إيجابي):",
-      "1) Concordant ST elevation ≥ 1 mm في أي اتجاه بـ QRS موجب (5 نقاط)",
-      "2) Concordant ST depression ≥ 1 mm في V1–V3 (3 نقاط) | 3) Discordant STE ≥ 5 mm (نقطتان)",
+      "QRS ≥ 120 ms | V1–V3: مركب QS أو rS عميق | I, aVL, V5–V6: موجة R عريضة بدون q",
+      "معايير Sgarbossa للاحتشاء داخل LBBB (≥ 3 نقاط): Concordant STE ≥ 1 mm (5 نقاط)، Concordant STD في V1–V3 ≥ 1 mm (3 نقاط)، Discordant STE ≥ 5 mm (نقطتان)",
     ],
     key_criteria_en: [
-      "V1: deep QS/rS ('W') | V6: broad notched R wave with no q wave ('M')",
-      "Sgarbossa Criteria for MI in LBBB (score ≥ 3 = positive):",
-      "1) Concordant STE ≥ 1 mm in any lead with positive QRS (5 pts)",
-      "2) Concordant STD ≥ 1 mm in V1–V3 (3 pts) | 3) Excessively discordant STE ≥ 5 mm (2 pts)",
+      "QRS ≥ 120 ms | V1–V3: deep QS/rS | I, aVL, V5–V6: broad notched R, absent q waves",
+      "Sgarbossa MI criteria (≥3 pts): concordant STE ≥1 mm (5), concordant STD V1–V3 ≥1 mm (3), discordant STE ≥5 mm (2)",
     ],
-    pearl_ar: "قارن دائماً بتخطيط قديم للمريض عند ظهور LBBB جديد مع ألم صدر، وطبّق معايير Sgarbossa (5 / 3 / 2) لعدم تفويت الجلطة.",
-    pearl_en: "Always compare with a prior ECG and apply Sgarbossa (5 / 3 / 2 points) or Smith-modified ST/S ratio ≤ -0.25 in suspected ACS.",
   },
 
   LVH: {
     code: "LVH",
-    title_ar: "تضخم البطين الأيسر والأيمن (LVH / RVH)",
-    title_en: "Ventricular Hypertrophy (LVH & RVH)",
-    explanation_ar: "زيادة سمك جدار البطين الأيسر تعطي فولتية QRS عالية جداً (مبالغة في التدرج الطبيعي من V1 إلى V6)، بينما تضخم البطين الأيمن يعكس التدرج بـ R طويلة في V1.",
-    explanation_en: "LVH exaggerates normal R-wave progression with high precordial voltage, while RVH reverses progression with a dominant tall R wave in V1.",
+    title_ar: "تضخم البطين الأيسر / الأيمن (LVH with Strain / RVH)",
+    title_en: "Ventricular Hypertrophy (LVH / RVH)",
+    explanation_ar: "زيادة الكتلة العضلية للبطين الأيسر ترفع فولتية QRS بوضوح في الاتجاهات الصدرية والجانبية، وغالباً يصاحبها نمط إجهاد (LV Strain) بانخفاض ST هابط وانقلاب T غير متماثل.",
+    explanation_en: "Increased left ventricular mass produces high precordial/limb QRS voltage, often accompanied by lateral ST-T strain (asymmetric downsloping STD + T inversion).",
+    simple_ar: "موجات QRS طويلة جداً (فولتية عالية)، وقد يصحبها انخفاض خفيف في ST وانقلاب T نتيجة إجهاد العضلة.",
+    simple_en: "Very tall QRS complexes (high voltage), often accompanied by asymmetric ST depression and T-wave inversion.",
     key_criteria_ar: [
-      "معيار Sokolow-Lyon للـ LVH: عمق S في V1/V2 + طول R في V5/V6 ≥ 35 mm (7 مربعات كبيرة)",
-      "غالباً يصاحب LVH نمط إجهاد (LV Strain): انخفاض ST وانقلاب T غير متماثل في I, aVL, V5–V6",
-      "RVH: موجة R طويلة مسيطرة في V1 (R/S > 1) مع انحراف المحور لليمين (RAD)",
+      "معيار Sokolow-Lyon: S(V1) + R(V5 أو V6) ≥ 35 mm، أو R(aVL) ≥ 11 mm",
+      "نمط إجهاد البطين الأيسر (LV Strain): انخفاض ST وانقلاب T غير متماثل في I, aVL, V5–V6",
+      "تضخم البطين الأيمن (RVH): موجة R طويلة مسيطرة في V1 مع انحراف المحور لليمين",
     ],
     key_criteria_en: [
-      "Sokolow-Lyon LVH: S in V1 (or V2) + R in V5 (or V6) ≥ 35 mm (7 large boxes)",
-      "LV Strain pattern: asymmetric ST depression + T-wave inversion in I, aVL, V5–V6",
-      "RVH: dominant tall R in V1 (R/S > 1) + right axis deviation",
+      "Sokolow-Lyon: S(V1) + R(V5 or V6) ≥ 35 mm, or R(aVL) ≥ 11 mm",
+      "LV Strain: asymmetric ST depression + T inversion in I, aVL, V5–V6",
+      "RVH: dominant R in V1 (R/S > 1) with right axis deviation",
     ],
-    pearl_ar: "تضخم الأذينين غالباً يرافق تضخم البطينين: P pulmonale (> 2.5 مربع صغير طولاً = RAE) و P mitrale (شكل M > 2.5 مربع صغير عرضاً = LAE).",
-    pearl_en: "Watch for coexisting atrial enlargement: P pulmonale (> 2.5 mm tall = RAE) and P mitrale (M-shaped > 2.5 small squares wide = LAE).",
-  },
-
-  ACUTE_PERICARDITIS: {
-    code: "ACUTE_PERICARDITIS",
-    title_ar: "التهاب التامور الحاد (Acute Pericarditis)",
-    title_en: "Acute Pericarditis",
-    explanation_ar: "ارتفاع مقعّر منتشر في قطعة ST (Diffuse Concave STE) يشمل معظم الاتجاهات بدون التقيد بجدار شريان واحد، مع انخفاض قطعة PR.",
-    explanation_en: "Diffuse concave-upward ST elevation across multiple territories (not confined to one coronary artery) with PR-segment depression.",
-    key_criteria_ar: [
-      "ارتفاع ST مقعّر (شبه الوجه المبتسم) منتشر في معظم الاتجاهات (ما عدا aVR و V1)",
-      "انخفاض قطعة PR (PR Depression) — علامة نوعية جداً مع ارتفاع PR في aVR",
-      "غياب التغيرات المقابلة (No reciprocal ST depression) بعكس الـ STEMI",
-    ],
-    key_criteria_en: [
-      "Diffuse concave ('saddle-shaped') ST elevation in most leads (except aVR/V1)",
-      "PR-segment depression (with PR elevation in aVR)",
-      "No reciprocal ST depression (key differentiator from STEMI)",
-    ],
-    pearl_ar: "إذا وجدت انخفاض ST مقابل في أي اتجاه غير aVR و V1، فالغالب أنه STEMI وليس التهاب تامور!",
-    pearl_en: "If true reciprocal ST depression is present outside aVR/V1, assume STEMI rather than pericarditis.",
   },
 
   WPW_PATTERN: {
     code: "WPW_PATTERN",
-    title_ar: "متلازمة وولف باركنسون وايت (WPW Pre-excitation)",
+    title_ar: "متلازمة وولف-باركنسون-وايت (WPW Pre-excitation)",
     title_en: "Wolff-Parkinson-White (WPW) Pattern",
-    explanation_ar: "وجود مسار توصيل إضافي (Bundle of Kent) ينقل الإشارة مبكراً للبطين فيُقصّر مسافة PR ويصنع موجة دلتا (Delta Wave) المائلة.",
-    explanation_en: "Accessory pathway (Bundle of Kent) causes premature ventricular activation, producing a short PR and slurred QRS upstroke (delta wave).",
+    explanation_ar: "توصيل مبكر للبطين عبر مسار إضافي (Accessory Pathway) يقصّر فترة PR (< 120 ms) ويصنع موجة دلتا مائلة في بداية QRS مع اتساع نسبي في المركب.",
+    explanation_en: "Premature ventricular activation via an accessory pathway causing short PR (< 120 ms), slurred delta wave, and widened QRS.",
+    simple_ar: "فترة PR قصيرة جداً مع صعود مائل في بداية مركب QRS يُعرف بموجة دلتا (Delta wave).",
+    simple_en: "Very short PR interval with a slurred initial upstroke (delta wave) at the start of the QRS.",
     key_criteria_ar: [
-      "مسافة PR قصيرة < 120 ms (< 3 مربعات صغيرة)",
-      "موجة Delta: صعود مائل بطيء في بداية QRS",
-      "مركب QRS عريض نسبياً (> 110–120 ms) مع تغيرات ST/T ثانوية قد تحاكي MI",
+      "فترة PR قصيرة < 120 ms وموجة دلتا مائلة تزيد عرض QRS (> 110–120 ms)",
+      "عند اجتماعها مع رجفان أذيني سريع تظهر كـ Pre-excited AF",
     ],
     key_criteria_en: [
-      "Short PR interval < 120 ms (< 3 small squares)",
-      "Slurred QRS upstroke (Delta wave)",
-      "Widened QRS (> 110–120 ms) with secondary ST-T changes that can mimic MI",
+      "Short PR (< 120 ms) + slurred delta wave widening QRS (> 110–120 ms)",
+      "Combined with rapid AF = Pre-excited AF",
     ],
-    pearl_ar: "في حالة عدم وجود تسارع نبض يكون WPW Pattern تنبيهاً عاجلاً (وليس STEMI)، أما مع AFib سريع فيصبح حالة طوارئ حرجة.",
-    pearl_en: "Isolated WPW in sinus rhythm is not an acute MI, but pre-excited AFib is a life-threatening emergency.",
   },
 
   LONG_QT: {
     code: "LONG_QT",
     title_ar: "تطاول فترة QT (Prolonged QT / QTc)",
     title_en: "Prolonged QT / QTc Interval",
-    explanation_ar: "تأخر إعادة استقطاب البطينين (QTc > 450 ms للرجال أو > 460 ms للنساء، وحرج فوق 500 ms) مما يرفع خطر Torsades de Pointes.",
-    explanation_en: "Delayed ventricular repolarization (QTc > 450 ms men, > 460 ms women; critical > 500 ms) predisposing to Torsades de Pointes.",
+    explanation_ar: "تأخر إعادة استقطاب عضلة البطينين (QTc > 450 ms للرجال أو > 460 ms للنساء، وحرج ≥ 500 ms) مما يرفع قابلية حدوث Torsades de Pointes.",
+    explanation_en: "Delayed ventricular repolarization (QTc > 450 ms men, > 460 ms women; critical ≥ 500 ms) predisposing to Torsades de Pointes.",
+    simple_ar: "المسافة من بداية QRS إلى نهاية موجة T طويلة وتكاد تتجاوز منتصف المسافة بين ضربتين متتاليتين.",
+    simple_en: "The span from QRS onset to the end of the T wave is prolonged (> half the R-R interval).",
     key_criteria_ar: [
-      "قاعدة سريعة بالعين: إذا تجاوزت نهاية موجة T منتصف المسافة بين R-R فغالباً QT متطاول",
-      "العتبة الحرجة: QTc ≥ 500 ms تستدعي تصحيح البوتاسيوم والمغنيسيوم وإيقاف الأدوية المسببة",
+      "فترة QT تتجاوز نصف المسافة بين R-R عند المعدلات الطبيعية",
+      "QTc ≥ 500 ms يمثل عتبة خطورة عالية لعدم انتظام النظم البطيني",
     ],
     key_criteria_en: [
-      "Visual screen: QT > half the R-R interval suggests prolongation",
-      "Critical threshold: QTc ≥ 500 ms — correct K+/Mg2+ and stop QT-prolonging drugs",
+      "QT interval > half the preceding R-R interval at normal heart rates",
+      "QTc ≥ 500 ms marks high risk for Torsades de Pointes",
     ],
-    pearl_ar: "تذكّر تصحيح QTc بمعادلة Fridericia عند تسرع أو بطء النبض، وتصحيح Bogossian عند اتساع QRS لتجنب القراءات الكاذبة.",
-    pearl_en: "Use Fridericia correction at extreme heart rates and Bogossian adjustment in wide QRS to avoid false QT alarms.",
+  },
+
+  BRUGADA_TYPE_1: {
+    code: "BRUGADA_TYPE_1",
+    title_ar: "نمط بروجادا من النوع الأول (Brugada Type 1)",
+    title_en: "Brugada Type 1 Pattern",
+    explanation_ar: "ارتفاع مقوّس محدب (Coved-type STE ≥ 2 mm) في V1–V2 ينحدر مباشرةً إلى موجة T سالبة، يرتبط باضطراب قنوات الصوديوم.",
+    explanation_en: "Coved-type ST-segment elevation ≥ 2 mm in right precordial leads V1–V2 descending into an inverted T wave.",
+    simple_ar: "ارتفاع مقوّس مميز في ST داخل V1–V2 ينحدر لموجة T مقلوبة.",
+    simple_en: "Characteristic coved ST elevation in V1–V2 sloping down into a negative T wave.",
+    key_criteria_ar: [
+      "النوع الأول التشخيصي: ارتفاع Coved ST ≥ 2 mm في V1–V2 مع T سالبة",
+      "النوع الثاني: شكل سرج الحصان (Saddle-back) مع T موجبة أو ثنائية الطور",
+    ],
+    key_criteria_en: [
+      "Diagnostic Type 1: coved STE ≥ 2 mm in V1–V2 with negative T wave",
+      "Type 2: saddle-back STE with positive or biphasic T wave",
+    ],
+  },
+
+  HYPERKALEMIA: {
+    code: "HYPERKALEMIA",
+    title_ar: "فرط البوتاسيوم (Hyperkalemia)",
+    title_en: "Hyperkalemia ECG Progression",
+    explanation_ar: "يتدرج تأثير ارتفاع البوتاسيوم من موجات T عالية مدببة ضيقة القاعدة، ثم تسطح/اختفاء موجة P وتطاول PR، ثم اتساع QRS حتى نمط Sine-Wave.",
+    explanation_en: "Progressive ECG changes: tall narrow peaked T waves → flattened/absent P waves & PR lengthening → QRS widening → sine-wave.",
+    simple_ar: "موجات T عالية ومدببة كالخيمة، ومع الشدة تتسطح موجة P ويتسع مركب QRS.",
+    simple_en: "Tall, narrow, tented T waves; severe cases flatten P waves and widen the QRS.",
+    key_criteria_ar: [
+      "مبكر: موجات T طويلة حادة متماثلة ضيقة القاعدة",
+      "متوسط/شديد: غياب P، اتساع QRS، ثم اندماج QRS-T بنمط Sine-Wave",
+    ],
+    key_criteria_en: [
+      "Early: tall, narrow-based, symmetrically peaked T waves",
+      "Moderate/Severe: absent P waves, wide QRS, terminal sine-wave",
+    ],
+  },
+
+  ACUTE_PERICARDITIS: {
+    code: "ACUTE_PERICARDITIS",
+    title_ar: "التهاب التامور الحاد (Acute Pericarditis)",
+    title_en: "Acute Pericarditis",
+    explanation_ar: "ارتفاع مقعّر منتشر في قطعة ST عبر عدة أقاليم تشريحية مع انخفاض قطعة PR (وارتفاع PR في aVR)، دون تغيرات مقابلة (No reciprocal STD).",
+    explanation_en: "Diffuse concave ST elevation across multiple territories with PR depression (PR elevation in aVR) and no reciprocal ST depression.",
+    simple_ar: "ارتفاع مقعّر (شبه مبتسم) في قطعة ST منتشر في أغلب الاتجاهات مع انخفاض بسيط في قطعة PR.",
+    simple_en: "Diffuse concave ('smiling') ST elevation across most leads with subtle PR-segment depression.",
+    key_criteria_ar: [
+      "ارتفاع ST مقعّر منتشر في معظم الاتجاهات الطرفية والصدرية (عدا aVR و V1)",
+      "انخفاض قطعة PR وغياب التغيرات المقابلة يفرّقه عن الـ STEMI",
+    ],
+    key_criteria_en: [
+      "Diffuse concave STE across most leads (except aVR & V1)",
+      "PR-segment depression and absent reciprocal STD distinguish it from STEMI",
+    ],
+  },
+
+  PULMONARY_EMBOLISM_S1Q3T3: {
+    code: "PULMONARY_EMBOLISM_S1Q3T3",
+    title_ar: "إجهاد البطين الأيمن / الانصمام الرئوي (PE — S1Q3T3)",
+    title_en: "Pulmonary Embolism / Acute RV Strain",
+    explanation_ar: "ارتفاع الضغط المفاجئ في البطين الأيمن يظهر بتسرع جيبي وانقلاب متزامن لموجات T في V1–V4 والاتجاهات السفلية (III/aVF) مع نمط S1Q3T3 أو RBBB.",
+    explanation_en: "Acute right ventricular pressure overload causing sinus tachycardia, simultaneous T inversions in V1–V4 and Lead III, S1Q3T3, or new RBBB.",
+    simple_ar: "تسرّع نبض مع علامات إجهاد البطين الأيمن (انقلاب T في V1–V4 و S1Q3T3).",
+    simple_en: "Tachycardia paired with right ventricular strain (T inversions in V1–V4 and S1Q3T3).",
+    key_criteria_ar: [
+      "نمط S1Q3T3: S عميقة في I، و Q مع انقلاب T في III",
+      "انقلاب متزامن لموجات T في V1–V4 والاتجاهات السفلية",
+    ],
+    key_criteria_en: [
+      "S1Q3T3: deep S in I, Q wave and inverted T in III",
+      "Simultaneous anterior (V1–V4) and inferior (III/aVF) T-wave inversions",
+    ],
+  },
+
+  PACEMAKER_RHYTHM: {
+    code: "PACEMAKER_RHYTHM",
+    title_ar: "نظم منظم ضربات القلب (Pacemaker Rhythm)",
+    title_en: "Ventricular / Dual-Chamber Pacemaker",
+    explanation_ar: "شوكات تحفيز كهربائية دقيقة (Pacing Spikes) تسبق موجة P أو مركب QRS العريض الذي يأخذ غالباً نمطاً مشابهاً لـ LBBB عند التحفيز من البطين الأيمن.",
+    explanation_en: "Vertical pacing spikes preceding P waves and/or broad LBBB-like paced QRS complexes.",
+    simple_ar: "خطوط عمودية رفيعة (شوكات المنظم) قبل الضربات العريضة المنتظمة.",
+    simple_en: "Sharp vertical pacing spikes immediately before regular wide QRS beats.",
+    key_criteria_ar: [
+      "شوكات تحفيز حادة قبل P و/أو قبل QRS",
+      "مركب QRS عريض بنمط LBBB في V1 مع تغيرات ST-T ثانوية معاكسة",
+    ],
+    key_criteria_en: [
+      "Sharp pacing spikes before P waves and/or QRS",
+      "Wide LBBB-like QRS in V1 with appropriate discordant ST-T segments",
+    ],
+  },
+
+  TCA_SODIUM_BLOCKADE: {
+    code: "TCA_SODIUM_BLOCKADE",
+    title_ar: "تسمم حاصرات قنوات الصوديوم (TCA / Sodium-Channel Blockade)",
+    title_en: "Sodium-Channel Blockade (TCA Toxicity)",
+    explanation_ar: "إبطاء إزالة الاستقطاب البطيني يسبب تسرعاً جيبياً مع اتساع QRS (> 100 ms) وموجة R نهائية بارزة في aVR (≥ 3 mm) وانحراف المحور النهائي لليمين.",
+    explanation_en: "Slowed ventricular depolarization causing sinus tachycardia, QRS widening (> 100 ms), terminal R wave in aVR ≥ 3 mm, and terminal right-axis shift.",
+    simple_ar: "اتساع ملحوظ في مركب QRS مع تسرع نبض وموجة R نهائية بارزة في aVR.",
+    simple_en: "Widened QRS with sinus tachycardia and prominent terminal R wave in aVR.",
+    key_criteria_ar: [
+      "اتساع QRS > 100 ms مع تسرع جيبي وتطاول QTc",
+      "موجة R نهائية في aVR ≥ 3 mm أو نسبة R/S في aVR > 0.7",
+    ],
+    key_criteria_en: [
+      "QRS > 100 ms with sinus tachycardia and QTc prolongation",
+      "Terminal R wave in aVR ≥ 3 mm or R/S ratio > 0.7 in aVR",
+    ],
   },
 };
 
@@ -365,13 +469,16 @@ const ALIAS_MAP: Record<string, string> = {
   ANTERIOR_SEPTAL_MI: "STEMI",
   INFERIOR_POSTERIOR_MI: "STEMI",
   LATERAL_MI: "STEMI",
+  STEMI_ST_ELEVATION: "STEMI",
   STEMI_ANTERIOR: "STEMI",
   STEMI_INFERIOR: "STEMI",
   POSTERIOR_STEMI: "STEMI",
-  SINUS_TACHYCARDIA: "SVT_NARROW",
-  TACHYCARDIA_UNSPECIFIED: "SVT_NARROW",
+  ISCHEMIA_ST_T_CHANGES: "NSTEMI_ISCHEMIA",
+  TACHYCARDIA_UNSPECIFIED: "SINUS_TACHYCARDIA",
   SVT_TACHYCARDIA: "SVT_NARROW",
+  VT_OR_WIDE_TACHY: "VT_MONOMORPHIC",
   SINUS_BRADYCARDIA: "BRADYCARDIA",
+  MARKED_BRADYCARDIA: "BRADYCARDIA",
   JUNCTIONAL_RHYTHM: "BRADYCARDIA",
   HIGH_GRADE_AV_BLOCK: "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
   COMPLETE_HEART_BLOCK: "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
@@ -380,6 +487,7 @@ const ALIAS_MAP: Record<string, string> = {
   LVH_RVH: "LVH",
   LAFB_LPFB: "RBBB",
   WPW_PREEXCITATION: "WPW_PATTERN",
+  WPW_OR_PVC_ECTOPY: "WPW_PATTERN",
   LONG_QT_CRITICAL: "LONG_QT",
   LONG_QT_OR_ECTOPY: "LONG_QT",
   TORSADES_DE_POINTES: "VF_OR_POLYMORPHIC_VT",
@@ -401,15 +509,167 @@ export function getEducationalPearl(
   if (low.includes("torsades") || low.includes("vf") || low.includes("polymorphic")) return PEARLS.VF_OR_POLYMORPHIC_VT;
   if (low.includes("ventricular tachycardia") || low.includes("vt")) return PEARLS.VT_MONOMORPHIC;
   if (low.includes("svt") || low.includes("supraventricular")) return PEARLS.SVT_NARROW;
+  if (low.includes("sinus tachycardia") || low.includes("tachycardia")) return PEARLS.SINUS_TACHYCARDIA;
   if (low.includes("1st") || low.includes("first")) return PEARLS.FIRST_DEGREE_AV_BLOCK;
   if (low.includes("av block") || low.includes("mobitz") || low.includes("complete heart")) return PEARLS.HIGH_GRADE_OR_2_TO_1_AV_BLOCK;
-  if (low.includes("rbbb")) return PEARLS.RBBB;
+  if (low.includes("rbbb") || low.includes("fascicular")) return PEARLS.RBBB;
   if (low.includes("lbbb")) return PEARLS.LBBB;
   if (low.includes("lvh") || low.includes("rvh") || low.includes("hypertrophy")) return PEARLS.LVH;
-  if (low.includes("pericarditis")) return PEARLS.ACUTE_PERICARDITIS;
-  if (low.includes("wpw")) return PEARLS.WPW_PATTERN;
+  if (low.includes("wpw") || low.includes("pre-excitation")) return PEARLS.WPW_PATTERN;
   if (low.includes("qt")) return PEARLS.LONG_QT;
+  if (low.includes("brugada")) return PEARLS.BRUGADA_TYPE_1;
+  if (low.includes("hyperkalemia")) return PEARLS.HYPERKALEMIA;
+  if (low.includes("pericarditis")) return PEARLS.ACUTE_PERICARDITIS;
+  if (low.includes("embolism") || low.includes("s1q3t3")) return PEARLS.PULMONARY_EMBOLISM_S1Q3T3;
+  if (low.includes("pacemaker") || low.includes("paced")) return PEARLS.PACEMAKER_RHYTHM;
+  if (low.includes("tca") || low.includes("sodium")) return PEARLS.TCA_SODIUM_BLOCKADE;
   if (low.includes("brady") || low.includes("nodal") || low.includes("junctional")) return PEARLS.BRADYCARDIA;
   if (low.includes("normal sinus")) return PEARLS.NORMAL_SINUS_RHYTHM;
   return null;
+}
+
+/**
+ * Explains EVERY numeric interval/axis extracted from the ECG image using standard clinical ECG thresholds.
+ */
+export function explainExtractedIntervals(m?: ExtractedMeasurementsInput | null): IntervalNote[] {
+  if (!m) return [];
+  const notes: IntervalNote[] = [];
+  if (typeof m.hr_bpm === "number" && Number.isFinite(m.hr_bpm)) {
+    const hr = Math.round(m.hr_bpm);
+    notes.push({
+      label: "HR",
+      value: `${hr} bpm`,
+      note_ar:
+        hr > 100
+          ? "تسرّع في معدل النبض (> 100/دقيقة) — يُقيَّم مع انتظام R-R وعرض QRS للتفريق بين تسرّع جيبي وSVT وAFib وVT."
+          : hr < 60
+            ? "بطء في معدل النبض (< 60/دقيقة) — يستدعي فحص موجة P وعلاقتها بـ QRS لاستبعاد إحصار AV أو النظم الوصلي."
+            : "معدل نبض ضمن النطاق الفسيولوجي الطبيعي (60–100/دقيقة).",
+      note_en:
+        hr > 100
+          ? "Tachycardia (> 100 bpm) — assess R-R regularity and QRS width to distinguish sinus tachycardia, SVT, AFib, and VT."
+          : hr < 60
+            ? "Bradycardia (< 60 bpm) — inspect P-wave relationship to QRS to exclude AV block or junctional escape."
+            : "Ventricular rate within normal physiological range (60–100 bpm).",
+    });
+  }
+  if (typeof m.pr_ms === "number" && Number.isFinite(m.pr_ms)) {
+    const pr = Math.round(m.pr_ms);
+    notes.push({
+      label: "PR",
+      value: `${pr} ms`,
+      note_ar:
+        pr > 200
+          ? "تطاول فترة PR (> 200 ms) — يعكس تأخراً في التوصيل عبر العقدة الأذينية البطينية (إحصار AV من الدرجة الأولى أو أعلى)."
+          : pr < 120
+            ? "قِصَر فترة PR (< 120 ms) — يشير لاحتمال توصيل مبكر عبر مسار إضافي (WPW) أو نظم أذيني سفلي."
+            : "فترة توصيل أذيني بطيني طبيعية (120–200 ms).",
+      note_en:
+        pr > 200
+          ? "Prolonged PR (> 200 ms) — indicates slowed AV nodal conduction (1st-degree or higher AV block)."
+          : pr < 120
+            ? "Short PR (< 120 ms) — raises suspicion for ventricular pre-excitation (WPW) or low atrial rhythm."
+            : "Normal AV conduction interval (120–200 ms).",
+    });
+  }
+  if (typeof m.qrs_ms === "number" && Number.isFinite(m.qrs_ms)) {
+    const qrs = Math.round(m.qrs_ms);
+    notes.push({
+      label: "QRS",
+      value: `${qrs} ms`,
+      note_ar:
+        qrs >= 120
+          ? "اتساع مركب QRS (≥ 120 ms) — يدل على بطء إزالة استقطاب البطينين بسبب إحصار غصن (RBBB/LBBB) أو منشأ بطيني أو فرط بوتاسيوم/تسمم دوائي."
+          : "مركب QRS ضيق طبيعي (< 120 ms) — يؤكد سلامة التوصيل السريع عبر حزمة هيس والغصنين.",
+      note_en:
+        qrs >= 120
+          ? "Wide QRS (≥ 120 ms) — reflects delayed intraventricular conduction (RBBB/LBBB), ventricular origin, hyperkalemia, or Na-channel blockade."
+          : "Normal narrow QRS (< 120 ms) — confirms intact His-Purkinje conduction.",
+    });
+  }
+  if (typeof m.qtc_ms === "number" && Number.isFinite(m.qtc_ms)) {
+    const qtc = Math.round(m.qtc_ms);
+    notes.push({
+      label: "QTc",
+      value: `${qtc} ms`,
+      note_ar:
+        qtc >= 500
+          ? "تطاول حرج في QTc (≥ 500 ms) — تأخر ملحوظ في إعادة الاستقطاب البطيني يرفع خطر Torsades de Pointes."
+          : qtc >= 460
+            ? "تطاول متوسط في QTc — يُراجع مع الشوارد (K+, Mg2+, Ca2+) والأدوية المسببة لتطاول QT."
+            : "فترة إعادة الاستقطاب المصححة (QTc) ضمن الحدود الطبيعية.",
+      note_en:
+        qtc >= 500
+          ? "Critically prolonged QTc (≥ 500 ms) — marked repolarization delay with high Torsades de Pointes risk."
+          : qtc >= 460
+            ? "Borderline/prolonged QTc — correlate with electrolytes (K+, Mg2+, Ca2+) and QT-prolonging drugs."
+            : "Corrected repolarization interval (QTc) within normal limits.",
+    });
+  }
+  if (typeof m.axis_deg === "number" && Number.isFinite(m.axis_deg)) {
+    const ax = Math.round(m.axis_deg);
+    notes.push({
+      label: "Axis",
+      value: `${ax}°`,
+      note_ar:
+        ax < -30
+          ? "انحراف المحور لليسار (LAD) — يُرى في إحصار الحزمة الأمامية اليسرى (LAFB) أو تضخم البطين الأيسر أو الاحتشاء السفلي."
+          : ax > 90
+            ? "انحراف المحور لليمين (RAD) — يُرى في تضخم/إجهاد البطين الأيمن أو الانصمام الرئوي أو إحصار الحزمة الخلفية اليسرى."
+            : "محور كهربائي طبيعي في المستوى الجبهي (−30° إلى +90°).",
+      note_en:
+        ax < -30
+          ? "Left Axis Deviation (< −30°) — seen in LAFB, LVH, or inferior MI."
+          : ax > 90
+            ? "Right Axis Deviation (> +90°) — seen in RVH/RV strain, PE, or LPFB."
+            : "Normal frontal QRS axis (−30° to +90°).",
+    });
+  }
+  return notes;
+}
+
+export function getEducationalPearlsForFindings(
+  findings: Array<{ code?: string | null; label?: string | null }>
+): EcgEducationalPearl[] {
+  const seen = new Set<string>();
+  const out: EcgEducationalPearl[] = [];
+  for (const f of findings) {
+    const p = getEducationalPearl(f.code, f.label);
+    if (p && !seen.has(p.code)) {
+      seen.add(p.code);
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+/**
+ * Generates a concise clinical synthesis linking all extracted signals/intervals to the diagnosis.
+ */
+export function buildClinicalSynthesis(
+  pearls: EcgEducationalPearl[],
+  intervals: IntervalNote[],
+  isSingleLead: boolean,
+  isAr: boolean
+): string | null {
+  if (pearls.length === 0 && intervals.length === 0) return null;
+  const primary = pearls[0];
+  const ivList = intervals.map((n) => `${n.label}: ${n.value}`).join("، ");
+  const ivListEn = intervals.map((n) => `${n.label}: ${n.value}`).join(", ");
+
+  if (isSingleLead) {
+    if (isAr) {
+      const dxPart = primary ? `النمط الأقرب المستخرج من الشريط هو «${primary.title_ar}»` : "تم تحليل شكل الموجة المستخرج من الشريط";
+      return `${dxPart}${ivList ? ` مع القياسات المقدّرة (${ivList})` : ""}. ولأن الصورة تحتوي ليداً واحداً فقط، يقتصر التقييم هنا على الإيقاع وشكل الموجة الموضعي للتدريب والتعليم؛ بينما يتطلب التأكيد التشخيصي (مثل توطين الجلطة أو المحور الكهربائي) تخطيط 12-Lead كاملاً.`;
+    }
+    const dxPart = primary ? `The closest pattern extracted from this strip is ${primary.title_en}` : "Waveform features were extracted from this strip";
+    return `${dxPart}${ivListEn ? ` (${ivListEn})` : ""}. Because only a single lead is visible, this summary is strictly educational for rhythm/morphology study — full 12-lead confirmation is required for clinical diagnosis.`;
+  }
+
+  if (isAr) {
+    const names = pearls.map((p) => p.title_ar).join(" + ");
+    return `الربط التشخيصي: تجتمع المستخرجات الموجية من الصورة${ivList ? ` (${ivList})` : ""} مع الأنماط المرصودة${names ? ` (${names})` : ""} لتوجيه التشخيص الأساسي أعلاه — ويُراعى دائماً ربط قراءة التخطيط بالسياق السريري ومقارنته بتخطيط سابق للمريض عند توفره.`;
+  }
+  const namesEn = pearls.map((p) => p.title_en).join(" + ");
+  return `Diagnostic Link: The extracted waveform measurements${ivListEn ? ` (${ivListEn})` : ""} and visual patterns${namesEn ? ` (${namesEn})` : ""} converge on the primary diagnosis above — always correlate with the clinical presentation and any prior ECG.`;
 }
