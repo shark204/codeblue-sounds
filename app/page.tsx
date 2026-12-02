@@ -36,9 +36,12 @@ const EcgDiagnosticStudio = dynamic(
   { ssr: false }
 );
 
-const MAIN_URL = process.env.NEXT_PUBLIC_MAIN_URL || "https://mrcs-bank.vercel.app";
+import { AuthHeaderButton, useAppAuth } from "@/components/AuthGate";
+
+const MAIN_URL = process.env.NEXT_PUBLIC_MAIN_URL || "https://codebluebank.com";
 
 export default function SoundsLabPage() {
+  const { requireAuth } = useAppAuth();
   const [isDesktop, setIsDesktop] = useState(false);
   const [view, setView] = useState<"landing" | "workspace">("landing");
   const [mode, setMode] = useState<"heart" | "breath" | "ecg-ai">("heart");
@@ -107,21 +110,23 @@ export default function SoundsLabPage() {
   };
 
   const launchMode = (target: "heart" | "breath" | "ecg-ai") => {
-    setHeartSound(false);
-    setBreathSound(false);
-    if (target === "heart") {
-      primeHeartSound();
-      if (breathEnabled) toggleBreath();
-      if (!heartEnabled) toggleHeart();
-    } else if (target === "breath") {
-      if (heartEnabled) toggleHeart();
-      if (!breathEnabled) toggleBreath();
-    } else {
-      if (heartEnabled) toggleHeart();
-      if (breathEnabled) toggleBreath();
-    }
-    setMode(target);
-    setView("workspace");
+    requireAuth(() => {
+      setHeartSound(false);
+      setBreathSound(false);
+      if (target === "heart") {
+        primeHeartSound();
+        if (breathEnabled) toggleBreath();
+        if (!heartEnabled) toggleHeart();
+      } else if (target === "breath") {
+        if (heartEnabled) toggleHeart();
+        if (!breathEnabled) toggleBreath();
+      } else {
+        if (heartEnabled) toggleHeart();
+        if (breathEnabled) toggleBreath();
+      }
+      setMode(target);
+      setView("workspace");
+    });
   };
 
   if (view === "landing") {
@@ -163,6 +168,7 @@ export default function SoundsLabPage() {
           </div>
 
           <div className="flex items-center gap-1.5 text-xs">
+            <AuthHeaderButton isAr={isAr} isLight={isLight} />
             <a
               href={MAIN_URL}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border transition ${

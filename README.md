@@ -1,7 +1,7 @@
 # Code Blue — ECG (`codeblue-ecg`)
 
 Hybrid 12-Lead ECG Diagnostic Engine, Single-Lead Educational Strip Mode, Interactive 3D Heart Auscultation, and Breath Sounds Lab.
-Live deployment: `https://codeblue-ecg.vercel.app`
+Live deployment: `https://ecg.codebluebank.com`
 
 > **Medical Disclaimer:** For medical education and clinical decision support only. Not a cleared medical device; all outputs require review and sign-off by a qualified treating physician.
 

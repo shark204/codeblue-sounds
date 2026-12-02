@@ -552,10 +552,20 @@ export function fuseHybridFindings(
     });
   }
 
-  // Strictly sort by (confirmed first, tier ASC, rankScore DESC, urgency severity DESC)
+  // Within the same clinical urgency tier, prioritize direct cardiac ECG/ischemic/arrhythmic
+  // diagnoses ahead of secondary systemic/non-cardiac vitals differentials (e.g., PE, Sepsis, DKA).
+  const isDirectCardiac = (f: FusedECGFinding): boolean => {
+    if (f.source === "ai_model" || f.source === "rules") return true;
+    return /^(CARDIOGENIC_SHOCK|UNSTABLE_(TACHY|BRADY)|OBSTRUCTIVE_SHOCK_TAMPONADE|HYPOXIA_ISCHEMIA|ACUTE_PULMONARY_EDEMA)/.test(f.code);
+  };
+
+  // Strictly sort by (confirmed first, tier ASC, direct cardiac first within tier, rankScore DESC, urgency severity DESC)
   fused.sort((a, b) => {
     if (a.isConfirmed !== b.isConfirmed) return a.isConfirmed ? -1 : 1;
     if (a.tier !== b.tier) return a.tier - b.tier;
+    const ca = isDirectCardiac(a) ? 0 : 1;
+    const cb = isDirectCardiac(b) ? 0 : 1;
+    if (ca !== cb) return ca - cb;
     if (Math.abs(b.rankScore - a.rankScore) > 1e-6) return b.rankScore - a.rankScore;
     return URGENCY_SEVERITY[b.urgency] - URGENCY_SEVERITY[a.urgency];
   });

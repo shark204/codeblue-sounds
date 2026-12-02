@@ -311,7 +311,7 @@ export function EcgResultsPanel({
           {/* Co-Existing Confirmed Diagnoses INSIDE the same Primary Panel (Name Only + '+' + Certainty %) */}
           {!isInsufficient && coExisting.length > 0 && (
             <div className="pt-2 mt-1 border-t border-white/15 space-y-1.5">
-              <div className="text-[11px] font-black uppercase tracking-wide opacity-90 flex items-center gap-1.5">
+              <div className="cb-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wide select-none pointer-events-none">
                 <Activity className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {isAr ? "تشخيصات أخرى مؤكدة في نفس التخطيط" : "Other Confirmed Diagnoses"}
