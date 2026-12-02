@@ -22,12 +22,12 @@ const LEFT_STEPS: NeuralStep[] = [
   },
   {
     num: "03",
-    titleAr: "التحليل العصبي الثنائي",
-    bodyAr: "شبكتان عصبيتان (EfficientNetV2-S + DenseNet121) ",
-    highlightAr: "مُدرّبتان على +72,000 تخطيط من 4 قواعد عالمية.",
-    titleEn: "Dual deep ensemble",
-    bodyEn: "Two neural networks (EfficientNetV2-S + DenseNet121) ",
-    highlightEn: "trained on 72,000+ real ECGs from 4 global databases.",
+    titleAr: "التحليل العصبي الثلاثي",
+    bodyAr: "3 شبكات عصبية (ConvNeXt-Small + EfficientNetV2-S + DenseNet121) ",
+    highlightAr: "مُدرّبة على +75,800 تخطيط (منها +3,660 صورة مستشفى حقيقية بالموبايل) من 5 قواعد عالمية.",
+    titleEn: "Triple deep ensemble",
+    bodyEn: "Three neural networks (ConvNeXt-Small + EfficientNetV2-S + DenseNet121) ",
+    highlightEn: "trained on 75,800+ real ECGs (incl. 3,660+ hospital phone photos) from 5 global databases.",
   },
   {
     num: "05",
