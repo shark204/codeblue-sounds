@@ -200,44 +200,82 @@ function SpecimenMesh({ url, mode }: { url: string; mode: "heart" | "breath" }) 
   const smoothFillRef = useRef(0);
   const vesselPulseRef = useRef(0);
 
-  // Clone once, auto-center/normalize scale, and index separate anatomical compartments for independent contraction
-  const { normalized, entries } = useMemo(() => {
+  // Clone once, strip stray non-cardiac vessels, apply rich anatomical PBR colors, and tightly center/normalize scale
+  const { normalized } = useMemo(() => {
     const clone = scene.clone(true);
-    const list: MeshEntry[] = [];
+    const toRemove: THREE.Object3D[] = [];
+
+    const makeMat = (
+      hex: string,
+      roughness = 0.42,
+      metalness = 0.06,
+      opacity = 1,
+      depthWrite = true
+    ) =>
+      new THREE.MeshStandardMaterial({
+        color: new THREE.Color(hex),
+        roughness,
+        metalness,
+        transparent: opacity < 1,
+        opacity,
+        depthWrite,
+      });
 
     clone.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        const mesh = child as THREE.Mesh;
-        const low = (mesh.name || "").toLowerCase();
-        // Make outer pleura shell translucent glass so the 5 anatomical lung lobes & bronchi shine inside
-        if (mode === "breath" && low.includes("pleura")) {
-          const mat = Array.isArray(mesh.material) ? mesh.material[0].clone() : mesh.material.clone();
-          if ("transparent" in mat) {
-            (mat as THREE.MeshStandardMaterial).transparent = true;
-            (mat as THREE.MeshStandardMaterial).opacity = 0.14;
-            (mat as THREE.MeshStandardMaterial).depthWrite = false;
-          }
-          mesh.material = mat;
+      if (!(child as THREE.Mesh).isMesh) return;
+      const mesh = child as THREE.Mesh;
+      const low = (mesh.name || "").toLowerCase();
+
+      if (mode === "heart") {
+        // Strip stray non-cardiac arteries (nose ethmoidal arteries & colonic marginal artery)
+        if (
+          low.includes("ethmoidal") ||
+          (low === "marginal artery") ||
+          (low.includes("marginal artery") && !low.includes("coronary") && !low.includes("right"))
+        ) {
+          toRemove.push(mesh);
+          return;
         }
-        list.push({
-          obj: mesh,
-          basePos: mesh.position.clone(),
-          baseScale: mesh.scale.clone(),
-          group: classifyNode(mesh.name || "", mode),
-        });
+
+        // Exact Code Blue 3D Atlas palette & roughness from AnatomyScene.tsx
+        if (/\b(vena|venae|venous|vein|veins|sinus)\b/i.test(low)) {
+          mesh.material = makeMat("#4472b8", 0.20, 0.05);
+        } else if (/\b(arteria|arteriae|arterial|artery|arteries|aorta|aortic|truncus|trunk)\b/i.test(low)) {
+          mesh.material = makeMat("#d6423d", 0.20, 0.05);
+        } else if (/\b(valva|valve|cuspis|leaflet|chordae)\b/i.test(low)) {
+          mesh.material = makeMat("#eae1d4", 0.20, 0.04);
+        } else if (/\b(myocardium|ventricle|ventricul|atrium|auricle|papillary)\b/i.test(low)) {
+          mesh.material = makeMat("#be404a", 0.20, 0.05);
+        } else {
+          mesh.material = makeMat("#c63d47", 0.20, 0.05);
+        }
+      } else {
+        // Exact Code Blue 3D Atlas respiratory palette & roughness from AnatomyScene.tsx
+        if (low.includes("pleura")) {
+          mesh.material = makeMat("#dbeafe", 0.22, 0.04, 0.12, false);
+        } else if (/\b(trachea|bronchus|bronchi|larynx)\b/i.test(low)) {
+          mesh.material = makeMat("#67e8f9", 0.22, 0.05);
+        } else {
+          mesh.material = makeMat("#ebb4be", 0.22, 0.04, 0.88, true);
+        }
       }
     });
 
+    for (const obj of toRemove) {
+      obj.parent?.remove(obj);
+    }
+
+    clone.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(clone);
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
     const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-    const targetSize = mode === "heart" ? 2.3 : 2.6;
+    const targetSize = mode === "heart" ? 2.55 : 2.75;
     const scale = targetSize / maxDim;
 
     clone.scale.setScalar(scale);
     clone.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
-    return { normalized: clone, entries: list };
+    return { normalized: clone };
   }, [scene, mode]);
 
   useFrame((state, rawDelta) => {
@@ -250,7 +288,8 @@ function SpecimenMesh({ url, mode }: { url: string; mode: "heart" | "breath" }) 
       const rId = String(hs.rhythm || "").toLowerCase();
       if (!hs.enabled || rId === "asystole") {
         groupRef.current.scale.set(1, 1, 1);
-        for (const e of entries) e.obj.scale.copy(e.baseScale);
+        groupRef.current.rotation.set(0, 0, 0);
+        groupRef.current.position.set(0, 0, 0);
         return;
       }
 
@@ -258,90 +297,45 @@ function SpecimenMesh({ url, mode }: { url: string; mode: "heart" | "breath" }) 
       const isAfib = rId.includes("atrial_fibrillation") || rId === "afib";
       const isFlutter = rId.includes("flutter");
       const isMurmur = rId.includes("stenosis") || rId.includes("regurg") || rId.includes("murmur");
-      const isLbbb = rId.includes("lbbb");
-      const isRbbb = rId.includes("rbbb");
 
-      const vNorm = Math.max(0, Math.min(1.4, HEART_BEAT_NOW.ventricles / Math.max(SQUEEZE.ventricles, 0.01)));
-      const aNorm = Math.max(0, Math.min(1.4, HEART_BEAT_NOW.atria / Math.max(SQUEEZE.atria, 0.01)));
-      // Elastic great-vessel systolic expansion lags slightly behind ventricular squeeze
-      vesselPulseRef.current += (vNorm - vesselPulseRef.current) * Math.min(1, dt * 8.5);
-      const vp = vesselPulseRef.current;
+      const vNorm = Math.max(0, Math.min(1.25, HEART_BEAT_NOW.ventricles / Math.max(SQUEEZE.ventricles, 0.01)));
+      const aNorm = Math.max(0, Math.min(1.25, HEART_BEAT_NOW.atria / Math.max(SQUEEZE.atria, 0.01)));
+      vesselPulseRef.current += (vNorm - vesselPulseRef.current) * Math.min(1, dt * 11);
+      const vSmooth = vesselPulseRef.current;
 
-      for (const e of entries) {
-        if (isVf) {
-          const jx = 1 + Math.sin(t * 41 + e.basePos.x * 7) * 0.022;
-          const jy = 1 + Math.cos(t * 47 + e.basePos.y * 7) * 0.018;
-          const jz = 1 + Math.sin(t * 37 + e.basePos.z * 7) * 0.022;
-          e.obj.scale.set(e.baseScale.x * jx, e.baseScale.y * jy, e.baseScale.z * jz);
-          continue;
-        }
-        if (e.group === "atria") {
-          if (isAfib) {
-            // Chaotic 400/min atrial fibrillatory quiver
-            const q = Math.sin(t * 44) * 0.024 + Math.cos(t * 29) * 0.016;
-            e.obj.scale.set(e.baseScale.x * (1 + q), e.baseScale.y * (1 - q * 0.7), e.baseScale.z * (1 + q));
-          } else if (isFlutter) {
-            // Rapid rhythmic ~300 bpm sawtooth atrial flutter
-            const fl = Math.max(0, Math.sin(t * 31.4)) * 0.06;
-            e.obj.scale.set(e.baseScale.x * (1 - fl), e.baseScale.y * (1 - fl * 0.8), e.baseScale.z * (1 - fl));
-          } else {
-            // Coordinated physiological atrial kick
-            e.obj.scale.set(
-              e.baseScale.x * (1 - aNorm * 0.075),
-              e.baseScale.y * (1 - aNorm * 0.055),
-              e.baseScale.z * (1 - aNorm * 0.075)
-            );
-          }
-        } else if (e.group === "lv" || e.group === "rv") {
-          const lag = (e.group === "lv" && isLbbb) || (e.group === "rv" && isRbbb) ? 0.78 : 1.0;
-          const v = vNorm * lag;
-          const thrill = isMurmur && v > 0.18 ? Math.sin(t * 58) * 0.012 * v : 0;
-          e.obj.scale.set(
-            e.baseScale.x * (1 - v * 0.082 + thrill),
-            e.baseScale.y * (1 + v * 0.026),
-            e.baseScale.z * (1 - v * 0.072 + thrill)
-          );
-        } else if (e.group === "vessels") {
-          // Great vessels expand slightly during systolic ejection
-          e.obj.scale.set(
-            e.baseScale.x * (1 + vp * 0.032),
-            e.baseScale.y,
-            e.baseScale.z * (1 + vp * 0.032)
-          );
-        } else if (e.group === "valves") {
-          const snap = isMurmur ? Math.sin(t * 55) * 0.018 * vNorm : 0;
-          e.obj.scale.set(e.baseScale.x * (1 + snap), e.baseScale.y * (1 - vNorm * 0.04), e.baseScale.z * (1 + snap));
-        }
+      if (isVf) {
+        const jx = 1 + Math.sin(t * 41) * 0.014;
+        const jy = 1 + Math.cos(t * 47) * 0.012;
+        const jz = 1 + Math.sin(t * 37) * 0.014;
+        groupRef.current.scale.set(jx, jy, jz);
+        groupRef.current.rotation.set(0, 0, Math.sin(t * 35) * 0.015);
+        groupRef.current.position.set(0, 0, 0);
+      } else {
+        const atrialQuiver = isAfib ? Math.sin(t * 38) * 0.008 : isFlutter ? Math.max(0, Math.sin(t * 31.4)) * 0.015 : aNorm * 0.022;
+        const thrill = isMurmur && vSmooth > 0.18 ? Math.sin(t * 58) * 0.008 * vSmooth : 0;
+        const squeezeXZ = vSmooth * 0.062 + atrialQuiver;
+        const stretchY = vSmooth * 0.022 - atrialQuiver * 0.4;
+        groupRef.current.scale.set(
+          1 - squeezeXZ + thrill,
+          1 + stretchY,
+          1 - squeezeXZ * 0.92 + thrill
+        );
+        groupRef.current.rotation.set(vSmooth * 0.018, 0, -vSmooth * 0.032);
+        groupRef.current.position.set(0, vSmooth * 0.015, 0);
       }
-      // Subtle whole-heart apex torsion during ventricular systole
-      groupRef.current.rotation.z = isVf ? Math.sin(t * 35) * 0.012 : -vNorm * 0.035;
     } else {
-      const targetFill = Math.max(0, Math.min(1.35, BREATH_NOW.fill || 0));
+      const targetFill = Math.max(0, Math.min(1.25, BREATH_NOW.fill || 0));
       smoothFillRef.current += (targetFill - smoothFillRef.current) * Math.min(1, dt * 6.5);
       const f = smoothFillRef.current;
 
-      for (const e of entries) {
-        if (e.group === "rightLung" || e.group === "leftLung") {
-          // Anatomical bilateral lobe expansion outward + downward diaphragmatic descent
-          e.obj.scale.set(
-            e.baseScale.x * (1 + f * 0.085),
-            e.baseScale.y * (1 + f * 0.055),
-            e.baseScale.z * (1 + f * 0.072)
-          );
-          e.obj.position.set(
-            e.basePos.x,
-            e.basePos.y - f * 0.012,
-            e.basePos.z
-          );
-        } else if (e.group === "airways") {
-          // Trachea & main bronchi stay anchored at top with minimal gentle tug
-          e.obj.scale.set(e.baseScale.x * (1 + f * 0.012), e.baseScale.y, e.baseScale.z * (1 + f * 0.012));
-        } else {
-          // Pleura follows lobe envelope smoothly
-          e.obj.scale.set(e.baseScale.x * (1 + f * 0.088), e.baseScale.y * (1 + f * 0.058), e.baseScale.z * (1 + f * 0.075));
-        }
-      }
-      groupRef.current.position.y = -f * 0.03;
+      // Unified centered physiological thoracic expansion + gentle diaphragmatic descent
+      groupRef.current.scale.set(
+        1 + f * 0.075,
+        1 + f * 0.045,
+        1 + f * 0.068
+      );
+      groupRef.current.rotation.set(0, 0, 0);
+      groupRef.current.position.set(0, -f * 0.035, 0);
     }
   });
 
