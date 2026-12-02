@@ -273,7 +273,7 @@ export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
   const ytEmbedUrl = `https://www.youtube.com/embed/${initVid.id}?enablejsapi=1&autoplay=0&mute=0&controls=0&modestbranding=1&rel=0&playsinline=1&start=${initVid.start}&end=${initVid.end}`;
 
   return (
-    <div dir={isAr ? "rtl" : "ltr"} className="pointer-events-auto flex flex-col items-start gap-1.5">
+    <div dir={isAr ? "rtl" : "ltr"} className="pointer-events-auto w-full flex flex-col items-stretch md:items-start gap-1.5">
       {/* Persistent hidden 1x1 YouTube audio player: stays warm so switching breath sounds is ~10x faster */}
       {initVid.id && (
         <iframe
@@ -331,7 +331,7 @@ export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
       {!panelMinimized && (
         <div
           onWheel={(e) => e.stopPropagation()}
-          className="cb-ausc-panel pointer-events-auto atlas-scrollbar w-[86vw] max-w-[340px] sm:w-[360px] md:w-[390px] sm:max-w-none max-h-[calc(100dvh-80px)] overflow-y-auto overscroll-contain rounded-2xl border border-[#26324d] bg-[#131c31]/98 p-3.5 text-[11px] leading-snug text-[#f1f5f9] shadow-2xl backdrop-blur-md"
+          className="cb-ausc-panel pointer-events-auto atlas-scrollbar w-full md:w-[390px] md:max-h-[calc(100dvh-80px)] md:overflow-y-auto md:overscroll-contain rounded-2xl border border-[#26324d] bg-[#131c31]/98 p-3.5 text-[11px] leading-snug text-[#f1f5f9] shadow-2xl backdrop-blur-md"
         >
           <div className="mb-2 flex items-center justify-between border-b border-[#26324d] pb-2">
             <span className="font-bold text-[#d98a96]">
@@ -595,7 +595,7 @@ export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
       {!panelMinimized && (
         <div
           onWheel={(e) => e.stopPropagation()}
-          className="cb-ausc-panel pointer-events-auto atlas-scrollbar mt-2 w-full md:mt-0 md:fixed md:right-4 lg:right-12 xl:right-20 md:top-16 md:z-30 md:w-[300px] lg:w-[325px] max-h-[calc(100dvh-90px)] overflow-y-auto overscroll-contain rounded-2xl border border-[#26324d] bg-[#131c31]/96 p-3.5 text-[11px] leading-relaxed text-[#f1f5f9] shadow-2xl backdrop-blur-md"
+          className="cb-ausc-panel pointer-events-auto atlas-scrollbar mt-2 w-full md:mt-0 md:fixed md:right-4 lg:right-12 xl:right-20 md:top-16 md:z-30 md:w-[300px] lg:w-[325px] md:max-h-[calc(100dvh-90px)] md:overflow-y-auto md:overscroll-contain rounded-2xl border border-[#26324d] bg-[#131c31]/96 p-3.5 text-[11px] leading-relaxed text-[#f1f5f9] shadow-2xl backdrop-blur-md"
         >
           <div className="mb-2 flex items-center justify-between border-b border-[#26324d] pb-2">
             <span className="font-bold text-[#d98a96]">{at("بطاقة المعلومات السريرية", "Clinical Disease Card")}</span>

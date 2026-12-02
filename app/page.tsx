@@ -74,8 +74,8 @@ export default function SoundsLabPage() {
           }
         });
         if (mq.matches) {
-          fetch("/anatomy/atlas_heart.glb", { cache: "force-cache" }).catch(() => {});
-          fetch("/anatomy/atlas_lungs.glb", { cache: "force-cache" }).catch(() => {});
+          fetch("/holo-chest-heart.webp", { cache: "force-cache" }).catch(() => {});
+          fetch("/holo-chest-lungs.webp", { cache: "force-cache" }).catch(() => {});
         }
       } catch {}
     };
@@ -133,22 +133,22 @@ export default function SoundsLabPage() {
     return (
       <div
         dir={isAr ? "rtl" : "ltr"}
-        className={`h-screen w-full overflow-y-auto overflow-x-hidden bg-transparent flex flex-col ${
+        className={`h-[100dvh] w-full overflow-y-auto overflow-x-hidden bg-transparent flex flex-col ${
           isLight ? "text-slate-900" : "text-slate-100"
         }`}
       >
-        <header className="shrink-0 mx-3 sm:mx-6 mt-2.5 cb-glass-pill min-h-[54px] px-4 sm:px-6 py-1.5 flex items-center justify-between gap-4 z-40">
-          <div className="flex items-center gap-2.5">
+        <header className="shrink-0 mx-2 sm:mx-6 mt-2 sm:mt-2.5 cb-glass-pill min-h-[48px] sm:min-h-[54px] px-2.5 sm:px-6 py-1.5 flex items-center justify-between gap-2 sm:gap-4 z-40">
+          <div className="flex items-center gap-2 shrink-0">
             <img
               src="/icon.png"
               alt="Code Blue"
-              className="w-7 h-7 rounded-xl border border-rose-500/45 shadow-lg shadow-rose-950/40"
+              className="w-7 h-7 shrink-0 rounded-xl border border-rose-500/45 shadow-lg shadow-rose-950/40"
             />
-            <div className="leading-tight">
-              <div className={`font-extrabold text-sm tracking-tight ${isLight ? "text-slate-900" : "text-white"}`}>
+            <div className="leading-tight whitespace-nowrap">
+              <div className={`font-extrabold text-xs sm:text-sm tracking-tight whitespace-nowrap ${isLight ? "text-slate-900" : "text-white"}`}>
                 Code Blue
               </div>
-              <div className={`text-[10px] font-mono ${isLight ? "text-[#9f1239]" : "text-[#fb7185]"}`}>
+              <div className={`text-[9px] sm:text-[10px] font-mono whitespace-nowrap ${isLight ? "text-[#9f1239]" : "text-[#fb7185]"}`}>
                 codeblue-ecg
               </div>
             </div>
@@ -167,18 +167,20 @@ export default function SoundsLabPage() {
             <span>{isAr ? "محرك تشخيص الـ ECG" : "ECG Diagnostic Engine"}</span>
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs">
+          <div className="flex items-center gap-1 sm:gap-1.5 text-xs shrink-0">
             <AuthHeaderButton isAr={isAr} isLight={isLight} />
             <a
               href={MAIN_URL}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border transition ${
+              title={isAr ? "بنك الأسئلة" : "Main Bank"}
+              aria-label={isAr ? "بنك الأسئلة" : "Main Bank"}
+              className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-xl border whitespace-nowrap shrink-0 transition ${
                 isLight
                   ? "bg-slate-100/80 hover:bg-slate-200/80 text-slate-800 border-slate-300/70"
                   : "bg-white/5 hover:bg-white/10 text-slate-200 border-white/10"
               }`}
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{isAr ? "بنك الأسئلة" : "Main Bank"}</span>
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">{isAr ? "بنك الأسئلة" : "Main Bank"}</span>
             </a>
             <button
               type="button"
@@ -283,7 +285,7 @@ export default function SoundsLabPage() {
   const isEcgMode = mode === "ecg-ai";
 
   return (
-    <div className={`h-screen w-screen bg-transparent flex flex-col overflow-hidden ${isLight ? "text-slate-900" : "text-slate-100"}`}>
+    <div className={`h-[100dvh] w-screen bg-transparent flex flex-col overflow-hidden ${isLight ? "text-slate-900" : "text-slate-100"}`}>
       <header className="shrink-0 mx-2.5 sm:mx-5 mt-1.5 sm:mt-2 cb-glass-pill min-h-[44px] sm:min-h-[52px] px-2.5 sm:px-5 py-1 sm:py-1.5 flex items-center justify-between gap-2 z-30">
         <div className="flex items-center gap-3 overflow-x-auto">
           <button
@@ -366,18 +368,22 @@ export default function SoundsLabPage() {
         </nav>
       </header>
 
-      <main className="relative flex-1 w-full overflow-hidden">
+      <main
+        className={`relative flex-1 w-full ${
+          isEcgMode ? "overflow-hidden" : "overflow-y-auto md:overflow-hidden"
+        }`}
+      >
         {isEcgMode ? (
           <EcgDiagnosticStudio />
         ) : (
-          <>
-            {isDesktop && <SoundsSpecimenCanvas mode={mode} />}
-            <div className="pointer-events-none fixed inset-x-0 top-16 bottom-3 z-20 flex items-start justify-center md:justify-start px-3 lg:px-12 xl:px-20">
-              <div className="pointer-events-none w-full max-w-[340px]">
+          <div className="flex flex-col items-center md:block pb-12 md:pb-0">
+            <SoundsSpecimenCanvas mode={mode} />
+            <div className="pointer-events-none relative md:fixed md:inset-x-0 md:top-16 md:bottom-3 z-20 w-full flex items-start justify-center md:justify-start px-3 lg:px-12 xl:px-20 mt-1 md:mt-0">
+              <div className="pointer-events-none w-full max-w-[380px] md:max-w-[340px]">
                 {mode === "heart" ? <HeartControls onClose={() => setView("landing")} /> : <BreathControls onClose={() => setView("landing")} />}
               </div>
             </div>
-          </>
+          </div>
         )}
       </main>
     </div>

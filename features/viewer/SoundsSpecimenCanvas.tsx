@@ -1,405 +1,351 @@
-'use client';
+"use client";
 
-import React, { Component, Suspense, useEffect, useMemo, useRef } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls, ContactShadows, useGLTF } from "@react-three/drei";
-import * as THREE from "three";
+import React, { useEffect, useMemo, useState } from "react";
+import { Stethoscope, Info, Sparkles } from "lucide-react";
+import { useAtlasLocale } from "@/lib/atlasI18n";
 import { useHeartStore } from "@/stores/heartStore";
 import { useBreathStore } from "@/stores/breathStore";
-import { rhythm, RhythmPlayer } from "./rhythms";
-import { SQUEEZE } from "./heartbeat";
 import {
-  playDub,
-  playExtra,
-  playLub,
-  playMurmur,
-  playVentricularFibrillationTick,
-  startAsystoleTone,
-  stopAsystoleTone,
-} from "./heartSound";
-import { HEART_TRACE } from "./EcgStrip";
-import { BREATH_NOW } from "./BreathDriver";
-import {
-  BREATH_PATTERNS,
-  breathFill,
-  breathingIn,
-  stopBreathSound,
-  updateBreathSoundFrame,
-} from "./breathing";
-
-const HEART_GLB = "/anatomy/atlas_heart.glb";
-const LUNGS_GLB = "/anatomy/atlas_lungs.glb";
-
-// Preload both lightweight Draco Atlas GLB models (~600 KB each) with separate anatomical compartments
-useGLTF.preload(HEART_GLB, true);
-useGLTF.preload(LUNGS_GLB, true);
-
-/** Live physiological contraction state shared directly between the rhythm driver and 3D compartments (zero React re-renders). */
-const HEART_BEAT_NOW = { atria: 0, ventricles: 0, rhythmId: "normal" };
-
-function StandaloneAudioAndMotionDriver({ mode }: { mode: "heart" | "breath" }) {
-  const heartClockRef = useRef(0);
-  const heartRealRef = useRef(0);
-  const playerRef = useRef<RhythmPlayer | null>(null);
-  const lastRhythmRef = useRef<string>("");
-  const lastVfTickRef = useRef(0);
-
-  const breathClockRef = useRef(0);
-  const lastBreathPatternRef = useRef<string>("");
-
-  useEffect(() => {
-    return () => {
-      stopAsystoleTone();
-      stopBreathSound();
-      HEART_TRACE.player = null;
-      HEART_BEAT_NOW.atria = 0;
-      HEART_BEAT_NOW.ventricles = 0;
-      BREATH_NOW.fill = 0;
-      BREATH_NOW.running = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (mode !== "heart") {
-      stopAsystoleTone();
-      HEART_TRACE.player = null;
-      HEART_BEAT_NOW.atria = 0;
-      HEART_BEAT_NOW.ventricles = 0;
-    }
-    if (mode !== "breath") {
-      stopBreathSound();
-      BREATH_NOW.fill = 0;
-      BREATH_NOW.running = false;
-    }
-  }, [mode]);
-
-  useFrame((_, rawDelta) => {
-    const dt = Math.min(rawDelta, 0.05);
-
-    if (mode === "heart") {
-      const hState = useHeartStore.getState();
-      if (!hState.enabled) {
-        stopAsystoleTone();
-        HEART_BEAT_NOW.atria = 0;
-        HEART_BEAT_NOW.ventricles = 0;
-        return;
-      }
-
-      if (!playerRef.current || lastRhythmRef.current !== hState.rhythm) {
-        const def = rhythm(hState.rhythm);
-        playerRef.current = new RhythmPlayer(def);
-        lastRhythmRef.current = hState.rhythm;
-        heartClockRef.current = 0;
-        heartRealRef.current = 0;
-        lastVfTickRef.current = 0;
-        HEART_TRACE.clock.reset();
-        stopAsystoleTone();
-      }
-
-      const before = heartClockRef.current;
-      const after = before + dt;
-      heartClockRef.current = after;
-      heartRealRef.current += dt;
-      const now = heartRealRef.current;
-
-      const beat = playerRef.current.advance(before, after);
-      HEART_BEAT_NOW.atria = beat.atria;
-      HEART_BEAT_NOW.ventricles = beat.ventricles;
-      HEART_BEAT_NOW.rhythmId = hState.rhythm;
-
-      if (hState.sound) {
-        const def = rhythm(hState.rhythm);
-        if (def.asystole) {
-          startAsystoleTone();
-        } else {
-          stopAsystoleTone();
-          if (def.vf) {
-            if (now - lastVfTickRef.current >= 0.09) {
-              lastVfTickRef.current = now;
-              playVentricularFibrillationTick();
-            }
-          } else {
-            if (beat.lub) playLub(def.lubGain ?? 1);
-            if (beat.dub) playDub(def.dubGain ?? 1);
-            if (beat.extra) playExtra(beat.extra);
-            if (beat.murmur) playMurmur(beat.murmur);
-          }
-        }
-      } else {
-        stopAsystoleTone();
-      }
-
-      HEART_TRACE.player = playerRef.current;
-      HEART_TRACE.now = now;
-      HEART_TRACE.clock.push(now, after);
-      return;
-    }
-
-    // Breath mode
-    const bState = useBreathStore.getState();
-    const pattern = BREATH_PATTERNS[bState.pattern] ?? BREATH_PATTERNS.quiet;
-    if (!bState.enabled) {
-      if (BREATH_NOW.running) {
-        BREATH_NOW.fill = 0;
-        BREATH_NOW.running = false;
-        breathClockRef.current = 0;
-        stopBreathSound();
-      }
-      return;
-    }
-
-    if (lastBreathPatternRef.current !== bState.pattern) {
-      lastBreathPatternRef.current = bState.pattern;
-      breathClockRef.current = 0;
-    }
-
-    breathClockRef.current += dt;
-    const fill = breathFill(breathClockRef.current, pattern);
-    const inhaling = breathingIn(breathClockRef.current, pattern);
-
-    BREATH_NOW.fill = fill * (pattern.depth ?? 1);
-    BREATH_NOW.inhaling = inhaling;
-    BREATH_NOW.running = true;
-
-    try {
-      updateBreathSoundFrame(breathClockRef.current, pattern, bState.sound);
-    } catch {
-      // ignore audio context init before first user gesture
-    }
-  });
-
-  return null;
-}
-
-interface MeshEntry {
-  obj: THREE.Object3D;
-  basePos: THREE.Vector3;
-  baseScale: THREE.Vector3;
-  group: "atria" | "lv" | "rv" | "vessels" | "valves" | "rightLung" | "leftLung" | "airways" | "other";
-}
-
-function classifyNode(name: string, mode: "heart" | "breath"): MeshEntry["group"] {
-  const n = name.toLowerCase();
-  if (mode === "heart") {
-    if (n.includes("atrium") || n.includes("auricle")) return "atria";
-    if (n.includes("left ventricle") || n.includes("circumflex") || n.includes("anterior interventricular") || n.includes("left coronary")) return "lv";
-    if (n.includes("right ventricle") || n.includes("right coronary") || n.includes("marginal")) return "rv";
-    if (n.includes("leaflet") || n.includes("valve")) return "valves";
-    if (n.includes("aort") || n.includes("pulmonary") || n.includes("vena cava")) return "vessels";
-    return "lv";
-  }
-  if (n.includes("right lung") && n.includes("lobe")) return "rightLung";
-  if (n.includes("left lung") && n.includes("lobe")) return "leftLung";
-  if (n.includes("trachea") || n.includes("bronch")) return "airways";
-  return "other";
-}
-
-function SpecimenMesh({ url, mode }: { url: string; mode: "heart" | "breath" }) {
-  const { scene } = useGLTF(url, true);
-  const groupRef = useRef<THREE.Group>(null);
-  const smoothFillRef = useRef(0);
-  const vesselPulseRef = useRef(0);
-
-  // Clone once, strip stray non-cardiac vessels, apply rich anatomical PBR colors, and tightly center/normalize scale
-  const { normalized } = useMemo(() => {
-    const clone = scene.clone(true);
-    const toRemove: THREE.Object3D[] = [];
-
-    const makeMat = (
-      hex: string,
-      roughness = 0.42,
-      metalness = 0.06,
-      opacity = 1,
-      depthWrite = true
-    ) =>
-      new THREE.MeshStandardMaterial({
-        color: new THREE.Color(hex),
-        roughness,
-        metalness,
-        transparent: opacity < 1,
-        opacity,
-        depthWrite,
-      });
-
-    clone.traverse((child) => {
-      if (!(child as THREE.Mesh).isMesh) return;
-      const mesh = child as THREE.Mesh;
-      const low = (mesh.name || "").toLowerCase();
-
-      if (mode === "heart") {
-        // Strip stray non-cardiac arteries (nose ethmoidal arteries & colonic marginal artery)
-        if (
-          low.includes("ethmoidal") ||
-          (low === "marginal artery") ||
-          (low.includes("marginal artery") && !low.includes("coronary") && !low.includes("right"))
-        ) {
-          toRemove.push(mesh);
-          return;
-        }
-
-        // Exact Code Blue 3D Atlas palette & roughness from AnatomyScene.tsx
-        if (/\b(vena|venae|venous|vein|veins|sinus)\b/i.test(low)) {
-          mesh.material = makeMat("#4472b8", 0.20, 0.05);
-        } else if (/\b(arteria|arteriae|arterial|artery|arteries|aorta|aortic|truncus|trunk)\b/i.test(low)) {
-          mesh.material = makeMat("#d6423d", 0.20, 0.05);
-        } else if (/\b(valva|valve|cuspis|leaflet|chordae)\b/i.test(low)) {
-          mesh.material = makeMat("#eae1d4", 0.20, 0.04);
-        } else if (/\b(myocardium|ventricle|ventricul|atrium|auricle|papillary)\b/i.test(low)) {
-          mesh.material = makeMat("#be404a", 0.20, 0.05);
-        } else {
-          mesh.material = makeMat("#c63d47", 0.20, 0.05);
-        }
-      } else {
-        // Exact Code Blue 3D Atlas respiratory palette & roughness from AnatomyScene.tsx
-        if (low.includes("pleura")) {
-          mesh.material = makeMat("#dbeafe", 0.22, 0.04, 0.12, false);
-        } else if (/\b(trachea|bronchus|bronchi|larynx)\b/i.test(low)) {
-          mesh.material = makeMat("#67e8f9", 0.22, 0.05);
-        } else {
-          mesh.material = makeMat("#ebb4be", 0.22, 0.04, 0.88, true);
-        }
-      }
-    });
-
-    for (const obj of toRemove) {
-      obj.parent?.remove(obj);
-    }
-
-    clone.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(clone);
-    const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
-    const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-    const targetSize = mode === "heart" ? 2.55 : 2.75;
-    const scale = targetSize / maxDim;
-
-    clone.scale.setScalar(scale);
-    clone.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
-    return { normalized: clone };
-  }, [scene, mode]);
-
-  useFrame((state, rawDelta) => {
-    if (!groupRef.current) return;
-    const dt = Math.min(rawDelta, 0.05);
-    const t = state.clock.elapsedTime;
-
-    if (mode === "heart") {
-      const hs = useHeartStore.getState();
-      const rId = String(hs.rhythm || "").toLowerCase();
-      if (!hs.enabled || rId === "asystole") {
-        groupRef.current.scale.set(1, 1, 1);
-        groupRef.current.rotation.set(0, 0, 0);
-        groupRef.current.position.set(0, 0, 0);
-        return;
-      }
-
-      const isVf = rId.includes("ventricular_fibrillation") || rId === "vf";
-      const isAfib = rId.includes("atrial_fibrillation") || rId === "afib";
-      const isFlutter = rId.includes("flutter");
-      const isMurmur = rId.includes("stenosis") || rId.includes("regurg") || rId.includes("murmur");
-
-      const vNorm = Math.max(0, Math.min(1.25, HEART_BEAT_NOW.ventricles / Math.max(SQUEEZE.ventricles, 0.01)));
-      const aNorm = Math.max(0, Math.min(1.25, HEART_BEAT_NOW.atria / Math.max(SQUEEZE.atria, 0.01)));
-      vesselPulseRef.current += (vNorm - vesselPulseRef.current) * Math.min(1, dt * 11);
-      const vSmooth = vesselPulseRef.current;
-
-      if (isVf) {
-        const jx = 1 + Math.sin(t * 41) * 0.014;
-        const jy = 1 + Math.cos(t * 47) * 0.012;
-        const jz = 1 + Math.sin(t * 37) * 0.014;
-        groupRef.current.scale.set(jx, jy, jz);
-        groupRef.current.rotation.set(0, 0, Math.sin(t * 35) * 0.015);
-        groupRef.current.position.set(0, 0, 0);
-      } else {
-        const atrialQuiver = isAfib ? Math.sin(t * 38) * 0.008 : isFlutter ? Math.max(0, Math.sin(t * 31.4)) * 0.015 : aNorm * 0.022;
-        const thrill = isMurmur && vSmooth > 0.18 ? Math.sin(t * 58) * 0.008 * vSmooth : 0;
-        const squeezeXZ = vSmooth * 0.062 + atrialQuiver;
-        const stretchY = vSmooth * 0.022 - atrialQuiver * 0.4;
-        groupRef.current.scale.set(
-          1 - squeezeXZ + thrill,
-          1 + stretchY,
-          1 - squeezeXZ * 0.92 + thrill
-        );
-        groupRef.current.rotation.set(vSmooth * 0.018, 0, -vSmooth * 0.032);
-        groupRef.current.position.set(0, vSmooth * 0.015, 0);
-      }
-    } else {
-      const targetFill = Math.max(0, Math.min(1.25, BREATH_NOW.fill || 0));
-      smoothFillRef.current += (targetFill - smoothFillRef.current) * Math.min(1, dt * 6.5);
-      const f = smoothFillRef.current;
-
-      // Unified centered physiological thoracic expansion + gentle diaphragmatic descent
-      groupRef.current.scale.set(
-        1 + f * 0.075,
-        1 + f * 0.045,
-        1 + f * 0.068
-      );
-      groupRef.current.rotation.set(0, 0, 0);
-      groupRef.current.position.set(0, -f * 0.035, 0);
-    }
-  });
-
-  return (
-    <group ref={groupRef}>
-      <primitive object={normalized} />
-    </group>
-  );
-}
-
-class SpecimenErrorBoundary extends Component<
-  { mode: "heart" | "breath"; children: React.ReactNode },
-  { hasError: boolean }
-> {
-  constructor(props: { mode: "heart" | "breath"; children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false };
-  }
-
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-
-  componentDidUpdate(prevProps: { mode: "heart" | "breath" }) {
-    if (prevProps.mode !== this.props.mode && this.state.hasError) {
-      this.setState({ hasError: false });
-    }
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return null;
-    }
-    return this.props.children;
-  }
-}
+  HEART_POINTS,
+  LUNG_POINTS_BY_VIEW,
+  RIB_NUMBERS_BILATERAL,
+  RIB_NUMBERS_LATERAL,
+  activeHeartPulseIds,
+  activeLungPulseIds,
+  pulseDurationSec,
+  type ChestView,
+} from "./auscultationPoints";
 
 export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
-  const url = mode === "heart" ? HEART_GLB : LUNGS_GLB;
+  const { locale } = useAtlasLocale();
+  const isAr = locale === "ar";
+
+  const heartRhythm = useHeartStore((s) => s.rhythm);
+  const heartEnabled = useHeartStore((s) => s.enabled);
+  const breathPattern = useBreathStore((s) => s.pattern);
+  const breathEnabled = useBreathStore((s) => s.enabled);
+
+  const [chestView, setChestView] = useState<ChestView>("anterior");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedId(null);
+  }, [mode, heartRhythm, breathPattern, chestView]);
+
+  const isHeart = mode === "heart";
+  const points = isHeart ? HEART_POINTS : LUNG_POINTS_BY_VIEW[chestView];
+  const pulsingIds = useMemo(
+    () => (isHeart ? activeHeartPulseIds(heartRhythm) : activeLungPulseIds(breathPattern, chestView)),
+    [isHeart, heartRhythm, breathPattern, chestView]
+  );
+  const isPlaying = isHeart ? heartEnabled : breathEnabled;
+  const pulseDur = pulseDurationSec(mode, heartRhythm);
+
+  const primaryBestId = pulsingIds[0] ?? points[0].id;
+  const activeId = selectedId ?? primaryBestId;
+  const activeInfo = useMemo(
+    () => points.find((p) => p.id === activeId) ?? points[0],
+    [points, activeId]
+  );
+  const isBestSelected = pulsingIds.includes(activeInfo.id);
+
+  const imageSrc = isHeart
+    ? "/holo-chest-heart.webp"
+    : chestView === "anterior"
+      ? "/holo-chest-lungs.webp"
+      : chestView === "posterior"
+        ? "/holo-chest-lungs-post.webp"
+        : "/holo-chest-lungs-lat.webp";
+
+  const ribNumbers = !isHeart && chestView === "lateral" ? RIB_NUMBERS_LATERAL : RIB_NUMBERS_BILATERAL;
+  const seqPoints = points.filter((p) => p.inSequence);
+
+  const LEFT_ANCHOR_X = 20;
+  const RIGHT_ANCHOR_X = 80;
 
   return (
-    <div className="relative w-full h-full min-h-[420px] bg-transparent">
-      <Canvas
-        camera={{ position: [0, 0.15, 4.3], fov: 40 }}
-        dpr={[1, 1.5]}
-        gl={{ alpha: true, antialias: true, powerPreference: "high-performance" }}
-        style={{ background: "transparent" }}
+    <div
+      className="relative md:fixed md:inset-0 z-10 w-full flex flex-col items-center justify-start md:justify-center px-2.5 pt-2 pb-3 md:pt-16 md:pb-4 md:pl-[405px] md:pr-[320px] lg:pl-[445px] lg:pr-[380px] xl:pl-[475px] xl:pr-[410px] select-none"
+      style={{
+        background:
+          "radial-gradient(ellipse at 52% 42%, rgba(20, 34, 58, 0.52) 0%, rgba(7, 11, 20, 0.96) 72%)",
+      }}
+    >
+      {/* Pure CSS Synchronized Ring Pulse (Only on Active Clinical Point Circles, Zero Hologram Motion) */}
+      <style>{`
+        @keyframes cbSpotHalo {
+          0% { transform: scale(1); opacity: 0.85; }
+          70% { transform: scale(1.95); opacity: 0; }
+          100% { transform: scale(1.95); opacity: 0; }
+        }
+        @keyframes cbSpotCore {
+          0%, 100% { transform: scale(1); }
+          35% { transform: scale(1.14); }
+          65% { transform: scale(1); }
+        }
+      `}</style>
+
+      {/* Top Header + Chest View Switcher (Anterior / Posterior / Lateral) */}
+      <div className="mb-1.5 flex flex-wrap items-center justify-center gap-1.5">
+        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-700/60 bg-slate-900/80 backdrop-blur-md shadow-lg">
+          <Stethoscope
+            className={`w-3.5 h-3.5 shrink-0 ${isHeart ? "text-rose-400" : "text-cyan-400"}`}
+          />
+          <span className="text-[11px] sm:text-xs font-bold tracking-wide text-slate-100">
+            {isHeart
+              ? isAr
+                ? "مواقع السماعة والإشعاعات (1–8)"
+                : "Heart Auscultation & Radiation (1–8)"
+              : isAr
+                ? "مواقع فحص الصدر"
+                : "Chest Auscultation"}
+          </span>
+        </div>
+
+        {!isHeart && (
+          <div className="inline-flex items-center rounded-full border border-slate-700/70 bg-slate-900/85 p-0.5 backdrop-blur-md shadow-lg">
+            {(
+              [
+                { id: "anterior", en: "Anterior", ar: "أمامي" },
+                { id: "posterior", en: "Posterior", ar: "خلفي" },
+                { id: "lateral", en: "Lateral", ar: "جانبي" },
+              ] as const
+            ).map((v) => {
+              const active = chestView === v.id;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => setChestView(v.id)}
+                  className={`px-2.5 py-0.5 rounded-full text-[10.5px] sm:text-[11px] font-bold transition-colors cursor-pointer ${
+                    active
+                      ? "bg-cyan-500/25 text-cyan-200 border border-cyan-400/50 shadow-sm"
+                      : "text-slate-400 hover:text-slate-100 border border-transparent"
+                  }`}
+                >
+                  {isAr ? v.ar : v.en}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Static Holographic Ribcage + Organ Stage */}
+      <div className="relative w-full max-w-[390px] sm:max-w-[450px] lg:max-w-[480px] aspect-[5/4.5] max-h-[55vh] flex items-center justify-center">
+        <div
+          className="pointer-events-none absolute inset-10 rounded-full blur-3xl opacity-35"
+          style={{
+            background: isHeart
+              ? "radial-gradient(circle, rgba(244,63,94,0.38) 0%, rgba(56,189,248,0.12) 55%, transparent 78%)"
+              : "radial-gradient(circle, rgba(34,211,238,0.36) 0%, rgba(16,185,129,0.14) 55%, transparent 78%)",
+          }}
+        />
+
+        {/* Isolated Holographic Ribcage + Organ (100% Static) */}
+        <img
+          src={imageSrc}
+          alt={
+            isHeart
+              ? "Holographic Ribcage and Heart Auscultation"
+              : `Holographic Ribcage and Lungs (${chestView})`
+          }
+          draggable={false}
+          className="pointer-events-none relative z-10 h-[94%] w-auto max-w-[56%] sm:max-w-[58%] object-contain"
+          style={{
+            filter: isHeart
+              ? "drop-shadow(0 0 20px rgba(244,63,94,0.22))"
+              : "drop-shadow(0 0 20px rgba(34,211,238,0.22))",
+          }}
+        />
+
+        {/* SVG Overlay: Sequence Path + Leader Lines */}
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute inset-0 z-20 w-full h-full"
+        >
+          {seqPoints.length >= 2 && (
+            <polyline
+              points={seqPoints.map((p) => `${p.x},${p.y}`).join(" ")}
+              fill="none"
+              stroke={isHeart ? "rgba(226, 232, 240, 0.30)" : "rgba(56, 189, 248, 0.32)"}
+              strokeWidth="0.42"
+              strokeDasharray="1.5 1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+          {points.map((p) => {
+            const isActive = p.id === activeId || (isPlaying && pulsingIds.includes(p.id));
+            const endX = p.labelSide === "left" ? LEFT_ANCHOR_X : RIGHT_ANCHOR_X;
+            return (
+              <line
+                key={`line-${p.id}`}
+                x1={p.x}
+                y1={p.y}
+                x2={endX}
+                y2={p.labelY}
+                stroke={isActive ? p.color : "rgba(148, 163, 184, 0.30)"}
+                strokeWidth={isActive ? "0.52" : "0.32"}
+                strokeDasharray={isActive ? undefined : "1.2 1.2"}
+              />
+            );
+          })}
+        </svg>
+
+        {/* Small Outer Rib Numbers on Both Sides */}
+        <div className="pointer-events-none absolute inset-0 z-25">
+          {ribNumbers.map((r) => (
+            <React.Fragment key={`rib-${chestView}-${r.rib}`}>
+              <span
+                style={{ left: `${r.leftX}%`, top: `${r.y}%` }}
+                className="absolute -translate-x-full -translate-y-1/2 pr-1 text-[8px] sm:text-[9px] font-mono font-bold text-sky-300/80 tracking-tighter drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+              >
+                {r.rib}
+              </span>
+              <span
+                style={{ left: `${r.rightX}%`, top: `${r.y}%` }}
+                className="absolute -translate-y-1/2 pl-1 text-[8px] sm:text-[9px] font-mono font-bold text-sky-300/80 tracking-tighter drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+              >
+                {r.rib}
+              </span>
+            </React.Fragment>
+          ))}
+        </div>
+
+        {/* Translucent Numbered Circles (Synchronized Pulse on Active Audio Spots) + Side Callouts */}
+        <div className="absolute inset-0 z-30">
+          {points.map((pt) => {
+            const isSelected = pt.id === activeId;
+            const isPulsing = isPlaying && pulsingIds.includes(pt.id);
+            const isRecommended = pulsingIds.includes(pt.id);
+            return (
+              <React.Fragment key={pt.id}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(pt.id)}
+                  aria-label={isAr ? pt.nameAr : pt.nameEn}
+                  style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
+                  className="group absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center cursor-pointer focus:outline-none"
+                >
+                  {/* Synchronized expanding pulse halo when this spot matches the playing sound */}
+                  {isPulsing && (
+                    <span
+                      className="pointer-events-none absolute inset-0 rounded-full"
+                      style={{
+                        border: `2px solid ${pt.color}`,
+                        boxShadow: `0 0 12px ${pt.color}`,
+                        animation: `cbSpotHalo ${pulseDur} cubic-bezier(0.2, 0.7, 0.3, 1) infinite`,
+                      }}
+                    />
+                  )}
+                  <span
+                    className="relative flex items-center justify-center rounded-full font-extrabold transition-all duration-150 backdrop-blur-[2px]"
+                    style={{
+                      width: isSelected || isPulsing ? 29 : 23,
+                      height: isSelected || isPulsing ? 29 : 23,
+                      fontSize: isSelected || isPulsing ? 11.5 : 10,
+                      background: isSelected || isPulsing ? `${pt.color}58` : `${pt.color}28`,
+                      color: "#ffffff",
+                      border: `${isSelected || isPulsing ? 3 : 2.5}px solid ${pt.color}`,
+                      boxShadow:
+                        isSelected || isPulsing
+                          ? `0 0 18px ${pt.color}, 0 0 8px ${pt.glow}, inset 0 0 8px rgba(255,255,255,0.3)`
+                          : `0 0 10px ${pt.glow}, inset 0 0 5px ${pt.color}40`,
+                      textShadow: "0 1px 3px rgba(0,0,0,0.9)",
+                      animation: isPulsing
+                        ? `cbSpotCore ${pulseDur} ease-in-out infinite`
+                        : undefined,
+                    }}
+                  >
+                    {pt.order}
+                  </span>
+                </button>
+
+                {/* Non-Overlapping Side Callout Pill */}
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(pt.id)}
+                  style={{
+                    top: `${pt.labelY}%`,
+                    ...(pt.labelSide === "left" ? { left: "2px" } : { right: "2px" }),
+                    borderColor:
+                      isSelected || isPulsing ? pt.color : "rgba(71, 85, 105, 0.55)",
+                    boxShadow: isSelected || isPulsing ? `0 0 12px ${pt.glow}` : "none",
+                  }}
+                  className={`absolute -translate-y-1/2 px-1.5 py-0.5 sm:px-2 sm:py-0.5 rounded-md text-[9px] sm:text-[10px] font-bold whitespace-nowrap border backdrop-blur-md transition-colors cursor-pointer ${
+                    isSelected || isPulsing
+                      ? "bg-slate-950/92 text-white"
+                      : "bg-slate-900/72 text-slate-200 hover:text-white hover:bg-slate-900/90"
+                  }`}
+                >
+                  <span
+                    className="inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle"
+                    style={{ backgroundColor: pt.color }}
+                  />
+                  {isAr ? pt.shortAr : pt.shortEn}
+                  {isRecommended ? " ★" : ""}
+                </button>
+              </React.Fragment>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Bottom Clinical Auscultation Detail Card */}
+      <div
+        dir={isAr ? "rtl" : "ltr"}
+        className="mt-1.5 w-full max-w-[460px] rounded-2xl border border-slate-700/60 bg-slate-900/85 backdrop-blur-md px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-2xl"
       >
-        <ambientLight intensity={0.9} />
-        <hemisphereLight args={["#ffffff", "#334155", 0.75]} />
-        <directionalLight position={[4, 6, 5]} intensity={1.45} color="#fff7ed" />
-        <directionalLight position={[-4, 2, -4]} intensity={0.75} color="#bae6fd" />
-        <directionalLight position={[0, -3, 3]} intensity={0.45} color="#fda4af" />
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className="flex items-center justify-center w-6 h-6 rounded-full text-[11px] font-extrabold text-white shrink-0 border-2"
+              style={{
+                backgroundColor: `${activeInfo.color}60`,
+                borderColor: activeInfo.color,
+              }}
+            >
+              {activeInfo.order}
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-bold text-white leading-tight truncate">
+                {isAr ? activeInfo.nameAr : activeInfo.nameEn}
+              </div>
+              <div className="text-[10.5px] sm:text-[11px] text-slate-400 font-mono truncate">
+                {isAr ? activeInfo.landmarkAr : activeInfo.landmarkEn}
+              </div>
+            </div>
+          </div>
 
-        <SpecimenErrorBoundary mode={mode}>
-          <Suspense fallback={null}>
-            <SpecimenMesh key={mode} url={url} mode={mode} />
-          </Suspense>
-        </SpecimenErrorBoundary>
+          {isBestSelected && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/35 shrink-0">
+              <Sparkles className="w-3 h-3" />
+              {isAr
+                ? pulsingIds.length > 1
+                  ? "مناطق متزامنة"
+                  : "أفضل نقطة"
+                : pulsingIds.length > 1
+                  ? "Synced Spots"
+                  : "Best Spot"}
+            </span>
+          )}
+        </div>
 
-        <ContactShadows frames={1} position={[0, -1.65, 0]} opacity={0.28} scale={7} blur={2.2} />
-        <OrbitControls enablePan={false} enableDamping dampingFactor={0.08} minDistance={2.2} maxDistance={7.5} />
-        <StandaloneAudioAndMotionDriver mode={mode} />
-      </Canvas>
+        <div className="mt-1.5 space-y-1 text-[11px] sm:text-xs">
+          <div className="flex items-start gap-1.5 text-slate-200">
+            <span className="font-semibold text-rose-300 shrink-0">
+              {isAr ? "الأفضل سماعًا:" : "Best heard:"}
+            </span>
+            <span>{isAr ? activeInfo.bestHeardAr : activeInfo.bestHeardEn}</span>
+          </div>
+          <div className="flex items-start gap-1.5 text-slate-300 bg-slate-800/60 rounded-lg px-2.5 py-1.5 border border-slate-700/50">
+            <Info className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
+            <span>{isAr ? activeInfo.positionAr : activeInfo.positionEn}</span>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
