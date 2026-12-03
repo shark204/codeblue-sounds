@@ -85,6 +85,9 @@ export function AuthHeaderButton({
       if (ref && ref.trim().length >= 4) {
         localStorage.setItem("codeblue_pending_promo", ref.trim().toUpperCase());
       }
+      if (params.get("plans") === "1" || params.get("pricing") === "1") {
+        setPricingOpen(true);
+      }
     } catch {}
   }, []);
 
@@ -118,6 +121,15 @@ export function AuthHeaderButton({
         >
           <span>{isAr ? "حساب جديد" : "Sign Up"}</span>
         </button>
+        <PricingModal
+          open={pricingOpen}
+          onClose={() => setPricingOpen(false)}
+          isAr={isAr}
+          isLight={isLight}
+          isAdmin={false}
+          userEmail={null}
+          onRequireLogin={() => openAuthModal("signin")}
+        />
       </div>
     );
   }
