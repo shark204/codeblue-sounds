@@ -18,7 +18,13 @@ import {
   CheckCircle2,
   AlertCircle,
   X,
+  Settings,
+  Sun,
+  Moon,
+  Globe,
+  ChevronRight,
 } from "lucide-react";
+import { AccountMenuModals, type AccountModalType } from "./AccountMenuModals";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 const ADMIN_EMAILS = new Set(["mohama2468d@gmail.com"]);
@@ -57,12 +63,17 @@ function isAdminEmail(email?: string | null): boolean {
 export function AuthHeaderButton({
   isAr = false,
   isLight = false,
+  onToggleLocale,
+  onToggleTheme,
 }: {
   isAr?: boolean;
   isLight?: boolean;
+  onToggleLocale?: () => void;
+  onToggleTheme?: () => void;
 }) {
   const { user, isAdmin, loading, openAuthModal, signOut } = useAppAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [activeModal, setActiveModal] = useState<AccountModalType>(null);
 
   if (loading) {
     return (
@@ -117,11 +128,11 @@ export function AuthHeaderButton({
         title={user.email || displayName}
       >
         {isAdmin ? (
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+          <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
         ) : (
-          <UserIcon className="h-3.5 w-3.5 text-slate-300" />
+          <UserIcon className="h-3.5 w-3.5 text-slate-300 shrink-0" />
         )}
-        <span className="max-w-[90px] truncate">{displayName}</span>
+        <span className="max-w-[85px] sm:max-w-[110px] truncate">{displayName}</span>
         {isAdmin && (
           <span className="hidden sm:inline rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300 border border-emerald-400/30">
             ADMIN
@@ -133,40 +144,86 @@ export function AuthHeaderButton({
         <>
           <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
           <div
-            className="absolute top-full mt-2 z-50 w-60 rounded-2xl border border-white/15 bg-slate-950/95 p-3 text-xs text-slate-100 shadow-2xl backdrop-blur-xl ltr:right-0 rtl:left-0"
+            className="absolute top-full mt-2 z-50 w-64 rounded-2xl border border-white/15 bg-slate-950/96 p-3 text-xs text-slate-100 shadow-2xl backdrop-blur-xl ltr:right-0 rtl:left-0 space-y-2.5"
             dir={isAr ? "rtl" : "ltr"}
           >
-            <div className="flex items-center gap-2 pb-2.5 border-b border-white/10">
+            {/* Profile Header */}
+            <div className="flex items-center gap-2.5 pb-2.5 border-b border-white/10">
               <div
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-                style={{ background: "rgba(244, 63, 94, 0.15)", color: "#fda4af" }}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold"
+                style={{ background: "rgba(244, 63, 94, 0.18)", color: "#fda4af" }}
               >
                 {displayName.slice(0, 2).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 font-semibold truncate">
+                <div className="flex items-center gap-1.5 font-bold truncate">
                   <span className="truncate">{displayName}</span>
                   {isAdmin && (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300 border border-emerald-400/30">
+                    <span className="inline-flex items-center rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300 border border-emerald-400/30">
                       ADMIN
                     </span>
                   )}
                 </div>
-                <div className="truncate text-[10px] text-slate-400">{user.email}</div>
+                <div className="truncate text-[10.5px] text-slate-400">{user.email}</div>
               </div>
             </div>
+
             {isAdmin && (
-              <div className="mt-2 rounded-lg bg-emerald-500/10 px-2.5 py-1.5 text-[10px] text-emerald-200/90 border border-emerald-400/20">
+              <div className="rounded-xl bg-emerald-500/10 px-2.5 py-1.5 text-[10.5px] text-emerald-200/95 border border-emerald-400/25">
                 {isAr ? "دخول أدمن كامل — بدون قيود اشتراك" : "Full Admin Access — Unlimited"}
               </div>
             )}
+
+            {/* Settings Button (opens full portal-centered Settings Hub) */}
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setActiveModal("settings");
+              }}
+              className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-3 py-2 font-semibold text-slate-100 transition cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Settings className="h-3.5 w-3.5 text-rose-400" />
+                <span>{isAr ? "الإعدادات" : "Settings"}</span>
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 text-slate-400 rtl:rotate-180" />
+            </button>
+
+            {/* Theme + Language Row */}
+            {(onToggleTheme || onToggleLocale) && (
+              <div className="grid grid-cols-2 gap-1.5">
+                {onToggleTheme && (
+                  <button
+                    type="button"
+                    onClick={onToggleTheme}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-2 text-[11px] font-semibold text-slate-200 cursor-pointer"
+                  >
+                    {isLight ? <Moon className="h-3.5 w-3.5 text-indigo-300" /> : <Sun className="h-3.5 w-3.5 text-amber-300" />}
+                    <span>{isLight ? (isAr ? "داكن" : "Dark") : isAr ? "فاتح" : "Light"}</span>
+                  </button>
+                )}
+                {onToggleLocale && (
+                  <button
+                    type="button"
+                    onClick={onToggleLocale}
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-2 text-[11px] font-semibold text-slate-200 cursor-pointer"
+                  >
+                    <Globe className="h-3.5 w-3.5 text-rose-300" />
+                    <span>{isAr ? "English" : "العربية"}</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Sign Out */}
             <button
               type="button"
               onClick={async () => {
                 setMenuOpen(false);
                 await signOut();
               }}
-              className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/15 px-3 py-1.5 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/25 cursor-pointer"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/15 px-3 py-2 text-[11.5px] font-bold text-rose-200 transition hover:bg-rose-500/25 cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>{isAr ? "تسجيل الخروج" : "Sign Out"}</span>
@@ -174,6 +231,16 @@ export function AuthHeaderButton({
           </div>
         </>
       )}
+
+      <AccountMenuModals
+        modal={activeModal}
+        onNavigate={setActiveModal}
+        onClose={() => setActiveModal(null)}
+        isAr={isAr}
+        isAdmin={isAdmin}
+        userId={user.id}
+        userEmail={user.email || ""}
+      />
     </div>
   );
 }

@@ -168,7 +168,7 @@ export default function SoundsLabPage() {
           </div>
 
           <div className="flex items-center gap-1 sm:gap-1.5 text-xs shrink-0">
-            <AuthHeaderButton isAr={isAr} isLight={isLight} />
+            <AuthHeaderButton isAr={isAr} isLight={isLight} onToggleLocale={() => setLocale(isAr ? "en" : "ar")} onToggleTheme={handleToggleTheme} />
             <a
               href={MAIN_URL}
               title={isAr ? "بنك الأسئلة" : "Main Bank"}

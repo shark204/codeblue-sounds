@@ -52,6 +52,8 @@ type Ctor = typeof AudioContext;
 let context: AudioContext | null = null;
 /** The start of the chain every sound goes into, built once with the context. */
 let output: AudioNode | null = null;
+let masterFade: GainNode | null = null;
+let lastFadeStartMs = 0;
 
 interface Thump {
   /** Where the fundamental starts and where it falls to, in hertz. */
@@ -108,10 +110,26 @@ export function primeHeartSound(): void {
       const makeUp = context.createGain();
       makeUp.gain.value = 1.8;
 
-      body.connect(dull).connect(compressor).connect(makeUp).connect(context.destination);
+      // Smooth 3-second master fade-in so audio starts softly and rises gently
+      const fade = context.createGain();
+      fade.gain.setValueAtTime(0.06, context.currentTime);
+      masterFade = fade;
+
+      body.connect(dull).connect(compressor).connect(makeUp).connect(fade).connect(context.destination);
       output = body;
     }
     if (context.state === "suspended") void context.resume();
+    // Trigger smooth 3-second fade-in whenever audio starts/resumes
+    if (context && masterFade) {
+      const nowMs = Date.now();
+      if (nowMs - lastFadeStartMs > 800) {
+        lastFadeStartMs = nowMs;
+        const t = context.currentTime;
+        masterFade.gain.cancelScheduledValues(t);
+        masterFade.gain.setValueAtTime(0.06, t);
+        masterFade.gain.linearRampToValueAtTime(1.0, t + 3.0);
+      }
+    }
   } catch {
     // Audio is a nicety; the heartbeat carries on without it.
   }
@@ -337,4 +355,6 @@ export function forgetHeartSound(): void {
   stopAsystoleTone();
   context = null;
   output = null;
+  masterFade = null;
+  lastFadeStartMs = 0;
 }

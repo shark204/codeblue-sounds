@@ -39,7 +39,7 @@ image = (
 
 @app.function(
     image=image,
-    cpu=4.0,
+    cpu=8.0,
     memory=4096,
     timeout=90,
     scaledown_window=300,
@@ -651,8 +651,10 @@ def fastapi_app():
                 if MODEL_CNX is not None
                 else None
             )
-            for _ in range(n_passes):
-                logit_dn = MODEL(x).numpy()[0]
+            x_mc = x.repeat(n_passes, 1, 1, 1)
+            logits_dn_batch = MODEL(x_mc).numpy()
+            for pass_i in range(n_passes):
+                logit_dn = logits_dn_batch[pass_i]
                 if p_cnx is not None and p_ef is not None:
                     p_dn_raw = 1.0 / (1.0 + np.exp(-np.clip((logit_dn - DN_BIAS) / DN_TEMP, -30.0, 30.0)))
                     p_vec = np.zeros(len(CLASSES), dtype=np.float32)
@@ -836,19 +838,55 @@ def fastapi_app():
                 thr = max(thr, 0.55)
             if p >= thr:
                 passed.append((p, cname))
+        # Lightweight 1D waveform R-R irregularity & QRS width guard (prevents low-conf LBBB on narrow irregular AFib)
+        _rs = cv2.resize(img_bgr, (768, 256), interpolation=cv2.INTER_AREA)
+        _b, _g, _r = cv2.split(_rs.astype(np.float32))
+        _ng = np.clip(0.55 * _r + 0.35 * _g + 0.10 * _b + np.clip((_r - np.minimum(_g, _b)) - 12.0, 0.0, 255.0) * 0.95, 0.0, 255.0)
+        _ink = np.clip(cv2.GaussianBlur(_ng, (31, 31), 0) - _ng, 0.0, 255.0)
+        _w = np.where(_ink > 18.0, _ink, 0.0)
+        _cs = _w.sum(axis=0); _vc = _cs > 1e-3
+        _sig = np.full(768, 128.0, dtype=np.float32)
+        _sig[_vc] = (_w[:, _vc] * np.arange(256, dtype=np.float32)[:, None]).sum(axis=0) / _cs[_vc]
+        if _vc.sum() >= 20:
+            _sig = np.interp(np.arange(768), np.arange(768)[_vc], _sig[_vc])
+        _sig = (256.0 - _sig); _sig = _sig - np.median(_sig)
+        _ps = _sig if float(np.percentile(_sig, 97)) >= abs(float(np.percentile(_sig, 3))) else -_sig
+        _thr = max(6.0, 0.48 * float(np.percentile(np.abs(_sig), 96)))
+        _pks: List[int] = []; _lp = -99
+        for _x in range(12, 756):
+            _v = float(_ps[_x])
+            if _v >= _thr and _v >= float(_ps[_x - 1]) and _v >= float(_ps[_x + 1]) and (_x - _lp) >= 24:
+                _pks.append(_x); _lp = _x
+        _rr_cv, _qrs_wide = 0.0, False
+        if len(_pks) >= 3:
+            _rr = np.diff(np.array(_pks, dtype=np.float32))
+            _rr_cv = float(np.std(_rr) / max(1.0, float(np.mean(_rr))))
+            _ws = []
+            for _pk in _pks:
+                _hh = 0.45 * float(_ps[_pk]); _li = _ri = _pk
+                while _li > 0 and _ps[_li] > _hh: _li -= 1
+                while _ri < 767 and _ps[_ri] > _hh: _ri += 1
+                _ws.append(_ri - _li)
+            _qrs_wide = ((float(np.mean(_ws)) / 128.0) * 1000.0) >= 135.0
         if not passed:
             bi = int(np.argmax(probs))
             passed.append((float(probs[bi]), SL_CLASSES[bi]))
         passed.sort(key=lambda z: z[0], reverse=True)
+        # Guard: irregularly irregular narrow-complex rhythm strip -> promote Atrial Fibrillation over low-conf morphology
+        if len(_pks) >= 4 and _rr_cv >= 0.15 and not _qrs_wide:
+            _top_p, _top_c = passed[0]
+            _is_strong_rhythm = (_top_c in rhythm_priority) and (_top_p >= 0.52) and (_top_c != "NORMAL_SINUS_RHYTHM")
+            if not _is_strong_rhythm:
+                _af_i = SL_CLASSES.index("ATRIAL_FIBRILLATION") if "ATRIAL_FIBRILLATION" in SL_CLASSES else -1
+                _af_p = float(probs[_af_i]) if _af_i >= 0 else 0.0
+                _af_boost = round(max(_af_p, min(0.86, 0.58 + (_rr_cv - 0.14) * 1.4)), 4)
+                passed = [(_af_boost, "ATRIAL_FIBRILLATION")] + [(p, c) for p, c in passed if c not in ("ATRIAL_FIBRILLATION", "LBBB") or p >= 0.65]
         passed_names = {c for _, c in passed}
-        # Suppress secondary discordant ST-elevation when LBBB or High-Grade AV Block (wide escape) is detected
         if ({"LBBB", "HIGH_GRADE_AV_BLOCK", "THIRD_DEGREE_COMPLETE_AV_BLOCK", "PACED_RHYTHM", "VT_MONOMORPHIC"} & passed_names) and len(passed) > 1:
-            top_c = passed[0][1]
-            if top_c != "STEMI_ST_ELEVATION":
+            if passed[0][1] != "STEMI_ST_ELEVATION":
                 passed = [(p, c) for p, c in passed if c != "STEMI_ST_ELEVATION"]
-        # Prioritize high-AUROC primary rhythm (e.g., High-Grade AV Block) over secondary morphology (LBBB escape)
         rhythm_hits = [(p, c) for p, c in passed if c in rhythm_priority]
-        if rhythm_hits and passed[0][1] == "LBBB" and rhythm_hits[0][0] >= 0.45:
+        if rhythm_hits and passed[0][1] == "LBBB" and (rhythm_hits[0][0] >= 0.45 or not _qrs_wide):
             rh = rhythm_hits[0]
             passed = [rh] + [x for x in passed if x[1] != rh[1]]
         ai_dx = [{
@@ -896,19 +934,30 @@ def fastapi_app():
                 "ai_diagnoses": [], "ai_intervals": None, "gradcam_data_url": None, "gradcam_focus_region": None,
                 "lead_reversal_prob": 0.0, "lead_reversal_alert": False,
             }
-        ocr_info = extract_header_ocr(pil_img, extra_pdf_text=pdf_text)
-        if layout_hint == "single_lead" or (layout_hint != "12_lead" and layout_mode == "single_lead"):
+        is_single_lead = layout_hint == "single_lead" or (layout_hint != "12_lead" and layout_mode == "single_lead")
+        if is_single_lead:
+            ocr_info = extract_header_ocr(pil_img, extra_pdf_text=pdf_text)
             if MODEL_SL is not None:
                 return analyze_single_lead_deep(img_bgr, t0, ocr_info)
             return analyze_single_lead_strip(img_bgr, t0, ocr_info)
-        mean_p, std_p, gradcam_url, focus_region = run_mc_and_gradcam(img_bgr, n_passes=4)
-        lead_rev_prob = 0.0
-        lead_rev_alert = False
-        if MODEL_REV is not None:
-            x_rev, _ = normalize_ecg_to_clean_ink(img_bgr, (384, 512))
-            with torch.no_grad():
-                lead_rev_prob = float(torch.sigmoid(MODEL_REV(x_rev.unsqueeze(0).to(DEVICE))).item())
-            lead_rev_alert = lead_rev_prob >= REV_THR
+
+        from concurrent.futures import ThreadPoolExecutor
+
+        def _ocr_and_rev():
+            o = extract_header_ocr(pil_img, extra_pdf_text=pdf_text)
+            lr_p = 0.0
+            lr_a = False
+            if MODEL_REV is not None:
+                x_rev, _ = normalize_ecg_to_clean_ink(img_bgr, (384, 512))
+                with torch.no_grad():
+                    lr_p = float(torch.sigmoid(MODEL_REV(x_rev.unsqueeze(0).to(DEVICE))).item())
+                lr_a = lr_p >= REV_THR
+            return o, lr_p, lr_a
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            fut_aux = pool.submit(_ocr_and_rev)
+            mean_p, std_p, gradcam_url, focus_region = run_mc_and_gradcam(img_bgr, n_passes=2)
+            ocr_info, lead_rev_prob, lead_rev_alert = fut_aux.result()
 
         # Per-class frozen threshold filtering (Fold-9 selected, N=1000 pristine verified)
         passed = []

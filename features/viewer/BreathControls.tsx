@@ -198,14 +198,22 @@ export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
     initialVideoRef.current = { id: pattern.youtubeVideoId, start: pattern.youtubeStart, end: pattern.youtubeEnd };
   }
 
-  // Fast instant switching via persistent YouTube player (loadVideoById avoids reloading 1.5MB YouTube JS!)
+  const fadeIntervalRef = useRef<number | null>(null);
+
+  // Fast instant switching + smooth 3-second volume fade-in (10% -> target volume)
   useEffect(() => {
+    if (fadeIntervalRef.current) {
+      window.clearInterval(fadeIntervalRef.current);
+      fadeIntervalRef.current = null;
+    }
     setAudioElapsed(0);
     if (!enabled) return;
     if (!sound) {
       sendYouTubeCommand("pauseVideo", []);
       return;
     }
+    const targetVol = muted ? 0 : volumePct;
+    const startVol = muted ? 0 : Math.min(10, targetVol);
     const triggerPlay = () => {
       if (pattern.youtubeVideoId) {
         sendYouTubeCommand("loadVideoById", [{
@@ -214,17 +222,42 @@ export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
           endSeconds: pattern.youtubeEnd,
         }]);
       }
-      sendYouTubeCommand("setVolume", [muted ? 0 : volumePct]);
+      sendYouTubeCommand("setVolume", [startVol]);
       if (muted) sendYouTubeCommand("mute", []);
       else sendYouTubeCommand("unMute", []);
       sendYouTubeCommand("playVideo", []);
+
+      if (!muted && targetVol > startVol) {
+        const steps = 20; // 20 x 150ms = 3.0 seconds smooth rise
+        let step = 0;
+        fadeIntervalRef.current = window.setInterval(() => {
+          step += 1;
+          const v = Math.round(startVol + ((targetVol - startVol) * step) / steps);
+          sendYouTubeCommand("setVolume", [v]);
+          if (step >= steps && fadeIntervalRef.current) {
+            window.clearInterval(fadeIntervalRef.current);
+            fadeIntervalRef.current = null;
+          }
+        }, 150);
+      }
     };
     if (ytReadyRef.current) {
       triggerPlay();
-      return;
+      return () => {
+        if (fadeIntervalRef.current) {
+          window.clearInterval(fadeIntervalRef.current);
+          fadeIntervalRef.current = null;
+        }
+      };
     }
-    const initTimer = window.setTimeout(triggerPlay, 180);
-    return () => window.clearTimeout(initTimer);
+    const initTimer = window.setTimeout(triggerPlay, 25);
+    return () => {
+      window.clearTimeout(initTimer);
+      if (fadeIntervalRef.current) {
+        window.clearInterval(fadeIntervalRef.current);
+        fadeIntervalRef.current = null;
+      }
+    };
   }, [enabled, sound, pattern.id, pattern.youtubeVideoId, pattern.youtubeStart, pattern.youtubeEnd, sendYouTubeCommand]);
 
   // Loop cleanly inside [youtubeStart, youtubeEnd] so "Let's listen" is never heard and track the scrollbar position

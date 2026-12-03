@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — Code Blue ECG",
-  description: "Privacy Policy and Medical Disclaimer for Code Blue ECG.",
+  title: "Privacy Policy & Terms — Code Blue: ECG & Sounds",
+  description: "Privacy Policy, Terms of Use, and Medical Disclaimer for Code Blue: ECG & Sounds.",
 };
 
 export default function PrivacyPolicyPage() {
@@ -12,12 +12,17 @@ export default function PrivacyPolicyPage() {
       <div className="mx-auto max-w-3xl rounded-3xl border border-white/15 bg-slate-950/80 p-6 sm:p-10 shadow-2xl backdrop-blur-xl space-y-6">
         <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-4">
           <div>
-            <h1 className="text-2xl font-black text-white">Privacy Policy</h1>
-            <p className="text-xs text-rose-300 mt-1">Code Blue ECG · Effective November 28, 2026</p>
+            <h1 className="text-2xl font-black text-white">Privacy Policy &amp; Terms</h1>
+            <p className="text-xs text-rose-300 mt-1">Code Blue: ECG &amp; Sounds · Code Blue Bank</p>
           </div>
-          <Link href="/" className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-white/10">
-            Back to App
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link href="/contact" className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-200 hover:bg-rose-500/20">
+              Contact Us
+            </Link>
+            <Link href="/" className="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-white/10">
+              Back to App
+            </Link>
+          </div>
         </div>
 
         <section className="space-y-2 text-sm leading-relaxed text-slate-200">
@@ -30,30 +35,35 @@ export default function PrivacyPolicyPage() {
         </section>
 
         <section className="space-y-2 text-sm leading-relaxed text-slate-200">
-          <h2 className="text-base font-extrabold text-white">2. Permissions &amp; Local Preferences</h2>
+          <h2 className="text-base font-extrabold text-white">2. Accounts, Subscriptions &amp; Local Preferences</h2>
           <p>
-            Camera access is used strictly on-device when you open the Smart Camera ECG Scanner. Only non-personal UI
-            settings (Arabic/English language and Dark/Light theme) are saved locally on your device. No account or login
-            is required.
+            Authentication and subscription status are managed securely via Supabase Auth across Code Blue Bank apps.
+            Camera access is used strictly on-device when you open the Smart Camera ECG Scanner. UI preferences
+            (Arabic/English language and Dark/Light theme) are saved locally on your device.
           </p>
         </section>
 
         <section className="space-y-2 text-sm leading-relaxed text-slate-200">
           <h2 className="text-base font-extrabold text-white">3. Medical Disclaimer</h2>
           <p>
-            Code Blue ECG is intended strictly for medical education, training, and clinical reference for
+            Code Blue: ECG &amp; Sounds is intended strictly for medical education, training, and clinical reference for
             healthcare students and professionals. It is not a certified medical device and must not be used as a
             substitute for independent clinical judgment or emergency care.
           </p>
         </section>
 
         <section className="space-y-2 text-sm leading-relaxed text-slate-200">
-          <h2 className="text-base font-extrabold text-white">4. Contact</h2>
+          <h2 className="text-base font-extrabold text-white">4. Contact &amp; Developer</h2>
           <p>
-            Developer: Dr. Mohamed Elsharkay (Code Blue Bank) · Email:{" "}
-            <a href="mailto:mohama2468d@gmail.com" className="text-rose-300 underline">
-              mohama2468d@gmail.com
-            </a>
+            Developer: <strong>Dr. Mohamed El-Sharkawy</strong> (Code Blue Bank) · Support Email:{" "}
+            <a href="mailto:support@codebluebank.com" className="text-rose-300 underline">
+              support@codebluebank.com
+            </a>{" "}
+            · Phone:{" "}
+            <a href="tel:+201036074403" className="text-emerald-300 underline">
+              +20 103 607 4403 (01036074403)
+            </a>{" "}
+            · Address: Cairo, Egypt.
           </p>
         </section>
       </div>

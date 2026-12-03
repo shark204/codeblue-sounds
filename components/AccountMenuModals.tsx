@@ -1,0 +1,725 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  X,
+  ArrowLeft,
+  Settings,
+  Heart,
+  Copy,
+  Check,
+  Share2,
+  Tag,
+  RotateCcw,
+  Mail,
+  Phone,
+  MapPin,
+  MessageCircle,
+  HelpCircle,
+  BookOpen,
+  Info,
+  ChevronDown,
+  ChevronRight,
+  ShieldAlert,
+  Sparkles,
+  Award,
+  ExternalLink,
+  CheckCircle2,
+  Clock,
+  ShieldCheck,
+} from "lucide-react";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+
+export type AccountModalType =
+  | null
+  | "settings"
+  | "invite"
+  | "promo"
+  | "contact"
+  | "help"
+  | "ifu";
+
+export const DEVELOPER_NAME_EN = "Dr. Mohamed El-Sharkawy";
+export const DEVELOPER_NAME_AR = "د. محمد الشرقاوي";
+export const SUPPORT_EMAIL = "support@codebluebank.com";
+export const SUPPORT_PHONE_LOCAL = "01036074403";
+export const SUPPORT_PHONE_INTL = "+20 103 607 4403";
+export const SUPPORT_ADDRESS_AR = "القاهرة - مصر";
+export const SUPPORT_ADDRESS_EN = "Cairo, Egypt";
+
+export function buildReferralCode(userId: string): string {
+  const clean = userId.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+  const base = (clean.slice(0, 6) + clean.slice(-2)).padEnd(6, "X").slice(0, 6);
+  return `CB${base}`;
+}
+
+export function AccountMenuModals({
+  modal,
+  onNavigate,
+  onClose,
+  isAr,
+  isAdmin,
+  userId,
+  userEmail,
+}: {
+  modal: AccountModalType;
+  onNavigate: (next: AccountModalType) => void;
+  onClose: () => void;
+  isAr: boolean;
+  isAdmin: boolean;
+  userId: string;
+  userEmail: string;
+}) {
+  const [mounted, setMounted] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [promoInput, setPromoInput] = useState("");
+  const [promoStatus, setPromoStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [restoreMsg, setRestoreMsg] = useState<string | null>(null);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const referralCode = useMemo(() => buildReferralCode(userId || userEmail), [userId, userEmail]);
+  const shareUrl = `https://ecg.codebluebank.com/?ref=${referralCode}`;
+
+  if (!modal || !mounted) return null;
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(referralCode);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {}
+  };
+
+  const handleShare = async () => {
+    const text = isAr
+      ? `استخدم كودي ${referralCode} على Code Blue Bank واحصل على خصم 20% على الاشتراك السنوي (أصوات القلب والرئة + تحليل ECG بالذكاء الاصطناعي): ${shareUrl}`
+      : `Use my Code Blue Bank referral code ${referralCode} for 20% off your yearly Pro subscription (Heart/Lung Auscultation + 12-Lead ECG AI): ${shareUrl}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Code Blue Bank — 20% Off", text, url: shareUrl });
+        return;
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {}
+  };
+
+  const handleRestorePurchase = async () => {
+    setRestoreMsg(isAr ? "جاري فحص حالة اشتراكك على السيرفر..." : "Verifying your subscription...");
+    try {
+      if (isAdmin) {
+        setRestoreMsg(isAr ? "حسابك مفعّل بصلاحية الأدمن الكاملة بدون قيود." : "Full Admin Access is active with unlimited usage.");
+        return;
+      }
+      if (!userId || !isSupabaseConfigured) {
+        setRestoreMsg(isAr ? "لا يوجد اشتراك مدفوع نشط حاليًا." : "No active paid subscription found.");
+        return;
+      }
+      const { data } = await supabase
+        .from("subscriptions")
+        .select("status, plan, expires_at")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (data && data.status === "active") {
+        setRestoreMsg(
+          isAr ? `تم استعادة وتأكيد اشتراكك (${data.plan}) بنجاح.` : `Active subscription verified (${data.plan}).`
+        );
+      } else {
+        setRestoreMsg(isAr ? "حسابك حاليًا على الباقة المجانية (1 تحليل ECG يوميًا + الأصوات مجانًا)." : "Your account is currently on the Free plan (1 AI ECG/day + free auscultation).");
+      }
+    } catch {
+      setRestoreMsg(isAr ? "حسابك حاليًا على الباقة المجانية." : "Your account is currently on the Free plan.");
+    }
+  };
+
+  const handleApplyPromo = (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = promoInput.trim().toUpperCase();
+    if (code.length < 4) {
+      setPromoStatus({
+        ok: false,
+        text: isAr ? "أدخل كود خصم أو دعوة صحيح (4 أحرف على الأقل)." : "Enter a valid promo or referral code (min 4 characters).",
+      });
+      return;
+    }
+    if (code === referralCode) {
+      setPromoStatus({
+        ok: false,
+        text: isAr ? "لا يمكنك استخدام كود الدعوة الخاص بك لنفس الحساب." : "You cannot redeem your own referral code.",
+      });
+      return;
+    }
+    try {
+      localStorage.setItem("codeblue_pending_promo", code);
+    } catch {}
+    setPromoStatus({
+      ok: true,
+      text: isAr
+        ? `تم حفظ الكود ${code} — سيتم تطبيق خصم 20% تلقائيًا عند الاشتراك السنوي عبر XPay أو Google Play.`
+        : `Code ${code} saved — 20% discount will apply automatically on your yearly XPay or Google Play checkout.`,
+    });
+  };
+
+  const faqs = isAr
+    ? [
+        {
+          q: "ما هو المجاني وما هو المدفوع في Code Blue Bank؟",
+          a: "مكتبة أصوات القلب والرئة والمجسمات الهولوجرامية التفاعلية (أمامي/خلفي/جانبي) مجانية بالكامل بلا حدود، مع تحليل ECG واحد مجاني يوميًا. باقة Pro تفتح 20 تحليلًا يوميًا بالذكاء الاصطناعي ووصولاً موحدًا عبر تطبيقات Code Blue بحساب واحد.",
+        },
+        {
+          q: "كيف يعمل محرك تحليل الـ ECG بالذكاء الاصطناعي؟",
+          a: "يعتمد المحرك على تجميع 3 شبكات عصبية عميقة (ConvNeXt-Small + EfficientNetV2-S + DenseNet121) مدربة على أكثر من 75,800 تخطيط ECG حقيقي، مع قراءة قياسات الجهاز (OCR) وخرائط الحرارة (Grad-CAM) وبطاقات إكلينيكية تكيفية.",
+        },
+        {
+          q: "كيف ألتقط أفضل صورة لورقة رسم القلب (12-Lead)؟",
+          a: "ضع الورقة على سطح مستوٍ بإضاءة متساوية بدون انعكاس فلاش، وأمسك الهاتف بشكل عمودي تمامًا بحيث تظهر الـ 12 Lead وشريط النظم السفلي كاملة داخل الإطار.",
+        },
+        {
+          q: "كيف يعمل نظام الدعوات ومكافآت السفير؟",
+          a: "صديقك يحصل على خصم 20% على الاشتراك السنوي. بعد تأكيد اشتراكه ومرور 7 أيام بدون استرجاع تحصل على: الصديق 1 (+7 أيام Pro)، الصديق 2 (+14 يومًا)، الصديق 3 (+30 يومًا). وعند 5 مشتركين مؤكدين يمكنك تفعيل عضوية السفير بعمولة نقدية 20% بعد فترة تأكيد 14 يومًا.",
+        },
+        {
+          q: "ما هي طرق الدفع المتاحة في مصر وخارجها؟",
+          a: "على الويب عبر بوابة XPay المرخصة من البنك المركزي المصري (فيزا، ماستركارد، ميزة، فوري، محافظ إلكترونية، وكروت دولية بـ 15 عملة)، وداخل تطبيق أندرويد عبر Google Play Billing.",
+        },
+        {
+          q: "ما هي سياسة الإلغاء والاسترجاع؟",
+          a: "يمكنك إلغاء التجديد التلقائي في أي وقت قبل موعد التجديد التالي. وفي حالة وجود مشكلة تقنية مثبتة أو خصم مكرر، يمكنك طلب مراجعة واسترجاع خلال 7 أيام عبر support@codebluebank.com أو 01036074403.",
+        },
+      ]
+    : [
+        {
+          q: "What is included in Free vs. Pro?",
+          a: "Heart & Lung auscultation audio and interactive holographic thorax views (Anterior/Posterior/Lateral) are 100% free, plus 1 free AI ECG analysis per day. Pro unlocks 20 AI analyses/day and unified access across Code Blue Bank apps.",
+        },
+        {
+          q: "How does the AI 12-Lead ECG engine work?",
+          a: "It runs a calibrated 3-model ensemble (ConvNeXt-Small + EfficientNetV2-S + DenseNet121) trained on 75,800+ real ECGs, combined with header OCR, Grad-CAM visual heatmaps, and clinical pitfall rules.",
+        },
+        {
+          q: "How do I capture the cleanest ECG photo?",
+          a: "Place the printout flat under even lighting without flash glare, holding your phone parallel so all 12 leads and the rhythm strip are crisp and uncropped.",
+        },
+        {
+          q: "How does the Referral & Ambassador program work?",
+          a: "Friends get 20% off their yearly subscription. After their payment clears the 7-day verification hold, you receive +7 days Pro (1st), +14 days (2nd), +30 days (3rd). At 5+ confirmed paid invites, you qualify for Verified Ambassador 20% cash commissions (14-day hold).",
+        },
+        {
+          q: "What payment methods are supported?",
+          a: "Web checkout runs via XPay (Visa, Mastercard, Meeza, Fawry, Egyptian mobile wallets, plus 15 international currencies), and Android in-app subscriptions run via Google Play Billing.",
+        },
+        {
+          q: "What is the cancellation and refund policy?",
+          a: "You may cancel renewal anytime. Verified technical or duplicate billing issues are eligible for review within 7 days via support@codebluebank.com or +20 103 607 4403.",
+        },
+      ];
+
+  const isSubView = modal !== "settings";
+
+  const content = (
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/80 p-3 sm:p-4 backdrop-blur-md"
+      dir={isAr ? "rtl" : "ltr"}
+      onClick={onClose}
+    >
+      <div
+        className="relative w-full max-w-md max-h-[86dvh] overflow-y-auto rounded-3xl border border-white/15 bg-slate-950/98 p-5 text-slate-100 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Top Modal Navigation Bar */}
+        <div className="mb-4 flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+          {isSubView ? (
+            <button
+              type="button"
+              onClick={() => onNavigate("settings")}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-bold text-slate-200 hover:bg-white/10 cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+              <span>{isAr ? "الإعدادات" : "Settings"}</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Settings className="h-4 w-4 text-rose-400" />
+              <span className="text-sm font-extrabold text-white">
+                {isAr ? "الإعدادات والحساب" : "Settings & Account"}
+              </span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded-xl border border-white/10 bg-white/5 p-1.5 text-slate-300 hover:bg-white/15 hover:text-white cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* 0. MAIN SETTINGS HUB (PMcardio Style — No Notifications) */}
+        {modal === "settings" && (
+          <div className="space-y-3.5">
+            {/* Brand & Developer Card */}
+            <div className="rounded-2xl border border-rose-400/25 bg-gradient-to-br from-rose-950/60 via-slate-900/90 to-slate-950 p-3.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-white">Code Blue Bank</div>
+                <div className="text-[11px] text-slate-300 mt-0.5">
+                  {isAr ? `المطور: ${DEVELOPER_NAME_AR}` : `Developer: ${DEVELOPER_NAME_EN}`}
+                </div>
+                <div className="text-[10.5px] font-mono text-rose-300 truncate">{SUPPORT_EMAIL}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate("contact")}
+                className="shrink-0 rounded-xl bg-rose-600 hover:bg-rose-500 px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+              >
+                {isAr ? "تواصل معنا" : "Contact Us"}
+              </button>
+            </div>
+
+            {/* Group 1: Invite, Promo, Restore */}
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] divide-y divide-white/10 overflow-hidden text-xs">
+              <button
+                type="button"
+                onClick={() => onNavigate("invite")}
+                className="flex w-full items-center justify-between px-3.5 py-3 hover:bg-white/5 cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5 font-semibold text-slate-100">
+                  <Heart className="h-4 w-4 text-rose-400" />
+                  <span>{isAr ? "دعوة الأصدقاء ونظام السفراء" : "Invite Friends & Ambassadors"}</span>
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-300">
+                    20%
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate("promo")}
+                className="flex w-full items-center justify-between px-3.5 py-3 hover:bg-white/5 cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5 font-semibold text-slate-100">
+                  <Tag className="h-4 w-4 text-amber-400" />
+                  <span>{isAr ? "إضافة برومو كود" : "Add Promo Code"}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRestorePurchase}
+                className="flex w-full items-center justify-between px-3.5 py-3 hover:bg-white/5 cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5 font-semibold text-slate-100">
+                  <RotateCcw className="h-4 w-4 text-slate-400" />
+                  <span>{isAr ? "استعادة الاشتراك" : "Restore Purchase"}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
+              </button>
+            </div>
+
+            {restoreMsg && (
+              <div className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+                {restoreMsg}
+              </div>
+            )}
+
+            {/* Group 2: Contact, Help Center, IFU, Privacy & Terms */}
+            <div className="rounded-2xl border border-white/10 bg-white/[0.04] divide-y divide-white/10 overflow-hidden text-xs">
+              <button
+                type="button"
+                onClick={() => onNavigate("contact")}
+                className="flex w-full items-center justify-between px-3.5 py-3 hover:bg-white/5 cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5 font-semibold text-slate-100">
+                  <MessageCircle className="h-4 w-4 text-emerald-400" />
+                  <span>{isAr ? "تواصل معنا (الدعم الفني)" : "Contact Us"}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate("help")}
+                className="flex w-full items-center justify-between px-3.5 py-3 hover:bg-white/5 cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5 font-semibold text-slate-100">
+                  <HelpCircle className="h-4 w-4 text-sky-400" />
+                  <span>{isAr ? "مركز المساعدة والأسئلة الشائعة" : "Help Center & FAQ"}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate("ifu")}
+                className="flex w-full items-center justify-between px-3.5 py-3 hover:bg-white/5 cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5 font-semibold text-slate-100">
+                  <BookOpen className="h-4 w-4 text-indigo-400" />
+                  <span>{isAr ? "إرشادات الاستخدام (IFU)" : "Instructions for Use"}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
+              </button>
+
+              <a
+                href="/privacy"
+                onClick={onClose}
+                className="flex w-full items-center justify-between px-3.5 py-3 hover:bg-white/5"
+              >
+                <span className="flex items-center gap-2.5 font-semibold text-slate-100">
+                  <Info className="h-4 w-4 text-slate-400" />
+                  <span>{isAr ? "الخصوصية والشروط" : "Privacy & Terms"}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
+              </a>
+            </div>
+          </div>
+        )}
+
+        {/* 1. INVITE FRIENDS & AMBASSADOR MODAL */}
+        {modal === "invite" && (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-sky-400/25 bg-gradient-to-br from-sky-500/20 via-indigo-500/15 to-rose-500/15 p-4 text-center">
+              <div className="mx-auto mb-2 flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-500/20 border border-sky-400/35 text-sky-300">
+                <Heart className="h-5 w-5" />
+              </div>
+              <h3 className="text-base font-extrabold text-white">
+                {isAr ? "وفّر 20% واكسب Pro أو عمولة سفير!" : "Save 20% & Earn Pro or Cash!"}
+              </h3>
+              <p className="mt-1 text-xs text-slate-300 leading-relaxed">
+                {isAr
+                  ? "صديقك ياخد خصم 20% على السنوي فورًا، وأنت تكسب أيام Pro مجانية بالتدريج ثم تفتح عضوية السفير بعمولة نقدية 20%."
+                  : "Your friend saves 20% on yearly Pro, and you unlock milestone Pro days plus 20% Ambassador cash payouts."}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-300 flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+                  {isAr ? "ميزة صديقك" : "Your friends get"}
+                </span>
+                <span className="font-bold text-emerald-300">
+                  {isAr ? "خصم 20% على السنوي" : "20% off yearly plan"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between border-t border-white/10 pt-2">
+                <span className="text-slate-300 flex items-center gap-1.5">
+                  <Award className="h-3.5 w-3.5 text-sky-400" />
+                  {isAr ? "الدعوات المؤكدة" : "Successful Invitations"}
+                </span>
+                <span className="font-mono font-bold text-white">0</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5 pt-2 border-t border-white/10 text-center text-[10px]">
+                <div className="rounded-lg bg-slate-900/80 border border-white/10 p-1.5">
+                  <div className="font-bold text-sky-300">1</div>
+                  <div className="text-slate-300">{isAr ? "+7 أيام" : "+7d Pro"}</div>
+                </div>
+                <div className="rounded-lg bg-slate-900/80 border border-white/10 p-1.5">
+                  <div className="font-bold text-sky-300">2</div>
+                  <div className="text-slate-300">{isAr ? "+14 يوم" : "+14d Pro"}</div>
+                </div>
+                <div className="rounded-lg bg-slate-900/80 border border-white/10 p-1.5">
+                  <div className="font-bold text-emerald-300">3</div>
+                  <div className="text-slate-300">{isAr ? "+30 يوم" : "+30d Pro"}</div>
+                </div>
+                <div className="rounded-lg bg-amber-500/15 border border-amber-400/35 p-1.5">
+                  <div className="font-bold text-amber-300">5+</div>
+                  <div className="text-amber-200">{isAr ? "سفير 20%" : "20% Cash"}</div>
+                </div>
+              </div>
+              <p className="text-[10.5px] text-slate-400 pt-1 leading-relaxed">
+                {isAr
+                  ? "• تُؤكّد المكافآت بعد 7 أيام من اشتراك الصديق (و14 يومًا لعمولة السفير) لضمان منع الاسترجاع والحسابات الوهمية."
+                  : "• Rewards confirm after a 7-day anti-fraud & refund window (14 days for Ambassador cash payouts; min 500 EGP)."}
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-sky-400/35 bg-slate-900/90 px-3.5 py-2.5">
+              <span className="font-mono text-base font-extrabold tracking-widest text-sky-300">
+                {referralCode}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer"
+              >
+                {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copied ? (isAr ? "تم النسخ" : "Copied") : isAr ? "نسخ الكود" : "Copy Code"}</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleShare}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sky-600 to-indigo-600 py-3 text-sm font-bold text-white shadow-lg hover:brightness-110 cursor-pointer"
+            >
+              <Share2 className="h-4 w-4" />
+              <span>{isAr ? "مشاركة رابط الدعوة" : "Share Invite Link"}</span>
+            </button>
+          </div>
+        )}
+
+        {/* 2. ADD PROMO CODE MODAL */}
+        {modal === "promo" && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-500/15 border border-rose-400/30 text-rose-300">
+                <Tag className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-white">
+                  {isAr ? "إضافة برومو كود أو كود دعوة" : "Add Promo or Referral Code"}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {isAr ? "خصم 20% فوري على الاشتراك السنوي" : "Instant 20% off your yearly Pro subscription"}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-[11px] text-slate-300 space-y-1">
+              <div className="flex items-center gap-1.5 text-emerald-300 font-semibold">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>{isAr ? "الأكواد المدعومة:" : "Supported codes:"}</span>
+              </div>
+              <p>
+                {isAr
+                  ? "أكواد دعوة الزملاء (تبدأ بـ CB)، أكواد سفراء كليات الطب، وأكواد الحملات الموسمية — تعمل على الدفع عبر XPay و Google Play."
+                  : "Friend referral codes (starting with CB), Campus Ambassador codes, and campaign promo codes — valid for XPay Web & Google Play Yearly."}
+              </p>
+            </div>
+
+            <form onSubmit={handleApplyPromo} className="space-y-3">
+              <input
+                type="text"
+                value={promoInput}
+                onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                placeholder={isAr ? "أدخل الكود هنا (مثال: CB9A4F2K)" : "Enter code (e.g. CB9A4F2K)"}
+                className="w-full rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 font-mono text-sm uppercase tracking-wider text-white placeholder:text-slate-500 outline-none focus:border-rose-400/70"
+              />
+              {promoStatus && (
+                <div
+                  className={`rounded-xl border px-3 py-2 text-xs ${
+                    promoStatus.ok
+                      ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
+                      : "border-rose-400/35 bg-rose-500/15 text-rose-200"
+                  }`}
+                >
+                  {promoStatus.text}
+                </div>
+              )}
+              <button
+                type="submit"
+                className="w-full rounded-2xl bg-gradient-to-r from-[#be123c] to-[#881337] py-2.5 text-sm font-bold text-white shadow-lg hover:brightness-110 cursor-pointer"
+              >
+                {isAr ? "تطبيق الكود" : "Apply Code"}
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* 3. CONTACT US MODAL (DEVELOPER + SUPPORT EMAIL + EGYPT PHONE + CAIRO ADDRESS) */}
+        {modal === "contact" && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
+                <MessageCircle className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-white">
+                  {isAr ? "تواصل معنا — الدعم الفني" : "Contact Us & Support"}
+                </h3>
+                <p className="text-xs text-slate-300">
+                  {isAr
+                    ? `المطور: ${DEVELOPER_NAME_AR} (Code Blue Bank)`
+                    : `Developer: ${DEVELOPER_NAME_EN} (Code Blue Bank)`}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 rounded-2xl border border-white/10 bg-white/5 p-3.5 text-xs">
+              <div className="flex items-center gap-2.5 text-slate-200">
+                <ShieldCheck className="h-4 w-4 text-rose-300 shrink-0" />
+                <span className="font-bold">
+                  {isAr ? `المطور: ${DEVELOPER_NAME_AR}` : `Developer: ${DEVELOPER_NAME_EN}`}
+                </span>
+              </div>
+              <a
+                href={`mailto:${SUPPORT_EMAIL}`}
+                className="flex items-center gap-2.5 text-slate-200 hover:text-white"
+              >
+                <Mail className="h-4 w-4 text-rose-400 shrink-0" />
+                <div>
+                  <div className="text-[10px] text-slate-400">{isAr ? "بريد الدعم الفني" : "Support Email"}</div>
+                  <div className="font-mono font-bold">{SUPPORT_EMAIL}</div>
+                </div>
+              </a>
+              <a
+                href="tel:+201036074403"
+                className="flex items-center gap-2.5 text-slate-200 hover:text-white"
+              >
+                <Phone className="h-4 w-4 text-emerald-400 shrink-0" />
+                <div>
+                  <div className="text-[10px] text-slate-400">{isAr ? "هاتف التواصل / واتساب" : "Phone / WhatsApp (Egypt)"}</div>
+                  <div className="font-mono font-bold" dir="ltr">
+                    {SUPPORT_PHONE_INTL} ({SUPPORT_PHONE_LOCAL})
+                  </div>
+                </div>
+              </a>
+              <div className="flex items-center gap-2.5 text-slate-200">
+                <MapPin className="h-4 w-4 text-sky-400 shrink-0" />
+                <div>
+                  <div className="text-[10px] text-slate-400">{isAr ? "العنوان" : "Address"}</div>
+                  <div className="font-semibold">{isAr ? SUPPORT_ADDRESS_AR : SUPPORT_ADDRESS_EN}</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5 text-slate-300 border-t border-white/10 pt-2 text-[11px]">
+                <Clock className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                <span>
+                  {isAr ? "متوسط وقت الرد: خلال 24 ساعة يوميًا" : "Average response time: within 24 hours daily"}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <a
+                href="https://wa.me/201036074403"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 py-2.5 text-xs font-bold text-white"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                <span>{isAr ? "واتساب مباشر" : "WhatsApp"}</span>
+              </a>
+              <a
+                href="/contact"
+                onClick={onClose}
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 hover:bg-white/15 py-2.5 text-xs font-bold text-slate-100"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>{isAr ? "صفحة التواصل الرسمية" : "Official Contact Page"}</span>
+              </a>
+            </div>
+          </div>
+        )}
+
+        {/* 4. HELP CENTER MODAL */}
+        {modal === "help" && (
+          <div className="space-y-3.5">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-500/15 border border-sky-400/30 text-sky-300">
+                <HelpCircle className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-white">
+                  {isAr ? "مركز المساعدة" : "Help Center"}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {isAr ? "كل ما تحتاج معرفته عن التطبيق والاشتراكات" : "Everything about ECG AI, Auscultation & Billing"}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {faqs.map((item, idx) => {
+                const open = openFaq === idx;
+                return (
+                  <div key={idx} className="rounded-xl border border-white/10 bg-white/5 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaq(open ? null : idx)}
+                      className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-start text-xs font-bold text-white cursor-pointer"
+                    >
+                      <span>{item.q}</span>
+                      <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
+                    </button>
+                    {open && (
+                      <div className="border-t border-white/10 px-3.5 py-2.5 text-xs text-slate-300 leading-relaxed">
+                        {item.a}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 5. INSTRUCTIONS FOR USE (IFU) MODAL */}
+        {modal === "ifu" && (
+          <div className="space-y-3.5">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-500/15 border border-indigo-400/30 text-indigo-300">
+                <BookOpen className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-white">
+                  {isAr ? "إرشادات الاستخدام السريري (IFU)" : "Instructions for Use (IFU)"}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {isAr ? "دليل الاستخدام الآمن لمنصة Code Blue ECG & Sounds" : "Clinical & educational usage guide"}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 text-xs text-slate-200 leading-relaxed">
+              <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                <div className="font-bold text-sky-300 mb-1">
+                  {isAr ? "1. الفئة المستهدفة والغرض" : "1. Intended Use & Audience"}
+                </div>
+                <p className="text-slate-300">
+                  {isAr
+                    ? "مصمم لطلبة الطب، أطباء الامتياز، النواب، والممارسين الصحيين للتدريب على سماع القلب والرئة ومراجعة تفسير تخطيط القلب (12-Lead ECG)."
+                    : "Designed for medical students, house officers, residents, and healthcare clinicians for auscultation training and 12-lead ECG interpretation support."}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                <div className="font-bold text-rose-300 mb-1">
+                  {isAr ? "2. خطوات تحليل الـ ECG بدقة عالية" : "2. 12-Lead ECG Capture Checklist"}
+                </div>
+                <ul className="list-disc list-inside space-y-1 text-slate-300">
+                  <li>{isAr ? "تأكد من إضاءة واضحة وعدم وجود انعكاس فلاش على الشبكة." : "Use even lighting with zero flash glare on the ECG grid."}</li>
+                  <li>{isAr ? "صوّر الورقة عموديًا مع ظهور الـ 12 Lead كاملة." : "Hold camera flat & parallel showing all 12 leads uncropped."}</li>
+                  <li>{isAr ? "أدخل الأعراض والعلامات الحيوية عند وجودها لرفع دقة التمييز التفريقي." : "Enter vitals & symptoms to refine look-alike differentials (e.g., STEMI vs. Pericarditis)."}</li>
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                <div className="font-bold text-emerald-300 mb-1">
+                  {isAr ? "3. محاكي السماعة والمجسمات الهولوجرامية" : "3. Auscultation & Holographic Thorax"}
+                </div>
+                <p className="text-slate-300">
+                  {isAr
+                    ? "في القلب راقب النقاط النابضة (1–8) شاملة الإبط والسباتي؛ وفي الصدر بدّل بين الأمامي والخلفي والجانبي لمراجعة مثلث التسمع ومنطقة تروب."
+                    : "In Heart mode, follow synced pulsing landmarks (1–8 incl. Axilla & Carotid); in Chest mode, switch Anterior/Posterior/Lateral views to review Traube's space & Triangle of Auscultation."}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 p-3 text-[11px] text-amber-200 leading-relaxed">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-amber-300 mt-0.5" />
+              <span>
+                {isAr
+                  ? "تنويه طبي إلزامي: Code Blue Bank أداة تعليمية ومساعدة للقرار السريري، وليست جهازًا طبيًا معتمدًا ولا تغني أبدًا عن التشخيص الطبي المباشر أو بروتوكولات الطوارئ."
+                  : "Mandatory Medical Disclaimer: Code Blue Bank is an educational and decision-support platform. It is not a certified medical device and never replaces independent clinical judgment or emergency care."}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  return createPortal(content, document.body);
+}
