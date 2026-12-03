@@ -37,6 +37,7 @@ const EcgDiagnosticStudio = dynamic(
 );
 
 import { AuthHeaderButton, useAppAuth } from "@/components/AuthGate";
+import { InstallAppButton } from "@/components/InstallAppButton";
 
 const MAIN_URL = process.env.NEXT_PUBLIC_MAIN_URL || "https://codebluebank.com";
 
@@ -168,6 +169,7 @@ export default function SoundsLabPage() {
           </div>
 
           <div className="flex items-center gap-1 sm:gap-1.5 text-xs shrink-0">
+            <InstallAppButton isAr={isAr} isLight={isLight} />
             <AuthHeaderButton isAr={isAr} isLight={isLight} onToggleLocale={() => setLocale(isAr ? "en" : "ar")} onToggleTheme={handleToggleTheme} />
             <a
               href={MAIN_URL}
