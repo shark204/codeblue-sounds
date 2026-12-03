@@ -86,8 +86,8 @@ export function PricingModal({
 
   const monthlyList = isEgp ? "189" : "$14.99";
   const monthlyPrice = isEgp ? "149" : "$11.99";
-  const yearlyList = isEgp ? "1,129" : "$89.99";
-  const yearlyFinal = hasDiscount ? (isEgp ? "899" : "$71.99") : yearlyList;
+  const yearlyList = isEgp ? "1,249" : "$89.99";
+  const yearlyFinal = hasDiscount ? (isEgp ? "999" : "$71.99") : yearlyList;
 
   const handleApplyCode = (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,8 +106,8 @@ export function PricingModal({
     setStatusMsg({
       ok: true,
       text: isAr
-        ? `تم تفعيل خصم 20% بالكود ${c} — سعر السنوي أصبح ${isEgp ? "899 ج.م" : "$71.99"}!`
-        : `20% off applied with ${c} — Yearly Pro is now ${isEgp ? "899 EGP" : "$71.99"}!`,
+        ? `تم تفعيل خصم 20% بالكود ${c} — سعر السنوي أصبح ${isEgp ? "999 ج.م" : "$71.99"}!`
+        : `20% off applied with ${c} — Yearly Pro is now ${isEgp ? "999 EGP" : "$71.99"}!`,
     });
   };
 
@@ -314,13 +314,7 @@ export function PricingModal({
               {unit && <span className={`text-xs font-bold ${isLight ? "text-[#9f1239]" : "text-rose-200"}`}>{unit}</span>}
               <span className={`text-[11px] ${mutedText}`}>{isAr ? "/ سنويًا" : "/ YR"}</span>
             </div>
-            {!hasDiscount && (
-              <div className="mt-1 text-[10.5px] text-emerald-500 font-bold">
-                {isAr
-                  ? `أو ${isEgp ? "899 ج.م" : "$71.99"} بكود مشترك Pro سنوي (-20%)`
-                  : `Only ${isEgp ? "899 EGP" : "$71.99"} with a Pro Yearly Ambassador's 20% code`}
-              </div>
-            )}
+
 
             <button
               type="button"
@@ -451,7 +445,7 @@ export function PricingModal({
               type="text"
               value={promoCode}
               onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-              placeholder={isAr ? "عندك كود دعوة أو برومو كود؟ (خصم 20% على السنوي)" : "Have a referral or promo code? (20% off yearly)"}
+              placeholder={isAr ? "برومو كود" : "Promo Code"}
               className={`w-full rounded-xl border py-2 text-xs font-mono uppercase outline-none ltr:pl-8 ltr:pr-3 rtl:pr-8 rtl:pl-3 focus:border-rose-500 ${
                 isLight
                   ? "border-slate-300 bg-white text-slate-900 placeholder:text-slate-400"

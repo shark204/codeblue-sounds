@@ -107,8 +107,8 @@ export async function POST(req: NextRequest) {
         ? plan === "monthly"
           ? 149
           : hasYearlyDiscount
-            ? 899
-            : 1129
+            ? 999
+            : 1249
         : plan === "monthly"
           ? 11.99
           : hasYearlyDiscount
