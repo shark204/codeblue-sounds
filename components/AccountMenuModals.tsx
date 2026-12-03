@@ -218,7 +218,7 @@ export function AccountMenuModals({
         },
         {
           q: "كيف يعمل نظام الدعوات ومكافآت السفير؟",
-          a: "صديقك يحصل على خصم 20% على الاشتراك السنوي. بعد تأكيد اشتراكه ومرور 7 أيام بدون استرجاع تحصل على: الصديق 1 (+7 أيام Pro)، الصديق 2 (+14 يومًا)، الصديق 3 (+30 يومًا). وعند 5 مشتركين مؤكدين يمكنك تفعيل عضوية السفير بعمولة نقدية 20% بعد فترة تأكيد 14 يومًا.",
+          a: "صديقك يحصل على خصم 20% على الاشتراك السنوي. بعد تأكيد اشتراكه ومرور 7 أيام بدون استرجاع تحصل على: الصديق 1 (+شهر Pro)، الصديق 2 (+شهرين)، الصديق 3 (+3 شهور). وعند 5 مشتركين مؤكدين يمكنك تفعيل عضوية السفير بعمولة نقدية 20% بعد فترة تأكيد 14 يومًا.",
         },
         {
           q: "ما هي طرق الدفع المتاحة في مصر وخارجها؟",
@@ -244,7 +244,7 @@ export function AccountMenuModals({
         },
         {
           q: "How does the Referral & Ambassador program work?",
-          a: "Friends get 20% off their yearly subscription. After their payment clears the 7-day verification hold, you receive +7 days Pro (1st), +14 days (2nd), +30 days (3rd). At 5+ confirmed paid invites, you qualify for Verified Ambassador 20% cash commissions (14-day hold).",
+          a: "Friends get 20% off their yearly subscription. After their payment clears the 7-day verification hold, you receive +1 month Pro (1st), +2 months (2nd), +3 months (3rd). At 5+ confirmed paid invites, you qualify for Verified Ambassador 20% cash commissions (14-day hold).",
         },
         {
           q: "What payment methods are supported?",
@@ -504,15 +504,15 @@ export function AccountMenuModals({
               <div className="grid grid-cols-4 gap-1.5 pt-1 text-center text-[10px]">
                 <div className={`rounded-lg border p-1.5 ${confirmedInvites >= 1 ? "bg-emerald-500/15 border-emerald-400/40" : "bg-slate-900/80 border-white/10"}`}>
                   <div className="font-bold text-rose-300">1</div>
-                  <div className="text-slate-300">{isAr ? "+7 أيام" : "+7d Pro"}</div>
+                  <div className="text-slate-300">{isAr ? "+شهر" : "+1 Mo Pro"}</div>
                 </div>
                 <div className={`rounded-lg border p-1.5 ${confirmedInvites >= 2 ? "bg-emerald-500/15 border-emerald-400/40" : "bg-slate-900/80 border-white/10"}`}>
                   <div className="font-bold text-rose-300">2</div>
-                  <div className="text-slate-300">{isAr ? "+14 يوم" : "+14d Pro"}</div>
+                  <div className="text-slate-300">{isAr ? "+شهرين" : "+2 Mo Pro"}</div>
                 </div>
                 <div className={`rounded-lg border p-1.5 ${confirmedInvites >= 3 ? "bg-emerald-500/15 border-emerald-400/40" : "bg-slate-900/80 border-white/10"}`}>
                   <div className="font-bold text-emerald-300">3</div>
-                  <div className="text-slate-300">{isAr ? "+30 يوم" : "+30d Pro"}</div>
+                  <div className="text-slate-300">{isAr ? "+3 شهور" : "+3 Mo Pro"}</div>
                 </div>
                 <div className={`rounded-lg border p-1.5 ${confirmedInvites >= 5 ? "bg-emerald-500/20 border-emerald-400/50" : "bg-rose-500/12 border-rose-400/30"}`}>
                   <div className="font-bold text-emerald-300">5+</div>

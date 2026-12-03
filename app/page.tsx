@@ -263,7 +263,12 @@ export default function SoundsLabPage() {
                   src="/hero-ecg-monitor.png"
                   alt="Code Blue ECG Diagnostic Monitor"
                   draggable={false}
-                  className="w-full max-w-[310px] sm:max-w-[345px] h-auto object-contain select-none pointer-events-none"
+                  className="w-full max-w-[310px] sm:max-w-[345px] h-auto object-contain select-none pointer-events-none transition-[filter] duration-300"
+                  style={{
+                    filter: isLight
+                      ? "drop-shadow(0 16px 26px rgba(15, 23, 42, 0.18))"
+                      : "drop-shadow(0 18px 34px rgba(0, 0, 0, 0.55))",
+                  }}
                 />
               </div>
             </div>

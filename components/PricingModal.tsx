@@ -378,8 +378,8 @@ export function PricingModal({
                     </div>
                     <p>
                       {isAr
-                        ? "يتفعّل تلقائيًا باشتراكك السنوي: أصدقاؤك يحصلون على خصم 20% (مصر EGP · دولي USD)، وأنت تكسب أيام Pro مجانية (1=+7، 2=+14، 3=+30 يومًا)، وعند 5 دعوات مؤكدة تُفتح لك خانة المطالبة بعمولة 20% كاش بعد فترة تأكيد 14 يومًا."
-                        : "Activates automatically with Yearly Pro: friends get 20% off in their local currency, you unlock Pro milestones (+7d/+14d/+30d), and at 5 confirmed yearly invites you unlock 20% cash payout claims after the 14-day hold."}
+                        ? "يتفعّل تلقائيًا باشتراكك السنوي: أصدقاؤك يحصلون على خصم 20% (مصر EGP · دولي USD)، وأنت تكسب أيام Pro مجانية (1=+شهر، 2=+شهرين، 3=+3 شهور)، وعند 5 دعوات مؤكدة تُفتح لك خانة المطالبة بعمولة 20% كاش بعد فترة تأكيد 14 يومًا."
+                        : "Activates automatically with Yearly Pro: friends get 20% off in their local currency, you unlock Pro milestones (+1/+2/+3 mo Pro), and at 5 confirmed yearly invites you unlock 20% cash payout claims after the 14-day hold."}
                     </p>
                   </div>
                 )}
