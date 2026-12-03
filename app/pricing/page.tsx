@@ -163,13 +163,38 @@ export default function PricingPage() {
           </div>
         </section>
 
+        <section className="rounded-2xl border border-white/12 bg-slate-900/75 p-5 sm:p-6 text-xs text-slate-300 space-y-3 leading-relaxed">
+          <h2 className="text-sm font-extrabold text-white">
+            Refund Policy &amp; Terms of Service · سياسة الاسترجاع والشروط والأحكام
+          </h2>
+          <p>
+            All Egypt subscriptions are billed in Egyptian Pounds (EGP): Starter Free (0 EGP), Pro Monthly (149 EGP/month),
+            and Pro Yearly (1,249 EGP/year). Subscriptions may be canceled at any time before the next renewal cycle.
+            Refund requests for verified technical or duplicate billing issues are reviewed within 7 days of purchase by
+            contacting{" "}
+            <a href="mailto:support@codebluebank.com" className="text-rose-300 underline">
+              support@codebluebank.com
+            </a>{" "}
+            or{" "}
+            <a href="tel:+201036074403" className="text-emerald-300 underline">
+              +20 103 607 4403 (01036074403)
+            </a>
+            .
+          </p>
+          <p dir="rtl" className="text-slate-300">
+            تُحصّل جميع اشتراكات مصر بالجنيه المصري (ج.م / EGP): المجانية (0 ج.م)، الشهري (149 ج.م/شهر)، السنوي (1,249 ج.م/سنة).
+            يمكن إلغاء التجديد في أي وقت قبل موعد التجديد التالي، وتتوفر مراجعة الاسترجاع خلال 7 أيام من الشراء في حالة وجود مشكلة
+            تقنية مثبتة أو خصم مكرر عبر البريد الإلكتروني support@codebluebank.com أو الهاتف 01036074403.
+          </p>
+        </section>
+
         <footer className="rounded-2xl border border-white/10 bg-slate-900/60 p-4 text-center text-xs text-slate-300 space-y-1">
           <div className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
             <ShieldCheck className="h-4 w-4" />
             <span>Payments processed securely via XPay (Visa, Mastercard, Meeza, Fawry, Mobile Wallets)</span>
           </div>
           <p className="text-slate-400">
-            Developer: Dr. Mohamed El-Sharkawy (Code Blue Bank) · Cairo, Egypt · Phone: +20 103 607 4403 · Email: support@codebluebank.com
+            Developer: Dr. Mohamed El-Sharkawy (Code Blue Bank) · Cairo, Egypt (القاهرة - مصر) · Phone: +20 103 607 4403 (01036074403) · Email: support@codebluebank.com
           </p>
         </footer>
       </div>
