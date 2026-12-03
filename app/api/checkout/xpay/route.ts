@@ -1,16 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyBearerUser } from "@/lib/supabaseAdmin";
+import { ADMIN_EMAILS, getSupabaseAdmin, verifyBearerUser } from "@/lib/supabaseAdmin";
 
 export const runtime = "nodejs";
 
+/** Detects Egypt vs International strictly from Vercel/Cloudflare server geo headers (prevents price arbitrage). */
+function detectServerCurrency(req: NextRequest): { country: string; currency: "EGP" | "USD" } {
+  const country = (
+    req.headers.get("x-vercel-ip-country") ||
+    req.headers.get("cf-ipcountry") ||
+    ""
+  )
+    .trim()
+    .toUpperCase();
+
+  // Localhost dev fallback (no geo header present) -> EGP; in production outside EG -> USD
+  if (!country || country === "EG") {
+    return { country: country || "EG", currency: "EGP" };
+  }
+  return { country, currency: "USD" };
+}
+
+/** GET /api/checkout/xpay -> returns server-verified region currency without exposing a manual toggle */
+export async function GET(req: NextRequest) {
+  const { country, currency } = detectServerCurrency(req);
+  return NextResponse.json({ ok: true, country, currency });
+}
+
 /**
- * Creates a hosted XPay checkout session for Web subscriptions (Monthly / Yearly, EGP / USD)
- * with automatic 20% discount when a valid referral/promo code is applied on Yearly Pro.
- *
- * Required Vercel env vars once XPay account is approved:
- * - XPAY_API_KEY
- * - XPAY_COMMUNITY_ID
- * - XPAY_VARIABLE_AMOUNT_ID
+ * POST /api/checkout/xpay -> creates a hosted XPay checkout session for Code Blue: ECG & Sounds Pro.
+ * Currency is enforced server-side from IP country so international users cannot pay Egypt EGP pricing.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -21,11 +39,69 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const plan = body?.plan === "monthly" ? "monthly" : "yearly";
-    const currency = body?.currency === "USD" ? "USD" : "EGP";
+    const { country, currency } = detectServerCurrency(req);
     const promoCode = typeof body?.promo_code === "string" ? body.promo_code.trim().toUpperCase() : "";
-    const hasYearlyDiscount = plan === "yearly" && promoCode.length >= 4;
+    let hasYearlyDiscount = false;
+    let verifiedReferrerId: string | null = null;
 
-    // Exact approved pricing table
+    // Server-side verification: discount ONLY applies if code belongs to an active promo OR a Verified Pro Yearly Ambassador (never self-referral!)
+    if (plan === "yearly" && promoCode.length >= 4) {
+      const admin = getSupabaseAdmin();
+      if (admin) {
+        const { data: promo } = await admin
+          .from("promo_codes")
+          .select("code, active, max_uses, used_count, expires_at")
+          .eq("code", promoCode)
+          .maybeSingle();
+
+        if (
+          promo &&
+          promo.active &&
+          (!promo.expires_at || new Date(promo.expires_at).getTime() > Date.now()) &&
+          (!promo.max_uses || promo.used_count < promo.max_uses)
+        ) {
+          hasYearlyDiscount = true;
+        } else {
+          const { data: refProf } = await admin
+            .from("referral_profiles")
+            .select("user_id, is_ambassador")
+            .eq("code", promoCode)
+            .maybeSingle();
+
+          if (refProf && refProf.user_id !== user.id) {
+            const { data: ownerSub } = await admin
+              .from("subscriptions")
+              .select("status, plan, email, expires_at")
+              .eq("user_id", refProf.user_id)
+              .maybeSingle();
+
+            const ownerIsActiveYearly = Boolean(
+              refProf.is_ambassador ||
+                (ownerSub?.email && ADMIN_EMAILS.has(ownerSub.email.toLowerCase())) ||
+                (ownerSub &&
+                  ownerSub.status === "active" &&
+                  ownerSub.plan === "yearly" &&
+                  (!ownerSub.expires_at || new Date(ownerSub.expires_at).getTime() > Date.now()))
+            );
+            if (ownerIsActiveYearly) {
+              hasYearlyDiscount = true;
+              verifiedReferrerId = refProf.user_id;
+              await admin.from("referrals").upsert(
+                {
+                  referrer_id: refProf.user_id,
+                  referee_id: user.id,
+                  code_used: promoCode,
+                  status: "applied",
+                  discount_percent: 20,
+                },
+                { onConflict: "referee_id" }
+              );
+            }
+          }
+        }
+      }
+    }
+
     const amount =
       currency === "EGP"
         ? plan === "monthly"
@@ -48,6 +124,7 @@ export async function POST(req: NextRequest) {
         {
           ok: false,
           pending_gateway: true,
+          country,
           plan,
           currency,
           amount,
@@ -71,6 +148,7 @@ export async function POST(req: NextRequest) {
       custom_fields: [
         { field_label: "user_id", field_value: user.id },
         { field_label: "plan", field_value: plan },
+        { field_label: "country", field_value: country },
         { field_label: "promo_code", field_value: promoCode || "none" },
       ],
     };

@@ -274,6 +274,7 @@ export function AuthHeaderButton({
         open={pricingOpen}
         onClose={() => setPricingOpen(false)}
         isAr={isAr}
+        isLight={isLight}
         isAdmin={isAdmin}
         userEmail={user.email || null}
         onRequireLogin={() => openAuthModal("signin")}

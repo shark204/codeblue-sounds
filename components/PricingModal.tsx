@@ -10,7 +10,8 @@ import {
   Tag,
   Loader2,
   MessageCircle,
-  Globe,
+  AlertCircle,
+  CheckCircle2,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
@@ -21,6 +22,7 @@ export function PricingModal({
   open,
   onClose,
   isAr,
+  isLight = false,
   isAdmin,
   userEmail,
   onRequireLogin,
@@ -28,6 +30,7 @@ export function PricingModal({
   open: boolean;
   onClose: () => void;
   isAr: boolean;
+  isLight?: boolean;
   isAdmin: boolean;
   userEmail: string | null;
   onRequireLogin: () => void;
@@ -35,6 +38,8 @@ export function PricingModal({
   const [mounted, setMounted] = useState(false);
   const [currency, setCurrency] = useState<CurrencyMode>("EGP");
   const [promoCode, setPromoCode] = useState("");
+  const [showRefTip, setShowRefTip] = useState(false);
+  const [showAmbTip, setShowAmbTip] = useState(false);
   const [appliedCode, setAppliedCode] = useState<string | null>(null);
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
   const [statusMsg, setStatusMsg] = useState<{
@@ -44,19 +49,34 @@ export function PricingModal({
     plan?: PlanId;
   } | null>(null);
 
+  // Automatic silent region detection via server geo header (zero manual currency toggle = zero arbitrage)
   useEffect(() => {
     setMounted(true);
+    if (!open) return;
+    let active = true;
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-      if (tz.includes("Cairo") || isAr) setCurrency("EGP");
-      else setCurrency("USD");
+      setCurrency(tz.includes("Cairo") ? "EGP" : "USD");
       const saved = localStorage.getItem("codeblue_pending_promo");
       if (saved && saved.length >= 4) {
         setAppliedCode(saved.toUpperCase());
         setPromoCode(saved.toUpperCase());
       }
     } catch {}
-  }, [isAr, open]);
+
+    fetch("/api/checkout/xpay")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d && (d.currency === "EGP" || d.currency === "USD")) {
+          setCurrency(d.currency);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   if (!open || !mounted) return null;
 
@@ -115,7 +135,7 @@ export function PricingModal({
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ plan, currency, promo_code: appliedCode }),
+        body: JSON.stringify({ plan, promo_code: appliedCode }),
       });
       const data = await res.json();
       if (res.ok && data.checkout_url) {
@@ -129,7 +149,7 @@ export function PricingModal({
         text: data.pending_gateway
           ? isAr
             ? "بوابة XPay قيد التفعيل النهائي الآن — يمكنك التفعيل الفوري عبر InstaPay أو فودافون كاش على 01036074403 وإرسال الإيصال على واتساب."
-            : "XPay checkout is finalizing activation — activate immediately via WhatsApp / InstaPay support (01036074403)."
+            : "XPay checkout is finalizing activation — activate immediately via WhatsApp / support (01036074403)."
           : data.error || (isAr ? "تعذر فتح صفحة الدفع الآن." : "Unable to open checkout right now."),
       });
     } catch {
@@ -146,17 +166,33 @@ export function PricingModal({
 
   const waPlan = statusMsg?.plan || "yearly";
   const waText = encodeURIComponent(
-    `Hello Code Blue Bank, I want to activate Pro (${waPlan.toUpperCase()} - ${currency}${appliedCode ? ` - Code: ${appliedCode}` : ""}) for: ${userEmail || ""}`
+    `Hello Code Blue ECG, I want to activate Pro (${waPlan.toUpperCase()} - ${currency}${appliedCode ? ` - Code: ${appliedCode}` : ""}) for: ${userEmail || ""}`
   );
+
+  // Theme-aware Code Blue Burgundy + Glass surface tokens
+  const shellClass = isLight
+    ? "border-rose-200 bg-gradient-to-b from-white via-rose-50/40 to-slate-50 text-slate-900 shadow-[0_28px_80px_rgba(15,23,42,0.22)]"
+    : "border-rose-500/25 bg-gradient-to-b from-[#111827] via-[#0c1220] to-[#070b14] text-slate-100 shadow-[0_30px_90px_rgba(0,0,0,0.88)]";
+
+  const sideCardClass = isLight
+    ? "border-slate-200 bg-white/95 text-slate-900 shadow-md"
+    : "border-white/12 bg-slate-900/75 text-slate-100 shadow-lg";
+
+  const centerCardClass = isLight
+    ? "border-2 border-[#be123c] bg-gradient-to-b from-white via-rose-50/60 to-white text-slate-900 shadow-[0_14px_45px_rgba(190,18,60,0.18)]"
+    : "border-2 border-[#f43f5e]/85 bg-gradient-to-b from-[#1e1022] via-[#140e1f] to-[#0a0f1d] text-slate-100 shadow-[0_0_45px_rgba(225,29,72,0.28)]";
+
+  const mutedText = isLight ? "text-slate-500" : "text-slate-400";
+  const bodyText = isLight ? "text-slate-700" : "text-slate-300";
 
   const modalNode = (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/84 p-3 sm:p-5 backdrop-blur-md"
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/75 p-3 sm:p-5 backdrop-blur-md"
       dir={isAr ? "rtl" : "ltr"}
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-4xl max-h-[92dvh] overflow-y-auto rounded-3xl border border-white/15 bg-gradient-to-b from-[#0f172a] via-[#0b1120] to-[#070b14] p-5 sm:p-8 text-slate-100 shadow-[0_30px_90px_rgba(0,0,0,0.88)]"
+        className={`relative w-full max-w-4xl max-h-[92dvh] overflow-y-auto rounded-3xl border p-5 sm:p-8 ${shellClass}`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close */}
@@ -164,131 +200,165 @@ export function PricingModal({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="absolute top-4 ltr:right-4 rtl:left-4 rounded-xl border border-white/10 bg-white/5 p-1.5 text-slate-300 hover:bg-white/15 hover:text-white cursor-pointer"
+          className={`absolute top-4 ltr:right-4 rtl:left-4 rounded-xl border p-1.5 cursor-pointer transition ${
+            isLight
+              ? "border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+              : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/15 hover:text-white"
+          }`}
         >
           <X className="h-4 w-4" />
         </button>
 
-        {/* Top Headline & 3 Highlight Badges (matching reference style) */}
+        {/* Top Headline & 3 Colored Benefit Badges (ECG & Sounds ONLY) */}
         <div className="text-center space-y-3 pb-6">
-          <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-            {isAr ? "اشترك الآن وافتح كامل قدرات Code Blue AI" : "Join Code Blue Pro & Save Big"}
+          <h2 className={`text-2xl sm:text-3xl font-black tracking-tight ${isLight ? "text-slate-900" : "text-white"}`}>
+            {isAr ? "اشترك في Code Blue: ECG & Sounds Pro" : "Join Code Blue: ECG & Sounds Pro"}
           </h2>
 
-          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-xs text-slate-200">
-            <span className="rounded-md bg-amber-400/15 px-2.5 py-0.5 font-bold text-amber-200 border border-amber-400/25">
-              {isAr ? "وفّر 20% بكود الدعوة على السنوي" : "Save 20% on Yearly with Referral"}
-            </span>
-            <span className="rounded-md bg-emerald-400/12 px-2.5 py-0.5 font-semibold text-emerald-200 border border-emerald-400/25">
-              {isAr ? "الأصوات والمجسمات مجانًا بالكامل" : "Free Heart & Lung Auscultation"}
-            </span>
-            <span className="text-slate-300 font-medium">
-              {isAr ? "إلغاء في أي وقت" : "Cancel anytime"}
-            </span>
-          </div>
-
-          {/* Currency Switcher */}
-          <div className="pt-1 flex justify-center">
-            <div className="inline-flex items-center rounded-full border border-white/15 bg-slate-900/90 p-0.5 text-[11px]">
-              <button
-                type="button"
-                onClick={() => setCurrency("EGP")}
-                className={`px-3.5 py-1 rounded-full font-bold transition cursor-pointer ${
-                  isEgp ? "bg-rose-600 text-white shadow" : "text-slate-400 hover:text-white"
+          <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+            {[
+              isAr ? "وفّر 20% بكود سفير Pro سنوي" : "Save 20% with Verified Ambassador Code",
+              isAr ? "أصوات القلب والرئة مجانًا بالكامل" : "Free Heart & Lung Auscultation",
+              isAr ? "20 تشخيص ECG يوميًا" : "20 AI ECG Diagnoses / Day",
+            ].map((label, idx) => (
+              <span
+                key={idx}
+                className={`rounded-full px-3 py-1 font-extrabold border ${
+                  isLight
+                    ? "bg-rose-100 text-[#9f1239] border-rose-300"
+                    : "bg-[#be123c]/30 text-rose-200 border-rose-400/45"
                 }`}
               >
-                {isAr ? "مصر (EGP)" : "Egypt (EGP)"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrency("USD")}
-                className={`inline-flex items-center gap-1 px-3.5 py-1 rounded-full font-bold transition cursor-pointer ${
-                  !isEgp ? "bg-rose-600 text-white shadow" : "text-slate-400 hover:text-white"
-                }`}
-              >
-                <Globe className="h-3 w-3" />
-                <span>{isAr ? "عالمي (USD)" : "Global (USD)"}</span>
-              </button>
-            </div>
+                {label}
+              </span>
+            ))}
           </div>
         </div>
 
         {/* 3-Column Pricing Cards with Elevated Recommended Center Card */}
-        <div className="mt-2 grid items-stretch gap-4 md:grid-cols-3 md:gap-3">
+        <div className="mt-2 grid items-stretch gap-4 md:grid-cols-3 md:gap-3.5">
           {/* LEFT CARD: FREE */}
-          <div className="flex flex-col rounded-2xl border border-white/12 bg-slate-900/75 p-5 text-center shadow-lg">
-            <div className="text-sm font-extrabold text-white">
+          <div className={`flex flex-col rounded-2xl border p-5 text-center ${sideCardClass}`}>
+            <div className="text-sm font-extrabold">
               {isAr ? "الباقة المجانية" : "Starter Free"}
             </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">
-              {isAr ? "1 تحليل ECG يوميًا" : "1 AI ECG analysis / day"}
+            <div className={`text-[11px] mt-0.5 ${mutedText}`}>
+              {isAr ? "1 تشخيص ECG يوميًا" : "1 AI ECG diagnosis / day"}
             </div>
 
             <div className="mt-4 flex items-baseline justify-center gap-1">
-              <span className="text-3xl font-black text-slate-100">{isEgp ? "0" : "$0"}</span>
-              {unit && <span className="text-xs font-bold text-slate-400">{unit}</span>}
-              <span className="text-[11px] text-slate-400">{isAr ? "/ للأبد" : "/ forever"}</span>
+              <span className="text-3xl font-black">{isEgp ? "0" : "$0"}</span>
+              {unit && <span className={`text-xs font-bold ${mutedText}`}>{unit}</span>}
+              <span className={`text-[11px] ${mutedText}`}>{isAr ? "/ للأبد" : "/ forever"}</span>
             </div>
 
             <button
               type="button"
               onClick={onClose}
-              className="mt-5 w-full rounded-xl border border-teal-400/50 bg-transparent hover:bg-teal-500/10 py-2.5 text-xs font-extrabold text-teal-300 transition cursor-pointer"
+              className={`mt-5 w-full rounded-xl border py-2.5 text-xs font-extrabold transition cursor-pointer ${
+                isLight
+                  ? "border-rose-300 text-[#9f1239] hover:bg-rose-50"
+                  : "border-rose-400/45 text-rose-200 hover:bg-rose-500/10"
+              }`}
             >
               {isAr ? "الاستمرار بالمجاني" : "Continue Free"}
             </button>
 
-            <ul className="mt-5 space-y-2.5 text-start text-xs text-slate-300 flex-1">
+            <ul className={`mt-5 space-y-2.5 text-start text-xs flex-1 ${bodyText}`}>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-teal-400 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات القلب والرئة والمجسمات بلا حدود" : "Unlimited Heart & Lung Auscultation"}</span>
+                <Check className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "أصوات القلب والرئة والمجسمات الهولوجرامية بلا حدود" : "Unlimited Heart & Lung Auscultation + 3D Thorax"}</span>
               </li>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-teal-400 shrink-0 mt-0.5" />
-                <span>{isAr ? "تحليل ECG واحد مجاني بالذكاء الاصطناعي يوميًا" : "1 free AI 12-Lead ECG analysis daily"}</span>
+                <Check className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "تشخيص ECG واحد مجاني بالذكاء الاصطناعي يوميًا" : "1 free AI 12-Lead ECG diagnosis daily"}</span>
               </li>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-teal-400 shrink-0 mt-0.5" />
+                <Check className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
                 <span>{isAr ? "بدون إعلانات مزعجة" : "Zero intrusive ads"}</span>
               </li>
             </ul>
           </div>
 
           {/* CENTER ELEVATED CARD: PRO YEARLY (RECOMMENDED) */}
-          <div className="relative flex flex-col rounded-2xl border-2 border-amber-400/85 bg-gradient-to-b from-slate-900 via-[#151329] to-slate-950 p-6 text-center shadow-[0_0_45px_rgba(245,158,11,0.22)] md:-my-3 md:z-10">
-            <div className="mx-auto mb-2 inline-flex items-center gap-1 rounded-full bg-amber-400/15 border border-amber-400/40 px-3 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-300">
+          <div className={`relative flex flex-col rounded-2xl p-6 text-center md:-my-3 md:z-10 ${centerCardClass}`}>
+            <div
+              className={`mx-auto mb-2 inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[10px] font-black uppercase tracking-wider border ${
+                isLight
+                  ? "bg-rose-100 text-[#9f1239] border-rose-300"
+                  : "bg-rose-500/20 text-rose-200 border-rose-400/45"
+              }`}
+            >
               <Crown className="h-3 w-3" />
               <span>{isAr ? "الأكثر اختيارًا · RECOMMENDED" : "RECOMMENDED"}</span>
             </div>
 
-            <div className="text-base font-extrabold text-white">
-              {isAr ? "Pro سنوي (600 تحليل/شهر)" : "Pro Yearly (20 / day)"}
+            <div className="text-base font-extrabold">
+              {isAr ? "Pro سنوي" : "Pro Yearly"}
             </div>
-            <div className="text-[11px] text-amber-200/85 mt-0.5">
-              {isAr ? "وصول شامل لكل تطبيقات Code Blue الـ 4" : "All 4 Code Blue Apps · 1 Unified Account"}
+            <div className="mt-1 inline-flex mx-auto rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-bold text-rose-500 dark:text-rose-300">
+              {isAr ? "20 تشخيص ECG يوميًا" : "20 AI ECG Diagnoses / Day"}
             </div>
 
             <div className="mt-4 flex items-baseline justify-center gap-2 flex-wrap">
               {hasDiscount && (
-                <span className="text-lg font-bold text-slate-500 line-through">{yearlyList}</span>
+                <span className="text-lg font-bold text-slate-400 line-through">{yearlyList}</span>
               )}
-              <span className="text-3xl font-black text-amber-300">{yearlyFinal}</span>
-              {unit && <span className="text-xs font-bold text-amber-200">{unit}</span>}
-              <span className="text-[11px] text-slate-300">{isAr ? "/ سنويًا" : "/ YR"}</span>
+              <span className={`text-3xl font-black ${isLight ? "text-[#9f1239]" : "text-rose-300"}`}>
+                {yearlyFinal}
+              </span>
+              {unit && <span className={`text-xs font-bold ${isLight ? "text-[#9f1239]" : "text-rose-200"}`}>{unit}</span>}
+              <span className={`text-[11px] ${mutedText}`}>{isAr ? "/ سنويًا" : "/ YR"}</span>
             </div>
             {!hasDiscount && (
-              <div className="mt-1 text-[10.5px] text-emerald-300 font-semibold">
+              <div className="mt-1 text-[10.5px] text-emerald-500 font-bold">
                 {isAr
-                  ? `أو ${isEgp ? "899 ج.م" : "$71.99"} بكود دعوة صديق (-20%)`
-                  : `Only ${isEgp ? "899 EGP" : "$71.99"} with a friend's 20% code`}
+                  ? `أو ${isEgp ? "899 ج.م" : "$71.99"} بكود مشترك Pro سنوي (-20%)`
+                  : `Only ${isEgp ? "899 EGP" : "$71.99"} with a Pro Yearly Ambassador's 20% code`}
               </div>
             )}
+
+            {/* Verified Ambassador Code ✓ + floating ! popover */}
+            <div className="relative mt-2 inline-flex mx-auto items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/12 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-400">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              <span>{isAr ? "كود سفير معتمد (Verified Ambassador)" : "Verified Ambassador Code"}</span>
+              <button
+                type="button"
+                onClick={() => setShowAmbTip((v) => !v)}
+                aria-label="Ambassador Info"
+                className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-emerald-400/50 bg-emerald-500/20 text-[10px] font-black text-emerald-200 hover:bg-emerald-500/35 cursor-pointer"
+              >
+                !
+              </button>
+              {showAmbTip && (
+                <div
+                  className={`absolute left-1/2 -translate-x-1/2 top-full mt-2 z-50 w-64 rounded-2xl border p-3 text-start text-[11px] leading-relaxed shadow-2xl ${
+                    isLight
+                      ? "border-slate-200 bg-white text-slate-700"
+                      : "border-rose-400/35 bg-slate-950/98 text-slate-200"
+                  }`}
+                >
+                  <div className="font-extrabold text-emerald-400 mb-1">
+                    {isAr ? "كيف يعمل برنامج السفير المعتمد؟" : "How Verified Ambassador Works"}
+                  </div>
+                  <p>
+                    {isAr
+                      ? "بمجرد اشتراكك في الباقة السنوية يُفعَّل كود السفير الخاص بك تلقائيًا: أصدقاؤك يحصلون على خصم 20% (سواء في مصر أو خارجها بعملة بلدهم)، وأنت تحصل على أيام Pro مجانية (1=+7 أيام، 2=+14، 3=+30)، وعند 5 دعوات مؤكدة تُفتح لك خانة المطالبة بعمولة 20% كاش بعد فترة تأكيد 14 يومًا."
+                      : "Subscribing to Yearly Pro activates your Verified Ambassador code: friends save 20% (in their own local currency), you earn Pro milestones (+7d/+14d/+30d), and at 5 confirmed yearly invites you unlock 20% cash payout claims (after 14-day verification hold)."}
+                  </p>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
               disabled={loadingPlan !== null}
               onClick={() => startCheckout("yearly")}
-              className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-600 hover:brightness-110 py-3 text-xs font-black text-white shadow-lg shadow-emerald-950/50 transition cursor-pointer disabled:opacity-60"
+              className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl py-3 text-xs font-black text-white shadow-lg transition hover:brightness-110 cursor-pointer disabled:opacity-60"
+              style={{
+                background: "linear-gradient(135deg, #be123c 0%, #881337 100%)",
+                boxShadow: "0 10px 26px rgba(190, 18, 60, 0.35)",
+              }}
             >
               {loadingPlan === "yearly" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -297,47 +367,53 @@ export function PricingModal({
               )}
             </button>
 
-            <ul className="mt-5 space-y-2.5 text-start text-xs text-slate-200 flex-1">
+            <ul className={`mt-5 space-y-2.5 text-start text-xs flex-1 ${bodyText}`}>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                <span>{isAr ? "20 تحليل ECG يوميًا + Grad-CAM + OCR" : "20 AI ECG analyses/day + Grad-CAM + OCR"}</span>
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "20 تشخيص ECG يوميًا بتجميع 3 نماذج عميقة (75,800+ ECG)" : "20 AI ECG diagnoses/day (3-model ensemble · 75,800+ ECGs)"}</span>
               </li>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                <span>{isAr ? "فتح QBank + ECG + 3D Atlas + Radiology" : "Unlocks QBank + ECG + 3D Atlas + Radiology"}</span>
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "خرائط الحرارة Grad-CAM + قراءة قياسات الجهاز OCR" : "Grad-CAM visual heatmaps + Device header OCR"}</span>
               </li>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                <span>{isAr ? "خصم إضافي 20% عند استخدام كود صديق" : "Extra 20% off with any referral code"}</span>
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "كاشف عكس الأقطاب + قواعد الطوارئ والبطاقات السريرية" : "Lead-reversal detector + emergency rules & clinical cards"}</span>
               </li>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                <span>{isAr ? "ضمان مراجعة 7 أيام وإلغاء في أي وقت" : "7-day technical refund review · Cancel anytime"}</span>
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "أصوات القلب والرئة + المجسمات الهولوجرامية بلا حدود" : "Unlimited Heart & Lung Auscultation + 3D Thorax"}</span>
               </li>
             </ul>
           </div>
 
           {/* RIGHT CARD: PRO MONTHLY */}
-          <div className="flex flex-col rounded-2xl border border-white/12 bg-slate-900/75 p-5 text-center shadow-lg">
-            <div className="text-sm font-extrabold text-white">
+          <div className={`flex flex-col rounded-2xl border p-5 text-center ${sideCardClass}`}>
+            <div className="text-sm font-extrabold">
               {isAr ? "Pro شهري" : "Pro Monthly"}
             </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">
-              {isAr ? "20 تحليل ECG يوميًا" : "20 AI ECG analyses / day"}
+            <div className={`text-[11px] mt-0.5 ${mutedText}`}>
+              {isAr ? "20 تشخيص ECG يوميًا" : "20 AI ECG diagnoses / day"}
             </div>
 
             <div className="mt-4 flex items-baseline justify-center gap-1.5">
-              <span className="text-sm font-bold text-slate-500 line-through">{monthlyList}</span>
-              <span className="text-3xl font-black text-rose-300">{monthlyPrice}</span>
-              {unit && <span className="text-xs font-bold text-slate-300">{unit}</span>}
-              <span className="text-[11px] text-slate-400">{isAr ? "/ شهر" : "/ MO"}</span>
+              <span className="text-sm font-bold text-slate-400 line-through">{monthlyList}</span>
+              <span className={`text-3xl font-black ${isLight ? "text-[#9f1239]" : "text-rose-300"}`}>
+                {monthlyPrice}
+              </span>
+              {unit && <span className={`text-xs font-bold ${mutedText}`}>{unit}</span>}
+              <span className={`text-[11px] ${mutedText}`}>{isAr ? "/ شهر" : "/ MO"}</span>
             </div>
 
             <button
               type="button"
               disabled={loadingPlan !== null}
               onClick={() => startCheckout("monthly")}
-              className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl border border-teal-400/55 bg-transparent hover:bg-teal-500/12 py-2.5 text-xs font-extrabold text-teal-300 transition cursor-pointer disabled:opacity-60"
+              className={`mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition cursor-pointer disabled:opacity-60 ${
+                isLight
+                  ? "border-[#be123c] text-[#9f1239] hover:bg-rose-50"
+                  : "border-rose-400/60 text-rose-200 hover:bg-rose-500/15"
+              }`}
             >
               {loadingPlan === "monthly" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -346,18 +422,18 @@ export function PricingModal({
               )}
             </button>
 
-            <ul className="mt-5 space-y-2.5 text-start text-xs text-slate-300 flex-1">
+            <ul className={`mt-5 space-y-2.5 text-start text-xs flex-1 ${bodyText}`}>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-teal-400 shrink-0 mt-0.5" />
-                <span>{isAr ? "20 تحليل ECG يوميًا + خرائط Grad-CAM" : "20 AI ECG analyses/day + Grad-CAM"}</span>
+                <Check className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "20 تشخيص ECG يوميًا + خرائط Grad-CAM" : "20 AI ECG diagnoses/day + Grad-CAM"}</span>
               </li>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-teal-400 shrink-0 mt-0.5" />
-                <span>{isAr ? "وصول موحد للـ 4 تطبيقات بحساب واحد" : "Unified access across all 4 Code Blue apps"}</span>
+                <Check className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "قراءة قياسات الجهاز OCR + كاشف عكس الأقطاب" : "Device header OCR + Lead-reversal detector"}</span>
               </li>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-teal-400 shrink-0 mt-0.5" />
-                <span>{isAr ? "إلغاء التجديد في أي وقت" : "Cancel anytime"}</span>
+                <Check className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "تقارير سريرية كاملة بدون إعلانات" : "Full clinical reports with zero ads"}</span>
               </li>
             </ul>
           </div>
@@ -366,29 +442,73 @@ export function PricingModal({
         {/* Inline Promo / Referral Code Bar */}
         <form onSubmit={handleApplyCode} className="mt-6 flex items-center gap-2 max-w-lg mx-auto">
           <div className="relative flex-1">
-            <Tag className="pointer-events-none absolute top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 ltr:left-3 rtl:right-3" />
+            <Tag className={`pointer-events-none absolute top-1/2 -translate-y-1/2 h-3.5 w-3.5 ltr:left-3 rtl:right-3 ${mutedText}`} />
             <input
               type="text"
               value={promoCode}
               onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
               placeholder={isAr ? "عندك كود دعوة أو برومو كود؟ (خصم 20% على السنوي)" : "Have a referral or promo code? (20% off yearly)"}
-              className="w-full rounded-xl border border-white/15 bg-slate-900/90 py-2 text-xs font-mono uppercase text-white placeholder:text-slate-500 outline-none ltr:pl-8 ltr:pr-3 rtl:pr-8 rtl:pl-3 focus:border-amber-400/70"
+              className={`w-full rounded-xl border py-2 text-xs font-mono uppercase outline-none ltr:pl-8 ltr:pr-3 rtl:pr-8 rtl:pl-3 focus:border-rose-500 ${
+                isLight
+                  ? "border-slate-300 bg-white text-slate-900 placeholder:text-slate-400"
+                  : "border-white/15 bg-slate-900/90 text-white placeholder:text-slate-500"
+              }`}
             />
           </div>
           <button
             type="submit"
-            className="shrink-0 rounded-xl border border-amber-400/45 bg-amber-500/15 hover:bg-amber-500/25 px-3.5 py-2 text-xs font-bold text-amber-200 cursor-pointer"
+            className={`shrink-0 rounded-xl border px-3.5 py-2 text-xs font-bold cursor-pointer ${
+              isLight
+                ? "border-rose-300 bg-rose-50 text-[#9f1239] hover:bg-rose-100"
+                : "border-rose-400/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
+            }`}
           >
             {isAr ? "تطبيق الكود" : "Apply"}
           </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowRefTip((v) => !v)}
+              aria-label="Referral Code Info"
+              className={`flex h-8 w-8 items-center justify-center rounded-xl border font-black text-xs cursor-pointer ${
+                isLight
+                  ? "border-rose-300 bg-rose-50 text-[#9f1239] hover:bg-rose-100"
+                  : "border-rose-400/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
+              }`}
+            >
+              <AlertCircle className="h-4 w-4" />
+            </button>
+            {showRefTip && (
+              <div
+                className={`absolute bottom-full mb-2 ltr:right-0 rtl:left-0 z-50 w-72 rounded-2xl border p-3 text-start text-[11px] leading-relaxed shadow-2xl ${
+                  isLight
+                    ? "border-slate-200 bg-white text-slate-700"
+                    : "border-rose-400/35 bg-slate-950/98 text-slate-200"
+                }`}
+              >
+                <div className="font-extrabold text-rose-400 mb-1">
+                  {isAr ? "شروط كود الريفيرال (خصم 20%)" : "Referral Code Rules (20% Off)"}
+                </div>
+                <ul className="list-disc list-inside space-y-1">
+                  <li>{isAr ? "يجب أن يكون صاحب الكود مشتركًا نشطًا في باقة Pro السنوية (Verified Ambassador)." : "Code must belong to an active Pro Yearly Verified Ambassador."}</li>
+                  <li>{isAr ? "يُطبّق الخصم 20% على الباقة السنوية بعملة بلد المشتري (مصر EGP · دولي USD)." : "20% applies to Yearly Pro in the buyer's own geo currency (EGP in Egypt, USD globally)."}</li>
+                  <li>{isAr ? "كود واحد فقط لكل عملية دفع ولا يُسمح بالإحالة الذاتية." : "One code per checkout; self-referrals are automatically blocked."}</li>
+                </ul>
+              </div>
+            )}
+          </div>
         </form>
 
         {statusMsg && (
           <div
             className={`mt-3 max-w-lg mx-auto rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed ${
               statusMsg.ok
-                ? "border-emerald-400/35 bg-emerald-500/12 text-emerald-200"
-                : "border-rose-400/35 bg-rose-500/12 text-rose-200"
+                ? isLight
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                  : "border-emerald-400/35 bg-emerald-500/12 text-emerald-200"
+                : isLight
+                  ? "border-rose-300 bg-rose-50 text-rose-900"
+                  : "border-rose-400/35 bg-rose-500/12 text-rose-200"
             }`}
           >
             <div>{statusMsg.text}</div>
@@ -407,10 +527,16 @@ export function PricingModal({
         )}
 
         {/* Trust Footer */}
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10.5px] text-slate-400">
+        <div className={`mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10.5px] ${mutedText}`}>
           <span className="inline-flex items-center gap-1">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            <span>{isAr ? "دفع آمن عبر XPay (فيزا · ميزة · فوري · محافظ) و Google Play" : "Secured via XPay (Visa · Mastercard · Meeza · Fawry) & Google Play"}</span>
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+            <span>
+              {isEgp
+                ? isAr
+                  ? "دفع آمن عبر XPay (فيزا · ميزة · فوري · محافظ) و Google Play"
+                  : "Secured via XPay (Visa · Mastercard · Meeza · Fawry) & Google Play"
+                : "Secured via XPay International & Google Play"}
+            </span>
           </span>
           <span>•</span>
           <span>support@codebluebank.com</span>
