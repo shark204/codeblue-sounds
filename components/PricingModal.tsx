@@ -218,7 +218,7 @@ export function PricingModal({
           <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
             {[
               isAr ? "وفّر 20% بكود سفير Pro سنوي" : "Save 20% with Verified Ambassador Code",
-              isAr ? "أصوات القلب والرئة مجانًا بالكامل" : "Free Heart & Lung Auscultation",
+              isAr ? "أصوات التنفس مجانًا + صورة يوميًا" : "Free Breath Sounds + 1 ECG / Day",
               isAr ? "20 تشخيص ECG يوميًا" : "20 AI ECG Diagnoses / Day",
             ].map((label, idx) => (
               <span
@@ -266,16 +266,20 @@ export function PricingModal({
 
             <ul className={`mt-5 space-y-2.5 text-start text-xs flex-1 ${bodyText}`}>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات القلب والرئة والمجسمات الهولوجرامية بلا حدود" : "Unlimited Heart & Lung Auscultation + 3D Thorax"}</span>
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "أصوات التنفس والصدر (أمامي/خلفي/جانبي)" : "Breath Sounds & 3-View Chest Thorax"}</span>
               </li>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "تشخيص ECG واحد مجاني بالذكاء الاصطناعي يوميًا" : "1 free AI 12-Lead ECG diagnosis daily"}</span>
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "صورة تشخيص ECG واحدة يوميًا" : "1 AI ECG image diagnosis / day"}</span>
               </li>
-              <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "بدون إعلانات مزعجة" : "Zero intrusive ads"}</span>
+              <li className="flex items-start gap-2 opacity-45">
+                <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
+                <span className="line-through">{isAr ? "أصوات القلب والنفخات والمجسم التفاعلي" : "Heart Sounds & Murmurs + Thorax"}</span>
+              </li>
+              <li className="flex items-start gap-2 opacity-45">
+                <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
+                <span className="line-through">{isAr ? "كود السفير المعتمد (Verified Ambassador)" : "Verified Ambassador Code"}</span>
               </li>
             </ul>
           </div>
@@ -318,38 +322,6 @@ export function PricingModal({
               </div>
             )}
 
-            {/* Verified Ambassador Code ✓ + floating ! popover */}
-            <div className="relative mt-2 inline-flex mx-auto items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/12 px-2.5 py-0.5 text-[10.5px] font-bold text-emerald-400">
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-              <span>{isAr ? "كود سفير معتمد (Verified Ambassador)" : "Verified Ambassador Code"}</span>
-              <button
-                type="button"
-                onClick={() => setShowAmbTip((v) => !v)}
-                aria-label="Ambassador Info"
-                className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-emerald-400/50 bg-emerald-500/20 text-[10px] font-black text-emerald-200 hover:bg-emerald-500/35 cursor-pointer"
-              >
-                !
-              </button>
-              {showAmbTip && (
-                <div
-                  className={`absolute left-1/2 -translate-x-1/2 top-full mt-2 z-50 w-64 rounded-2xl border p-3 text-start text-[11px] leading-relaxed shadow-2xl ${
-                    isLight
-                      ? "border-slate-200 bg-white text-slate-700"
-                      : "border-rose-400/35 bg-slate-950/98 text-slate-200"
-                  }`}
-                >
-                  <div className="font-extrabold text-emerald-400 mb-1">
-                    {isAr ? "كيف يعمل برنامج السفير المعتمد؟" : "How Verified Ambassador Works"}
-                  </div>
-                  <p>
-                    {isAr
-                      ? "بمجرد اشتراكك في الباقة السنوية يُفعَّل كود السفير الخاص بك تلقائيًا: أصدقاؤك يحصلون على خصم 20% (سواء في مصر أو خارجها بعملة بلدهم)، وأنت تحصل على أيام Pro مجانية (1=+7 أيام، 2=+14، 3=+30)، وعند 5 دعوات مؤكدة تُفتح لك خانة المطالبة بعمولة 20% كاش بعد فترة تأكيد 14 يومًا."
-                      : "Subscribing to Yearly Pro activates your Verified Ambassador code: friends save 20% (in their own local currency), you earn Pro milestones (+7d/+14d/+30d), and at 5 confirmed yearly invites you unlock 20% cash payout claims (after 14-day verification hold)."}
-                  </p>
-                </div>
-              )}
-            </div>
-
             <button
               type="button"
               disabled={loadingPlan !== null}
@@ -370,19 +342,47 @@ export function PricingModal({
             <ul className={`mt-5 space-y-2.5 text-start text-xs flex-1 ${bodyText}`}>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "20 تشخيص ECG يوميًا بتجميع 3 نماذج عميقة (75,800+ ECG)" : "20 AI ECG diagnoses/day (3-model ensemble · 75,800+ ECGs)"}</span>
+                <span>{isAr ? "أصوات التنفس والصدر (أمامي/خلفي/جانبي)" : "Breath Sounds & 3-View Chest Thorax"}</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "خرائط الحرارة Grad-CAM + قراءة قياسات الجهاز OCR" : "Grad-CAM visual heatmaps + Device header OCR"}</span>
+                <span className="font-bold">{isAr ? "20 صورة تشخيص ECG يوميًا" : "20 AI ECG image diagnoses / day"}</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "كاشف عكس الأقطاب + قواعد الطوارئ والبطاقات السريرية" : "Lead-reversal detector + emergency rules & clinical cards"}</span>
+                <span>{isAr ? "أصوات القلب والنفخات والمجسم التفاعلي" : "Heart Sounds & Murmurs + Thorax"}</span>
               </li>
-              <li className="flex items-start gap-2">
+              <li className="relative flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات القلب والرئة + المجسمات الهولوجرامية بلا حدود" : "Unlimited Heart & Lung Auscultation + 3D Thorax"}</span>
+                <span className="flex items-center gap-1.5 font-bold text-emerald-400">
+                  <span>{isAr ? "كود السفير المعتمد (Verified Ambassador)" : "Verified Ambassador Code"}</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAmbTip((v) => !v)}
+                    aria-label="Verified Ambassador Explanation"
+                    className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-emerald-400/55 bg-emerald-500/20 text-[10px] font-black text-emerald-200 hover:bg-emerald-500/35 cursor-pointer shrink-0"
+                  >
+                    !
+                  </button>
+                </span>
+                {showAmbTip && (
+                  <div
+                    className={`absolute bottom-full mb-2 left-1/2 -translate-x-1/2 z-50 w-64 rounded-2xl border p-3 text-start text-[11px] leading-relaxed shadow-2xl ${
+                      isLight
+                        ? "border-slate-200 bg-white text-slate-700"
+                        : "border-rose-400/35 bg-slate-950/98 text-slate-200"
+                    }`}
+                  >
+                    <div className="font-extrabold text-emerald-400 mb-1">
+                      {isAr ? "نظام السفير المعتمد (Verified Ambassador)" : "Verified Ambassador Program"}
+                    </div>
+                    <p>
+                      {isAr
+                        ? "يتفعّل تلقائيًا باشتراكك السنوي: أصدقاؤك يحصلون على خصم 20% (مصر EGP · دولي USD)، وأنت تكسب أيام Pro مجانية (1=+7، 2=+14، 3=+30 يومًا)، وعند 5 دعوات مؤكدة تُفتح لك خانة المطالبة بعمولة 20% كاش بعد فترة تأكيد 14 يومًا."
+                        : "Activates automatically with Yearly Pro: friends get 20% off in their local currency, you unlock Pro milestones (+7d/+14d/+30d), and at 5 confirmed yearly invites you unlock 20% cash payout claims after the 14-day hold."}
+                    </p>
+                  </div>
+                )}
               </li>
             </ul>
           </div>
@@ -424,16 +424,20 @@ export function PricingModal({
 
             <ul className={`mt-5 space-y-2.5 text-start text-xs flex-1 ${bodyText}`}>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "20 تشخيص ECG يوميًا + خرائط Grad-CAM" : "20 AI ECG diagnoses/day + Grad-CAM"}</span>
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "أصوات التنفس والصدر (أمامي/خلفي/جانبي)" : "Breath Sounds & 3-View Chest Thorax"}</span>
               </li>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "قراءة قياسات الجهاز OCR + كاشف عكس الأقطاب" : "Device header OCR + Lead-reversal detector"}</span>
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span className="font-bold">{isAr ? "20 صورة تشخيص ECG يوميًا" : "20 AI ECG image diagnoses / day"}</span>
               </li>
               <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "تقارير سريرية كاملة بدون إعلانات" : "Full clinical reports with zero ads"}</span>
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "أصوات القلب والنفخات والمجسم التفاعلي" : "Heart Sounds & Murmurs + Thorax"}</span>
+              </li>
+              <li className="flex items-start gap-2 opacity-45">
+                <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
+                <span className="line-through">{isAr ? "كود السفير المعتمد (Verified Ambassador)" : "Verified Ambassador Code"}</span>
               </li>
             </ul>
           </div>

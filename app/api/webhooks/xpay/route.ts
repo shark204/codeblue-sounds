@@ -4,13 +4,18 @@ import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 export const runtime = "nodejs";
 
 /**
- * XPay Callback / Webhook Receiver (Egypt Cards, Meeza, Fawry, Wallets & 15 International Currencies)
- * Set XPAY_WEBHOOK_SECRET in Vercel and pass it via header `x-xpay-secret` or query `?secret=...`.
+ * XPay Callback / Webhook Receiver (Hardened v2):
+ * 1) Verifies XPAY_WEBHOOK_SECRET signature/header
+ * 2) Checks Card BIN / issuer country vs EGP pricing (anti-VPN arbitrage flag)
+ * 3) Computes Net Settled Revenue after XPay MDR (2.5% + 2.5 EGP local / 2.75% + 2.5 EGP intl)
+ * 4) Activates subscription & places referrals in 14-day hold
+ * 5) Supports Negative Wallet Clawback on late Chargebacks / Refunds
  */
 export async function POST(req: NextRequest) {
   const secret = process.env.XPAY_WEBHOOK_SECRET;
   const provided =
     req.headers.get("x-xpay-secret") ||
+    req.headers.get("x-webhook-signature") ||
     req.nextUrl.searchParams.get("secret") ||
     "";
   if (secret && provided !== secret) {
@@ -26,12 +31,18 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const txStatus = String(body?.transaction_status || body?.status || "").toUpperCase();
     const txId = String(body?.transaction_id || body?.id || "");
-    const amountEgp = Number(body?.total_amount || body?.amount || 0);
-    const customFields = body?.custom_fields || body?.metadata || {};
+    const grossAmount = Number(body?.total_amount || body?.amount || 0);
+    const paidCurrency = String(body?.currency || "EGP").toUpperCase();
+    const cardCountry = String(
+      body?.card_country || body?.issuer_country || body?.bin_country || body?.payment_data?.card_country || ""
+    )
+      .trim()
+      .toUpperCase();
 
+    const customFields = body?.custom_fields || body?.metadata || {};
     const userId = String(customFields?.user_id || body?.user_id || "");
     const email = String(body?.billing_data?.email || customFields?.email || body?.email || "").toLowerCase();
-    const planRaw = String(customFields?.plan || body?.plan || (amountEgp >= 600 ? "yearly" : "monthly")).toLowerCase();
+    const planRaw = String(customFields?.plan || body?.plan || (grossAmount >= 600 || (paidCurrency === "USD" && grossAmount >= 50) ? "yearly" : "monthly")).toLowerCase();
     const plan = planRaw === "yearly" ? "yearly" : "monthly";
 
     if (!userId && !email) {
@@ -44,10 +55,12 @@ export async function POST(req: NextRequest) {
       const found = usersPage?.users?.find((u) => (u.email || "").toLowerCase() === email);
       if (found) resolvedUserId = found.id;
     }
-
     if (!resolvedUserId) {
       return NextResponse.json({ ok: false, error: "User not found for XPay payment" }, { status: 404 });
     }
+
+    // Anti-VPN BIN check: EGP local pricing paid with non-Egyptian issued card
+    const vpnBinMismatch = paidCurrency === "EGP" && Boolean(cardCountry) && cardCountry !== "EG";
 
     if (txStatus === "SUCCESSFUL" || txStatus === "SUCCESS" || txStatus === "PAID") {
       const durationDays = plan === "yearly" ? 365 : 30;
@@ -57,42 +70,98 @@ export async function POST(req: NextRequest) {
         {
           user_id: resolvedUserId,
           email: email || null,
-          status: "active",
-          plan,
+          status: vpnBinMismatch ? "canceled" : "active",
+          plan: vpnBinMismatch ? "none" : plan,
           source: "xpay",
           xpay_transaction_id: txId || null,
-          daily_limit: 20,
-          expires_at: expiresAt,
+          daily_limit: vpnBinMismatch ? 1 : 20,
+          expires_at: vpnBinMismatch ? new Date().toISOString() : expiresAt,
+          notes: vpnBinMismatch
+            ? `FLAGGED_VPN_BIN_MISMATCH: paid EGP with ${cardCountry} card (tx ${txId})`
+            : `XPay ${paidCurrency} ${grossAmount} (card: ${cardCountry || "N/A"})`,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "user_id" }
       );
 
-      // Move any applied referral for this user to 7-day hold (14 days if referrer is ambassador)
-      const holdUntil = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-      await admin
-        .from("referrals")
-        .update({
-          status: "pending_hold",
-          payment_source: "xpay",
-          paid_amount_egp: amountEgp,
-          hold_until: holdUntil,
-        })
-        .eq("referee_id", resolvedUserId)
-        .eq("status", "applied");
-    } else if (txStatus === "REFUNDED" || txStatus === "VOIDED") {
+      // Compute Net Settled Revenue in EGP (after XPay MDR: 2.5%+2.5 EGP local, 2.75%+2.5 EGP intl)
+      const fxFallback = Number(process.env.USD_TO_EGP_RATE || 50);
+      const grossEgp = paidCurrency === "USD" ? grossAmount * fxFallback : grossAmount;
+      const mdrRate = paidCurrency === "EGP" && (!cardCountry || cardCountry === "EG") ? 0.025 : 0.0275;
+      const netSettledEgp = Math.max(0, Number((grossEgp * (1 - mdrRate) - 2.5).toFixed(2)));
+
+      if (vpnBinMismatch) {
+        await admin
+          .from("referrals")
+          .update({ status: "fraud" })
+          .eq("referee_id", resolvedUserId)
+          .in("status", ["applied", "pending_hold"]);
+      } else {
+        // 14-day mandatory anti-fraud / refund hold before confirmation & commission credit
+        const holdUntil = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+        await admin
+          .from("referrals")
+          .update({
+            status: "pending_hold",
+            payment_source: "xpay",
+            paid_amount_egp: netSettledEgp,
+            commission_egp: Number((netSettledEgp * 0.2).toFixed(2)),
+            hold_until: holdUntil,
+          })
+          .eq("referee_id", resolvedUserId)
+          .eq("status", "applied");
+      }
+    } else if (txStatus === "REFUNDED" || txStatus === "VOIDED" || txStatus === "CHARGEBACK" || txStatus === "DISPUTED") {
       await admin
         .from("subscriptions")
-        .update({ status: "canceled", daily_limit: 1, updated_at: new Date().toISOString() })
+        .update({
+          status: "canceled",
+          daily_limit: 1,
+          notes: `Revoked due to XPay ${txStatus} (tx ${txId})`,
+          updated_at: new Date().toISOString(),
+        })
         .eq("user_id", resolvedUserId);
-      await admin
+
+      // Handle both pending referrals AND late chargeback clawback (allows negative ambassador wallet balance)
+      const { data: existingRef } = await admin
         .from("referrals")
-        .update({ status: "refunded" })
+        .select("id, referrer_id, status, commission_egp, reward_granted")
         .eq("referee_id", resolvedUserId)
-        .in("status", ["applied", "pending_hold"]);
+        .maybeSingle();
+
+      if (existingRef) {
+        await admin
+          .from("referrals")
+          .update({ status: "refunded" })
+          .eq("id", existingRef.id);
+
+        if (existingRef.status === "confirmed" && existingRef.reward_granted && Number(existingRef.commission_egp) > 0) {
+          const { data: prof } = await admin
+            .from("referral_profiles")
+            .select("wallet_balance_egp")
+            .eq("user_id", existingRef.referrer_id)
+            .maybeSingle();
+
+          if (prof) {
+            const nextBalance = Number((Number(prof.wallet_balance_egp || 0) - Number(existingRef.commission_egp)).toFixed(2));
+            await admin
+              .from("referral_profiles")
+              .update({
+                wallet_balance_egp: nextBalance, // Can go negative on late chargeback; blocks payout until repaid
+                updated_at: new Date().toISOString(),
+              })
+              .eq("user_id", existingRef.referrer_id);
+          }
+        }
+      }
     }
 
-    return NextResponse.json({ ok: true, status: txStatus, user_id: resolvedUserId });
+    return NextResponse.json({
+      ok: true,
+      status: txStatus,
+      user_id: resolvedUserId,
+      vpn_bin_mismatch: vpnBinMismatch,
+    });
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : "XPay webhook error" },
