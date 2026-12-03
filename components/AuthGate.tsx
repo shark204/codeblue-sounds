@@ -24,7 +24,9 @@ import {
   Globe,
   ChevronRight,
 } from "lucide-react";
+import { Crown } from "lucide-react";
 import { AccountMenuModals, type AccountModalType } from "./AccountMenuModals";
+import { PricingModal } from "./PricingModal";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 const ADMIN_EMAILS = new Set(["mohama2468d@gmail.com"]);
@@ -74,6 +76,17 @@ export function AuthHeaderButton({
   const { user, isAdmin, loading, openAuthModal, signOut } = useAppAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeModal, setActiveModal] = useState<AccountModalType>(null);
+  const [pricingOpen, setPricingOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const ref = params.get("ref");
+      if (ref && ref.trim().length >= 4) {
+        localStorage.setItem("codeblue_pending_promo", ref.trim().toUpperCase());
+      }
+    } catch {}
+  }, []);
 
   if (loading) {
     return (
@@ -174,6 +187,22 @@ export function AuthHeaderButton({
               </div>
             )}
 
+            {/* Premium Upgrade / Plans Button */}
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen(false);
+                setPricingOpen(true);
+              }}
+              className="flex w-full items-center justify-between rounded-xl border border-amber-400/40 bg-gradient-to-r from-amber-500/20 via-rose-500/15 to-amber-500/10 hover:brightness-115 px-3 py-2 font-extrabold text-amber-200 transition cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Crown className="h-3.5 w-3.5 text-amber-300" />
+                <span>{isAr ? "الخطط والترقية لـ Pro" : "Plans & Upgrade to Pro"}</span>
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 text-amber-300 rtl:rotate-180" />
+            </button>
+
             {/* Settings Button (opens full portal-centered Settings Hub) */}
             <button
               type="button"
@@ -240,6 +269,14 @@ export function AuthHeaderButton({
         isAdmin={isAdmin}
         userId={user.id}
         userEmail={user.email || ""}
+      />
+      <PricingModal
+        open={pricingOpen}
+        onClose={() => setPricingOpen(false)}
+        isAr={isAr}
+        isAdmin={isAdmin}
+        userEmail={user.email || null}
+        onRequireLogin={() => openAuthModal("signin")}
       />
     </div>
   );
