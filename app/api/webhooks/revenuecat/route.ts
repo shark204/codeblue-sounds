@@ -3,6 +3,8 @@ import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 
 export const runtime = "nodejs";
 
+const EXPECTED_ENTITLEMENTS = new Set(["codebluebank_ecg_pro", "pro"]);
+
 /**
  * RevenueCat Webhook Receiver (Google Play Billing + RevenueCat Web Billing)
  * Set REVENUECAT_WEBHOOK_SECRET in Vercel & RevenueCat Dashboard Authorization header.
@@ -14,24 +16,47 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Unauthorized webhook" }, { status: 401 });
   }
 
-  const admin = getSupabaseAdmin();
-  if (!admin) {
-    return NextResponse.json({ ok: false, error: "Supabase admin key not configured" }, { status: 500 });
-  }
-
   try {
     const body = await req.json();
     const ev = body?.event;
-    if (!ev || !ev.app_user_id) {
+    if (!ev) {
       return NextResponse.json({ ok: false, error: "Invalid RevenueCat payload" }, { status: 400 });
     }
 
-    const userId = String(ev.app_user_id);
     const eventType = String(ev.type || "").toUpperCase();
+
+    // Handle RevenueCat dashboard "Send test event" cleanly
+    if (eventType === "TEST") {
+      return NextResponse.json({ ok: true, event: "TEST", message: "Code Blue ECG webhook verified" });
+    }
+
+    if (!ev.app_user_id) {
+      return NextResponse.json({ ok: false, error: "Missing app_user_id" }, { status: 400 });
+    }
+
+    const admin = getSupabaseAdmin();
+    if (!admin) {
+      return NextResponse.json({ ok: false, error: "Supabase admin key not configured" }, { status: 500 });
+    }
+
+    const userId = String(ev.app_user_id);
     const productId = String(ev.product_id || "");
+    const entitlementIds: string[] = Array.isArray(ev.entitlement_ids)
+      ? ev.entitlement_ids.map((x: unknown) => String(x))
+      : ev.entitlement_id
+      ? [String(ev.entitlement_id)]
+      : [];
+
+    // Ignore unrelated entitlements if explicitly present and none match
+    if (entitlementIds.length > 0 && !entitlementIds.some((id) => EXPECTED_ENTITLEMENTS.has(id))) {
+      return NextResponse.json({ ok: true, ignored: true, event: eventType });
+    }
+
     const expiresMs = ev.expiration_at_ms ? Number(ev.expiration_at_ms) : null;
     const expiresAt = expiresMs ? new Date(expiresMs).toISOString() : null;
-    const plan = productId.toLowerCase().includes("year") ? "yearly" : "monthly";
+    const plan = productId.toLowerCase().includes("year") || productId.toLowerCase().includes("annual")
+      ? "yearly"
+      : "monthly";
     const store = String(ev.store || "").toUpperCase();
     const source = store === "STRIPE" || store === "RC_BILLING" ? "revenuecat_web" : "google_play";
 
@@ -54,9 +79,9 @@ export async function POST(req: NextRequest) {
         { onConflict: "user_id" }
       );
 
-      // Put any applied referral for this user into 7-day verification hold
-      const priceUsd = Number(ev.price_in_purchased_currency || ev.price || 0);
-      const holdUntil = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      // Put any applied referral for this user into 14-day verification hold
+      const priceUsd = Number(ev.price || 0);
+      const holdUntil = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
       await admin
         .from("referrals")
         .update({
@@ -68,7 +93,6 @@ export async function POST(req: NextRequest) {
         .eq("referee_id", userId)
         .eq("status", "applied");
     } else if (eventType === "CANCELLATION" && ev.cancel_reason === "CUSTOMER_SUPPORT") {
-      // Refunded purchase -> revoke access and cancel pending referral reward
       await admin
         .from("subscriptions")
         .update({ status: "canceled", daily_limit: 1, updated_at: new Date().toISOString() })
@@ -85,7 +109,7 @@ export async function POST(req: NextRequest) {
         .eq("user_id", userId);
     }
 
-    return NextResponse.json({ ok: true, event: eventType });
+    return NextResponse.json({ ok: true, event: eventType, entitlement: entitlementIds[0] || "codebluebank_ecg_pro" });
   } catch (err) {
     return NextResponse.json(
       { ok: false, error: err instanceof Error ? err.message : "Webhook processing error" },

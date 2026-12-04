@@ -14,6 +14,11 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import {
+  isNativeAndroidBillingAvailable,
+  fetchNativePlayPrices,
+  purchaseNativePlayPlan,
+} from "@/lib/revenuecatNative";
 
 type CurrencyMode = "EGP" | "USD";
 type PlanId = "monthly" | "yearly";
@@ -42,6 +47,11 @@ export function PricingModal({
   const [showAmbTip, setShowAmbTip] = useState(false);
   const [appliedCode, setAppliedCode] = useState<string | null>(null);
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
+  const [isNativeAndroid, setIsNativeAndroid] = useState(false);
+  const [nativePrices, setNativePrices] = useState<{ monthlyPrice: string | null; yearlyPrice: string | null }>({
+    monthlyPrice: null,
+    yearlyPrice: null,
+  });
   const [statusMsg, setStatusMsg] = useState<{
     ok: boolean;
     text: string;
@@ -64,6 +74,18 @@ export function PricingModal({
       }
     } catch {}
 
+    const nativeApp = isNativeAndroidBillingAvailable();
+    setIsNativeAndroid(nativeApp);
+    if (nativeApp) {
+      supabase.auth
+        .getSession()
+        .then(({ data }) => fetchNativePlayPrices(data.session?.user?.id || null))
+        .then((prices) => {
+          if (active) setNativePrices(prices);
+        })
+        .catch(() => {});
+    }
+
     fetch("/api/checkout/xpay")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -85,9 +107,24 @@ export function PricingModal({
   const unit = isEgp ? (isAr ? "ج.م" : "EGP") : "";
 
   const monthlyList = isEgp ? "189" : "$14.99";
-  const monthlyPrice = isEgp ? "149" : "$11.99";
-  const yearlyList = isEgp ? "1,249" : "$89.99";
-  const yearlyFinal = hasDiscount ? (isEgp ? "999" : "$71.99") : yearlyList;
+  const monthlyPrice = isNativeAndroid && nativePrices.monthlyPrice
+    ? nativePrices.monthlyPrice
+    : isEgp
+    ? "149"
+    : "$11.99";
+  const yearlyList = isNativeAndroid && nativePrices.yearlyPrice
+    ? nativePrices.yearlyPrice
+    : isEgp
+    ? "1,249"
+    : "$89.99";
+  const yearlyFinal = isNativeAndroid && nativePrices.yearlyPrice
+    ? nativePrices.yearlyPrice
+    : hasDiscount
+    ? isEgp
+      ? "999"
+      : "$71.99"
+    : yearlyList;
+  const showUnit = unit && !(isNativeAndroid && (nativePrices.monthlyPrice || nativePrices.yearlyPrice));
 
   const handleApplyCode = (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,6 +165,32 @@ export function PricingModal({
     setLoadingPlan(plan);
     try {
       const { data: sess } = await supabase.auth.getSession();
+      const userId = sess.session?.user?.id || "";
+
+      // Native Google Play Billing via RevenueCat inside Android Capacitor app (100% Play Policy compliant)
+      if (isNativeAndroid && userId) {
+        const res = await purchaseNativePlayPlan(plan, userId);
+        if (res.ok) {
+          setStatusMsg({
+            ok: true,
+            text: isAr
+              ? "تم تفعيل اشتراكك بنجاح عبر Google Play! جاري تحديث حسابك..."
+              : "Pro subscription activated via Google Play! Refreshing your access...",
+          });
+          window.setTimeout(() => window.location.reload(), 1600);
+          return;
+        }
+        if (res.cancelled) {
+          setStatusMsg(null);
+          return;
+        }
+        setStatusMsg({
+          ok: false,
+          text: res.error || (isAr ? "تعذر إتمام الشراء عبر Google Play الآن." : "Google Play purchase could not be completed."),
+        });
+        return;
+      }
+
       const token = sess.session?.access_token || "";
       const res = await fetch("/api/checkout/xpay", {
         method: "POST",
@@ -311,7 +374,7 @@ export function PricingModal({
               <span className={`text-3xl font-black ${isLight ? "text-[#9f1239]" : "text-rose-300"}`}>
                 {yearlyFinal}
               </span>
-              {unit && <span className={`text-xs font-bold ${isLight ? "text-[#9f1239]" : "text-rose-200"}`}>{unit}</span>}
+              {showUnit && <span className={`text-xs font-bold ${isLight ? "text-[#9f1239]" : "text-rose-200"}`}>{unit}</span>}
               <span className={`text-[11px] ${mutedText}`}>{isAr ? "/ سنويًا" : "/ YR"}</span>
             </div>
 
@@ -395,7 +458,7 @@ export function PricingModal({
               <span className={`text-3xl font-black ${isLight ? "text-[#9f1239]" : "text-rose-300"}`}>
                 {monthlyPrice}
               </span>
-              {unit && <span className={`text-xs font-bold ${mutedText}`}>{unit}</span>}
+              {showUnit && <span className={`text-xs font-bold ${mutedText}`}>{unit}</span>}
               <span className={`text-[11px] ${mutedText}`}>{isAr ? "/ شهر" : "/ MO"}</span>
             </div>
 
@@ -437,8 +500,8 @@ export function PricingModal({
           </div>
         </div>
 
-        {/* Inline Promo / Referral Code Bar */}
-        <form onSubmit={handleApplyCode} className="mt-6 flex items-center gap-2 max-w-lg mx-auto">
+        {/* Inline Promo / Referral Code Bar (Web only — Google Play uses native offers) */}
+        {!isNativeAndroid && <form onSubmit={handleApplyCode} className="mt-6 flex items-center gap-2 max-w-lg mx-auto">
           <div className="relative flex-1">
             <Tag className={`pointer-events-none absolute top-1/2 -translate-y-1/2 h-3.5 w-3.5 ltr:left-3 rtl:right-3 ${mutedText}`} />
             <input
@@ -495,7 +558,7 @@ export function PricingModal({
               </div>
             )}
           </div>
-        </form>
+        </form>}
 
         {statusMsg && (
           <div
@@ -510,7 +573,7 @@ export function PricingModal({
             }`}
           >
             <div>{statusMsg.text}</div>
-            {statusMsg.showManual && (
+            {statusMsg.showManual && !isNativeAndroid && (
               <a
                 href={`https://wa.me/201036074403?text=${waText}`}
                 target="_blank"
@@ -529,7 +592,11 @@ export function PricingModal({
           <span className="inline-flex items-center gap-1">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
             <span>
-              {isEgp
+              {isNativeAndroid
+                ? isAr
+                  ? "دفع واشتراك آمن عبر Google Play Billing"
+                  : "Secured via Google Play Billing"
+                : isEgp
                 ? isAr
                   ? "دفع آمن عبر XPay (فيزا · ميزة · فوري · محافظ) و Google Play"
                   : "Secured via XPay (Visa · Mastercard · Meeza · Fawry) & Google Play"

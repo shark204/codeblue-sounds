@@ -32,6 +32,7 @@ import {
   Lock,
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { isNativeAndroidBillingAvailable, restoreNativePlayPurchases } from "@/lib/revenuecatNative";
 
 export type AccountModalType =
   | null
@@ -156,6 +157,18 @@ export function AccountMenuModals({
       if (!userId || !isSupabaseConfigured) {
         setRestoreMsg(isAr ? "لا يوجد اشتراك مدفوع نشط حاليًا." : "No active paid subscription found.");
         return;
+      }
+      if (isNativeAndroidBillingAvailable()) {
+        const rcRes = await restoreNativePlayPurchases(userId);
+        if (rcRes.ok && rcRes.active) {
+          setRestoreMsg(
+            isAr
+              ? "تم استعادة اشتراكك بنجاح من Google Play! جاري التحديث..."
+              : "Google Play Pro subscription restored! Refreshing..."
+          );
+          window.setTimeout(() => window.location.reload(), 1400);
+          return;
+        }
       }
       const { data } = await supabase
         .from("subscriptions")
