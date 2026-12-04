@@ -517,8 +517,8 @@ export function AccountMenuModals({
                   <div className="space-y-2 text-[11px] text-rose-200">
                     <p className="leading-relaxed">
                       {isAr
-                        ? "سيتم حذف حسابك وسجل الاستخدام والإحالات نهائيًا ولا يمكن التراجع (صور الـ ECG لا تُخزن لدينا أبدًا). هل أنت متأكد؟"
-                        : "This permanently deletes your account, usage history, and referral data (ECG images are never stored). Are you sure?"}
+                        ? "سيتم حذف حسابك وسجل الاستخدام والإحالات نهائيًا (صور الـ ECG لا تُخزن لدينا أبدًا). تنبيه: حذف الحساب لا يلغي اشتراك Google Play/App Store تلقائيًا — يرجى إلغاؤه من المتجر لإيقاف التجديد. هل أنت متأكد؟"
+                        : "This permanently deletes your account, usage history, and referral data (ECG images are never stored). Note: deleting your account does not auto-cancel Google Play / App Store subscriptions—please cancel in your store settings. Are you sure?"}
                     </p>
                     <div className="flex items-center gap-2">
                       <button

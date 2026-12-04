@@ -10,7 +10,7 @@ const DENSENET_BACKEND_URL = (
   "https://mohama2468d--codeblue-ecg-ai-fastapi-app.modal.run"
 ).replace(/\/+$/, "");
 
-const MAX_FILE_BYTES = 12 * 1024 * 1024; // 12 MB
+const MAX_FILE_BYTES = Math.floor(4.2 * 1024 * 1024); // 4.2 MB (Vercel 4.5 MB ceiling)
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_REQ = 6;
 
@@ -19,8 +19,6 @@ const ALLOWED_MIME = new Set([
   "image/jpg",
   "image/png",
   "image/webp",
-  "image/heic",
-  "image/heif",
   "application/pdf",
 ]);
 
@@ -67,10 +65,6 @@ function hasValidMagicBytes(buf: Uint8Array): boolean {
   ) {
     return true;
   }
-  // HEIC / HEIF / AVIF ISO BMFF: ....ftyp
-  if (buf.length >= 12 && buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70) {
-    return true;
-  }
   return false;
 }
 
@@ -80,7 +74,7 @@ async function callModalWithRetry(
   fileType: string,
   layoutHint: string | null
 ): Promise<{ resp: Response; attempts: number }> {
-  const timeouts = [30_000, 24_000];
+  const timeouts = [26_000, 22_000];
   let lastErr: unknown = null;
 
   for (let i = 0; i < timeouts.length; i++) {
@@ -117,8 +111,31 @@ async function callModalWithRetry(
   throw lastErr instanceof Error ? lastErr : new Error("Modal backend timeout");
 }
 
+async function refundDailyQuota(admin: ReturnType<typeof getSupabaseAdmin>, userId: string) {
+  if (!admin) return;
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const { data } = await admin
+      .from("ai_usage_daily")
+      .select("used")
+      .eq("user_id", userId)
+      .eq("feature", "ecg")
+      .eq("usage_date", today)
+      .maybeSingle();
+    if (data && Number(data.used) > 0) {
+      await admin
+        .from("ai_usage_daily")
+        .update({ used: Math.max(0, Number(data.used) - 1) })
+        .eq("user_id", userId)
+        .eq("feature", "ecg")
+        .eq("usage_date", today);
+    }
+  } catch {}
+}
+
 export async function POST(req: NextRequest) {
   const startedAt = Date.now();
+  let quotaConsumedForUser: string | null = null;
   try {
     // 1) Mandatory Authentication (prevents unauthenticated AI cost abuse)
     const authUser = await verifyBearerUser(req.headers.get("authorization"));
@@ -161,8 +178,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: "File must be a valid image or PDF under 12 MB.",
-          error_ar: "يجب أن يكون حجم الصورة أو ملف الـ PDF أقل من 12 ميجابايت.",
+          error: "File must be a valid image or PDF under 4 MB.",
+          error_ar: "يجب أن يكون حجم الصورة أو ملف الـ PDF أقل من 4 ميجابايت.",
         },
         { status: 413 }
       );
@@ -177,7 +194,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Unsupported file format. Please upload a JPG, PNG, WebP, HEIC, or PDF ECG.",
+          error: "Unsupported file format. Please upload a JPG, PNG, WebP, or PDF ECG.",
           error_ar: "صيغة الملف غير مدعومة. يرجى رفع صورة JPG أو PNG أو WebP أو ملف PDF.",
         },
         { status: 415 }
@@ -215,6 +232,7 @@ export async function POST(req: NextRequest) {
           used: Number(rpcData.used ?? 0),
           remaining: Number(rpcData.remaining ?? 0),
         };
+        if (rpcData.allowed) quotaConsumedForUser = authUser.id;
         if (!rpcData.allowed) {
           return NextResponse.json(
             {
@@ -242,6 +260,7 @@ export async function POST(req: NextRequest) {
     const elapsedMs = Date.now() - startedAt;
 
     if (!resp.ok) {
+      if (quotaConsumedForUser) await refundDailyQuota(admin, quotaConsumedForUser);
       const errTxt = (await resp.text()).slice(0, 240);
       console.error(
         JSON.stringify({ event: "ecg_modal_error", user: authUser.id.slice(0, 8), status: resp.status, attempts, ms: elapsedMs })
@@ -271,6 +290,7 @@ export async function POST(req: NextRequest) {
     );
     return NextResponse.json(data);
   } catch (err) {
+    if (quotaConsumedForUser) await refundDailyQuota(getSupabaseAdmin(), quotaConsumedForUser);
     const elapsedMs = Date.now() - startedAt;
     const isTimeout = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
     console.error(JSON.stringify({ event: "ecg_analyze_exception", isTimeout, ms: elapsedMs, msg: err instanceof Error ? err.message : "unknown" }));

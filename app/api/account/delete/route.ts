@@ -50,6 +50,16 @@ export async function DELETE(req: NextRequest) {
     ];
     await Promise.allSettled(cleanupOps);
 
+    // 1b) Best-effort RevenueCat subscriber deletion if REVENUECAT_SECRET_API_KEY is configured
+    const rcSecret = process.env.REVENUECAT_SECRET_API_KEY;
+    if (rcSecret) {
+      await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(uid)}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${rcSecret}` },
+        signal: AbortSignal.timeout(8000),
+      }).catch(() => {});
+    }
+
     // 2) Permanently delete user from Supabase Auth
     const { error: delErr } = await admin.auth.admin.deleteUser(uid);
     if (delErr) {

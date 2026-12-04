@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 export const runtime = "nodejs";
 
 const EXPECTED_ENTITLEMENTS = new Set(["codebluebank_ecg_pro", "pro"]);
+const seenEventIds = new Set<string>();
 
 /**
  * RevenueCat Webhook Receiver (Google Play Billing + RevenueCat Web Billing)
@@ -28,6 +29,19 @@ export async function POST(req: NextRequest) {
     // Handle RevenueCat dashboard "Send test event" cleanly
     if (eventType === "TEST") {
       return NextResponse.json({ ok: true, event: "TEST", message: "Code Blue ECG webhook verified" });
+    }
+
+    // Idempotency guard: skip duplicate deliveries of the exact same RevenueCat event.id
+    const eventId = ev.id ? String(ev.id) : "";
+    if (eventId && seenEventIds.has(eventId)) {
+      return NextResponse.json({ ok: true, duplicate: true, event: eventType });
+    }
+    if (eventId) {
+      seenEventIds.add(eventId);
+      if (seenEventIds.size > 1000) {
+        const first = seenEventIds.values().next().value;
+        if (first) seenEventIds.delete(first);
+      }
     }
 
     if (!ev.app_user_id) {
