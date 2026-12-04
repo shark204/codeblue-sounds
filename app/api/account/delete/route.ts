@@ -53,11 +53,18 @@ export async function DELETE(req: NextRequest) {
     // 1b) Best-effort RevenueCat subscriber deletion if REVENUECAT_SECRET_API_KEY is configured
     const rcSecret = process.env.REVENUECAT_SECRET_API_KEY;
     if (rcSecret) {
-      await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(uid)}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${rcSecret}` },
-        signal: AbortSignal.timeout(8000),
-      }).catch(() => {});
+      try {
+        const rcResp = await fetch(`https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(uid)}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${rcSecret}` },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!rcResp.ok && rcResp.status !== 404) {
+          console.error(JSON.stringify({ event: "rc_delete_non_ok", user: uid.slice(0, 8), status: rcResp.status }));
+        }
+      } catch (rcErr) {
+        console.error(JSON.stringify({ event: "rc_delete_failed", user: uid.slice(0, 8), msg: rcErr instanceof Error ? rcErr.message : "err" }));
+      }
     }
 
     // 2) Permanently delete user from Supabase Auth

@@ -111,31 +111,52 @@ async function callModalWithRetry(
   throw lastErr instanceof Error ? lastErr : new Error("Modal backend timeout");
 }
 
-async function refundDailyQuota(admin: ReturnType<typeof getSupabaseAdmin>, userId: string) {
-  if (!admin) return;
+async function refundDailyQuotaOnce(
+  admin: ReturnType<typeof getSupabaseAdmin>,
+  userId: string,
+  usageDateUtc: string,
+  state: { refunded: boolean }
+) {
+  if (!admin || state.refunded) return;
+  state.refunded = true;
   try {
-    const today = new Date().toISOString().slice(0, 10);
+    const { data: rowsUpdated, error: rpcErr } = await admin.rpc("refund_daily_usage", {
+      p_user_id: userId,
+      p_feature: "ecg",
+      p_usage_date: usageDateUtc,
+    });
+    if (!rpcErr) {
+      if (Number(rowsUpdated ?? 0) === 0) {
+        console.warn(JSON.stringify({ event: "ecg_quota_refund_noop", user: userId.slice(0, 8), usageDateUtc }));
+      }
+      return;
+    }
+    // Fallback if atomic SQL RPC has not been installed yet
     const { data } = await admin
       .from("ai_usage_daily")
-      .select("used")
+      .select("usage_count")
       .eq("user_id", userId)
       .eq("feature", "ecg")
-      .eq("usage_date", today)
+      .eq("usage_date", usageDateUtc)
       .maybeSingle();
-    if (data && Number(data.used) > 0) {
+    if (data && Number(data.usage_count) > 0) {
       await admin
         .from("ai_usage_daily")
-        .update({ used: Math.max(0, Number(data.used) - 1) })
+        .update({ usage_count: Math.max(0, Number(data.usage_count) - 1) })
         .eq("user_id", userId)
         .eq("feature", "ecg")
-        .eq("usage_date", today);
+        .eq("usage_date", usageDateUtc);
     }
-  } catch {}
+  } catch (e) {
+    console.error(JSON.stringify({ event: "ecg_quota_refund_err", user: userId.slice(0, 8), msg: e instanceof Error ? e.message : "err" }));
+  }
 }
 
 export async function POST(req: NextRequest) {
   const startedAt = Date.now();
   let quotaConsumedForUser: string | null = null;
+  const usageDateUtc = new Date().toISOString().slice(0, 10);
+  const refundState = { refunded: false };
   try {
     // 1) Mandatory Authentication (prevents unauthenticated AI cost abuse)
     const authUser = await verifyBearerUser(req.headers.get("authorization"));
@@ -178,8 +199,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: "File must be a valid image or PDF under 4 MB.",
-          error_ar: "يجب أن يكون حجم الصورة أو ملف الـ PDF أقل من 4 ميجابايت.",
+          error: "File exceeds 4 MB. If uploading a large PDF, please take a screenshot or photo of the ECG and upload it as an image.",
+          error_ar: "حجم الملف أكبر من 4 ميجابايت. إذا كان ملف PDF كبيرًا، يرجى أخذ لقطة شاشة (Screenshot) أو تصوير الورقة ورفعها كصورة.",
         },
         { status: 413 }
       );
@@ -194,8 +215,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Unsupported file format. Please upload a JPG, PNG, WebP, or PDF ECG.",
-          error_ar: "صيغة الملف غير مدعومة. يرجى رفع صورة JPG أو PNG أو WebP أو ملف PDF.",
+          error: "Unsupported format (HEIC is not supported). Please upload a JPG, PNG, WebP image, or PDF.",
+          error_ar: "صيغة الملف غير مدعومة (صيغة HEIC غير مدعومة مباشرة). يرجى رفع صورة JPG أو PNG أو WebP أو ملف PDF.",
         },
         { status: 415 }
       );
@@ -260,7 +281,7 @@ export async function POST(req: NextRequest) {
     const elapsedMs = Date.now() - startedAt;
 
     if (!resp.ok) {
-      if (quotaConsumedForUser) await refundDailyQuota(admin, quotaConsumedForUser);
+      if (quotaConsumedForUser) await refundDailyQuotaOnce(admin, quotaConsumedForUser, usageDateUtc, refundState);
       const errTxt = (await resp.text()).slice(0, 240);
       console.error(
         JSON.stringify({ event: "ecg_modal_error", user: authUser.id.slice(0, 8), status: resp.status, attempts, ms: elapsedMs })
@@ -268,8 +289,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: `AI engine temporary error (${resp.status}). Please retry in a few seconds.`,
-          error_ar: `حدث خطأ مؤقت في محرك الذكاء الاصطناعي (${resp.status}). أعد المحاولة خلال ثوانٍ.`,
+          error: resp.status === 402 || resp.status === 429 || resp.status === 503
+            ? "AI service is temporarily busy. Please try again shortly."
+            : `AI engine temporary error (${resp.status}). Please retry in a few seconds.`,
+          error_ar: resp.status === 402 || resp.status === 429 || resp.status === 503
+            ? "الخدمة تشهد ضغطًا مؤقتًا الآن. يرجى المحاولة بعد قليل."
+            : `حدث خطأ مؤقت في محرك الذكاء الاصطناعي (${resp.status}). أعد المحاولة خلال ثوانٍ.`,
           detail: errTxt,
         },
         { status: 502 }
@@ -290,7 +315,7 @@ export async function POST(req: NextRequest) {
     );
     return NextResponse.json(data);
   } catch (err) {
-    if (quotaConsumedForUser) await refundDailyQuota(getSupabaseAdmin(), quotaConsumedForUser);
+    if (quotaConsumedForUser) await refundDailyQuotaOnce(getSupabaseAdmin(), quotaConsumedForUser, usageDateUtc, refundState);
     const elapsedMs = Date.now() - startedAt;
     const isTimeout = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
     console.error(JSON.stringify({ event: "ecg_analyze_exception", isTimeout, ms: elapsedMs, msg: err instanceof Error ? err.message : "unknown" }));

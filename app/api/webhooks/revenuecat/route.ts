@@ -31,17 +31,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, event: "TEST", message: "Code Blue ECG webhook verified" });
     }
 
-    // Idempotency guard: skip duplicate deliveries of the exact same RevenueCat event.id
+    // Idempotency check (recorded ONLY after DB write succeeds so transient failures still retry)
     const eventId = ev.id ? String(ev.id) : "";
     if (eventId && seenEventIds.has(eventId)) {
       return NextResponse.json({ ok: true, duplicate: true, event: eventType });
-    }
-    if (eventId) {
-      seenEventIds.add(eventId);
-      if (seenEventIds.size > 1000) {
-        const first = seenEventIds.values().next().value;
-        if (first) seenEventIds.delete(first);
-      }
     }
 
     if (!ev.app_user_id) {
@@ -117,10 +110,31 @@ export async function POST(req: NextRequest) {
         .eq("referee_id", userId)
         .in("status", ["applied", "pending_hold"]);
     } else if (expireEvents.has(eventType)) {
+      // Out-of-order protection: ignore delayed expiration if a newer active expiry is already stored
+      const evTs = ev.event_timestamp_ms ? Number(ev.event_timestamp_ms) : Date.now();
+      const { data: existingSub } = await admin
+        .from("subscriptions")
+        .select("expires_at, updated_at")
+        .eq("user_id", userId)
+        .maybeSingle();
+      const existingExpMs = existingSub?.expires_at ? new Date(existingSub.expires_at).getTime() : 0;
+      const existingUpdMs = existingSub?.updated_at ? new Date(existingSub.updated_at).getTime() : 0;
+      if (existingExpMs > Date.now() + 60_000 && existingUpdMs > evTs) {
+        return NextResponse.json({ ok: true, ignored_stale: true, event: eventType });
+      }
       await admin
         .from("subscriptions")
         .update({ status: "expired", daily_limit: 1, updated_at: new Date().toISOString() })
         .eq("user_id", userId);
+    }
+
+    // Mark event.id processed only after DB operations succeed
+    if (eventId) {
+      seenEventIds.add(eventId);
+      if (seenEventIds.size > 1000) {
+        const first = seenEventIds.values().next().value;
+        if (first) seenEventIds.delete(first);
+      }
     }
 
     return NextResponse.json({ ok: true, event: eventType, entitlement: entitlementIds[0] || "codebluebank_ecg_pro" });
