@@ -6,12 +6,12 @@ import { Mail, Phone, MapPin, ShieldCheck, ArrowLeft, MessageCircle, UserCheck }
 export const metadata: Metadata = {
   title: "Contact Us & Merchant Information | Code Blue Bank",
   description:
-    "Official contact details for Code Blue Bank by Dr. Mohamed El-Sharkawy — Cairo, Egypt address, support phone 01036074403, email support@codebluebank.com, and refund policy.",
+    "Official contact details for Code Blue Bank by M.SHARKAWY — Cairo, Egypt address, support phone 01036074403, email support@codebluebank.com, and refund policy.",
 };
 
 export default function ContactPage() {
   return (
-    <main className="min-h-screen bg-[#070b14] text-slate-100 px-4 py-10 sm:py-16">
+    <main className="h-[100dvh] w-full overflow-y-auto bg-[#070b14] text-slate-100 px-4 py-10 sm:py-16">
       <div className="mx-auto max-w-2xl space-y-6">
         <div className="flex items-center justify-between">
           <Link
@@ -51,7 +51,7 @@ export default function ContactPage() {
                   Developer &amp; Founder · المطور
                 </div>
                 <div className="mt-0.5 text-sm sm:text-base font-bold text-white">
-                  Dr. Mohamed El-Sharkawy (Code Blue Bank) — د. محمد الشرقاوي
+                  M.SHARKAWY (Code Blue Bank)
                 </div>
               </div>
             </div>

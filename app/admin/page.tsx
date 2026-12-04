@@ -135,7 +135,7 @@ export default function AdminDashboardPage() {
   const activeCount = subs.filter((s) => s.status === "active").length;
 
   return (
-    <main className="min-h-screen bg-[#070b14] text-slate-100 px-4 py-8" dir="rtl">
+    <main className="h-[100dvh] w-full overflow-y-auto bg-[#070b14] text-slate-100 px-4 py-8" dir="rtl">
       <div className="mx-auto max-w-4xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">

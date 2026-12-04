@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   typescript: { ignoreBuildErrors: true },
   reactStrictMode: process.env.NODE_ENV === "development",
   poweredByHeader: false,

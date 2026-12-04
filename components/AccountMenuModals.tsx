@@ -44,8 +44,8 @@ export type AccountModalType =
   | "help"
   | "ifu";
 
-export const DEVELOPER_NAME_EN = "Dr. Mohamed El-Sharkawy";
-export const DEVELOPER_NAME_AR = "د. محمد الشرقاوي";
+export const DEVELOPER_NAME_EN = "M.SHARKAWY";
+export const DEVELOPER_NAME_AR = "M.SHARKAWY";
 export const SUPPORT_EMAIL = "support@codebluebank.com";
 export const SUPPORT_PHONE_LOCAL = "01036074403";
 export const SUPPORT_PHONE_INTL = "+20 103 607 4403";
@@ -753,13 +753,32 @@ export function AccountMenuModals({
               />
               {promoStatus && (
                 <div
-                  className={`rounded-xl border px-3 py-2 text-xs ${
+                  className={`rounded-xl border px-3 py-2.5 text-xs space-y-2.5 ${
                     promoStatus.ok
-                      ? "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
+                      ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-100"
                       : "border-rose-400/35 bg-rose-500/15 text-rose-200"
                   }`}
                 >
-                  {promoStatus.text}
+                  <div>{promoStatus.text}</div>
+                  {promoStatus.ok && (
+                    <div className="pt-1 border-t border-emerald-400/25 space-y-2">
+                      <div className="font-bold text-amber-200">
+                        {isAr
+                          ? "أنت على بُعد خطوة واحدة فقط من الحصول على خصم 20%!"
+                          : "You're just 1 step away from claiming your 20% discount!"}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          window.dispatchEvent(new CustomEvent("codeblue:open-pricing"));
+                        }}
+                        className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 py-2 px-3 text-xs font-black text-white shadow-md hover:brightness-110 cursor-pointer"
+                      >
+                        {isAr ? "الذهاب للخطط والاشتراك الآن" : "Go to Plans & Subscribe Now"}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
               <button

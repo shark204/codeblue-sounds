@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PricingPage() {
   return (
-    <main className="min-h-screen bg-[#070b14] text-slate-100 px-4 py-10 sm:py-14">
+    <main className="h-[100dvh] w-full overflow-y-auto bg-[#070b14] text-slate-100 px-4 py-10 sm:py-14">
       <div className="mx-auto max-w-5xl space-y-8">
         <div className="flex items-center justify-between">
           <Link
@@ -194,7 +194,7 @@ export default function PricingPage() {
             <span>Payments processed securely via XPay (Visa, Mastercard, Meeza, Fawry, Mobile Wallets)</span>
           </div>
           <p className="text-slate-400">
-            Developer: Dr. Mohamed El-Sharkawy (Code Blue Bank) · Cairo, Egypt (القاهرة - مصر) · Phone: +20 103 607 4403 (01036074403) · Email: support@codebluebank.com
+            Developer: M.SHARKAWY (Code Blue Bank) · Cairo, Egypt (القاهرة - مصر) · Phone: +20 103 607 4403 (01036074403) · Email: support@codebluebank.com
           </p>
         </footer>
       </div>

@@ -7,12 +7,14 @@ import {
   Heart,
   Home,
   Moon,
+  Lock,
   Sparkles,
   Stethoscope,
   Sun,
   Wind,
 } from "lucide-react";
 import { NeuralDiagnosticTree } from "@/components/NeuralDiagnosticTree";
+import { CloudDiagnosticFlow } from "@/components/CloudDiagnosticFlow";
 import { useHeartStore } from "@/stores/heartStore";
 import { useBreathStore } from "@/stores/breathStore";
 import { useUIStore } from "@/stores/uiStore";
@@ -37,12 +39,14 @@ const EcgDiagnosticStudio = dynamic(
 );
 
 import { AuthHeaderButton, useAppAuth } from "@/components/AuthGate";
+import { PricingModal } from "@/components/PricingModal";
 import { InstallAppButton } from "@/components/InstallAppButton";
 
 const MAIN_URL = process.env.NEXT_PUBLIC_MAIN_URL || "https://codebluebank.com";
 
 export default function SoundsLabPage() {
-  const { requireAuth } = useAppAuth();
+  const { user, isAdmin, isPro, openAuthModal, openPricingModal, requireAuth } = useAppAuth();
+  const [wsPricingOpen, setWsPricingOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
   const [view, setView] = useState<"landing" | "workspace">("landing");
   const [mode, setMode] = useState<"heart" | "breath" | "ecg-ai">("heart");
@@ -100,6 +104,13 @@ export default function SoundsLabPage() {
     } catch {}
   }, [theme]);
 
+  useEffect(() => {
+    if (view !== "workspace") return;
+    const onOpen = () => setWsPricingOpen(true);
+    window.addEventListener("codeblue:open-pricing", onOpen);
+    return () => window.removeEventListener("codeblue:open-pricing", onOpen);
+  }, [view]);
+
   const handleToggleTheme = () => {
     toggleTheme();
     const next = theme === "dark" ? "light" : "dark";
@@ -112,6 +123,10 @@ export default function SoundsLabPage() {
 
   const launchMode = (target: "heart" | "breath" | "ecg-ai") => {
     requireAuth(() => {
+      if (target === "heart" && !isPro) {
+        openPricingModal();
+        return;
+      }
       setHeartSound(false);
       setBreathSound(false);
       if (target === "heart") {
@@ -133,23 +148,25 @@ export default function SoundsLabPage() {
   if (view === "landing") {
     return (
       <div
+        id="cb-landing-scroll"
         dir={isAr ? "rtl" : "ltr"}
-        className={`h-[100dvh] w-full overflow-y-auto overflow-x-hidden bg-transparent flex flex-col ${
+        style={{ scrollbarWidth: "thin", scrollbarColor: isLight ? "rgba(190,18,60,0.45) transparent" : "rgba(244,63,94,0.5) transparent" }}
+        className={`h-[100dvh] w-full overflow-y-scroll overflow-x-hidden bg-transparent flex flex-col [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-rose-500/50 hover:[&::-webkit-scrollbar-thumb]:bg-rose-400/80 ${
           isLight ? "text-slate-900" : "text-slate-100"
         }`}
       >
-        <header className="shrink-0 mx-2 sm:mx-6 mt-2 sm:mt-2.5 cb-glass-pill min-h-[48px] sm:min-h-[54px] px-2.5 sm:px-6 py-1.5 flex items-center justify-between gap-2 sm:gap-4 z-40">
-          <div className="flex items-center gap-2 shrink-0">
+        <header className="shrink-0 mx-2 sm:mx-4 lg:mx-6 mt-2 sm:mt-2.5 cb-glass-pill min-h-[46px] sm:min-h-[54px] px-2 sm:px-4 lg:px-6 py-1.5 flex items-center justify-between gap-1.5 sm:gap-3 z-40 max-w-full overflow-x-clip">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
             <img
               src="/icon.png"
               alt="Code Blue"
-              className="w-7 h-7 shrink-0 rounded-xl border border-rose-500/45 shadow-lg shadow-rose-950/40"
+              className="w-6 h-6 sm:w-7 sm:h-7 shrink-0 rounded-lg sm:rounded-xl border border-rose-500/45 shadow-lg shadow-rose-950/40"
             />
-            <div className="leading-tight whitespace-nowrap">
-              <div className={`font-extrabold text-xs sm:text-sm tracking-tight whitespace-nowrap ${isLight ? "text-slate-900" : "text-white"}`}>
+            <div className="leading-tight whitespace-nowrap min-w-0">
+              <div className={`font-extrabold text-[11px] sm:text-sm tracking-tight whitespace-nowrap ${isLight ? "text-slate-900" : "text-white"}`}>
                 Code Blue
               </div>
-              <div className={`text-[9px] sm:text-[10px] font-mono whitespace-nowrap ${isLight ? "text-[#9f1239]" : "text-[#fb7185]"}`}>
+              <div className={`hidden sm:block text-[9px] sm:text-[10px] font-mono whitespace-nowrap ${isLight ? "text-[#9f1239]" : "text-[#fb7185]"}`}>
                 codeblue-ecg
               </div>
             </div>
@@ -157,7 +174,7 @@ export default function SoundsLabPage() {
 
           <div
             aria-hidden="true"
-            className={`hidden md:flex items-center gap-5 text-xs font-semibold select-none cursor-default ${
+            className={`hidden xl:flex items-center gap-5 text-xs font-semibold select-none cursor-default ${
               isLight ? "text-slate-500" : "text-slate-300/80"
             }`}
           >
@@ -168,26 +185,26 @@ export default function SoundsLabPage() {
             <span>{isAr ? "محرك تشخيص الـ ECG" : "ECG Diagnostic Engine"}</span>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-1.5 text-xs shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs shrink-0">
             <InstallAppButton isAr={isAr} isLight={isLight} />
             <AuthHeaderButton isAr={isAr} isLight={isLight} onToggleLocale={() => setLocale(isAr ? "en" : "ar")} onToggleTheme={handleToggleTheme} />
             <a
               href={MAIN_URL}
               title={isAr ? "بنك الأسئلة" : "Main Bank"}
               aria-label={isAr ? "بنك الأسئلة" : "Main Bank"}
-              className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-xl border whitespace-nowrap shrink-0 transition ${
+              className={`inline-flex items-center gap-1.5 p-1.5 lg:px-2.5 lg:py-1 rounded-xl border whitespace-nowrap shrink-0 transition ${
                 isLight
                   ? "bg-slate-100/80 hover:bg-slate-200/80 text-slate-800 border-slate-300/70"
                   : "bg-white/5 hover:bg-white/10 text-slate-200 border-white/10"
               }`}
             >
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">{isAr ? "بنك الأسئلة" : "Main Bank"}</span>
+              <span className="hidden lg:inline">{isAr ? "بنك الأسئلة" : "Main Bank"}</span>
             </a>
             <button
               type="button"
               onClick={() => setLocale(isAr ? "en" : "ar")}
-              className={`px-2.5 py-1 rounded-xl border font-bold transition cursor-pointer ${
+              className={`px-2 sm:px-2.5 py-1 rounded-xl border font-bold transition cursor-pointer shrink-0 ${
                 isLight
                   ? "bg-rose-50/90 hover:bg-rose-100 text-[#9f1239] border-rose-300/80"
                   : "bg-rose-950/45 hover:bg-rose-900/55 text-rose-100 border-rose-400/35"
@@ -198,7 +215,7 @@ export default function SoundsLabPage() {
             <button
               type="button"
               onClick={handleToggleTheme}
-              className={`p-1.5 rounded-xl border transition cursor-pointer ${
+              className={`p-1.5 rounded-xl border transition cursor-pointer shrink-0 ${
                 isLight
                   ? "bg-slate-100/80 hover:bg-slate-200/80 text-slate-800 border-slate-300/70"
                   : "bg-white/5 hover:bg-white/10 text-slate-200 border-white/10"
@@ -210,7 +227,7 @@ export default function SoundsLabPage() {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 md:px-8 lg:px-10 py-3 flex items-center">
+        <main className="shrink-0 min-h-[calc(100dvh-78px)] w-full max-w-[1440px] mx-auto px-4 md:px-8 lg:px-10 py-3 flex items-center">
           <div className="w-full grid grid-cols-1 lg:grid-cols-12 items-center gap-4 lg:gap-6 xl:gap-8">
             {/* Start Column: Entry / Launch Controls + Unmodified ECG Monitor Directly Below */}
             <div className="lg:col-span-4 flex flex-col gap-3">
@@ -246,7 +263,7 @@ export default function SoundsLabPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => launchMode("heart")}
+                    onClick={() => launchMode(isPro ? "heart" : "breath")}
                     className={`min-h-[42px] px-4 py-2 rounded-2xl border font-extrabold text-xs sm:text-sm inline-flex items-center gap-2 transition transform hover:scale-[1.02] cursor-pointer ${
                       isLight
                         ? "cb-glass-nested border-rose-400/60 text-[#9f1239] hover:bg-rose-50/90"
@@ -285,6 +302,14 @@ export default function SoundsLabPage() {
             </div>
           </div>
         </main>
+
+        <CloudDiagnosticFlow
+          isAr={isAr}
+          isLight={isLight}
+          onLaunchEcg={() => launchMode("ecg-ai")}
+          onLaunchBreath={() => launchMode("breath")}
+          onLaunchHeart={() => launchMode("heart")}
+        />
       </div>
     );
   }
@@ -293,8 +318,8 @@ export default function SoundsLabPage() {
 
   return (
     <div className={`h-[100dvh] w-screen bg-transparent flex flex-col overflow-hidden ${isLight ? "text-slate-900" : "text-slate-100"}`}>
-      <header className="shrink-0 mx-2.5 sm:mx-5 mt-1.5 sm:mt-2 cb-glass-pill min-h-[44px] sm:min-h-[52px] px-2.5 sm:px-5 py-1 sm:py-1.5 flex items-center justify-between gap-2 z-30">
-        <div className="flex items-center gap-3 overflow-x-auto">
+      <header className="shrink-0 mx-2 sm:mx-5 mt-1.5 sm:mt-2 cb-glass-pill min-h-[44px] sm:min-h-[52px] px-2 sm:px-5 py-1 sm:py-1.5 flex items-center justify-between gap-1.5 sm:gap-2 z-30 max-w-full overflow-x-clip">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={() => setView("landing")}
@@ -303,8 +328,9 @@ export default function SoundsLabPage() {
           >
             <Home className="w-4 h-4" />
           </button>
-          <span className={`font-bold text-xs sm:text-sm tracking-tight shrink-0 ${isLight ? "text-slate-900" : "text-white"}`}>
-            Code Blue <span className="text-emerald-400">{isEcgMode ? "ECG Engine" : "Sounds Lab"}</span>
+          <span className={`font-bold text-[11px] sm:text-sm tracking-tight truncate ${isLight ? "text-slate-900" : "text-white"}`}>
+            <span className="hidden sm:inline">Code Blue </span>
+            <span className="text-emerald-400">{isEcgMode ? "ECG Engine" : "Sounds Lab"}</span>
           </span>
 
           {isEcgMode ? (
@@ -323,6 +349,12 @@ export default function SoundsLabPage() {
               >
                 <Heart className="w-3.5 h-3.5" />
                 <span>{isAr ? "أصوات القلب" : "Heart Sounds"}</span>
+                {!isPro && (
+                  <span className="inline-flex items-center gap-0.5 rounded-md bg-rose-500/25 border border-rose-400/50 px-1.5 py-0.5 text-[9px] font-black text-rose-200">
+                    <Lock className="w-2.5 h-2.5" />
+                    PRO
+                  </span>
+                )}
               </button>
               <button
                 type="button"
@@ -338,12 +370,12 @@ export default function SoundsLabPage() {
           )}
         </div>
 
-        <nav className="flex items-center gap-1.5 text-xs shrink-0">
+        <nav className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs shrink-0">
           {!isEcgMode && (
             <button
               type="button"
               onClick={() => launchMode(mode === "heart" ? "breath" : "heart")}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer transition ${
+              className={`md:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-bold cursor-pointer transition ${
                 mode === "heart"
                   ? isLight
                     ? "bg-cyan-100 hover:bg-cyan-200 text-cyan-900 border-cyan-400"
@@ -354,7 +386,14 @@ export default function SoundsLabPage() {
               }`}
             >
               {mode === "heart" ? <Wind className="w-3.5 h-3.5" /> : <Heart className="w-3.5 h-3.5" />}
-              <span>{mode === "heart" ? (isAr ? "أصوات التنفس" : "Breath Sounds") : (isAr ? "أصوات القلب" : "Heart Sounds")}</span>
+              <span>{mode === "heart" ? (
+                isAr ? "أصوات التنفس" : "Breath Sounds"
+              ) : (
+                <span className="inline-flex items-center gap-1">
+                  <span>{isAr ? "أصوات القلب" : "Heart Sounds"}</span>
+                  {!isPro && <span className="rounded bg-rose-500/25 px-1 text-[9px] font-black text-rose-200">PRO</span>}
+                </span>
+              )}</span>
             </button>
           )}
           <button
@@ -393,6 +432,15 @@ export default function SoundsLabPage() {
           </div>
         )}
       </main>
+      <PricingModal
+        open={wsPricingOpen}
+        onClose={() => setWsPricingOpen(false)}
+        isAr={isAr}
+        isLight={isLight}
+        isAdmin={isAdmin}
+        userEmail={user?.email || null}
+        onRequireLogin={() => openAuthModal("signin")}
+      />
     </div>
   );
 }

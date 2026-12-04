@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <main className="min-h-screen w-full overflow-y-auto px-4 py-10 text-slate-100">
+    <main className="h-[100dvh] w-full overflow-y-auto px-4 py-10 text-slate-100">
       <div className="mx-auto max-w-3xl rounded-3xl border border-white/15 bg-slate-950/80 p-6 sm:p-10 shadow-2xl backdrop-blur-xl space-y-6">
         <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-4">
           <div>
@@ -71,7 +71,7 @@ export default function PrivacyPolicyPage() {
         <section className="space-y-2 text-sm leading-relaxed text-slate-200">
           <h2 className="text-base font-extrabold text-white">5. Contact &amp; Developer</h2>
           <p>
-            Developer: <strong>Dr. Mohamed El-Sharkawy</strong> (Code Blue Bank) · Support Email:{" "}
+            Developer: <strong>M.SHARKAWY</strong> (Code Blue Bank) · Support Email:{" "}
             <a href="mailto:support@codebluebank.com" className="text-rose-300 underline">
               support@codebluebank.com
             </a>{" "}

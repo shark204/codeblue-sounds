@@ -48,6 +48,7 @@ export function PricingModal({
   const [appliedCode, setAppliedCode] = useState<string | null>(null);
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
   const [isNativeAndroid, setIsNativeAndroid] = useState(false);
+  const [resetTimer, setResetTimer] = useState("");
   const [nativePrices, setNativePrices] = useState<{ monthlyPrice: string | null; yearlyPrice: string | null }>({
     monthlyPrice: null,
     yearlyPrice: null,
@@ -98,6 +99,22 @@ export function PricingModal({
     return () => {
       active = false;
     };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const tick = () => {
+      const now = new Date();
+      const nextMid = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0);
+      const diff = Math.max(0, Math.floor((nextMid - now.getTime()) / 1000));
+      const h = String(Math.floor(diff / 3600)).padStart(2, "0");
+      const m = String(Math.floor((diff % 3600) / 60)).padStart(2, "0");
+      const sec = String(diff % 60).padStart(2, "0");
+      setResetTimer(`${h}:${m}:${sec}`);
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
   }, [open]);
 
   if (!open || !mounted) return null;
@@ -308,6 +325,18 @@ export function PricingModal({
             <div className={`text-[11px] mt-0.5 ${mutedText}`}>
               {isAr ? "1 تشخيص ECG يوميًا" : "1 AI ECG diagnosis / day"}
             </div>
+            {resetTimer && (
+              <div
+                className={`mt-1.5 inline-flex mx-auto items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-mono font-bold border ${
+                  isLight
+                    ? "bg-slate-100 border-slate-300 text-slate-700"
+                    : "bg-white/5 border-white/15 text-slate-300"
+                }`}
+              >
+                <span>{isAr ? "يتجدد خلال" : "Resets in"}</span>
+                <span className="text-rose-400">{resetTimer}</span>
+              </div>
+            )}
 
             <div className="mt-4 flex items-baseline justify-center gap-1">
               <span className="text-3xl font-black">{isEgp ? "0" : "$0"}</span>

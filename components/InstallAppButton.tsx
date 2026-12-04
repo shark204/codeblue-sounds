@@ -83,17 +83,15 @@ export function InstallAppButton({
       <button
         type="button"
         onClick={handleClick}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${
+        className={`inline-flex items-center justify-center p-1.5 rounded-xl border text-xs font-bold shrink-0 transition cursor-pointer ${
           isLight
             ? "bg-rose-50 hover:bg-rose-100 text-[#9f1239] border-rose-300"
             : "bg-[#be123c]/25 hover:bg-[#be123c]/40 text-rose-100 border-rose-400/45"
         }`}
         title={isAr ? "تحميل التطبيق للأندرويد والآيفون" : "Install App (Android & iPhone)"}
+        aria-label={isAr ? "تحميل التطبيق للأندرويد والآيفون" : "Install App (Android & iPhone)"}
       >
-        <Download className="w-3.5 h-3.5 shrink-0" />
-        <span className="hidden sm:inline">
-          {isAr ? "تحميل التطبيق" : "Install App"}
-        </span>
+        <Download className="w-4 h-4 shrink-0" />
       </button>
 
       {guideOpen &&

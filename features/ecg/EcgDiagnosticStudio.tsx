@@ -1,5 +1,6 @@
 "use client";
-import { postEcgAnalyze } from "@/lib/ecgApiClient";
+import { postEcgAnalyze, formatUtcResetCountdown } from "@/lib/ecgApiClient";
+import { useAppAuth } from "@/components/AuthGate";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
   ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, HeartPulse, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, ZoomIn, ZoomOut, Crop, Columns2, X } from "lucide-react";
@@ -49,7 +50,7 @@ async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   return res.blob();
 }
 export function EcgDiagnosticStudio() {
-  const { locale } = useAtlasLocale();
+  const { locale } = useAtlasLocale(); const { openPricingModal } = useAppAuth();
   const theme = useUIStore((s) => s.theme);
   const isAr = locale === "ar";
   const isLight = theme === "light";
@@ -140,7 +141,8 @@ export function EcgDiagnosticStudio() {
         const effHint = layoutOverride ?? selectedLayout; fd.append("file", blob, rawFile?.name || "ecg.png"); fd.append("layout_hint", effHint);
         const apiRes = await postEcgAnalyze(fd, isAr);
         if (!apiRes.ok) {
-          if (apiRes.err.authRequired || apiRes.err.quotaExceeded || apiRes.err.rateLimited || apiRes.err.status === 413 || apiRes.err.status === 415) {
+          if (apiRes.err.quotaExceeded) { setImgAnalysis(`⚠️ ${apiRes.err.message} (${formatUtcResetCountdown(isAr)})`); setFeatures((prev) => ({ ...prev, ai_predictions: [], lead_reversal_alert: false })); openPricingModal(); return; }
+          if (apiRes.err.authRequired || apiRes.err.rateLimited || apiRes.err.status === 413 || apiRes.err.status === 415) {
             setImgAnalysis(`⚠️ ${apiRes.err.message}`); setFeatures((prev) => ({ ...prev, ai_predictions: [], lead_reversal_alert: false })); return;
           }
           throw new Error(apiRes.err.message);

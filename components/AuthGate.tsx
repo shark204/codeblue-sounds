@@ -36,20 +36,24 @@ type AuthMode = "signin" | "signup" | "reset";
 export interface AppAuthState {
   user: User | null;
   isAdmin: boolean;
+  isPro: boolean;
   hasAccess: boolean;
   loading: boolean;
   signOut: () => Promise<void>;
   openAuthModal: (initialMode?: "signin" | "signup") => void;
+  openPricingModal: () => void;
   requireAuth: (action: () => void) => void;
 }
 
 const AuthContext = createContext<AppAuthState>({
   user: null,
   isAdmin: false,
+  isPro: false,
   hasAccess: false,
   loading: true,
   signOut: async () => {},
   openAuthModal: () => {},
+  openPricingModal: () => {},
   requireAuth: () => {},
 });
 
@@ -89,6 +93,9 @@ export function AuthHeaderButton({
         setPricingOpen(true);
       }
     } catch {}
+    const onOpenPricing = () => setPricingOpen(true);
+    window.addEventListener("codeblue:open-pricing", onOpenPricing);
+    return () => window.removeEventListener("codeblue:open-pricing", onOpenPricing);
   }, []);
 
   if (loading) {
@@ -358,6 +365,39 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }, []);
 
   const isAdmin = useMemo(() => isAdminEmail(user?.email), [user]);
+  const [subActive, setSubActive] = useState(false);
+
+  useEffect(() => {
+    if (!user || isAdmin || !isSupabaseConfigured) {
+      setSubActive(false);
+      return;
+    }
+    let alive = true;
+    supabase
+      .from("subscriptions")
+      .select("status, expires_at")
+      .eq("user_id", user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!alive || !data) return;
+        const valid =
+          data.status === "active" &&
+          (!data.expires_at || new Date(data.expires_at).getTime() > Date.now());
+        setSubActive(Boolean(valid));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [user, isAdmin]);
+
+  const isPro = isAdmin || subActive;
+
+  const openPricingModal = useCallback(() => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("codeblue:open-pricing"));
+    }
+  }, []);
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
@@ -390,13 +430,15 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     () => ({
       user,
       isAdmin,
+      isPro,
       hasAccess: Boolean(user),
       loading,
       signOut,
       openAuthModal,
+      openPricingModal,
       requireAuth,
     }),
-    [user, isAdmin, loading, signOut, openAuthModal, requireAuth]
+    [user, isAdmin, isPro, loading, signOut, openAuthModal, openPricingModal, requireAuth]
   );
 
   const toggleLang = () => {

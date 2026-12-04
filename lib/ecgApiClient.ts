@@ -138,3 +138,13 @@ export async function postEcgAnalyze(
     },
   };
 }
+
+export function formatUtcResetCountdown(isAr: boolean): string {
+  const now = new Date();
+  const nextMid = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0);
+  const diff = Math.max(0, Math.floor((nextMid - now.getTime()) / 1000));
+  const h = String(Math.floor(diff / 3600)).padStart(2, "0");
+  const m = String(Math.floor((diff % 3600) / 60)).padStart(2, "0");
+  const sLeft = String(diff % 60).padStart(2, "0");
+  return isAr ? `تتجدد محاولتك المجانية خلال ${h}:${m}:${sLeft}` : `Free reset in ${h}:${m}:${sLeft}`;
+}
