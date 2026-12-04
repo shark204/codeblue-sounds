@@ -43,8 +43,24 @@ export default function PrivacyPolicyPage() {
           </p>
         </section>
 
+        <section id="delete-account" className="space-y-2 text-sm leading-relaxed text-slate-200">
+          <h2 className="text-base font-extrabold text-white">3. Account &amp; Data Deletion (Google Play &amp; App Store)</h2>
+          <p>
+            You may permanently delete your account and all associated account records (authentication profile,
+            daily usage counts, referral profile, and subscription metadata) at any time directly inside the app via{" "}
+            <strong>Account Menu &rarr; Settings &rarr; Delete Account Permanently</strong>. Because uploaded ECG
+            images are never stored on our servers, zero clinical images exist to retain or erase. You may also
+            request deletion by emailing{" "}
+            <a href="mailto:support@codebluebank.com" className="text-rose-300 underline">
+              support@codebluebank.com
+            </a>{" "}
+            from your registered email address (processed within 48 hours). Active Google Play subscriptions should
+            also be canceled in Google Play Subscriptions to stop future renewals.
+          </p>
+        </section>
+
         <section className="space-y-2 text-sm leading-relaxed text-slate-200">
-          <h2 className="text-base font-extrabold text-white">3. Medical Disclaimer</h2>
+          <h2 className="text-base font-extrabold text-white">4. Medical Disclaimer</h2>
           <p>
             Code Blue: ECG &amp; Sounds is intended strictly for medical education, training, and clinical reference for
             healthcare students and professionals. It is not a certified medical device and must not be used as a
@@ -53,7 +69,7 @@ export default function PrivacyPolicyPage() {
         </section>
 
         <section className="space-y-2 text-sm leading-relaxed text-slate-200">
-          <h2 className="text-base font-extrabold text-white">4. Contact &amp; Developer</h2>
+          <h2 className="text-base font-extrabold text-white">5. Contact &amp; Developer</h2>
           <p>
             Developer: <strong>Dr. Mohamed El-Sharkawy</strong> (Code Blue Bank) · Support Email:{" "}
             <a href="mailto:support@codebluebank.com" className="text-rose-300 underline">

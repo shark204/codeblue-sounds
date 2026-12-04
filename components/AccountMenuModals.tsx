@@ -30,6 +30,7 @@ import {
   ShieldCheck,
   Wallet,
   Lock,
+  Trash2,
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { isNativeAndroidBillingAvailable, restoreNativePlayPurchases } from "@/lib/revenuecatNative";
@@ -87,6 +88,8 @@ export function AccountMenuModals({
   const [payoutMethod, setPayoutMethod] = useState("instapay");
   const [claimMsg, setClaimMsg] = useState<string | null>(null);
   const [showAmbPop, setShowAmbPop] = useState(false);
+  const [deleteStep, setDeleteStep] = useState<"idle" | "confirm" | "deleting">("idle");
+  const [deleteMsg, setDeleteMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (!userId || !isSupabaseConfigured || (modal !== "settings" && modal !== "invite")) return;
@@ -184,6 +187,35 @@ export function AccountMenuModals({
       }
     } catch {
       setRestoreMsg(isAr ? "حسابك حاليًا على الباقة المجانية." : "Your account is currently on the Free plan.");
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (isAdmin) {
+      setDeleteMsg(isAr ? "لا يمكن حذف حساب الأدمن الرئيسي من التطبيق." : "Admin account cannot be deleted from inside the app.");
+      return;
+    }
+    setDeleteStep("deleting");
+    setDeleteMsg(null);
+    try {
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess.session?.access_token || "";
+      const res = await fetch("/api/account/delete", {
+        method: "DELETE",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        await supabase.auth.signOut().catch(() => {});
+        try { localStorage.clear(); } catch {}
+        window.location.href = "/";
+        return;
+      }
+      setDeleteMsg((isAr ? data.error_ar || data.error : data.error) || (isAr ? "تعذر حذف الحساب حاليًا." : "Unable to delete account right now."));
+      setDeleteStep("idle");
+    } catch {
+      setDeleteMsg(isAr ? "تعذر الاتصال بالسيرفر لحذف الحساب." : "Network error while deleting account.");
+      setDeleteStep("idle");
     }
   };
 
@@ -466,6 +498,53 @@ export function AccountMenuModals({
                 <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
               </a>
             </div>
+
+            {!isAdmin && (
+              <div className="rounded-2xl border border-rose-500/25 bg-rose-950/20 p-3 space-y-2">
+                {deleteStep === "idle" ? (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteStep("confirm")}
+                    className="flex w-full items-center justify-between text-xs font-bold text-rose-300 hover:text-rose-200 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+                      <span>{isAr ? "حذف الحساب والبيانات نهائيًا" : "Delete Account Permanently"}</span>
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 text-rose-400/70 rtl:rotate-180" />
+                  </button>
+                ) : (
+                  <div className="space-y-2 text-[11px] text-rose-200">
+                    <p className="leading-relaxed">
+                      {isAr
+                        ? "سيتم حذف حسابك وسجل الاستخدام والإحالات نهائيًا ولا يمكن التراجع (صور الـ ECG لا تُخزن لدينا أبدًا). هل أنت متأكد؟"
+                        : "This permanently deletes your account, usage history, and referral data (ECG images are never stored). Are you sure?"}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={deleteStep === "deleting"}
+                        onClick={handleDeleteAccount}
+                        className="rounded-xl bg-rose-600 hover:bg-rose-500 px-3 py-1.5 text-[11px] font-extrabold text-white cursor-pointer disabled:opacity-50"
+                      >
+                        {deleteStep === "deleting"
+                          ? isAr ? "جاري الحذف..." : "Deleting..."
+                          : isAr ? "تأكيد الحذف النهائي" : "Confirm Delete"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deleteStep === "deleting"}
+                        onClick={() => setDeleteStep("idle")}
+                        className="rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-3 py-1.5 text-[11px] font-semibold text-slate-200 cursor-pointer"
+                      >
+                        {isAr ? "إلغاء" : "Cancel"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {deleteMsg && <div className="text-[11px] text-amber-300">{deleteMsg}</div>}
+              </div>
+            )}
           </div>
         )}
 

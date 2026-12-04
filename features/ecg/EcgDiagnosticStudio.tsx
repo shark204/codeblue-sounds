@@ -1,4 +1,5 @@
 "use client";
+import { postEcgAnalyze } from "@/lib/ecgApiClient";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
   ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, HeartPulse, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, ZoomIn, ZoomOut, Crop, Columns2, X } from "lucide-react";
@@ -43,7 +44,6 @@ interface RemoteAnalysisSummary {
   ai_diagnoses: { label: string; code: string | null; prob: number }[];
   elapsed_sec?: number;
 }
-const ECG_ANALYZE_ENDPOINT = "/api/ecg-analyze";
 async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   const res = await fetch(dataUrl);
   return res.blob();
@@ -138,14 +138,15 @@ export function EcgDiagnosticStudio() {
         const blob = rawFile ?? (await dataUrlToBlob(dataUrl));
         const fd = new FormData();
         const effHint = layoutOverride ?? selectedLayout; fd.append("file", blob, rawFile?.name || "ecg.png"); fd.append("layout_hint", effHint);
-        const resp = await fetch(ECG_ANALYZE_ENDPOINT, {
-          method: "POST",
-          body: fd,
-          signal: AbortSignal.timeout(42000),
-        });
-        if (resp.ok) {
-          const j = await resp.json();
-          if (j && j.ok) {
+        const apiRes = await postEcgAnalyze(fd, isAr);
+        if (!apiRes.ok) {
+          if (apiRes.err.authRequired || apiRes.err.quotaExceeded || apiRes.err.rateLimited || apiRes.err.status === 413 || apiRes.err.status === 415) {
+            setImgAnalysis(`⚠️ ${apiRes.err.message}`); setFeatures((prev) => ({ ...prev, ai_predictions: [], lead_reversal_alert: false })); return;
+          }
+          throw new Error(apiRes.err.message);
+        }
+        { // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const j: any = apiRes.data; if (j && j.ok) {
             const bm = j.measurements || {};
             const detSpeed: 25 | 50 = j.detected_speed_mm_s === 50 ? 50 : 25;
             const detGain: 10 | 5 = j.detected_gain_mm_mv === 5 ? 5 : 10;
