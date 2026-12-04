@@ -200,7 +200,7 @@ export function CloudDiagnosticFlow({
     {
       id: "rules",
       icon: <ShieldAlert className="w-4 h-4" />,
-      cloudTitleEn: "Visual AI & Pitfalls",
+      cloudTitleEn: "Fine-Tuned Model & Pitfalls",
       cloudTitleAr: "الذكاء البصري وكشف الفخاخ",
       cloudSubEn: "Explainable patterns + clinical rules",
       cloudSubAr: "رؤية بصرية مدعومة بالقواعد الطبية",
@@ -427,8 +427,8 @@ export function CloudDiagnosticFlow({
                 <div
                   className={`relative w-full ${
                     stage.isFinal
-                      ? "max-w-[490px] pt-5 sm:pt-11 pb-2.5 sm:pb-6 px-3 sm:px-8"
-                      : "max-w-[465px] pt-5 sm:pt-10 pb-2.5 sm:pb-5 px-3 sm:px-8"
+                      ? "max-w-[395px] pt-5 sm:pt-10 pb-2.5 sm:pb-5 px-3 sm:px-6"
+                      : "max-w-[375px] pt-5 sm:pt-9 pb-2.5 sm:pb-4 px-3 sm:px-6"
                   } text-center`}
                 >
                   <OpenBottomCloudSvg
@@ -442,7 +442,7 @@ export function CloudDiagnosticFlow({
                   {/* Stepped cloud-shaped text layout: narrow top crown -> wider middle -> widest lower belly */}
                   <div className="relative z-10 flex flex-col items-center">
                     {/* Top Crown Puff (narrowest) */}
-                    <div className="max-w-[96px] sm:max-w-[205px] mx-auto flex flex-col items-center">
+                    <div className="max-w-[96px] sm:max-w-[180px] mx-auto flex flex-col items-center">
                       <span className="scale-75 sm:scale-100 mb-0.5" style={{ color: rim }}>{stage.icon}</span>
                       <div className="flex flex-wrap items-center justify-center gap-1">
                         <h3
@@ -468,7 +468,7 @@ export function CloudDiagnosticFlow({
 
                     {/* Upper-Middle Puff (medium width) */}
                     <p
-                      className={`max-w-[122px] sm:max-w-[270px] mx-auto mt-0.5 sm:mt-1 mb-1.5 sm:mb-2.5 text-[8px] sm:text-xs leading-[1.2] sm:leading-snug ${
+                      className={`max-w-[122px] sm:max-w-[230px] mx-auto mt-0.5 sm:mt-1 mb-1.5 sm:mb-2.5 text-[8px] sm:text-xs leading-[1.2] sm:leading-snug ${
                         isLight ? "text-slate-600" : "text-slate-300"
                       }`}
                     >
@@ -476,7 +476,7 @@ export function CloudDiagnosticFlow({
                     </p>
 
                     {/* Wide Belly (widest part of the cloud) */}
-                    <div className="w-full max-w-[144px] sm:max-w-[335px] mx-auto flex flex-col items-center gap-1 sm:gap-2">
+                    <div className="w-full max-w-[144px] sm:max-w-[285px] mx-auto flex flex-col items-center gap-1 sm:gap-2">
                       <div
                         className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 text-[8.5px] sm:text-[13px] font-extrabold leading-tight ${
                           isLight ? "text-slate-900" : "text-white"
@@ -620,8 +620,8 @@ export function CloudDiagnosticFlow({
             </div>
             <p className={`text-xs sm:text-[13px] leading-relaxed max-w-xs ${isLight ? "text-slate-600" : "text-slate-400"}`}>
               {isAr
-                ? "منصة تعليمية طبية للأطباء وطلاب الطب: تحليل رسم القلب بالذكاء الاصطناعي ومعمل تفاعلي لأصوات القلب والصدر."
-                : "Medical education platform for clinicians and medical students: AI-assisted ECG analysis paired with interactive heart and lung auscultation."}
+                ? "منصة تعليمية طبية للأطباء وطلاب الطب: تحليل رسم القلب بنموذج مُدرَّب بدقة (Fine-Tuned Model) ومعمل تفاعلي لأصوات القلب والصدر."
+                : "Medical education platform for clinicians and medical students: Fine-Tuned Model ECG analysis paired with interactive heart and lung auscultation."}
             </p>
             <div>
               <button
@@ -635,7 +635,7 @@ export function CloudDiagnosticFlow({
               <div className={`mt-2 text-[11px] ${isLight ? "text-slate-500" : "text-slate-400"}`}>
                 {isAr
                   ? "تحليل ECG يومي مجاني · أصوات التنفس مجاناً"
-                  : "1 free AI ECG / day · Free Breath Sounds"}
+                  : "1 free Fine-Tuned Model ECG / day · Free Breath Sounds"}
               </div>
             </div>
             <a
@@ -653,7 +653,7 @@ export function CloudDiagnosticFlow({
           <div className="md:col-span-9 grid grid-cols-2 lg:grid-cols-4 gap-5 text-xs">
             <div className="space-y-2.5">
               <div className={`font-black tracking-wider uppercase text-[11px] ${isLight ? "text-slate-900" : "text-white"}`}>
-                {isAr ? "محرك رسم القلب" : "ECG & AI Engine"}
+                {isAr ? "محرك رسم القلب" : "ECG Fine-Tuned Engine"}
               </div>
               <ul className={`space-y-2 select-none ${isLight ? "text-slate-600" : "text-slate-400"}`}>
                 <li>{isAr ? "استوديو الـ 12 قطب" : "12-Lead ECG Studio"}</li>

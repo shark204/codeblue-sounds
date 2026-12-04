@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Check, X, Crown, ShieldCheck, ArrowLeft } from "lucide-react";
+import { Check, Plus, X, Crown, ShieldCheck, ArrowLeft } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Pricing & Plans | Code Blue: ECG & Sounds",
@@ -36,17 +36,37 @@ export default function PricingPage() {
             Code Blue: ECG &amp; Sounds — Pricing &amp; Plans
           </h1>
           <p className="text-sm text-slate-300 max-w-2xl mx-auto">
-            باقات وأسعار الاشتراك الرسمية لمنصة Code Blue: ECG &amp; Sounds — تشخيص تخطيط القلب بالذكاء الاصطناعي وأصوات القلب والتنفس.
+            باقات وأسعار الاشتراك الرسمية لمنصة Code Blue: ECG &amp; Sounds — تشخيص تخطيط القلب بنموذج Fine-Tuned مُدرَّب بدقة وأصوات القلب والتنفس.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2 text-xs pt-1">
-            <span className="rounded-full px-3 py-1 font-extrabold border bg-[#be123c]/30 text-rose-200 border-rose-400/45">
-              Save 20% with Verified Ambassador Code
+            <span
+              style={{
+                backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.16'/%3E%3C/svg%3E")`,
+                backgroundBlendMode: "overlay",
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 font-extrabold border bg-[#3a1622]/95 text-[#f5dce1] border-[#8b3a4f]/65 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+            >
+              <Plus className="h-3.5 w-3.5 text-rose-500 stroke-[3] shrink-0" aria-hidden="true" />
+              <span>Save 20% with Verified Ambassador Code</span>
             </span>
-            <span className="rounded-full px-3 py-1 font-extrabold border bg-[#be123c]/30 text-rose-200 border-rose-400/45">
-              Free Breath Sounds + 1 ECG / Day
+            <span
+              style={{
+                backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.16'/%3E%3C/svg%3E")`,
+                backgroundBlendMode: "overlay",
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 font-extrabold border bg-[#3a1622]/95 text-[#f5dce1] border-[#8b3a4f]/65 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+            >
+              <Plus className="h-3.5 w-3.5 text-rose-500 stroke-[3] shrink-0" aria-hidden="true" />
+              <span>20 Fine-Tuned Model ECGs / Day</span>
             </span>
-            <span className="rounded-full px-3 py-1 font-extrabold border bg-[#be123c]/30 text-rose-200 border-rose-400/45">
-              20 AI ECG Diagnoses / Day
+            <span
+              style={{
+                backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.16'/%3E%3C/svg%3E")`,
+                backgroundBlendMode: "overlay",
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 font-extrabold border bg-[#133326]/95 text-[#cdebd9] border-[#2e7d5b]/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+            >
+              <span>Free Breath Sounds + 1 ECG / Day</span>
             </span>
           </div>
         </header>
@@ -55,7 +75,7 @@ export default function PricingPage() {
           {/* Starter Free */}
           <div className="flex flex-col rounded-2xl border border-white/12 bg-slate-900/80 p-6 text-center shadow-lg">
             <h2 className="text-base font-extrabold text-white">Starter Free · المجانية</h2>
-            <p className="text-xs text-slate-400 mt-1">1 AI ECG diagnosis / day</p>
+            <p className="text-xs text-slate-400 mt-1">1 Fine-Tuned Model ECG / day</p>
             <div className="mt-4 flex items-baseline justify-center gap-1">
               <span className="text-3xl font-black text-white">0 EGP</span>
               <span className="text-xs text-slate-400">/ forever</span>
@@ -69,15 +89,15 @@ export default function PricingPage() {
             <ul className="mt-6 space-y-2.5 text-start text-xs text-slate-300 flex-1">
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Breath Sounds &amp; 3-View Chest Thorax (أصوات التنفس والصدر)</span>
+                <span>Chest &amp; Breath Sounds — 3 Thoracic Views (أصوات الصدر والتنفس)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>1 AI ECG image diagnosis / day (صورة تشخيص يوميًا)</span>
+                <span>1 Fine-Tuned Model ECG image / day (صورة تشخيص يوميًا)</span>
               </li>
               <li className="flex items-start gap-2 opacity-45">
                 <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
-                <span className="line-through">Heart Sounds &amp; Murmurs + Thorax</span>
+                <span className="line-through">Full Heart Sounds &amp; Murmurs</span>
               </li>
               <li className="flex items-start gap-2 opacity-45">
                 <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
@@ -93,7 +113,7 @@ export default function PricingPage() {
               <span>RECOMMENDED · الأكثر اختيارًا</span>
             </div>
             <h2 className="text-lg font-extrabold text-white">Pro Yearly · سنوي</h2>
-            <p className="text-xs text-rose-300 font-bold mt-1">20 AI ECG Diagnoses / Day</p>
+            <p className="text-xs text-rose-300 font-bold mt-1">20 Fine-Tuned Model ECGs / Day</p>
             <div className="mt-4 flex items-baseline justify-center gap-1.5">
               <span className="text-3xl font-black text-rose-300">1,249 EGP</span>
               <span className="text-xs text-slate-300">/ year</span>
@@ -109,15 +129,15 @@ export default function PricingPage() {
             <ul className="mt-6 space-y-2.5 text-start text-xs text-slate-200 flex-1">
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Breath Sounds &amp; 3-View Chest Thorax</span>
+                <span>Chest &amp; Breath Sounds (3 Thoracic Views)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span className="font-bold">20 AI ECG image diagnoses / day (20 صورة تشخيص يوميًا)</span>
+                <span className="font-bold">20 Fine-Tuned Model ECG images / day (20 صورة تشخيص يوميًا)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Heart Sounds &amp; Murmurs + Thorax (أصوات القلب والنفخات)</span>
+                <span>Full Heart Sounds &amp; Murmurs (أصوات القلب واللغط القلبي)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -131,7 +151,7 @@ export default function PricingPage() {
           {/* Pro Monthly */}
           <div className="flex flex-col rounded-2xl border border-white/12 bg-slate-900/80 p-6 text-center shadow-lg">
             <h2 className="text-base font-extrabold text-white">Pro Monthly · شهري</h2>
-            <p className="text-xs text-slate-400 mt-1">20 AI ECG diagnoses / day</p>
+            <p className="text-xs text-slate-400 mt-1">20 Fine-Tuned Model ECGs / day</p>
             <div className="mt-4 flex items-baseline justify-center gap-1">
               <span className="text-3xl font-black text-rose-300">149 EGP</span>
               <span className="text-xs text-slate-400">/ month</span>
@@ -145,15 +165,15 @@ export default function PricingPage() {
             <ul className="mt-6 space-y-2.5 text-start text-xs text-slate-300 flex-1">
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Breath Sounds &amp; 3-View Chest Thorax</span>
+                <span>Chest &amp; Breath Sounds (3 Thoracic Views)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span className="font-bold">20 AI ECG image diagnoses / day</span>
+                <span className="font-bold">20 Fine-Tuned Model ECG images / day</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Heart Sounds &amp; Murmurs + Thorax</span>
+                <span>Full Heart Sounds &amp; Murmurs</span>
               </li>
               <li className="flex items-start gap-2 opacity-45">
                 <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />

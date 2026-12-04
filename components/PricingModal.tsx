@@ -6,6 +6,7 @@ import {
   X,
   Crown,
   Check,
+  Plus,
   ShieldCheck,
   Tag,
   Loader2,
@@ -297,19 +298,39 @@ export function PricingModal({
 
           <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
             {[
-              isAr ? "وفّر 20% بكود سفير Pro سنوي" : "Save 20% with Verified Ambassador Code",
-              isAr ? "أصوات التنفس مجانًا + صورة يوميًا" : "Free Breath Sounds + 1 ECG / Day",
-              isAr ? "20 تشخيص ECG يوميًا" : "20 AI ECG Diagnoses / Day",
-            ].map((label, idx) => (
+              {
+                label: isAr ? "وفّر 20% بكود سفير Pro سنوي" : "Save 20% with Verified Ambassador Code",
+                isProOpt: true,
+              },
+              {
+                label: isAr ? "20 تشخيص ECG يوميًا" : "20 Fine-Tuned Model ECGs / Day",
+                isProOpt: true,
+              },
+              {
+                label: isAr ? "أصوات التنفس مجانًا + صورة يوميًا" : "Free Breath Sounds + 1 ECG / Day",
+                isProOpt: false,
+              },
+            ].map((item, idx) => (
               <span
                 key={idx}
-                className={`rounded-full px-3 py-1 font-extrabold border ${
-                  isLight
-                    ? "bg-rose-100 text-[#9f1239] border-rose-300"
-                    : "bg-[#be123c]/30 text-rose-200 border-rose-400/45"
+                style={{
+                  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.16'/%3E%3C/svg%3E")`,
+                  backgroundBlendMode: "overlay",
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 font-extrabold border shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ${
+                  item.isProOpt
+                    ? isLight
+                      ? "bg-[#f6eaec] text-[#7f1d2e] border-[#d8b4bc]"
+                      : "bg-[#3a1622]/95 text-[#f5dce1] border-[#8b3a4f]/65"
+                    : isLight
+                      ? "bg-[#e7f3ec] text-[#14532d] border-[#9fd0b4]"
+                      : "bg-[#133326]/95 text-[#cdebd9] border-[#2e7d5b]/70"
                 }`}
               >
-                {label}
+                {item.isProOpt && (
+                  <Plus className="h-3.5 w-3.5 text-rose-500 stroke-[3] shrink-0" aria-hidden="true" />
+                )}
+                <span>{item.label}</span>
               </span>
             ))}
           </div>
@@ -323,7 +344,7 @@ export function PricingModal({
               {isAr ? "الباقة المجانية" : "Starter Free"}
             </div>
             <div className={`text-[11px] mt-0.5 ${mutedText}`}>
-              {isAr ? "1 تشخيص ECG يوميًا" : "1 AI ECG diagnosis / day"}
+              {isAr ? "1 تشخيص ECG يوميًا" : "1 Fine-Tuned Model ECG / day"}
             </div>
             {resetTimer && (
               <div
@@ -359,15 +380,15 @@ export function PricingModal({
             <ul className={`mt-5 space-y-2.5 text-start text-xs flex-1 ${bodyText}`}>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات التنفس والصدر (أمامي/خلفي/جانبي)" : "Breath Sounds & 3-View Chest Thorax"}</span>
+                <span>{isAr ? "أصوات الصدر والتنفس (3 زوايا كاملة)" : "Chest & Breath Sounds (3 Thoracic Views)"}</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "صورة تشخيص ECG واحدة يوميًا" : "1 AI ECG image diagnosis / day"}</span>
+                <span>{isAr ? "صورة تشخيص ECG واحدة يوميًا (مع مؤقت تجديد)" : "1 Fine-Tuned Model ECG / day (daily reset)"}</span>
               </li>
               <li className="flex items-start gap-2 opacity-45">
                 <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
-                <span className="line-through">{isAr ? "أصوات القلب والنفخات والمجسم التفاعلي" : "Heart Sounds & Murmurs + Thorax"}</span>
+                <span className="line-through">{isAr ? "أصوات القلب واللغط القلبي (Heart Murmurs)" : "Full Heart Sounds & Murmurs"}</span>
               </li>
               <li className="flex items-start gap-2 opacity-45">
                 <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
@@ -393,7 +414,7 @@ export function PricingModal({
               {isAr ? "Pro سنوي" : "Pro Yearly"}
             </div>
             <div className="mt-1 inline-flex mx-auto rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-bold text-rose-500 dark:text-rose-300">
-              {isAr ? "20 تشخيص ECG يوميًا" : "20 AI ECG Diagnoses / Day"}
+              {isAr ? "20 تشخيص ECG يوميًا" : "20 Fine-Tuned Model ECGs / Day"}
             </div>
 
             <div className="mt-4 flex items-baseline justify-center gap-2 flex-wrap">
@@ -428,15 +449,15 @@ export function PricingModal({
             <ul className={`mt-5 space-y-2.5 text-start text-xs flex-1 ${bodyText}`}>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات التنفس والصدر (أمامي/خلفي/جانبي)" : "Breath Sounds & 3-View Chest Thorax"}</span>
+                <span>{isAr ? "أصوات الصدر والتنفس (3 زوايا كاملة)" : "Chest & Breath Sounds (3 Thoracic Views)"}</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span className="font-bold">{isAr ? "20 صورة تشخيص ECG يوميًا" : "20 AI ECG image diagnoses / day"}</span>
+                <span className="font-bold">{isAr ? "20 صورة تشخيص ECG يوميًا" : "20 Fine-Tuned Model ECG images / day"}</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات القلب والنفخات والمجسم التفاعلي" : "Heart Sounds & Murmurs + Thorax"}</span>
+                <span>{isAr ? "أصوات القلب واللغط القلبي (Heart Murmurs)" : "Full Heart Sounds & Murmurs"}</span>
               </li>
               <li className="relative flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -479,7 +500,7 @@ export function PricingModal({
               {isAr ? "Pro شهري" : "Pro Monthly"}
             </div>
             <div className={`text-[11px] mt-0.5 ${mutedText}`}>
-              {isAr ? "20 تشخيص ECG يوميًا" : "20 AI ECG diagnoses / day"}
+              {isAr ? "20 تشخيص ECG يوميًا" : "20 Fine-Tuned Model ECGs / day"}
             </div>
 
             <div className="mt-4 flex items-baseline justify-center gap-1.5">
@@ -511,15 +532,15 @@ export function PricingModal({
             <ul className={`mt-5 space-y-2.5 text-start text-xs flex-1 ${bodyText}`}>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات التنفس والصدر (أمامي/خلفي/جانبي)" : "Breath Sounds & 3-View Chest Thorax"}</span>
+                <span>{isAr ? "أصوات الصدر والتنفس (3 زوايا كاملة)" : "Chest & Breath Sounds (3 Thoracic Views)"}</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span className="font-bold">{isAr ? "20 صورة تشخيص ECG يوميًا" : "20 AI ECG image diagnoses / day"}</span>
+                <span className="font-bold">{isAr ? "20 صورة تشخيص ECG يوميًا" : "20 Fine-Tuned Model ECG images / day"}</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات القلب والنفخات والمجسم التفاعلي" : "Heart Sounds & Murmurs + Thorax"}</span>
+                <span>{isAr ? "أصوات القلب واللغط القلبي (Heart Murmurs)" : "Full Heart Sounds & Murmurs"}</span>
               </li>
               <li className="flex items-start gap-2 opacity-45">
                 <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />

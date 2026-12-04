@@ -82,8 +82,8 @@ export async function postEcgAnalyze(
         status: 401,
         authRequired: true,
         message: isAr
-          ? "يرجى تسجيل الدخول أولاً لاستخدام محرك تحليل رسم القلب بالذكاء الاصطناعي."
-          : "Please sign in first to use the AI ECG Diagnostic Engine.",
+          ? "يرجى تسجيل الدخول أولاً لاستخدام محرك تحليل رسم القلب (Fine-Tuned Model)."
+          : "Please sign in first to use the Fine-Tuned Model ECG Engine.",
       },
     };
   }
@@ -120,8 +120,8 @@ export async function postEcgAnalyze(
         : "File is too large — please upload an image or PDF under 4 MB."
       : resp.status === 504
       ? isAr
-        ? "محرك الذكاء الاصطناعي يجري تشغيله الآن (Cold Start) — أعد المحاولة خلال ثوانٍ."
-        : "AI engine is warming up (cold start) — please retry in a few seconds."
+        ? "النموذج المُدرَّب (Fine-Tuned Model) يجري تشغيله الآن (Cold Start) — أعد المحاولة خلال ثوانٍ."
+        : "Fine-Tuned Model is warming up (cold start) — please retry in a few seconds."
       : isAr
       ? "تعذر إتمام تحليل رسم القلب حاليًا. حاول مرة أخرى."
       : "Unable to complete ECG analysis right now. Please retry.");

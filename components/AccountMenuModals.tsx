@@ -137,8 +137,8 @@ export function AccountMenuModals({
 
   const handleShare = async () => {
     const text = isAr
-      ? `استخدم كودي ${referralCode} على Code Blue Bank واحصل على خصم 20% على الاشتراك السنوي (أصوات القلب والرئة + تحليل ECG بالذكاء الاصطناعي): ${shareUrl}`
-      : `Use my Code Blue Bank referral code ${referralCode} for 20% off your yearly Pro subscription (Heart/Lung Auscultation + 12-Lead ECG AI): ${shareUrl}`;
+      ? `استخدم كودي ${referralCode} على Code Blue Bank واحصل على خصم 20% على الاشتراك السنوي (أصوات القلب والرئة + تحليل ECG بنموذج Fine-Tuned): ${shareUrl}`
+      : `Use my Code Blue Bank referral code ${referralCode} for 20% off your yearly Pro subscription (Heart/Lung Auscultation + 12-Lead ECG Fine-Tuned Model): ${shareUrl}`;
     try {
       if (navigator.share) {
         await navigator.share({ title: "Code Blue Bank — 20% Off", text, url: shareUrl });
@@ -183,7 +183,7 @@ export function AccountMenuModals({
           isAr ? `تم استعادة وتأكيد اشتراكك (${data.plan}) بنجاح.` : `Active subscription verified (${data.plan}).`
         );
       } else {
-        setRestoreMsg(isAr ? "حسابك حاليًا على الباقة المجانية (1 تحليل ECG يوميًا + الأصوات مجانًا)." : "Your account is currently on the Free plan (1 AI ECG/day + free auscultation).");
+        setRestoreMsg(isAr ? "حسابك حاليًا على الباقة المجانية (1 تحليل ECG يوميًا + الأصوات مجانًا)." : "Your account is currently on the Free plan (1 Fine-Tuned ECG/day + free auscultation).");
       }
     } catch {
       setRestoreMsg(isAr ? "حسابك حاليًا على الباقة المجانية." : "Your account is currently on the Free plan.");
@@ -251,10 +251,10 @@ export function AccountMenuModals({
     ? [
         {
           q: "ما هو المجاني وما هو المدفوع في Code Blue Bank؟",
-          a: "مكتبة أصوات القلب والرئة والمجسمات الهولوجرامية التفاعلية (أمامي/خلفي/جانبي) مجانية بالكامل بلا حدود، مع تحليل ECG واحد مجاني يوميًا. باقة Pro تفتح 20 تحليلًا يوميًا بالذكاء الاصطناعي ووصولاً موحدًا عبر تطبيقات Code Blue بحساب واحد.",
+          a: "أصوات الصدر والتنفس (أمامي/خلفي/جانبي) مجانية بالكامل بلا حدود، مع تحليل ECG واحد مجاني يوميًا. باقة Pro تفتح أصوات القلب واللغط القلبي كاملةً، و20 تحليلًا يوميًا بنموذج Fine-Tuned ووصولاً موحدًا عبر تطبيقات Code Blue بحساب واحد.",
         },
         {
-          q: "كيف يعمل محرك تحليل الـ ECG بالذكاء الاصطناعي؟",
+          q: "كيف يعمل محرك تحليل الـ ECG (Fine-Tuned Model)؟",
           a: "يعتمد المحرك على تجميع 3 شبكات عصبية عميقة (ConvNeXt-Small + EfficientNetV2-S + DenseNet121) مدربة على أكثر من 75,800 تخطيط ECG حقيقي، مع قراءة قياسات الجهاز (OCR) وخرائط الحرارة (Grad-CAM) وبطاقات إكلينيكية تكيفية.",
         },
         {
@@ -277,10 +277,10 @@ export function AccountMenuModals({
     : [
         {
           q: "What is included in Free vs. Pro?",
-          a: "Heart & Lung auscultation audio and interactive holographic thorax views (Anterior/Posterior/Lateral) are 100% free, plus 1 free AI ECG analysis per day. Pro unlocks 20 AI analyses/day and unified access across Code Blue Bank apps.",
+          a: "Chest & Breath auscultation audio across all 3 thoracic views (Anterior/Posterior/Lateral) is 100% free, plus 1 free Fine-Tuned Model ECG per day. Pro unlocks full Heart Sounds & Murmurs, 20 Fine-Tuned Model ECGs/day, and unified access across Code Blue Bank apps.",
         },
         {
-          q: "How does the AI 12-Lead ECG engine work?",
+          q: "How does the Fine-Tuned 12-Lead ECG Model work?",
           a: "It runs a calibrated 3-model ensemble (ConvNeXt-Small + EfficientNetV2-S + DenseNet121) trained on 75,800+ real ECGs, combined with header OCR, Grad-CAM visual heatmaps, and clinical pitfall rules.",
         },
         {
@@ -888,7 +888,7 @@ export function AccountMenuModals({
                   {isAr ? "مركز المساعدة" : "Help Center"}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  {isAr ? "كل ما تحتاج معرفته عن التطبيق والاشتراكات" : "Everything about ECG AI, Auscultation & Billing"}
+                  {isAr ? "كل ما تحتاج معرفته عن التطبيق والاشتراكات" : "Everything about Fine-Tuned ECG Model, Auscultation & Billing"}
                 </p>
               </div>
             </div>
