@@ -184,12 +184,23 @@ export async function validateEcgImageDataUrl(dataUrl: string): Promise<boolean>
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return true;
     ctx.drawImage(img, 0, 0, 240, 150);
-    const { hasWaveform } = detectEcgWaveformInProbe(
-      ctx.getImageData(0, 0, 240, 150).data,
-      240,
-      150
-    );
-    return hasWaveform;
+    const d = ctx.getImageData(0, 0, 240, 150).data;
+    const n = 240 * 150;
+    let lightPaper = 0, darkPx = 0, greenTrace = 0;
+    for (let i = 0; i < n; i++) {
+      const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (lum > 120) lightPaper++;
+      if (lum < 75) darkPx++;
+      if (g - r > 35 && g >= b - 10 && g > 120) greenTrace++;
+    }
+    const lightRatio = lightPaper / n;
+    const darkRatio = darkPx / n;
+    const greenRatio = greenTrace / n;
+    // Block dark non-ECG photos (e.g. keyboards, desks, night shots) unless a green ECG monitor trace is present
+    if (darkRatio > 0.45 && greenRatio < 0.01) return false;
+    if (lightRatio < 0.15 && greenRatio < 0.01) return false;
+    return true;
   } catch {
     return true;
   }

@@ -521,7 +521,8 @@ export function EcgDiagnosticStudio() {
                   <span>{isAr ? "جاري قراءة الصورة..." : "Reading image..."}</span>
                 </div>
               )}
-              {activeImage && !analyzingImg && (remoteAnalysis || imgAnalysis) && (
+              {activeImage && !analyzingImg && typeof imgAnalysis === "string" && (<div className="rounded-xl bg-amber-500/15 border border-amber-400/45 px-3 py-2 text-xs font-bold text-amber-200">{imgAnalysis}</div>)}
+              {activeImage && !analyzingImg && (remoteAnalysis || (imgAnalysis && typeof imgAnalysis !== "string")) && (
                 <div className="rounded-xl bg-emerald-500/12 border border-emerald-400/35 px-3 py-2 text-xs font-bold text-emerald-300 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
@@ -792,7 +793,6 @@ export function EcgDiagnosticStudio() {
                         </button>
                       </div>
                     </div>
-
                   </div>
                 )}
 
