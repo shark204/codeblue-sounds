@@ -1,5 +1,5 @@
 "use client";
-import { postEcgAnalyze, formatUtcResetCountdown, isNonPaperImage } from "@/lib/ecgApiClient";
+import { postEcgAnalyze, formatUtcResetCountdown } from "@/lib/ecgApiClient";
 import { useAppAuth } from "@/components/AuthGate";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
@@ -130,7 +130,6 @@ export function EcgDiagnosticStudio() {
   const [features, setFeatures] = useState<WizardFeatures>(INITIAL_WIZARD_FEATURES);
   const [symptomChoice, setSymptomChoice] = useState<"chest_pain" | "syncope" | "secondary_trigger" | "asymptomatic" | null>(null);
   const runImageExtraction = async (dataUrl: string, rawFile?: File, layoutOverride?: "12_lead" | "single_lead", imageId?: string) => {
-    if (await isNonPaperImage(dataUrl)) { setImgAnalysis(isAr ? "⚠️ الصورة خاطئة أو غير ورقية ولا تحتوي على بيانات كافية — يرجى رفع أو تصوير ورقة رسم قلب واضحة." : "⚠️ Invalid non-paper image with insufficient ECG data — please upload or capture a clear ECG sheet."); setFeatures((prev) => ({ ...prev, ai_predictions: [], lead_reversal_alert: false })); setAnalyzingImg(false); return; }
     setAnalyzingImg(true);
     setRemoteAnalysis(null);
     setGradcamUrl(null);
@@ -521,8 +520,7 @@ export function EcgDiagnosticStudio() {
                   <span>{isAr ? "جاري قراءة الصورة..." : "Reading image..."}</span>
                 </div>
               )}
-              {activeImage && !analyzingImg && typeof imgAnalysis === "string" && (<div className="rounded-xl bg-amber-500/15 border border-amber-400/45 px-3 py-2 text-xs font-bold text-amber-200">{imgAnalysis}</div>)}
-              {activeImage && !analyzingImg && (remoteAnalysis || (imgAnalysis && typeof imgAnalysis !== "string")) && (
+              {activeImage && !analyzingImg && (remoteAnalysis || imgAnalysis) && (
                 <div className="rounded-xl bg-emerald-500/12 border border-emerald-400/35 px-3 py-2 text-xs font-bold text-emerald-300 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
@@ -793,8 +791,10 @@ export function EcgDiagnosticStudio() {
                         </button>
                       </div>
                     </div>
+
                   </div>
                 )}
+
                 {/* CARD 2: Symptoms */}
                 {step === 2 && (
                   <div className="space-y-2.5">
