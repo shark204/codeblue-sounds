@@ -34,8 +34,6 @@ function detectEcgWaveformInProbe(
   let sumLuma = 0;
   let pinkPx = 0;
   let lightPaperPx = 0;
-  let darkBlockPx = 0;
-  let greenTracePx = 0;
 
   for (let i = 0; i < n; i++) {
     const r = data[i * 4];
@@ -44,17 +42,13 @@ function detectEcgWaveformInProbe(
     const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
     gray[i] = lum;
     sumLuma += lum;
-    if (lum > 132) lightPaperPx++;
-    if (lum < 75) darkBlockPx++;
-    if (r - Math.min(g, b) > 16 && lum > 115) pinkPx++;
-    if (g - r > 35 && g >= b - 10 && g > 120) greenTracePx++;
+    if (lum > 115) lightPaperPx++;
+    if (r - Math.min(g, b) > 14 && lum > 105) pinkPx++;
   }
 
   const meanLuma = sumLuma / n;
   const lightPaperRatio = lightPaperPx / n;
-  const darkBlockRatio = darkBlockPx / n;
   const pinkRatio = pinkPx / n;
-  const greenTraceRatio = greenTracePx / n;
 
   // Laplacian sharpness variance inside central region
   let lapSum = 0;
@@ -149,61 +143,17 @@ function detectEcgWaveformInProbe(
 
   // Pink/red thermal ECG paper gives a confidence bonus, while grayscale/blue/green ECGs
   // are still accepted when they have clear periodic QRS spikes (>=5) + horizontal trace continuity.
-  const hasPinkGrid = pinkRatio >= 0.06;
+  const hasPinkGrid = pinkRatio >= 0.08;
   const minPeaks = hasPinkGrid ? 3 : 5;
-  const isPaperEcg =
+  const hasWaveform =
     lightPaperRatio >= 0.35 &&
-    darkBlockRatio <= 0.28 &&
-    fineInkRatio >= 0.004 &&
-    fineInkRatio <= 0.18 &&
+    fineInkRatio >= 0.0045 &&
+    fineInkRatio <= 0.24 &&
     traceRows >= 8 &&
     activeBands >= 1 &&
     periodicPeaks >= minPeaks;
-  const isMonitorEcg =
-    greenTraceRatio >= 0.012 &&
-    greenTraceRatio <= 0.12 &&
-    darkBlockRatio >= 0.40 &&
-    traceRows >= 6;
-  const hasWaveform = isPaperEcg || isMonitorEcg;
 
   return { meanLuma, sharpness, hasWaveform, gray };
-}
-
-export async function validateEcgImageDataUrl(dataUrl: string): Promise<boolean> {
-  if (!dataUrl.startsWith("data:image/") || typeof window === "undefined") return true;
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("decode_failed"));
-      el.src = dataUrl;
-    });
-    const canvas = document.createElement("canvas");
-    canvas.width = 240;
-    canvas.height = 150;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return true;
-    ctx.drawImage(img, 0, 0, 240, 150);
-    const d = ctx.getImageData(0, 0, 240, 150).data;
-    const n = 240 * 150;
-    let lightPaper = 0, darkPx = 0, greenTrace = 0;
-    for (let i = 0; i < n; i++) {
-      const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
-      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      if (lum > 120) lightPaper++;
-      if (lum < 75) darkPx++;
-      if (g - r > 35 && g >= b - 10 && g > 120) greenTrace++;
-    }
-    const lightRatio = lightPaper / n;
-    const darkRatio = darkPx / n;
-    const greenRatio = greenTrace / n;
-    // Block dark non-ECG photos (e.g. keyboards, desks, night shots) unless a green ECG monitor trace is present
-    if (darkRatio > 0.45 && greenRatio < 0.01) return false;
-    if (lightRatio < 0.15 && greenRatio < 0.01) return false;
-    return true;
-  } catch {
-    return true;
-  }
 }
 
 export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props) {

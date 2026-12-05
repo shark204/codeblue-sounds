@@ -148,3 +148,17 @@ export function formatUtcResetCountdown(isAr: boolean): string {
   const sLeft = String(diff % 60).padStart(2, "0");
   return isAr ? `تتجدد محاولتك المجانية خلال ${h}:${m}:${sLeft}` : `Free reset in ${h}:${m}:${sLeft}`;
 }
+
+export async function isNonPaperImage(dataUrl: string): Promise<boolean> {
+  if (!dataUrl.startsWith("data:image/") || typeof window === "undefined") return false;
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => { const el = new Image(); el.onload = () => res(el); el.onerror = rej; el.src = dataUrl; });
+    const c = document.createElement("canvas"); c.width = 200; c.height = 120;
+    const ctx = c.getContext("2d", { willReadFrequently: true }); if (!ctx) return false;
+    ctx.drawImage(img, 0, 0, 200, 120);
+    const d = ctx.getImageData(0, 0, 200, 120).data; const n = 200 * 120;
+    let light = 0, dark = 0, green = 0;
+    for (let i = 0; i < n; i++) { const r = d[i*4], g = d[i*4+1], b = d[i*4+2], l = 0.299*r+0.587*g+0.114*b; if (l > 120) light++; if (l < 75) dark++; if (g - r > 35 && g >= b - 10 && g > 120) green++; }
+    return (dark / n > 0.45 && green / n < 0.01) || (light / n < 0.15 && green / n < 0.01);
+  } catch { return false; }
+}
