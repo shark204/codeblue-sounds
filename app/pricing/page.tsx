@@ -211,7 +211,7 @@ export default function PricingPage() {
         <footer className="rounded-2xl border border-white/10 bg-slate-900/60 p-4 text-center text-xs text-slate-300 space-y-1">
           <div className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
             <ShieldCheck className="h-4 w-4" />
-            <span>Payments processed securely via XPay (Visa, Mastercard, Meeza, Fawry, Mobile Wallets)</span>
+            <span>Payments processed securely via Web Checkout (Visa, Mastercard, Meeza, Fawry, Mobile Wallets)</span>
           </div>
           <p className="text-slate-400">
             Developer: M.SHARKAWY (Code Blue Bank) · Cairo, Egypt (القاهرة - مصر) · Phone: +20 103 607 4403 (01036074403) · Email: support@codebluebank.com

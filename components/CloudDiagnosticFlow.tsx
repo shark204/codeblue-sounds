@@ -72,7 +72,7 @@ function OpenBottomCloudSvg({
     >
       <defs>
         <filter id={`cb-mist-${uid}`} x="-35%" y="-35%" width="170%" height="170%">
-          <feGaussianBlur stdDeviation="6.5" />
+          <feGaussianBlur stdDeviation="4" />
         </filter>
         <filter id={`cb-beam-${uid}`} x="-35%" y="-35%" width="170%" height="170%">
           <feGaussianBlur stdDeviation="3" result="b" />
@@ -403,11 +403,19 @@ export function CloudDiagnosticFlow({
           const paragraphs = isAr ? stage.paragraphsAr : stage.paragraphsEn;
           const swapSides = idx % 2 === 1;
 
-          // Slow vertical fading: top->bottom when scrolling down; bottom->top when scrolling up after reaching bottom
-          const delayTag = reverseReveal ? 900 : 40;
-          const delayHeading = reverseReveal ? 600 : 320;
-          const delayP0 = reverseReveal ? 300 : 620;
-          const delayP1 = reverseReveal ? 40 : 920;
+          // Smooth, snappy line-by-line vertical fade (top->bottom when scrolling down, bottom->top when scrolling up)
+          const bodyLines = paragraphs.flatMap((para) =>
+            para
+              .split(/(?<=[.!?؟،,])\s+|(?<=—)\s*/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+          );
+          const totalLines = 2 + bodyLines.length;
+          const stepMs = 75;
+          const lineDelay = (idxOrder: number) =>
+            (reverseReveal ? Math.max(0, totalLines - 1 - idxOrder) : idxOrder) * stepMs;
+          const smoothTrans = (delayMs: number) =>
+            `opacity 520ms cubic-bezier(0.16,1,0.3,1) ${delayMs}ms, transform 520ms cubic-bezier(0.16,1,0.3,1) ${delayMs}ms`;
 
           return (
             <div
@@ -554,45 +562,45 @@ export function CloudDiagnosticFlow({
                 }`}
               >
                 <div
-                  className="text-[9px] sm:text-[12.5px] font-black tracking-wider sm:tracking-widest uppercase"
+                  className="text-[9px] sm:text-[12.5px] font-black tracking-wider sm:tracking-widest uppercase will-change-[opacity,transform]"
                   style={{
                     color: rim,
                     opacity: isVis ? 1 : 0,
-                    transform: isVis ? "translateY(0)" : `translateY(${reverseReveal ? "-10px" : "10px"})`,
-                    transition: `opacity 2000ms cubic-bezier(0.22,1,0.36,1) ${delayTag}ms, transform 2000ms cubic-bezier(0.22,1,0.36,1) ${delayTag}ms`,
+                    transform: isVis ? "translate3d(0,0,0)" : `translate3d(0,${reverseReveal ? "-6px" : "6px"},0)`,
+                    transition: smoothTrans(lineDelay(0)),
                   }}
                 >
                   {isAr ? stage.guideTagAr : stage.guideTagEn}
                 </div>
 
                 <h4
-                  className={`text-[12.5px] sm:text-xl lg:text-[22px] font-black leading-[1.25] sm:leading-[1.35] ${
+                  className={`text-[12.5px] sm:text-xl lg:text-[22px] font-black leading-[1.25] sm:leading-[1.35] will-change-[opacity,transform] ${
                     isLight ? "text-slate-900" : "text-white"
                   }`}
                   style={{
                     opacity: isVis ? 1 : 0,
-                    transform: isVis ? "translateY(0)" : `translateY(${reverseReveal ? "-12px" : "12px"})`,
-                    transition: `opacity 2000ms cubic-bezier(0.22,1,0.36,1) ${delayHeading}ms, transform 2000ms cubic-bezier(0.22,1,0.36,1) ${delayHeading}ms`,
+                    transform: isVis ? "translate3d(0,0,0)" : `translate3d(0,${reverseReveal ? "-6px" : "6px"},0)`,
+                    transition: smoothTrans(lineDelay(1)),
                   }}
                 >
                   {isAr ? stage.guideHeadingAr : stage.guideHeadingEn}
                 </h4>
 
-                {paragraphs.map((para, pIdx) => (
-                  <p
-                    key={pIdx}
-                    className={`text-[10.5px] sm:text-[15px] lg:text-[15.5px] leading-[1.45] sm:leading-[1.75] ${
-                      isLight ? "text-slate-600" : "text-slate-300"
-                    }`}
-                    style={{
-                      opacity: isVis ? 1 : 0,
-                      transform: isVis ? "translateY(0)" : `translateY(${reverseReveal ? "-14px" : "14px"})`,
-                      transition: `opacity 2000ms cubic-bezier(0.22,1,0.36,1) ${pIdx === 0 ? delayP0 : delayP1}ms, transform 2000ms cubic-bezier(0.22,1,0.36,1) ${pIdx === 0 ? delayP0 : delayP1}ms`,
-                    }}
-                  >
-                    {para}
-                  </p>
-                ))}
+                <div className={`space-y-1 text-[10.5px] sm:text-[15px] lg:text-[15.5px] leading-[1.45] sm:leading-[1.75] ${isLight ? "text-slate-600" : "text-slate-300"}`}>
+                  {bodyLines.map((line, lIdx) => (
+                    <span
+                      key={lIdx}
+                      className="block will-change-[opacity,transform]"
+                      style={{
+                        opacity: isVis ? 1 : 0,
+                        transform: isVis ? "translate3d(0,0,0)" : `translate3d(0,${reverseReveal ? "-6px" : "6px"},0)`,
+                        transition: smoothTrans(lineDelay(2 + lIdx)),
+                      }}
+                    >
+                      {line}
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
           );

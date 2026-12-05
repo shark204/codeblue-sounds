@@ -242,8 +242,8 @@ export function AccountMenuModals({
     setPromoStatus({
       ok: true,
       text: isAr
-        ? `تم حفظ الكود ${code} — سيتم تطبيق خصم 20% تلقائيًا عند الاشتراك السنوي عبر XPay أو Google Play.`
-        : `Code ${code} saved — 20% discount will apply automatically on your yearly XPay or Google Play checkout.`,
+        ? `تم حفظ الكود ${code} — سيتم تطبيق خصم 20% تلقائيًا عند الاشتراك السنوي عبر الدفع الإلكتروني على الويب أو Google Play.`
+        : `Code ${code} saved — 20% discount will apply automatically on your yearly Web or Google Play checkout.`,
     });
   };
 
@@ -267,7 +267,7 @@ export function AccountMenuModals({
         },
         {
           q: "ما هي طرق الدفع المتاحة في مصر وخارجها؟",
-          a: "على الويب عبر بوابة XPay المرخصة من البنك المركزي المصري (فيزا، ماستركارد، ميزة، فوري، محافظ إلكترونية، وكروت دولية بـ 15 عملة)، وداخل تطبيق أندرويد عبر Google Play Billing.",
+          a: "على الويب عبر بوابة الدفع الإلكتروني المعتمدة في مصر (فيزا، ماستركارد، ميزة، فوري، ومحافظ إلكترونية)، وداخل تطبيق أندرويد عبر Google Play Billing.",
         },
         {
           q: "ما هي سياسة الإلغاء والاسترجاع؟",
@@ -293,7 +293,7 @@ export function AccountMenuModals({
         },
         {
           q: "What payment methods are supported?",
-          a: "Web checkout runs via XPay (Visa, Mastercard, Meeza, Fawry, Egyptian mobile wallets, plus 15 international currencies), and Android in-app subscriptions run via Google Play Billing.",
+          a: "Web checkout supports Visa, Mastercard, Meeza, Fawry, and Egyptian mobile wallets, and Android in-app subscriptions run via Google Play Billing.",
         },
         {
           q: "What is the cancellation and refund policy?",
@@ -738,8 +738,8 @@ export function AccountMenuModals({
               </div>
               <p>
                 {isAr
-                  ? "أكواد السفراء المعتمدين المشتركين في Pro السنوي (تبدأ بـ CB) وأكواد الحملات الرسمية — تعمل على الباقة السنوية عبر XPay و Google Play."
-                  : "Verified Pro Yearly Ambassador codes (starting with CB) and official campaign promo codes — valid for XPay Web & Google Play Yearly."}
+                  ? "أكواد السفراء المعتمدين المشتركين في Pro السنوي (تبدأ بـ CB) وأكواد الحملات الرسمية — تعمل على الباقة السنوية عبر الويب و Google Play."
+                  : "Verified Pro Yearly Ambassador codes (starting with CB) and official campaign promo codes — valid for Web & Google Play Yearly."}
               </p>
             </div>
 

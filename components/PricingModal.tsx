@@ -229,8 +229,8 @@ export function PricingModal({
         plan,
         text: data.pending_gateway
           ? isAr
-            ? "بوابة XPay قيد التفعيل النهائي الآن — يمكنك التفعيل الفوري عبر InstaPay أو فودافون كاش على 01036074403 وإرسال الإيصال على واتساب."
-            : "XPay checkout is finalizing activation — activate immediately via WhatsApp / support (01036074403)."
+            ? "بوابة الدفع الإلكتروني قيد التفعيل النهائي الآن — يمكنك التفعيل الفوري عبر InstaPay أو فودافون كاش على 01036074403 وإرسال الإيصال على واتساب."
+            : "Web checkout is finalizing activation — activate immediately via WhatsApp / support (01036074403)."
           : data.error || (isAr ? "تعذر فتح صفحة الدفع الآن." : "Unable to open checkout right now."),
       });
     } catch {
@@ -648,9 +648,9 @@ export function PricingModal({
                   : "Secured via Google Play Billing"
                 : isEgp
                 ? isAr
-                  ? "دفع آمن عبر XPay (فيزا · ميزة · فوري · محافظ) و Google Play"
-                  : "Secured via XPay (Visa · Mastercard · Meeza · Fawry) & Google Play"
-                : "Secured via XPay International & Google Play"}
+                  ? "دفع آمن عبر الويب (فيزا · ميزة · فوري · محافظ) و Google Play"
+                  : "Secured Web Checkout (Visa · Mastercard · Meeza · Fawry) & Google Play"
+                : "Secured International Web Checkout & Google Play"}
             </span>
           </span>
           <span>•</span>
