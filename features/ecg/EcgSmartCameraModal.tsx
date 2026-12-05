@@ -34,6 +34,8 @@ function detectEcgWaveformInProbe(
   let sumLuma = 0;
   let pinkPx = 0;
   let lightPaperPx = 0;
+  let darkBlockPx = 0;
+  let greenTracePx = 0;
 
   for (let i = 0; i < n; i++) {
     const r = data[i * 4];
@@ -42,13 +44,17 @@ function detectEcgWaveformInProbe(
     const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
     gray[i] = lum;
     sumLuma += lum;
-    if (lum > 115) lightPaperPx++;
-    if (r - Math.min(g, b) > 14 && lum > 105) pinkPx++;
+    if (lum > 132) lightPaperPx++;
+    if (lum < 75) darkBlockPx++;
+    if (r - Math.min(g, b) > 16 && lum > 115) pinkPx++;
+    if (g - r > 35 && g >= b - 10 && g > 120) greenTracePx++;
   }
 
   const meanLuma = sumLuma / n;
   const lightPaperRatio = lightPaperPx / n;
+  const darkBlockRatio = darkBlockPx / n;
   const pinkRatio = pinkPx / n;
+  const greenTraceRatio = greenTracePx / n;
 
   // Laplacian sharpness variance inside central region
   let lapSum = 0;
@@ -143,17 +149,50 @@ function detectEcgWaveformInProbe(
 
   // Pink/red thermal ECG paper gives a confidence bonus, while grayscale/blue/green ECGs
   // are still accepted when they have clear periodic QRS spikes (>=5) + horizontal trace continuity.
-  const hasPinkGrid = pinkRatio >= 0.08;
+  const hasPinkGrid = pinkRatio >= 0.06;
   const minPeaks = hasPinkGrid ? 3 : 5;
-  const hasWaveform =
+  const isPaperEcg =
     lightPaperRatio >= 0.35 &&
-    fineInkRatio >= 0.0045 &&
-    fineInkRatio <= 0.24 &&
+    darkBlockRatio <= 0.28 &&
+    fineInkRatio >= 0.004 &&
+    fineInkRatio <= 0.18 &&
     traceRows >= 8 &&
     activeBands >= 1 &&
     periodicPeaks >= minPeaks;
+  const isMonitorEcg =
+    greenTraceRatio >= 0.012 &&
+    greenTraceRatio <= 0.12 &&
+    darkBlockRatio >= 0.40 &&
+    traceRows >= 6;
+  const hasWaveform = isPaperEcg || isMonitorEcg;
 
   return { meanLuma, sharpness, hasWaveform, gray };
+}
+
+export async function validateEcgImageDataUrl(dataUrl: string): Promise<boolean> {
+  if (!dataUrl.startsWith("data:image/") || typeof window === "undefined") return true;
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("decode_failed"));
+      el.src = dataUrl;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = 240;
+    canvas.height = 150;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return true;
+    ctx.drawImage(img, 0, 0, 240, 150);
+    const { hasWaveform } = detectEcgWaveformInProbe(
+      ctx.getImageData(0, 0, 240, 150).data,
+      240,
+      150
+    );
+    return hasWaveform;
+  } catch {
+    return true;
+  }
 }
 
 export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props) {

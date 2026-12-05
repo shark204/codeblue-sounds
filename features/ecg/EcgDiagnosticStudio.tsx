@@ -8,7 +8,7 @@ import { INITIAL_WIZARD_FEATURES, WizardFeatures, runHybridEcgDiagnosis } from "
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
 import { EcgResultsPanel, EcgGradCamPanel } from "@/features/ecg/EcgDiagnosisView";
 import { EcgSingleLeadCard } from "@/features/ecg/EcgSingleLeadCard";
-import { EcgSmartCameraModal } from "@/features/ecg/EcgSmartCameraModal";
+import { EcgSmartCameraModal, validateEcgImageDataUrl } from "@/features/ecg/EcgSmartCameraModal";
 import { EcgQuickCropModal } from "@/features/ecg/EcgQuickCropModal";
 import { EcgCompareModal } from "@/features/ecg/EcgCompareModal";
 import { EcgSmartConfirmCard, getRelevantWizardSteps, getSmartConfirmGroup } from "@/features/ecg/EcgSmartConfirmCard";
@@ -130,6 +130,7 @@ export function EcgDiagnosticStudio() {
   const [features, setFeatures] = useState<WizardFeatures>(INITIAL_WIZARD_FEATURES);
   const [symptomChoice, setSymptomChoice] = useState<"chest_pain" | "syncope" | "secondary_trigger" | "asymptomatic" | null>(null);
   const runImageExtraction = async (dataUrl: string, rawFile?: File, layoutOverride?: "12_lead" | "single_lead", imageId?: string) => {
+    if (dataUrl.startsWith("data:image/") && !(await validateEcgImageDataUrl(dataUrl))) { setImgAnalysis(isAr ? "⚠️ هذه الصورة لا تبدو كتخطيط رسم قلب (ECG) واضح — يرجى تصوير أو رفع ورقة أو شاشة رسم قلب حقيقية." : "⚠️ This image does not look like a clear ECG tracing — please capture or upload a real ECG printout or monitor screen."); setFeatures((prev) => ({ ...prev, ai_predictions: [], lead_reversal_alert: false })); setAnalyzingImg(false); return; }
     setAnalyzingImg(true);
     setRemoteAnalysis(null);
     setGradcamUrl(null);
