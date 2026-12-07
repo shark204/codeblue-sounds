@@ -263,7 +263,7 @@ export function PricingModal({
     ? "border-2 border-[#be123c] bg-gradient-to-b from-white via-rose-50/60 to-white text-slate-900 shadow-[0_14px_45px_rgba(190,18,60,0.18)]"
     : "border-2 border-[#f43f5e]/85 bg-gradient-to-b from-[#1e1022] via-[#140e1f] to-[#0a0f1d] text-slate-100 shadow-[0_0_45px_rgba(225,29,72,0.28)]";
 
-  const mutedText = isLight ? "text-slate-500" : "text-slate-400";
+  const mutedText = isLight ? "text-slate-600" : "text-slate-300/90";
   const bodyText = isLight ? "text-slate-700" : "text-slate-300";
 
   const modalNode = (
@@ -296,40 +296,29 @@ export function PricingModal({
             {isAr ? "اشترك في Code Blue: ECG & Sounds Pro" : "Join Code Blue: ECG & Sounds Pro"}
           </h2>
 
-          <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs">
             {[
               {
-                label: isAr ? "وفّر 20% بكود سفير Pro سنوي" : "Save 20% with Verified Ambassador Code",
+                label: isAr ? "وفّر 20% إضافية بكود السفير المعتمد" : "Save 20% extra with Ambassador Code",
                 isProOpt: true,
               },
               {
-                label: isAr ? "20 تشخيص ECG يوميًا" : "20 Fine-Tuned Model ECGs / Day",
-                isProOpt: true,
-              },
-              {
-                label: isAr ? "أصوات التنفس مجانًا + صورة يوميًا" : "Free Breath Sounds + 1 ECG / Day",
+                label: isAr ? "أصوات التنفس + 1 ECG مجانًا يوميًا" : "Free Breath Sounds + 1 ECG / Day",
                 isProOpt: false,
               },
             ].map((item, idx) => (
               <span
                 key={idx}
-                style={{
-                  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.16'/%3E%3C/svg%3E")`,
-                  backgroundBlendMode: "overlay",
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 font-extrabold border shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ${
+                className={`inline-flex items-center rounded-full px-3.5 py-1 font-bold border ${
                   item.isProOpt
                     ? isLight
                       ? "bg-[#f6eaec] text-[#7f1d2e] border-[#d8b4bc]"
-                      : "bg-[#3a1622]/95 text-[#f5dce1] border-[#8b3a4f]/65"
+                      : "bg-[#3a1622]/90 text-[#f5dce1] border-[#8b3a4f]/65"
                     : isLight
-                      ? "bg-[#e7f3ec] text-[#14532d] border-[#9fd0b4]"
-                      : "bg-[#133326]/95 text-[#cdebd9] border-[#2e7d5b]/70"
+                      ? "bg-slate-100 text-slate-700 border-slate-300"
+                      : "bg-white/10 text-slate-200 border-white/20"
                 }`}
               >
-                {item.isProOpt && (
-                  <Plus className="h-3.5 w-3.5 text-rose-500 stroke-[3] shrink-0" aria-hidden="true" />
-                )}
                 <span>{item.label}</span>
               </span>
             ))}
@@ -338,8 +327,8 @@ export function PricingModal({
 
         {/* 3-Column Pricing Cards with Elevated Recommended Center Card */}
         <div className="mt-2 grid items-stretch gap-4 md:grid-cols-3 md:gap-3.5">
-          {/* LEFT CARD: FREE */}
-          <div className={`flex flex-col rounded-2xl border p-5 text-center ${sideCardClass}`}>
+          {/* FREE CARD (far-left in LTR, far-left/last in RTL so paid & recommended lead in RTL) */}
+          <div className={`flex flex-col rounded-2xl border p-5 text-center md:order-1 rtl:md:order-3 ${sideCardClass}`}>
             <div className="text-sm font-extrabold">
               {isAr ? "الباقة المجانية" : "Starter Free"}
             </div>
@@ -386,19 +375,15 @@ export function PricingModal({
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
                 <span>{isAr ? "صورة تشخيص ECG واحدة يوميًا (مع مؤقت تجديد)" : "1 Fine-Tuned Model ECG / day (daily reset)"}</span>
               </li>
-              <li className="flex items-start gap-2 opacity-45">
+              <li className="flex items-start gap-2 opacity-55">
                 <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
-                <span className="line-through">{isAr ? "أصوات القلب واللغط القلبي (Heart Murmurs)" : "Full Heart Sounds & Murmurs"}</span>
-              </li>
-              <li className="flex items-start gap-2 opacity-45">
-                <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
-                <span className="line-through">{isAr ? "كود السفير المعتمد (Verified Ambassador)" : "Verified Ambassador Code"}</span>
+                <span>{isAr ? "أصوات القلب والـ Murmurs (في Pro فقط)" : "Full Heart Sounds & Murmurs (Pro only)"}</span>
               </li>
             </ul>
           </div>
 
           {/* CENTER ELEVATED CARD: PRO YEARLY (RECOMMENDED) */}
-          <div className={`relative flex flex-col rounded-2xl p-6 text-center md:-my-3 md:z-10 ${centerCardClass}`}>
+          <div className={`relative flex flex-col rounded-2xl p-6 text-center md:order-2 md:-my-3 md:z-10 ${centerCardClass}`}>
             <div
               className={`mx-auto mb-2 inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[10px] font-black uppercase tracking-wider border ${
                 isLight
@@ -407,14 +392,20 @@ export function PricingModal({
               }`}
             >
               <Crown className="h-3 w-3" />
-              <span>{isAr ? "الأكثر اختيارًا · RECOMMENDED" : "RECOMMENDED"}</span>
+              <span>{isAr ? "الأكثر اختيارًا" : "RECOMMENDED"}</span>
             </div>
 
             <div className="text-base font-extrabold">
               {isAr ? "Pro سنوي" : "Pro Yearly"}
             </div>
-            <div className="mt-1 inline-flex mx-auto rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-bold text-rose-500 dark:text-rose-300">
-              {isAr ? "20 تشخيص ECG يوميًا" : "20 Fine-Tuned Model ECGs / Day"}
+            <div className={`mt-1 inline-flex mx-auto rounded-full px-2.5 py-0.5 text-[11px] font-extrabold border ${isLight ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-emerald-500/15 text-emerald-300 border-emerald-400/35"}`}>
+              {isEgp
+                ? hasDiscount
+                  ? isAr ? "وفّر 44% · ~83 ج.م/شهر" : "Save 44% · ~83 EGP/mo"
+                  : isAr ? "وفّر 30% · ~104 ج.م/شهر" : "Save 30% · ~104 EGP/mo"
+                : hasDiscount
+                  ? isAr ? "وفّر 50% · ~$6.00/شهر" : "Save 50% · ~$6.00/mo"
+                  : isAr ? "وفّر 37% · ~$7.50/شهر" : "Save 37% · ~$7.50/mo"}
             </div>
 
             <div className="mt-4 flex items-baseline justify-center gap-2 flex-wrap">
@@ -442,7 +433,7 @@ export function PricingModal({
               {loadingPlan === "yearly" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <span>{isAr ? "اشترك سنويًا الآن" : "Get Started — Yearly"}</span>
+                <span>{isAr ? "اشترك سنويًا" : "Get Started — Yearly"}</span>
               )}
             </button>
 
@@ -457,12 +448,12 @@ export function PricingModal({
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات القلب واللغط القلبي (Heart Murmurs)" : "Full Heart Sounds & Murmurs"}</span>
+                <span>{isAr ? "أصوات القلب والـ Murmurs كاملة" : "Full Heart Sounds & Murmurs"}</span>
               </li>
               <li className="relative flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
                 <span className="flex items-center gap-1.5 font-bold text-emerald-400">
-                  <span>{isAr ? "كود السفير المعتمد (Verified Ambassador)" : "Verified Ambassador Code"}</span>
+                  <span>{isAr ? "كود السفير المعتمد" : "Verified Ambassador Code"}</span>
                   <button
                     type="button"
                     onClick={() => setShowAmbTip((v) => !v)}
@@ -481,7 +472,7 @@ export function PricingModal({
                     }`}
                   >
                     <div className="font-extrabold text-emerald-400 mb-1">
-                      {isAr ? "نظام السفير المعتمد (Verified Ambassador)" : "Verified Ambassador Program"}
+                      {isAr ? "نظام السفير المعتمد" : "Verified Ambassador Program"}
                     </div>
                     <p>
                       {isAr
@@ -494,13 +485,13 @@ export function PricingModal({
             </ul>
           </div>
 
-          {/* RIGHT CARD: PRO MONTHLY */}
-          <div className={`flex flex-col rounded-2xl border p-5 text-center ${sideCardClass}`}>
+          {/* PRO MONTHLY CARD */}
+          <div className={`flex flex-col rounded-2xl border p-5 text-center md:order-3 rtl:md:order-1 ${sideCardClass}`}>
             <div className="text-sm font-extrabold">
               {isAr ? "Pro شهري" : "Pro Monthly"}
             </div>
             <div className={`text-[11px] mt-0.5 ${mutedText}`}>
-              {isAr ? "20 تشخيص ECG يوميًا" : "20 Fine-Tuned Model ECGs / day"}
+              {isAr ? "مرونة الدفع الشهري" : "Flexible monthly billing"}
             </div>
 
             <div className="mt-4 flex items-baseline justify-center gap-1.5">
@@ -525,7 +516,7 @@ export function PricingModal({
               {loadingPlan === "monthly" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <span>{isAr ? "ابدأ شهريًا" : "Get Started"}</span>
+                <span>{isAr ? "اشترك شهريًا" : "Get Started — Monthly"}</span>
               )}
             </button>
 
@@ -540,12 +531,9 @@ export function PricingModal({
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات القلب واللغط القلبي (Heart Murmurs)" : "Full Heart Sounds & Murmurs"}</span>
+                <span>{isAr ? "أصوات القلب والـ Murmurs كاملة" : "Full Heart Sounds & Murmurs"}</span>
               </li>
-              <li className="flex items-start gap-2 opacity-45">
-                <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
-                <span className="line-through">{isAr ? "كود السفير المعتمد (Verified Ambassador)" : "Verified Ambassador Code"}</span>
-              </li>
+
             </ul>
           </div>
         </div>
@@ -576,39 +564,14 @@ export function PricingModal({
           >
             {isAr ? "تطبيق الكود" : "Apply"}
           </button>
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setShowRefTip((v) => !v)}
-              aria-label="Referral Code Info"
-              className={`flex h-8 w-8 items-center justify-center rounded-xl border font-black text-xs cursor-pointer ${
-                isLight
-                  ? "border-rose-300 bg-rose-50 text-[#9f1239] hover:bg-rose-100"
-                  : "border-rose-400/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
-              }`}
-            >
-              <AlertCircle className="h-4 w-4" />
-            </button>
-            {showRefTip && (
-              <div
-                className={`absolute bottom-full mb-2 ltr:right-0 rtl:left-0 z-50 w-72 rounded-2xl border p-3 text-start text-[11px] leading-relaxed shadow-2xl ${
-                  isLight
-                    ? "border-slate-200 bg-white text-slate-700"
-                    : "border-rose-400/35 bg-slate-950/98 text-slate-200"
-                }`}
-              >
-                <div className="font-extrabold text-rose-400 mb-1">
-                  {isAr ? "شروط كود الريفيرال (خصم 20%)" : "Referral Code Rules (20% Off)"}
-                </div>
-                <ul className="list-disc list-inside space-y-1">
-                  <li>{isAr ? "يجب أن يكون صاحب الكود مشتركًا نشطًا في باقة Pro السنوية (Verified Ambassador)." : "Code must belong to an active Pro Yearly Verified Ambassador."}</li>
-                  <li>{isAr ? "يُطبّق الخصم 20% على الباقة السنوية بعملة بلد المشتري (مصر EGP · دولي USD)." : "20% applies to Yearly Pro in the buyer's own geo currency (EGP in Egypt, USD globally)."}</li>
-                  <li>{isAr ? "كود واحد فقط لكل عملية دفع ولا يُسمح بالإحالة الذاتية." : "One code per checkout; self-referrals are automatically blocked."}</li>
-                </ul>
-              </div>
-            )}
-          </div>
         </form>}
+        {!isNativeAndroid && (
+          <p className={`mt-1.5 text-center text-[11px] ${mutedText}`}>
+            {isAr
+              ? "كود السفير المعتمد يمنحك خصم 20% فوريًا على الباقة السنوية (كود واحد فقط، بدون إحالة ذاتية)."
+              : "A Verified Ambassador code gives 20% off Yearly Pro immediately (one code per checkout, no self-referrals)."}
+          </p>
+        )}
 
         {statusMsg && (
           <div
@@ -637,20 +600,20 @@ export function PricingModal({
           </div>
         )}
 
-        {/* Trust Footer */}
-        <div className={`mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10.5px] ${mutedText}`}>
+        {/* Trust & Cancel-Anytime Footer (Platform-Specific) */}
+        <div className={`mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] ${mutedText}`}>
           <span className="inline-flex items-center gap-1">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
             <span>
               {isNativeAndroid
                 ? isAr
-                  ? "دفع واشتراك آمن عبر Google Play Billing"
-                  : "Secured via Google Play Billing"
+                  ? "إلغاء في أي وقت · دفع آمن عبر Google Play Billing"
+                  : "Cancel anytime · Secured via Google Play Billing"
                 : isEgp
                 ? isAr
-                  ? "دفع آمن عبر الويب (فيزا · ميزة · فوري · محافظ) و Google Play"
-                  : "Secured Web Checkout (Visa · Mastercard · Meeza · Fawry) & Google Play"
-                : "Secured International Web Checkout & Google Play"}
+                  ? "إلغاء في أي وقت قبل التجديد · دفع آمن عبر الويب (فيزا · ميزة · فوري · محافظ)"
+                  : "Cancel anytime before renewal · Secured Web Checkout (Visa · Mastercard · Meeza · Fawry)"
+                : "Cancel anytime before renewal · Secured International Web Checkout"}
             </span>
           </span>
           <span>•</span>

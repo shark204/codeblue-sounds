@@ -46,7 +46,6 @@ export default function PricingPage() {
               }}
               className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 font-extrabold border bg-[#3a1622]/95 text-[#f5dce1] border-[#8b3a4f]/65 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
             >
-              <Plus className="h-3.5 w-3.5 text-rose-500 stroke-[3] shrink-0" aria-hidden="true" />
               <span>Save 20% with Verified Ambassador Code</span>
             </span>
             <span
@@ -56,7 +55,6 @@ export default function PricingPage() {
               }}
               className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 font-extrabold border bg-[#3a1622]/95 text-[#f5dce1] border-[#8b3a4f]/65 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
             >
-              <Plus className="h-3.5 w-3.5 text-rose-500 stroke-[3] shrink-0" aria-hidden="true" />
               <span>20 Fine-Tuned Model ECGs / Day</span>
             </span>
             <span
@@ -110,12 +108,13 @@ export default function PricingPage() {
           <div className="relative flex flex-col rounded-2xl border-2 border-[#f43f5e]/85 bg-gradient-to-b from-[#1e1022] via-[#140e1f] to-[#0a0f1d] p-6 text-center shadow-[0_0_45px_rgba(225,29,72,0.28)] md:-my-3">
             <div className="mx-auto mb-2 inline-flex items-center gap-1 rounded-full bg-rose-500/20 border border-rose-400/45 px-3 py-0.5 text-[10px] font-black uppercase tracking-wider text-rose-200">
               <Crown className="h-3 w-3" />
-              <span>RECOMMENDED · الأكثر اختيارًا</span>
+              <span>RECOMMENDED</span>
             </div>
             <h2 className="text-lg font-extrabold text-white">Pro Yearly · سنوي</h2>
             <p className="text-xs text-rose-300 font-bold mt-1">20 Fine-Tuned Model ECGs / Day</p>
             <div className="mt-4 flex items-baseline justify-center gap-1.5">
               <span className="text-3xl font-black text-rose-300">1,249 EGP</span>
+              <span className="text-[11px] font-bold text-emerald-300">(Save 30% · ~104 EGP/mo)</span>
               <span className="text-xs text-slate-300">/ year</span>
             </div>
 
@@ -137,7 +136,7 @@ export default function PricingPage() {
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Full Heart Sounds &amp; Murmurs (أصوات القلب واللغط القلبي)</span>
+                <span>Full Heart Sounds &amp; Murmurs (أصوات القلب والـ Murmurs)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
