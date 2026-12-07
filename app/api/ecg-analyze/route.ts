@@ -1,0 +1,530 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSupabaseAdmin, verifyBearerUser } from "@/lib/supabaseAdmin";
+import { INITIAL_WIZARD_FEATURES, type WizardFeatures, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
+import type { CardMode } from "@/lib/ecgScopedCards";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const DENSENET_BACKEND_URL = (
+  process.env.ECG_BACKEND_URL ||
+  process.env.NEXT_PUBLIC_ECG_BACKEND_URL ||
+  "https://mohama2468d--codeblue-ecg-ai-fastapi-app.modal.run"
+).replace(/\/+$/, "");
+
+const MAX_FILE_BYTES = Math.floor(4.2 * 1024 * 1024); // 4.2 MB (Vercel 4.5 MB ceiling)
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQ = 6;
+
+const ALLOWED_MIME = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+]);
+
+const burstHits = new Map<string, number[]>();
+
+function checkBurstLimit(key: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const prev = (burstHits.get(key) || []).filter((t) => now - t < RATE_WINDOW_MS);
+  if (prev.length >= RATE_MAX_REQ) {
+    const oldest = prev[0] || now;
+    const retryAfterSec = Math.max(1, Math.ceil((RATE_WINDOW_MS - (now - oldest)) / 1000));
+    burstHits.set(key, prev);
+    return { allowed: false, retryAfterSec };
+  }
+  prev.push(now);
+  burstHits.set(key, prev);
+  if (burstHits.size > 2000) {
+    for (const [k, arr] of burstHits.entries()) {
+      if (arr.every((t) => now - t >= RATE_WINDOW_MS)) burstHits.delete(k);
+    }
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function hasValidMagicBytes(buf: Uint8Array): boolean {
+  if (buf.length < 4) return false;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true;
+  if (buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) return true;
+  if (
+    buf.length >= 12 &&
+    buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
+    buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Parse optional clinical cards from FormData (`cards` JSON object, JSON array, or comma-separated tokens). */
+function parseCardsFromForm(raw: FormDataEntryValue | null): { cards: Partial<WizardFeatures>; ignored: string[] } {
+  if (!raw || typeof raw !== "string" || !raw.trim()) return { cards: {}, ignored: [] };
+  const trimmed = raw.trim();
+  const out: Partial<WizardFeatures> = {};
+  const ignored: string[] = [];
+
+  const applyToken = (tok: string) => {
+    const t = tok.trim().toLowerCase().replace(/[\s-]+/g, "_");
+    if (!t || t === "asymptomatic" || t === "none" || t === "routine") return;
+    if (["chest_pain", "acute_chest_pain", "chest_pain_or_shock", "angina"].includes(t)) out.chest_pain_or_shock = true;
+    else if (["hypotension", "shock", "low_bp", "bp_low"].includes(t)) { out.bp_status = "low"; out.hemodynamic_unstable = true; }
+    else if (["unstable", "hemodynamic_unstable"].includes(t)) out.hemodynamic_unstable = true;
+    else if (["htn", "hypertension", "high_bp", "bp_high"].includes(t)) out.bp_status = "high";
+    else if (["syncope", "family_scd", "syncope_or_family_scd"].includes(t)) out.syncope_or_family_scd = true;
+    else if (["pleuritic", "positional", "dyspnea", "dehydration", "bleeding", "pleuritic_or_dehydration_or_bleed"].includes(t)) out.pleuritic_or_dehydration_or_bleed = true;
+    else if (["athlete", "is_competitive_athlete", "competitive_athlete"].includes(t)) out.is_competitive_athlete = true;
+    else if (["nocturnal", "asymptomatic_nocturnal", "sleep"].includes(t)) out.asymptomatic_nocturnal = true;
+    else if (["fever", "temp_fever"].includes(t)) out.temp_status = "fever";
+    else if (["hypothermia", "cold"].includes(t)) out.temp_status = "hypothermia";
+    else if (["drugs", "cocaine", "sodium_blocker", "fever_or_cocaine_or_sodium_blocker"].includes(t)) out.fever_or_cocaine_or_sodium_blocker = true;
+    else if (["hypoxia", "low_spo2", "spo2_low"].includes(t)) out.spo2_status = "low";
+    else if (["hyperglycemia", "dka", "high_glucose", "glucose_high"].includes(t)) { out.glucose_status = "high"; out.dka_ckd_or_high_k = true; }
+    else if (["pulse", "pulseless", "no_pulse", "pulse_absent"].includes(t)) out.pulse_absent = true;
+    else if (["palpitations", "palpitation"].includes(t)) out.palpitations = true;
+    else if (["pain_free", "pain_free_window"].includes(t)) out.pain_free_window = true;
+    else if (t === "male" || t === "m") out.sex = "male";
+    else if (t === "female" || t === "f") out.sex = "female";
+    else if (t === "sex_unknown" || t === "unknown_sex") out.sex = "unknown";
+    else if (t === "age_paed" || t === "paed") { out.age_band = "age_paed"; out.age = out.age ?? 8; }
+    else if (t === "age_adolescent" || t === "adolescent") { out.age_band = "age_adolescent"; out.age = out.age ?? 15; }
+    else if (t === "age_18_39") { out.age_band = "age_18_39"; out.age = out.age ?? 28; }
+    else if (t === "age_40_64") { out.age_band = "age_40_64"; out.age = out.age ?? 50; }
+    else if (t === "age_65_plus") { out.age_band = "age_65_plus"; out.age = out.age ?? 72; }
+    else ignored.push(tok.trim());
+  };
+
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) if (typeof item === "string") applyToken(item);
+      return { cards: out, ignored };
+    }
+    if (parsed && typeof parsed === "object") {
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        if (k === "age" && typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 120) {
+          out.age = Math.round(v);
+        } else if (k === "sex" && typeof v === "string") {
+          const sv = v.trim().toLowerCase();
+          if (sv === "male" || sv === "m") out.sex = "male";
+          else if (sv === "female" || sv === "f") out.sex = "female";
+          else if (sv === "unknown") out.sex = "unknown";
+          else ignored.push(`${k}:${v}`);
+        } else if (k in INITIAL_WIZARD_FEATURES) {
+          (out as Record<string, unknown>)[k] = v;
+        } else if (v === true) {
+          applyToken(k);
+        } else if (v !== false && v !== null && v !== undefined) {
+          ignored.push(k);
+        }
+      }
+      return { cards: out, ignored };
+    }
+  } catch {
+    for (const part of trimmed.split(",")) applyToken(part);
+  }
+  return { cards: out, ignored };
+}
+
+function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: Partial<WizardFeatures>, cardMode: CardMode) {
+  if (modalData.invalid_ecg_image || modalData.layout_mode === "single_lead") return null;
+  const isCjkHeader = modalData.header_script === "cjk";
+  const ocr = (isCjkHeader ? {} : (modalData.measurements || {})) as Record<string, number | null | undefined>;
+  const eff = (modalData.effective_measurements || {}) as Record<string, unknown>;
+  const aiIv = (modalData.ai_intervals || {}) as Record<string, number | null | undefined>;
+  const pickNum = (k: string): number | null => {
+    const vOcr = ocr[k];
+    if (typeof vOcr === "number" && Number.isFinite(vOcr)) return vOcr;
+    const vEff = eff[k];
+    if (typeof vEff === "number" && Number.isFinite(vEff)) return vEff;
+    const vAi = aiIv[k];
+    return typeof vAi === "number" && Number.isFinite(vAi) ? vAi : null;
+  };
+  const pickProv = (k: string): { source: "device_ocr" | "pixel_estimate" } | undefined => {
+    if (typeof ocr[k] === "number" && Number.isFinite(ocr[k] as number)) return { source: "device_ocr" };
+    if (pickNum(k) !== null) return { source: "pixel_estimate" };
+    return undefined;
+  };
+
+  const stMap = modalData.st_elevation_mm && typeof modalData.st_elevation_mm === "object"
+    ? (modalData.st_elevation_mm as Record<string, number>)
+    : {};
+  const stDep = Array.isArray(modalData.st_depression_leads) ? (modalData.st_depression_leads as string[]) : [];
+  const twi = Array.isArray(modalData.t_wave_inversion_leads) ? (modalData.t_wave_inversion_leads as string[]) : [];
+  const hasStModel = Boolean(modalData.st_measurable) && (Object.keys(stMap).length > 0 || stDep.length > 0 || twi.length > 0);
+  const aiList = Array.isArray(modalData.ai_diagnoses)
+    ? (modalData.ai_diagnoses as { label: string; code: string | null; prob: number; uncertainty?: number }[])
+    : [];
+
+  const demo = (modalData.demographics || {}) as { age?: number | null; age_band?: WizardFeatures["age_band"]; sex?: "male" | "female" | "unknown" | null };
+  const effAge = cards.age ?? demo.age ?? null;
+  const effBand: WizardFeatures["age_band"] =
+    cards.age_band ??
+    (effAge != null
+      ? effAge < 13 ? "age_paed" : effAge <= 17 ? "age_adolescent" : effAge <= 39 ? "age_18_39" : effAge <= 64 ? "age_40_64" : "age_65_plus"
+      : demo.age_band ?? null);
+  const effSex: WizardFeatures["sex"] = cards.sex ?? demo.sex ?? "unknown";
+  // Strict same-source QT/HR rule: NEVER mix printed_header OR grid HR with model_fallback QT in Bazett!
+  const effSources = (eff.sources || {}) as Record<string, string | null | undefined>;
+  const hrSource = isCjkHeader ? null : (effSources.hr_bpm ?? (typeof ocr.hr_bpm === "number" ? "printed_header" : "model_fallback"));
+  const qtSource = isCjkHeader ? null : (effSources.qt_ms ?? (typeof ocr.qt_ms === "number" ? "printed_header" : "model_fallback"));
+  const sameSourceQtHr = !isCjkHeader && hrSource === qtSource && qtSource !== null;
+  const safeQtMs = sameSourceQtHr ? pickNum("qt_ms") : null;
+  const features: WizardFeatures = {
+    ...INITIAL_WIZARD_FEATURES,
+    age: effAge,
+    age_band: effBand,
+    sex: effSex,
+    ...cards,
+    paper_speed_mm_s: modalData.detected_speed_mm_s === 50 ? 50 : 25,
+    gain_mm_mv: modalData.detected_gain_mm_mv === 5 ? 5 : 10,
+    hr_bpm: pickNum("hr_bpm"),
+    pr_ms: pickNum("pr_ms"),
+    qrs_ms: pickNum("qrs_ms"),
+    qt_ms: safeQtMs,
+    axis_deg: pickNum("axis_deg"),
+    st_measurable: typeof modalData.st_measurable === "boolean" ? modalData.st_measurable : undefined,
+    ...(hasStModel ? { st_elevation_mm: stMap, st_elevation_leads: Object.keys(stMap), st_depression_leads: stDep, t_wave_inversion_leads: twi, st_provenance: "ai_model" as const } : {}),
+    measurement_provenance: {
+      hr_bpm: pickProv("hr_bpm"),
+      pr_ms: pickProv("pr_ms"),
+      qrs_ms: pickProv("qrs_ms"),
+      qt_ms: safeQtMs !== null ? pickProv("qt_ms") : undefined,
+      axis_deg: pickProv("axis_deg"),
+    },
+    ai_predictions: aiList,
+    lead_reversal_alert: Boolean(modalData.lead_reversal_alert),
+    lead_reversal_prob: typeof modalData.lead_reversal_prob === "number" ? modalData.lead_reversal_prob : 0,
+  };
+
+  try {
+    const res = runHybridEcgDiagnosis(features, { cardMode });
+    const rm = res.rulesResult.measurements;
+    const isPaed = effBand === "age_paed" || (effAge != null && effAge < 13);
+    const isAdol = effBand === "age_adolescent" || (effAge != null && effAge >= 13 && effAge <= 17);
+    const upperUsed = isPaed ? 460 : (effSex === "male" ? (isAdol ? 455 : 450) : 460);
+    return {
+      cardMode: res.cardMode ?? cardMode,
+      finalUrgency: res.finalUrgency,
+      rules_qtc: {
+        primary_ms: rm.qtc_primary_ms ?? null,
+        formula: rm.qtc_primary_formula ?? null,
+        wide_qrs_adjusted: Boolean(rm.qrs_ms != null && rm.qrs_ms >= 120 && rm.qt_ms != null),
+        qt_ms_in: rm.qt_ms ?? null,
+        hr_bpm_in: rm.hr_bpm ?? null,
+        qrs_ms_in: rm.qrs_ms ?? null,
+        qt_hr_same_source: sameSourceQtHr,
+        threshold_upper_ms: upperUsed,
+      },
+      primaryFindings: res.primaryFindings.map((f) => ({
+        code: f.code,
+        urgency: f.urgency,
+        name_en: f.name_en,
+        name_ar: f.name_ar,
+        cardWarningEn: (f as { cardWarningEn?: string | null }).cardWarningEn ?? null,
+        cardWarningAr: (f as { cardWarningAr?: string | null }).cardWarningAr ?? null,
+        isPlainNote: Boolean((f as { isPlainNote?: boolean }).isPlainNote),
+        isDemoted: Boolean(f.isDemoted),
+      })),
+      standaloneWarnings: res.standaloneWarnings ?? [],
+    };
+  } catch (err) {
+    console.error("Server hybrid diagnosis error:", err);
+    return null;
+  }
+}
+
+async function callModalWithRetry(
+  fileBytes: ArrayBuffer,
+  fileName: string,
+  fileType: string,
+  layoutHint: string | null
+): Promise<{ resp: Response; attempts: number }> {
+  const timeouts = [26_000, 22_000];
+  let lastErr: unknown = null;
+
+  for (let i = 0; i < timeouts.length; i++) {
+    try {
+      const outForm = new FormData();
+      const blob = new Blob([fileBytes], { type: fileType || "image/png" });
+      outForm.append("file", blob, fileName);
+      if (layoutHint) outForm.append("layout_hint", layoutHint);
+
+      const resp = await fetch(`${DENSENET_BACKEND_URL}/analyze-ecg`, {
+        method: "POST",
+        body: outForm,
+        signal: AbortSignal.timeout(timeouts[i]),
+      });
+
+      if (resp.ok || (resp.status >= 400 && resp.status < 500)) {
+        return { resp, attempts: i + 1 };
+      }
+      if (i === 0 && (resp.status === 502 || resp.status === 503 || resp.status === 504)) {
+        await new Promise((r) => setTimeout(r, 1400));
+        continue;
+      }
+      return { resp, attempts: i + 1 };
+    } catch (err) {
+      lastErr = err;
+      if (i === 0) {
+        await new Promise((r) => setTimeout(r, 1400));
+        continue;
+      }
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("Modal backend timeout");
+}
+
+async function refundDailyQuotaOnce(
+  admin: ReturnType<typeof getSupabaseAdmin>,
+  userId: string,
+  usageDateUtc: string,
+  state: { refunded: boolean }
+) {
+  if (!admin || state.refunded) return;
+  state.refunded = true;
+  try {
+    const { data: rowsUpdated, error: rpcErr } = await admin.rpc("refund_daily_usage", {
+      p_user_id: userId,
+      p_feature: "ecg",
+      p_usage_date: usageDateUtc,
+    });
+    if (!rpcErr) {
+      if (Number(rowsUpdated ?? 0) === 0) {
+        console.warn(JSON.stringify({ event: "ecg_quota_refund_noop", user: userId.slice(0, 8), usageDateUtc }));
+      }
+      return;
+    }
+    const { data } = await admin
+      .from("ai_usage_daily")
+      .select("usage_count")
+      .eq("user_id", userId)
+      .eq("feature", "ecg")
+      .eq("usage_date", usageDateUtc)
+      .maybeSingle();
+    if (data && Number(data.usage_count) > 0) {
+      await admin
+        .from("ai_usage_daily")
+        .update({ usage_count: Math.max(0, Number(data.usage_count) - 1) })
+        .eq("user_id", userId)
+        .eq("feature", "ecg")
+        .eq("usage_date", usageDateUtc);
+    }
+  } catch (e) {
+    console.error(JSON.stringify({ event: "ecg_quota_refund_err", user: userId.slice(0, 8), msg: e instanceof Error ? e.message : "err" }));
+  }
+}
+
+export async function POST(req: NextRequest) {
+  const startedAt = Date.now();
+  let quotaConsumedForUser: string | null = null;
+  const usageDateUtc = new Date().toISOString().slice(0, 10);
+  const refundState = { refunded: false };
+  try {
+    const authUser = await verifyBearerUser(req.headers.get("authorization"));
+    if (!authUser) {
+      return NextResponse.json(
+        {
+          ok: false,
+          auth_required: true,
+          error: "Please sign in to analyze ECG images.",
+          error_ar: "يرجى تسجيل الدخول أولاً لتحليل صور رسم القلب.",
+        },
+        { status: 401 }
+      );
+    }
+
+    if (!authUser.isAdmin) {
+      const rate = checkBurstLimit(authUser.id);
+      if (!rate.allowed) {
+        return NextResponse.json(
+          {
+            ok: false,
+            rate_limited: true,
+            error: `Too many requests. Please wait ${rate.retryAfterSec}s before analyzing another ECG.`,
+            error_ar: `طلبات متكررة سريعة. يرجى الانتظار ${rate.retryAfterSec} ثانية قبل التحليل التالي.`,
+          },
+          { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } }
+        );
+      }
+    }
+
+    const form = await req.formData();
+    const file = form.get("file");
+    if (!file || !(file instanceof Blob)) {
+      return NextResponse.json({ ok: false, error: "Missing ECG image or PDF file." }, { status: 400 });
+    }
+
+    if (file.size === 0 || file.size > MAX_FILE_BYTES) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "File exceeds 4 MB. If uploading a large PDF, please take a screenshot or photo of the ECG and upload it as an image.",
+          error_ar: "حجم الملف أكبر من 4 ميجابايت. إذا كان ملف PDF كبيرًا، يرجى أخذ لقطة شاشة (Screenshot) أو تصوير الورقة ورفعها كصورة.",
+        },
+        { status: 413 }
+      );
+    }
+
+    const fileName = (file as File).name || "ecg.png";
+    const declaredType = (file.type || "").toLowerCase();
+    const fileBuf = await file.arrayBuffer();
+    const headerBytes = new Uint8Array(fileBuf.slice(0, 16));
+
+    if ((declaredType && !ALLOWED_MIME.has(declaredType)) || !hasValidMagicBytes(headerBytes)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Unsupported format (HEIC is not supported). Please upload a JPG, PNG, WebP image, or PDF.",
+          error_ar: "صيغة الملف غير مدعومة (صيغة HEIC غير مدعومة مباشرة). يرجى رفع صورة JPG أو PNG أو WebP أو ملف PDF.",
+        },
+        { status: 415 }
+      );
+    }
+
+    const admin = getSupabaseAdmin();
+    let quotaInfo: { is_pro: boolean; daily_limit: number; used: number; remaining: number } | null = null;
+
+    if (admin && !authUser.isAdmin) {
+      const { data: rpcData, error: rpcErr } = await admin.rpc("check_and_increment_usage", {
+        p_user_id: authUser.id,
+        p_feature: "ecg",
+        p_free_limit: 1,
+        p_pro_limit: 20,
+      });
+
+      if (rpcErr) {
+        console.error(JSON.stringify({ event: "ecg_quota_rpc_error", user: authUser.id.slice(0, 8), msg: rpcErr.message }));
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "Unable to verify daily subscription quota. Please try again.",
+            error_ar: "تعذر التحقق من رصيدك اليومي مؤقتًا. يرجى المحاولة مجددًا.",
+          },
+          { status: 503 }
+        );
+      }
+
+      if (rpcData) {
+        quotaInfo = {
+          is_pro: Boolean(rpcData.is_pro),
+          daily_limit: Number(rpcData.daily_limit ?? 1),
+          used: Number(rpcData.used ?? 0),
+          remaining: Number(rpcData.remaining ?? 0),
+        };
+        if (rpcData.allowed) quotaConsumedForUser = authUser.id;
+        if (!rpcData.allowed) {
+          return NextResponse.json(
+            {
+              ok: false,
+              quota_exceeded: true,
+              quota: quotaInfo,
+              error: rpcData.is_pro
+                ? "Daily Pro limit reached (20 analyses/day). Resets at midnight UTC."
+                : "Daily free limit reached (1 ECG analysis/day). Upgrade to Pro for 20 analyses/day.",
+              error_ar: rpcData.is_pro
+                ? "وصلت للحد اليومي لباقة Pro (20 تحليلًا يوميًا). يتجدد تلقائيًا غدًا."
+                : "انتهى التحليل المجاني اليومي (تحليل واحد يوميًا). اشترك في Pro للحصول على 20 تحليلًا يوميًا.",
+            },
+            { status: 429 }
+          );
+        }
+      }
+    }
+
+    const layoutHintRaw = form.get("layout_hint");
+    const layoutHint = typeof layoutHintRaw === "string" && layoutHintRaw ? layoutHintRaw : null;
+    const cardMode: CardMode = req.nextUrl.searchParams.get("cards") === "legacy" ? "legacy" : "scoped";
+    const { cards: cardsParsed, ignored: ignoredCardTokens } = parseCardsFromForm(form.get("cards"));
+
+    const { resp, attempts } = await callModalWithRetry(fileBuf, fileName, declaredType, layoutHint);
+    const elapsedMs = Date.now() - startedAt;
+
+    if (!resp.ok) {
+      if (quotaConsumedForUser) await refundDailyQuotaOnce(admin, quotaConsumedForUser, usageDateUtc, refundState);
+      const errTxt = (await resp.text()).slice(0, 240);
+      console.error(
+        JSON.stringify({ event: "ecg_modal_error", user: authUser.id.slice(0, 8), status: resp.status, attempts, ms: elapsedMs })
+      );
+      return NextResponse.json(
+        {
+          ok: false,
+          error: resp.status === 402 || resp.status === 429 || resp.status === 503
+            ? "AI service is temporarily busy. Please try again shortly."
+            : `AI engine temporary error (${resp.status}). Please retry in a few seconds.`,
+          error_ar: resp.status === 402 || resp.status === 429 || resp.status === 503
+            ? "الخدمة تشهد ضغطًا مؤقتًا الآن. يرجى المحاولة بعد قليل."
+            : `حدث خطأ مؤقت في محرك الذكاء الاصطناعي (${resp.status}). أعد المحاولة خلال ثوانٍ.`,
+          detail: errTxt,
+        },
+        { status: 502 }
+      );
+    }
+
+    const data = await resp.json();
+    if (quotaInfo) data.quota = quotaInfo;
+    data.card_mode = cardMode;
+    data.cards_received = cardsParsed;
+    data.ignored_card_tokens = ignoredCardTokens;
+    const hdrDemo = (data.demographics || {}) as { age?: number | null; age_band?: string | null; sex?: string | null; sources?: Record<string, string | null> };
+    const winAge = cardsParsed.age ?? hdrDemo.age ?? null;
+    const winBand = cardsParsed.age_band ?? (winAge != null ? (winAge < 13 ? "age_paed" : winAge <= 17 ? "age_adolescent" : winAge <= 39 ? "age_18_39" : winAge <= 64 ? "age_40_64" : "age_65_plus") : hdrDemo.age_band ?? null);
+    const winSex = cardsParsed.sex ?? (hdrDemo.sex === "male" || hdrDemo.sex === "female" ? hdrDemo.sex : "unknown");
+    data.demographics = {
+      age: winAge,
+      age_band: winBand,
+      sex: winSex,
+      sources: {
+        age: (cardsParsed.age != null || cardsParsed.age_band != null) ? "card" : (hdrDemo.age != null ? "printed_header" : null),
+        sex: cardsParsed.sex != null ? "card" : ((hdrDemo.sex === "male" || hdrDemo.sex === "female") ? "printed_header" : null),
+      },
+    };
+    const serverHybrid = buildServerHybridDiagnosis(data, cardsParsed, cardMode);
+    if (serverHybrid) {
+      data.hybrid_diagnosis = serverHybrid;
+      const stUninterpCodes = new Set(["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN", "RBBB", "DEXTROCARDIA_LEAD_REVERSAL"]);
+      const stUninterpHit = serverHybrid.primaryFindings?.find((f) => stUninterpCodes.has(f.code));
+      if (stUninterpHit) {
+        data.st_measurable = false;
+        data.st_uninterpretable_reason = stUninterpHit.code;
+      }
+    }
+
+    console.info(
+      JSON.stringify({
+        event: "ecg_analyze_ok",
+        user: authUser.id.slice(0, 8),
+        is_pro: quotaInfo?.is_pro ?? authUser.isAdmin,
+        card_mode: cardMode,
+        cards_count: Object.keys(cardsParsed).length,
+        attempts,
+        bytes: file.size,
+        ms: elapsedMs,
+      })
+    );
+    return NextResponse.json(data);
+  } catch (err) {
+    if (quotaConsumedForUser) await refundDailyQuotaOnce(getSupabaseAdmin(), quotaConsumedForUser, usageDateUtc, refundState);
+    const elapsedMs = Date.now() - startedAt;
+    const isTimeout = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+    console.error(JSON.stringify({ event: "ecg_analyze_exception", isTimeout, ms: elapsedMs, msg: err instanceof Error ? err.message : "unknown" }));
+    return NextResponse.json(
+      {
+        ok: false,
+        timeout: isTimeout,
+        error: isTimeout
+          ? "AI engine is warming up (cold start). Please tap Analyze again."
+          : err instanceof Error
+          ? err.message
+          : "Failed to reach ECG AI backend.",
+        error_ar: isTimeout
+          ? "محرك الذكاء الاصطناعي كان في وضع السكون ويجري تشغيله الآن — أعد المحاولة خلال ثوانٍ."
+          : "تعذر الاتصال بمحرك تحليل رسم القلب حاليًا. حاول مرة أخرى.",
+      },
+      { status: isTimeout ? 504 : 502 }
+    );
+  }
+}
