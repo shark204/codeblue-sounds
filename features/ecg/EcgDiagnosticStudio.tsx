@@ -374,7 +374,8 @@ export function EcgDiagnosticStudio() {
   };
   const hybridResult = useMemo(() => {
     if (!showResults || layoutMode === "single_lead") return null;
-    try { return runHybridEcgDiagnosis(features); } catch (err) { console.error("Hybrid ECG diagnosis error:", err); return null; }
+    const cm = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("cards") === "legacy" ? "legacy" : "scoped";
+    try { return runHybridEcgDiagnosis(features, { cardMode: cm }); } catch (err) { console.error("Hybrid ECG diagnosis error:", err); return null; }
   }, [showResults, features, layoutMode]);
   const cardCls = isLight
     ? "cb-glass-card text-slate-900"

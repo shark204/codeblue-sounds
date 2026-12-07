@@ -267,14 +267,37 @@ export function EcgResultsPanel({
             </div>
           )}
 
-          {(leadReversalAlert || leadReversalProb >= 0.45) && (
+          {leadReversalAlert && (
             <div className={`rounded-xl border px-3.5 py-2.5 text-xs font-extrabold flex items-start gap-2 ${isLight ? "bg-amber-100 border-amber-500 text-amber-950" : "bg-amber-950/60 border-amber-400/70 text-amber-100"}`}>
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
               <span>
                 {isAr
-                  ? `⚠️ اشتباه عكس أقطاب الأطراف (ثقة ${Math.round(leadReversalProb * 100)}%) — تأكد من تركيب أقطاب RA / LA / LL قبل اعتماد التشخيص.`
-                  : `⚠️ Possible limb lead reversal (${Math.round(leadReversalProb * 100)}% confidence) — confirm RA/LA/LL placement before acting.`}
+                  ? `⚠️ اشتباه عكس أقطاب الأطراف (سكور كاشف الأقطاب ${Math.round(leadReversalProb * 100)}%) — تأكد من تركيب أقطاب RA / LA / LL قبل اعتماد التشخيص.`
+                  : `⚠️ Possible limb lead reversal (Reversal Detector Score ${Math.round(leadReversalProb * 100)}%) — confirm RA/LA/LL placement before acting.`}
               </span>
+            </div>
+          )}
+
+          {/* Scoped Card Action Warning Line (plain line on NSR+symptoms, action line on escalated findings) */}
+          {primary && ((primary as { cardWarningEn?: string | null }).cardWarningEn || (primary as { cardWarningAr?: string | null }).cardWarningAr) && (
+            (primary as { isPlainNote?: boolean }).isPlainNote ? (
+              <p className={`text-xs leading-relaxed ${isLight ? "text-slate-700" : "text-slate-200"}`}>
+                {isAr ? (primary as { cardWarningAr?: string | null }).cardWarningAr : (primary as { cardWarningEn?: string | null }).cardWarningEn}
+              </p>
+            ) : (
+              <div className={`rounded-xl border px-3.5 py-2 text-xs font-semibold ${isLight ? "bg-amber-50 border-amber-300 text-amber-950" : "bg-amber-950/40 border-amber-400/40 text-amber-100"}`}>
+                {isAr ? (primary as { cardWarningAr?: string | null }).cardWarningAr : (primary as { cardWarningEn?: string | null }).cardWarningEn}
+              </div>
+            )
+          )}
+
+          {result.standaloneWarnings && result.standaloneWarnings.length > 0 && (
+            <div className="space-y-1">
+              {result.standaloneWarnings.map((sw) => (
+                <p key={sw.code} className={`text-xs leading-relaxed ${isLight ? "text-slate-700" : "text-slate-200"}`}>
+                  • {isAr ? sw.text_ar : sw.text_en}
+                </p>
+              ))}
             </div>
           )}
 

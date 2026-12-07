@@ -1,4 +1,5 @@
 import { mergeCompositeFindings } from "@/lib/ecgCompositeRules";
+import { applyContext, collectStandaloneCardWarnings, CONTEXT_ONLY_CODES, type CardMode, type StandaloneCardWarning } from "@/lib/ecgScopedCards";
 import rawCasesKb from "@/ecg_engine/ecg_cases_kb_v2.json";
 import {
   ECGInput,
@@ -206,6 +207,8 @@ export interface HybridDiagnosisResult {
   aggregatedPitfalls: (CasePitfall & { from_diagnosis: string })[];
   lookAlikeWarnings: { code: string; label_en: string; label_ar: string }[];
   sourceConflict?: SourceConflictWarning | null;
+  cardMode?: CardMode;
+  standaloneWarnings?: StandaloneCardWarning[];
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -586,7 +589,8 @@ function buildConditionalChecks(f: WizardFeatures, activePrimaryCodes: Set<strin
  * Full Hybrid Diagnostic Fusion:
  * Combines deterministic ecgRules.ts + ecg_cases_kb_v2.json Case-Based Reasoning + Context Overrides.
  */
-export function runHybridEcgDiagnosis(f: WizardFeatures): HybridDiagnosisResult {
+export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: CardMode }): HybridDiagnosisResult {
+  const cardMode: CardMode = options?.cardMode === "legacy" ? "legacy" : "scoped";
   const ecgInput = buildEcgInputFromWizard(f);
   const rulesResult = interpretECG(ecgInput);
   const matchedCases = matchCases(f, 3);
@@ -823,8 +827,11 @@ export function runHybridEcgDiagnosis(f: WizardFeatures): HybridDiagnosisResult 
   const candidates: FusionCandidate[] = [];
   const ctxAvailability = computeContextAvailability(f);
 
-  // Stream A: Patient Vitals & Clinical Context Adjustments
-  for (const adj of adjustments) {
+  // Stream A: Patient Vitals & Clinical Context Adjustments (legacy mode only; scoped mode applies cards strictly post-ECG via applyContext)
+  const streamAAdjustments = cardMode === "legacy"
+    ? adjustments
+    : adjustments.filter((a) => a.code === "BIFASCICULAR_BLOCK" || a.code === "TRIFASCICULAR_BLOCK_PATTERN");
+  for (const adj of streamAAdjustments) {
     const urgMeta = URGENCY_LABELS[adj.urgency]; const ctxStrength = adj.urgency === "CRITICAL" ? 0.85 : adj.urgency === "URGENT" ? 0.72 : 0.65;
     candidates.push({
       code: adj.code,
@@ -1090,6 +1097,20 @@ export function runHybridEcgDiagnosis(f: WizardFeatures): HybridDiagnosisResult 
     if (uDiff !== 0) return uDiff;
     return (b.rankScore ?? 0) - (a.rankScore ?? 0);
   });
+  let scopedStandaloneWarnings: StandaloneCardWarning[] = [];
+  if (cardMode === "scoped") {
+    rankedActive = rankedActive.filter((x) => !CONTEXT_ONLY_CODES.has(x.code));
+    rankedActive = applyContext(rankedActive, f);
+    rankedActive = [...rankedActive].sort((a, b) => {
+      const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
+      if (uDiff !== 0) return uDiff;
+      return (b.rankScore ?? 0) - (a.rankScore ?? 0);
+    });
+    scopedStandaloneWarnings = collectStandaloneCardWarnings(
+      f,
+      rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code)
+    );
+  }
   const finalFindings = [...rankedActive, ...demotedMerged];
   const topActive = rankedActive[0] ?? finalFindings[0];
   const computedFinalUrgency: UrgencyLevel = topActive ? topActive.urgency : "NORMAL";
@@ -1125,5 +1146,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures): HybridDiagnosisResult 
     aggregatedPitfalls: aggregatedPitfalls.slice(0, 5),
     lookAlikeWarnings,
     sourceConflict,
+    cardMode,
+    standaloneWarnings: scopedStandaloneWarnings,
   };
 }

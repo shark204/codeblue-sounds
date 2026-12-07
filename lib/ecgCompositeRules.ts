@@ -234,20 +234,15 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
     );
   }
 
-  // 7. DEXTROCARDIA_LEAD_REVERSAL
-  const extremeAxis = inp.axisDeg !== null && (inp.axisDeg <= -90 || inp.axisDeg >= 150);
-  if (inp.leadReversalDetected || extremeAxis) {
+  // 7. DEXTROCARDIA_LEAD_REVERSAL — trigger ONLY from dedicated lead-reversal detector (NEVER from extreme axis, which can be real VT/RVH)
+  if (inp.leadReversalDetected) {
     out.push(
       fromLib(
         "DEXTROCARDIA_LEAD_REVERSAL",
         "ABNORMAL",
         "co_existing",
-        "Suspected Limb Lead Reversal (LA–RA Swap) vs Dextrocardia",
-        "⚠️ اشتباه خطأ في تركيب أقطاب الـ ECG (عكس اليدين) أو انعكاس موضع القلب — راجع الأقطاب وأعد التخطيط",
-        {
-          extraExpEn: extremeAxis ? `Extreme axis (${inp.axisDeg}°)${hdrTag(src, false)}.` : undefined,
-          extraExpAr: extremeAxis ? `محور قلبي متطرف (${inp.axisDeg}°)${hdrTag(src, true)}.` : undefined,
-        }
+        "Suspected Limb Lead Reversal vs Dextrocardia",
+        "⚠️ اشتباه خطأ في تركيب أقطاب الـ ECG أو انعكاس موضع القلب — راجع الأقطاب وأعد التخطيط"
       )
     );
   }
