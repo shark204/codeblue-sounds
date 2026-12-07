@@ -614,6 +614,11 @@ export function EcgResultsPanel({
             </div>
           ))}
         </div>
+        {result.standaloneWarnings?.filter((w) => w.code === "AI_QTC_ALERT_SUPPRESSED").map((w) => (
+          <p key={w.code} className="text-[11px] px-2 py-1.5 rounded-lg bg-sky-500/10 border border-sky-400/30 text-sky-200 font-semibold">
+            ℹ️ {isAr ? w.text_ar : w.text_en}
+          </p>
+        ))}
         {measurementSource === "device_ocr" && (m.pr_ms != null || m.qrs_ms != null || m.qt_ms != null) && (
           <p className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
             {isAr

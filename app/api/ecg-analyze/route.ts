@@ -176,6 +176,9 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
   const hdrHrForCheck = typeof ocr.hr_bpm === "number" && Number.isFinite(ocr.hr_bpm) ? ocr.hr_bpm : null;
   const aiHrMismatch = qtcSource === "ai_intervals" && hdrHrForCheck != null && qtcHrMs != null && Math.abs(qtcHrMs - hdrHrForCheck) > 15;
   const aiWideQrsSuppressed = qtcSource === "ai_intervals" && qtcQrsMs != null && qtcQrsMs >= 120;
+  const aiSuppressedReason = aiWideQrsSuppressed
+    ? `QRS ${Math.round(qtcQrsMs!)} ms >= 120`
+    : (aiHrMismatch ? `HR diff ${Math.round(Math.abs(qtcHrMs! - hdrHrForCheck!))} bpm vs header` : null);
   const safeQtMs = hasPrintedQtHr ? (ocr.qt_ms as number) : (hasAiQtHr ? (aiIv.qt_ms as number) : null);
   const qtcHrMs = hasPrintedQtHr ? (ocr.hr_bpm as number) : (hasAiQtHr ? (aiIv.hr_bpm as number) : null);
   const qtcQrsMs = hasPrintedQtHr
@@ -197,6 +200,7 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     qtc_qrs_ms: qtcQrsMs,
     qtc_source: qtcSource,
     qtc_ai_unreliable: aiHrMismatch || aiWideQrsSuppressed,
+    qtc_ai_suppressed_reason: aiSuppressedReason,
     axis_deg: pickNum("axis_deg"),
     st_measurable: typeof modalData.st_measurable === "boolean" ? modalData.st_measurable : undefined,
     ...(hasStModel ? { st_elevation_mm: stMap, st_elevation_leads: Object.keys(stMap), st_depression_leads: stDep, t_wave_inversion_leads: twi, st_provenance: "ai_model" as const } : {}),
@@ -230,6 +234,7 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
         qrs_ms_in: qtcQrsMs ?? rm.qrs_ms ?? null,
         source: qtcSource,
         ai_alert_suppressed: Boolean(aiHrMismatch || aiWideQrsSuppressed),
+        ai_alert_suppressed_reason: aiSuppressedReason,
         qt_hr_same_source: sameSourceQtHr,
         threshold_upper_ms: qtcSource === "ai_intervals" ? Math.max(upperUsed, 480) : upperUsed,
       },

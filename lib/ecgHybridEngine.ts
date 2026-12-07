@@ -93,6 +93,7 @@ export interface WizardFeatures {
   qtc_qrs_ms?: number | null;
   qtc_source?: "printed_header" | "ai_intervals" | "manual" | null;
   qtc_ai_unreliable?: boolean;
+  qtc_ai_suppressed_reason?: string | null;
   axis_deg: number | null;
   paper_speed_mm_s: 25 | 50;
   gain_mm_mv: 10 | 5;
@@ -1189,6 +1190,15 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       f,
       rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code)
     );
+    if (f.qtc_ai_unreliable && rulesResult.measurements.qtc_primary_ms != null) {
+      const qVal = rulesResult.measurements.qtc_primary_ms;
+      const why = f.qtc_ai_suppressed_reason || "wide QRS or HR mismatch";
+      scopedStandaloneWarnings.push({
+        code: "AI_QTC_ALERT_SUPPRESSED",
+        text_en: `QTc ${qVal} ms estimated from ai_intervals — Long-QT alert suppressed (${why}); verify QT manually.`,
+        text_ar: `قيمة QTc = ${qVal} ms مقدّرة من الموديل — تم كتم إنذار تطاول QT (${why})؛ تحقق من QT يدوياً.`,
+      });
+    }
   }
   // Batch A #1: Unmeasurable ST / missing core signal MUST NOT clear as NORMAL_SINUS_RHYTHM
   if (f.st_measurable === false && rankedActive.length > 0 && rankedActive.every((x) => x.code === "NORMAL_SINUS_RHYTHM" || x.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS")) {
