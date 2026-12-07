@@ -704,9 +704,16 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
     const isFemale = (ecg.sex || "").toLowerCase() === "female";
     const upper = isFemale ? qtCfg.normal_upper_female_ms : qtCfg.normal_upper_male_ms;
     if (qtc.primary >= qtCfg.critical_torsades_risk_ms) {
-      findings.push(makeFinding("LONG_QT_CRITICAL", [`QTc (${qtc.formula}) = ${qtc.primary} ms (>= ${qtCfg.critical_torsades_risk_ms} ms)`]));
+      findings.push(makeFinding("LONG_QT_CRITICAL", [`QTc (${qtc.formula}) = ${qtc.primary} ms (>= ${qtCfg.critical_torsades_risk_ms} ms CRITICAL threshold)`]));
+    } else if (qtc.primary >= 480) {
+      findings.push(makeFinding("LONG_QT", [`QTc (${qtc.formula}) = ${qtc.primary} ms (>= 480 ms URGENT threshold; CRITICAL >= ${qtCfg.critical_torsades_risk_ms} ms)`]));
     } else if (qtc.primary > upper) {
-      findings.push(makeFinding("LONG_QT", [`QTc (${qtc.formula}) = ${qtc.primary} ms (upper normal ${upper} ms)`]));
+      const mildQt = makeFinding("LONG_QT", [`QTc (${qtc.formula}) = ${qtc.primary} ms (mild prolongation > ${upper} ms; URGENT >= 480 ms, CRITICAL >= ${qtCfg.critical_torsades_risk_ms} ms)`]);
+      mildQt.urgency = "ABNORMAL";
+      mildQt.priority = 2;
+      mildQt.urgency_label_en = "ABNORMAL";
+      mildQt.urgency_label_ar = "غير طبيعي";
+      findings.push(mildQt);
     } else if (qtc.primary <= qtCfg.short_qt_max_ms) {
       findings.push(makeFinding("SHORT_QT", [`QTc (${qtc.formula}) = ${qtc.primary} ms (<= ${qtCfg.short_qt_max_ms} ms)`]));
     }

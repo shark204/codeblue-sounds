@@ -1056,16 +1056,15 @@ def fastapi_app():
         if eff_hr is not None and eff_hr >= 62:
             ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "SINUS_BRADYCARDIA"]
 
-        # Defect 3: Suppress false lead-reversal alerts on high-confidence normal sinus tracings with normal frontal axis,
-        # while allowing genuine reversal (e.g. E279 at ~0.49 with non-high NSR or abnormal axis) to alert cleanly.
+        # Defect 2 (Round 4): Strictly monotone lead-reversal posterior & alert.
+        # When 12-lead ensemble confirms normal sinus rhythm with a normal frontal axis (-30..+100 deg),
+        # attenuate the raw reversal score first, then derive lead_rev_alert strictly from (lead_rev_prob >= 0.45).
         nsr_prob = max((d["prob"] for d in ai_diagnoses if d.get("raw_class") == "NORMAL_SINUS_RHYTHM"), default=0.0)
         eff_axis = ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (ai_intervals.get("axis_deg") if ai_intervals else None)
         axis_is_normal = eff_axis is None or (-30 <= eff_axis <= 100)
-        if nsr_prob >= 0.62 and axis_is_normal:
-            lead_reversal_alert_final = False
-        else:
-            lead_reversal_alert_final = bool(lead_rev_alert) or (lead_rev_prob >= 0.45 and (nsr_prob < 0.55 or not axis_is_normal))
-        lead_rev_alert = lead_reversal_alert_final
+        if nsr_prob >= 0.40 and axis_is_normal:
+            lead_rev_prob = round(lead_rev_prob * max(0.20, 1.0 - 0.78 * nsr_prob), 4)
+        lead_rev_alert = bool(lead_rev_prob >= 0.45)
 
         return {
             "ok": True,

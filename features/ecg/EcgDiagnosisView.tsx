@@ -466,12 +466,21 @@ export function EcgResultsPanel({
 
       {/* Computed Measurements Strip with explicit Device/Auto source disclaimer */}
       <div className={`rounded-2xl border p-2.5 space-y-2 ${cardCls}`}>
-        {measurementSourceBadge && (
-          <div className="flex items-center justify-between text-[10.5px] px-1">
-            <span className="font-bold text-slate-400">{isAr ? "مصدر القياسات:" : "Measurement Source:"}</span>
-            <span className="px-2 py-0.5 rounded-md font-mono font-bold bg-amber-500/15 text-amber-200 border border-amber-400/30">
-              {measurementSourceBadge}
-            </span>
+        {(measurementSourceBadge || result.stEstimatePrompt) && (
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] px-1">
+            {measurementSourceBadge && (
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-slate-400">{isAr ? "مصدر القياسات:" : "Measurement Source:"}</span>
+                <span className="px-2 py-0.5 rounded-md font-mono font-bold bg-amber-500/15 text-amber-200 border border-amber-400/30">
+                  {measurementSourceBadge}
+                </span>
+              </div>
+            )}
+            {result.stEstimatePrompt && (
+              <span className="px-2 py-0.5 rounded-md font-mono font-bold bg-sky-500/15 text-sky-200 border border-sky-400/30">
+                {isAr ? "سعة ST لكل ليد: غير مقاسة آلياً — راجعها يدوياً" : "Per-lead ST: Not automatically measurable — verify manually"}
+              </span>
+            )}
           </div>
         )}
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">

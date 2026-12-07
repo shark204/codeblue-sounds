@@ -503,10 +503,10 @@ export function matchCases(f: WizardFeatures, k = 3): MatchedCaseResult[] {
  */
 function buildConditionalChecks(f: WizardFeatures, activePrimaryCodes: Set<string>): ConditionalPitfallCheck[] {
   const checks: ConditionalPitfallCheck[] = [];
-  const hasClinicianSt = f.st_provenance !== "pixel_estimate" && f.st_elevation_leads.length > 0;
-  const hasPrimaryStemi = ["STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_STEMI"].some((c) => activePrimaryCodes.has(c));
+  // Defect 4 (Round 4): Gate hyperkalemia pitfall strictly on confirmed STEMI/MI in primary list, never raw lead arrays
+  const hasPrimaryStemi = Array.from(activePrimaryCodes).some((c) => c.includes("STEMI") || c.endsWith("_MI"));
 
-  if ((hasClinicianSt || hasPrimaryStemi) && !f.dka_ckd_or_high_k) {
+  if (hasPrimaryStemi && !f.dka_ckd_or_high_k) {
     checks.push({
       id: "chk_hyperk",
       flagKey: "dka_ckd_or_high_k",
@@ -562,9 +562,8 @@ function buildConditionalChecks(f: WizardFeatures, activePrimaryCodes: Set<strin
     });
   }
 
+  // Defect 4 (Round 4): Gate HCM/athlete pitfall strictly on confirmed primary findings, never raw TWI lead arrays
   if (
-    f.st_provenance !== "pixel_estimate" &&
-    f.t_wave_inversion_leads.length >= 2 &&
     (activePrimaryCodes.has("NSTEMI_ISCHEMIA") || activePrimaryCodes.has("LVH_STRAIN") || activePrimaryCodes.has("WELLENS_SYNDROME")) &&
     !f.is_competitive_athlete &&
     !f.chest_pain_or_shock
@@ -917,7 +916,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures): HybridDiagnosisResult 
 
   // Stream C: DenseNet121 v2 Visual AI Predictions with MC Dropout Availability (A_ai = 1 - u)
   const criticalAiCodes = new Set(["STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "VENTRICULAR_TACHYCARDIA", "VENTRICULAR_FIBRILLATION", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_AV_BLOCK", "HYPERKALEMIA", "TORSADES_DE_POINTES"]);
-  const urgentAiCodes = new Set(["NSTEMI_ISCHEMIA", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "SVT_NARROW", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "LONG_QT", "BRUGADA_TYPE_1", "ACUTE_PERICARDITIS", "WPW_PATTERN"]);
+  const urgentAiCodes = new Set(["NSTEMI_ISCHEMIA", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "SVT_NARROW", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "BRUGADA_TYPE_1", "ACUTE_PERICARDITIS", "WPW_PATTERN"]);
   const normalAiCodes = new Set(["NORMAL_SINUS_RHYTHM"]);
 
   for (const pred of aiPreds) {
@@ -1100,7 +1099,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures): HybridDiagnosisResult 
   const conditionalChecks = buildConditionalChecks(f, activePrimaryCodes);
 
   // Defect 1 (T13): Explicit on-screen statement when STEMI is detected without per-lead ST amplitude measurements
-  const hasStemiPrimary = ["STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_STEMI"].some((c) => activePrimaryCodes.has(c));
+  const hasStemiPrimary = Array.from(activePrimaryCodes).some((c) => c.includes("STEMI") || c.endsWith("_MI"));
   const hasMeasuredSt = (f.st_elevation_mm && Object.keys(f.st_elevation_mm).length > 0) || f.st_elevation_leads.length > 0;
   const finalStPrompt =
     hasStemiPrimary && !hasMeasuredSt
