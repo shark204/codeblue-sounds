@@ -23,7 +23,8 @@ export interface ECGQuality {
  */
 export interface ECGInput {
   age?: number | null;
-  sex?: "male" | "female" | "" | null;
+  age_band?: "age_paed" | "age_adolescent" | "age_18_39" | "age_40_64" | "age_65_plus" | null;
+  sex?: "male" | "female" | "unknown" | "" | null;
   hr_bpm?: number | null;
   rr_ms?: number | null;
   rr_sec?: number | null;
@@ -701,8 +702,15 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
   // ---- QT -----------------------------------------------------------------
   if (qtc.primary != null) {
     const qtCfg = intCfg.qt_qtc;
-    const isFemale = (ecg.sex || "").toLowerCase() === "female";
-    const upper = isFemale ? qtCfg.normal_upper_female_ms : qtCfg.normal_upper_male_ms;
+    const sexNorm = (ecg.sex || "").toLowerCase();
+    const isPaed = ecg.age_band === "age_paed" || (ecg.age != null && ecg.age < 13);
+    const isAdolescent = ecg.age_band === "age_adolescent" || (ecg.age != null && ecg.age >= 13 && ecg.age <= 17);
+    // Unknown sex takes the safer higher threshold (460 ms), NEVER the lower male threshold; adult male = 450 ms
+    const upper = isPaed
+      ? 460
+      : sexNorm === "male"
+        ? (isAdolescent ? 455 : Math.max(450, qtCfg.normal_upper_male_ms))
+        : Math.max(460, qtCfg.normal_upper_female_ms);
     if (qtc.primary >= qtCfg.critical_torsades_risk_ms) {
       findings.push(makeFinding("LONG_QT_CRITICAL", [`QTc (${qtc.formula}) = ${qtc.primary} ms (>= ${qtCfg.critical_torsades_risk_ms} ms CRITICAL threshold)`]));
     } else if (qtc.primary >= 480) {

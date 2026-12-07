@@ -63,7 +63,8 @@ export interface WizardFeatures {
   is_competitive_athlete: boolean;
   asymptomatic_nocturnal: boolean;
   age?: number | null;
-  sex?: "male" | "female" | "" | null;
+  age_band?: "age_paed" | "age_adolescent" | "age_18_39" | "age_40_64" | "age_65_plus" | null;
+  sex?: "male" | "female" | "unknown" | "" | null;
   pulse_absent?: boolean;
   palpitations?: boolean;
   pain_free_window?: boolean;
@@ -130,6 +131,7 @@ export const INITIAL_WIZARD_FEATURES: WizardFeatures = {
   is_competitive_athlete: false,
   asymptomatic_nocturnal: false,
   age: null,
+  age_band: null,
   sex: null,
   pulse_absent: false,
   palpitations: false,
@@ -278,6 +280,7 @@ export function buildEcgInputFromWizard(f: WizardFeatures): ECGInput {
     qrs_ms: qrs,
     qt_ms: qt,
     age: f.age ?? undefined,
+    age_band: f.age_band ?? undefined,
     sex: f.sex ?? undefined,
     axis_deg: f.axis_deg ?? undefined,
     rhythm_class: f.rhythm_class ?? undefined,

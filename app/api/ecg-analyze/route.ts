@@ -88,6 +88,12 @@ function parseCardsFromForm(raw: FormDataEntryValue | null): { cards: Partial<Wi
     else if (["pain_free", "pain_free_window"].includes(t)) out.pain_free_window = true;
     else if (t === "male" || t === "m") out.sex = "male";
     else if (t === "female" || t === "f") out.sex = "female";
+    else if (t === "sex_unknown" || t === "unknown_sex") out.sex = "unknown";
+    else if (t === "age_paed" || t === "paed") { out.age_band = "age_paed"; out.age = out.age ?? 8; }
+    else if (t === "age_adolescent" || t === "adolescent") { out.age_band = "age_adolescent"; out.age = out.age ?? 15; }
+    else if (t === "age_18_39") { out.age_band = "age_18_39"; out.age = out.age ?? 28; }
+    else if (t === "age_40_64") { out.age_band = "age_40_64"; out.age = out.age ?? 50; }
+    else if (t === "age_65_plus") { out.age_band = "age_65_plus"; out.age = out.age ?? 72; }
     else ignored.push(tok.trim());
   };
 
@@ -105,6 +111,7 @@ function parseCardsFromForm(raw: FormDataEntryValue | null): { cards: Partial<Wi
           const sv = v.trim().toLowerCase();
           if (sv === "male" || sv === "m") out.sex = "male";
           else if (sv === "female" || sv === "f") out.sex = "female";
+          else if (sv === "unknown") out.sex = "unknown";
           else ignored.push(`${k}:${v}`);
         } else if (k in INITIAL_WIZARD_FEATURES) {
           (out as Record<string, unknown>)[k] = v;
@@ -151,18 +158,30 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     ? (modalData.ai_diagnoses as { label: string; code: string | null; prob: number; uncertainty?: number }[])
     : [];
 
-  const demo = (modalData.demographics || {}) as { age?: number | null; sex?: "male" | "female" | null };
+  const demo = (modalData.demographics || {}) as { age?: number | null; age_band?: WizardFeatures["age_band"]; sex?: "male" | "female" | "unknown" | null };
+  const effAge = cards.age ?? demo.age ?? null;
+  const effBand: WizardFeatures["age_band"] =
+    cards.age_band ??
+    (effAge != null
+      ? effAge < 13 ? "age_paed" : effAge <= 17 ? "age_adolescent" : effAge <= 39 ? "age_18_39" : effAge <= 64 ? "age_40_64" : "age_65_plus"
+      : demo.age_band ?? null);
+  const effSex: WizardFeatures["sex"] = cards.sex ?? demo.sex ?? "unknown";
+  // Never compute cross-source Bazett (printed_header HR + model_fallback QT) inside rules
+  const qtFromHeader = typeof ocr.qt_ms === "number" && Number.isFinite(ocr.qt_ms);
+  const hrFromHeader = typeof ocr.hr_bpm === "number" && Number.isFinite(ocr.hr_bpm);
+  const safeQtMs = qtFromHeader ? (ocr.qt_ms as number) : (!hrFromHeader ? pickNum("qt_ms") : null);
   const features: WizardFeatures = {
     ...INITIAL_WIZARD_FEATURES,
-    age: cards.age ?? demo.age ?? null,
-    sex: cards.sex ?? demo.sex ?? null,
+    age: effAge,
+    age_band: effBand,
+    sex: effSex,
     ...cards,
     paper_speed_mm_s: modalData.detected_speed_mm_s === 50 ? 50 : 25,
     gain_mm_mv: modalData.detected_gain_mm_mv === 5 ? 5 : 10,
     hr_bpm: pickNum("hr_bpm"),
     pr_ms: pickNum("pr_ms"),
     qrs_ms: pickNum("qrs_ms"),
-    qt_ms: pickNum("qt_ms"),
+    qt_ms: safeQtMs,
     axis_deg: pickNum("axis_deg"),
     ...(hasStModel ? { st_elevation_mm: stMap, st_elevation_leads: Object.keys(stMap), st_depression_leads: stDep, t_wave_inversion_leads: twi, st_provenance: "ai_model" as const } : {}),
     measurement_provenance: {
@@ -432,6 +451,19 @@ export async function POST(req: NextRequest) {
     data.card_mode = cardMode;
     data.cards_received = cardsParsed;
     data.ignored_card_tokens = ignoredCardTokens;
+    const hdrDemo = (data.demographics || {}) as { age?: number | null; age_band?: string | null; sex?: string | null; sources?: Record<string, string | null> };
+    const winAge = cardsParsed.age ?? hdrDemo.age ?? null;
+    const winBand = cardsParsed.age_band ?? (winAge != null ? (winAge < 13 ? "age_paed" : winAge <= 17 ? "age_adolescent" : winAge <= 39 ? "age_18_39" : winAge <= 64 ? "age_40_64" : "age_65_plus") : hdrDemo.age_band ?? null);
+    const winSex = cardsParsed.sex ?? (hdrDemo.sex === "male" || hdrDemo.sex === "female" ? hdrDemo.sex : "unknown");
+    data.demographics = {
+      age: winAge,
+      age_band: winBand,
+      sex: winSex,
+      sources: {
+        age: (cardsParsed.age != null || cardsParsed.age_band != null) ? "card" : (hdrDemo.age != null ? "printed_header" : null),
+        sex: cardsParsed.sex != null ? "card" : ((hdrDemo.sex === "male" || hdrDemo.sex === "female") ? "printed_header" : null),
+      },
+    };
     const serverHybrid = buildServerHybridDiagnosis(data, cardsParsed, cardMode);
     if (serverHybrid) data.hybrid_diagnosis = serverHybrid;
 

@@ -1865,14 +1865,19 @@ def fastapi_app():
                 "pr_ms": ocr_info.get("pr_ms") if ocr_info.get("pr_ms") is not None else (ai_intervals.get("pr_ms") if ai_intervals else None),
                 "qrs_ms": ocr_info.get("qrs_ms") if ocr_info.get("qrs_ms") is not None else (grid_qrs if grid_qrs is not None else mod_qrs),
                 "qt_ms": _qt,
-                "qtc_ms": _o_qtc if _o_qtc is not None else (int(round(float(_qt) / ((60.0 / float(_hr)) ** 0.5))) if (_qt and _hr and _hr > 20) else _m_qtc),
+                # Never mix printed_header HR with model_fallback QT in Bazett: compute Bazett ONLY when QT and HR share the same source
+                "qtc_ms": _o_qtc if _o_qtc is not None else (
+                    int(round(float(_qt) / ((60.0 / float(_hr)) ** 0.5)))
+                    if (ocr_info.get("qt_ms") is not None and ocr_info.get("hr_bpm") is not None and _hr and _hr > 20)
+                    else _m_qtc
+                ),
                 "axis_deg": ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (ai_intervals.get("axis_deg") if ai_intervals else None),
                 "sources": {
                     "hr_bpm": "printed_header" if ocr_info.get("hr_bpm") is not None else ("grid" if grid_hr is not None else ("model_fallback" if mod_hr is not None else None)),
                     "pr_ms": "printed_header" if ocr_info.get("pr_ms") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("pr_ms") is not None) else None),
                     "qrs_ms": "printed_header" if ocr_info.get("qrs_ms") is not None else ("grid" if grid_qrs is not None else ("model_fallback" if mod_qrs is not None else None)),
                     "qt_ms": "printed_header" if ocr_info.get("qt_ms") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("qt_ms") is not None) else None),
-                    "qtc_ms": "printed_header" if _o_qtc is not None else ("computed_bazett" if (_qt and _hr and _hr > 20) else ("model_fallback" if _m_qtc is not None else None)),
+                    "qtc_ms": "printed_header" if _o_qtc is not None else ("computed_bazett" if (ocr_info.get("qt_ms") is not None and ocr_info.get("hr_bpm") is not None and _hr and _hr > 20) else ("model_fallback" if _m_qtc is not None else None)),
                     "axis_deg": "printed_header" if ocr_info.get("axis_deg") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("axis_deg") is not None) else None),
                 },
             })(
@@ -1886,14 +1891,21 @@ def fastapi_app():
             "interval_disagreement_flags": interval_disagreement_flags,
             "header_ocr_seen": bool(ocr_info.get("header_ocr_seen", False)),
             "header_ocr_unreadable": bool(ocr_info.get("header_ocr_unreadable", False)),
-            "demographics": {
-                "age": ocr_info.get("age"),
-                "sex": ocr_info.get("sex"),
+            "demographics": (lambda _a, _s: {
+                "age": _a,
+                "age_band": (
+                    "age_paed" if (_a is not None and _a < 13) else
+                    "age_adolescent" if (_a is not None and _a <= 17) else
+                    "age_18_39" if (_a is not None and _a <= 39) else
+                    "age_40_64" if (_a is not None and _a <= 64) else
+                    ("age_65_plus" if _a is not None else None)
+                ),
+                "sex": _s if _s in ("male", "female") else "unknown",
                 "sources": {
-                    "age": "printed_header" if ocr_info.get("age") is not None else None,
-                    "sex": "printed_header" if ocr_info.get("sex") is not None else None,
+                    "age": "printed_header" if _a is not None else None,
+                    "sex": "printed_header" if _s in ("male", "female") else None,
                 },
-            },
+            })(ocr_info.get("age"), ocr_info.get("sex")),
             "header_script": ocr_info.get("header_script", "none"),
             "header_ocr_status": ocr_info.get("header_ocr_status", "none"),
             "ocr_raw_preview": ocr_info.get("ocr_raw_preview", ""),
