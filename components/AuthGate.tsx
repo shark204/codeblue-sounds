@@ -312,6 +312,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -497,6 +498,13 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
             isAr
               ? "كلمة المرور يجب أن تكون 6 أحرف على الأقل."
               : "Password must be at least 6 characters."
+          );
+        }
+        if (password !== confirmPassword) {
+          throw new Error(
+            isAr
+              ? "كلمتا المرور غير متطابقتين."
+              : "Passwords do not match."
           );
         }
         const { data, error } = await supabase.auth.signUp({
@@ -733,6 +741,20 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
                     >
                       {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
+                  </div>
+                )}
+
+                {mode === "signup" && (
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ltr:left-3.5 rtl:right-3.5" />
+                    <input
+                      type={showPass ? "text" : "password"}
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder={isAr ? "تأكيد كلمة المرور" : "Confirm password"}
+                      className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm text-white placeholder:text-slate-400 outline-none ring-2 ring-transparent transition ltr:pl-10 ltr:pr-3.5 rtl:pr-10 rtl:pl-3.5 focus:border-rose-400/70 focus:ring-rose-500/30"
+                    />
                   </div>
                 )}
 

@@ -37,9 +37,11 @@ export function getSmartConfirmGroup(aiDiagnoses?: AiDxItem[]): ConfirmGroup | n
   );
   const has = (...keys: string[]) => keys.some((k) => Array.from(codes).some((c) => c.includes(k)));
 
-  // 1. STEMI / MI territory -> differentiate Pericarditis & Cardiogenic/RV Shock
+  // FIX E: collect ALL qualifying groups (ordered by urgency) and merge options into ONE deduplicated card
+  const qualifying: ConfirmGroup[] = [];
+
   if (has("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI")) {
-    return {
+    qualifying.push({
       titleAr: "تأكيد سريري سريع قبل التشخيص (اشتباه ارتفاع ST / احتشاء)",
       titleEn: "Quick Pre-Diagnosis Clinical Check (ST Elevation / MI Suspected)",
       subtitleAr: "اختر ما ينطبق على المريض لحسم التداخل بين STEMI والتهاب التامور والصدمة:",
@@ -79,12 +81,11 @@ export function getSmartConfirmGroup(aiDiagnoses?: AiDxItem[]): ConfirmGroup | n
           },
         },
       ],
-    };
+    });
   }
 
-  // 2. NSTEMI / Ischemia -> Wellens / De Winter / Hyperkalemia check
   if (has("NSTEMI", "ISCHEMIA")) {
-    return {
+    qualifying.push({
       titleAr: "تأكيد سريري سريع (اشتباه نقص تروية / تغيرات موجة T)",
       titleEn: "Quick Pre-Diagnosis Check (Ischemia / T-Wave Changes)",
       subtitleAr: "يساعد في كشف Wellens وDe Winter وارتفاع البوتاسيوم:",
@@ -109,12 +110,11 @@ export function getSmartConfirmGroup(aiDiagnoses?: AiDxItem[]): ConfirmGroup | n
           toggle: (f) => ({ ...f, dka_ckd_or_high_k: !f.dka_ckd_or_high_k }),
         },
       ],
-    };
+    });
   }
 
-  // 3. AFib / Flutter / SVT -> PE / Sepsis / Unstable / WPW check
   if (has("ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT", "WPW")) {
-    return {
+    qualifying.push({
       titleAr: "تأكيد سريري سريع (اضطراب نظم / تسارع ضربات القلب)",
       titleEn: "Quick Pre-Diagnosis Check (Tachyarrhythmia / WPW)",
       subtitleAr: "يحدد هل الحالة طارئة (صدمة كهربائية) أم ثانوية (PE / إنتان):",
@@ -152,12 +152,11 @@ export function getSmartConfirmGroup(aiDiagnoses?: AiDxItem[]): ConfirmGroup | n
           toggle: (f) => ({ ...f, temp_status: f.temp_status === "fever" ? "normal" : "fever" }),
         },
       ],
-    };
+    });
   }
 
-  // 4. LBBB / Brugada / Bradycardia / High-Grade AVB / Long QT / Pacemaker
   if (has("LBBB", "BRUGADA", "BRADY", "HIGH_GRADE", "LONG_QT", "PACEMAKER")) {
-    return {
+    qualifying.push({
       titleAr: "تأكيد سريري سريع (اضطراب توصيل / Brugada / Long QT / Bradycardia)",
       titleEn: "Quick Pre-Diagnosis Check (Conduction / Brugada / Long QT / Brady)",
       subtitleAr: "اختر أي علامة سريرية لتحديد خطورة الحالة بدقة:",
@@ -194,10 +193,29 @@ export function getSmartConfirmGroup(aiDiagnoses?: AiDxItem[]): ConfirmGroup | n
           }),
         },
       ],
-    };
+    });
   }
 
-  return null;
+  if (qualifying.length === 0) return null;
+  if (qualifying.length === 1) return qualifying[0];
+
+  const seenIds = new Set<string>();
+  const mergedOptions: ConfirmOption[] = [];
+  for (const grp of qualifying) {
+    for (const opt of grp.options) {
+      if (!seenIds.has(opt.id)) {
+        seenIds.add(opt.id);
+        mergedOptions.push(opt);
+      }
+    }
+  }
+  return {
+    titleAr: "تأكيد سريري سريع موحّد (عدة احتمالات متداخلة)",
+    titleEn: "Unified Pre-Diagnosis Clinical Check (Multiple Differentials)",
+    subtitleAr: "اختر كل ما ينطبق على المريض لحسم التداخل بين الاحتمالات المرصودة:",
+    subtitleEn: "Select all bedside findings that apply to refine the active differentials:",
+    options: mergedOptions,
+  };
 }
 
 interface Props {

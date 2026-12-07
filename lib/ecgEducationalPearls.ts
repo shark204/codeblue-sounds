@@ -262,6 +262,26 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
     ],
   },
 
+  FASCICULAR_BLOCK: {
+    code: "FASCICULAR_BLOCK",
+    title_ar: "إحصار حُزيمي أيسر (LAFB / LPFB)",
+    title_en: "Left Anterior / Posterior Fascicular Block (LAFB / LPFB)",
+    explanation_ar: "تأخر التوصيل في الحزمة الأمامية اليسرى (LAFB: انحراف محور أيسر شديد −45° إلى −90° مع qR في I/aVL وrS في II/III/aVF) أو الخلفية اليسرى (LPFB: انحراف محور أيمن >+90° بعد استبعاد تضخم البطين الأيمن والجلطة الرئوية).",
+    explanation_en: "Conduction delay in the left anterior fascicle (LAFB: marked left axis deviation −45° to −90°, qR in I/aVL, rS in II/III/aVF) or left posterior fascicle (LPFB: right axis deviation >+90° after excluding RVH/PE).",
+    simple_ar: "تأخر في أحد فروع الحزمة اليسرى يؤدي لانحراف واضح في المحور الكهربائي بدون اتساع كبير في QRS.",
+    simple_en: "Delay in one left-bundle fascicle causing marked axis deviation without marked QRS widening.",
+    key_criteria_ar: [
+      "LAFB: محور −45° إلى −90°، qR في I وaVL، rS في II وIII وaVF",
+      "LPFB: محور >+90° بعد استبعاد RVH والجلطة الرئوية",
+      "مع RBBB يشكّل إحصاراً ثنائي الحزم (Bifascicular Block)",
+    ],
+    key_criteria_en: [
+      "LAFB: axis −45° to −90°, qR in I & aVL, rS in II/III/aVF",
+      "LPFB: axis >+90° after ruling out RVH/PE",
+      "Combined with RBBB forms Bifascicular Block",
+    ],
+  },
+
   RBBB: {
     code: "RBBB",
     title_ar: "إحصار الغصن الأيمن وإحصار الحزم (RBBB / LAFB)",
@@ -561,7 +581,7 @@ const ALIAS_MAP: Record<string, string> = {
   MOBITZ_II_AV_BLOCK: "MOBITZ_TYPE_2_AV_BLOCK",
   MOBITZ_I_WENCKEBACH: "MOBITZ_TYPE_1_WENCKEBACH",
   LVH_RVH: "LVH",
-  LAFB_LPFB: "RBBB",
+  LAFB_LPFB: "FASCICULAR_BLOCK", LAFB: "FASCICULAR_BLOCK", LPFB: "FASCICULAR_BLOCK",
   WPW_PREEXCITATION: "WPW_PATTERN",
   WPW_OR_PVC_ECTOPY: "WPW_PATTERN",
   LONG_QT_CRITICAL: "LONG_QT",

@@ -492,8 +492,12 @@ export function fuseHybridFindings(
     const hasConfirmedContext = verifiedGroup.some(
       (c) => c.source === "context_override" && c.strength * c.availability >= FUSION_CONSTANTS.CERTAINTY_MIN_RULE_EFF
     );
-    const hasConfirmedRule = verifiedGroup.some(
-      (c) => c.source === "rules" && c.strength * c.availability >= FUSION_CONSTANTS.CERTAINTY_MIN_RULE_EFF
+    // FIX D: never silently drop a computed rule finding (even auto-estimates stay visible with their honest 0.42 label)
+    const hasConfirmedRule = group.some(
+      (c) =>
+        c.source === "rules" &&
+        c.code !== "INSUFFICIENT_DATA" &&
+        c.code !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS"
     );
     const hasConfirmedAi = verifiedGroup.some(
       (c) =>
@@ -612,7 +616,8 @@ export function filterConfirmedDiagnoses(fused: FusedECGFinding[]): {
       if (hasSpecificBrady && (f.code === "BRADYCARDIA" || f.code === "MARKED_BRADYCARDIA")) return false;
       return true;
     });
-    const finalConfirmed = pruned.length > 0 ? pruned : confirmed;
+    const nonNormal = pruned.filter((f) => f.code !== "NORMAL_SINUS_RHYTHM" && f.code !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS");
+    const finalConfirmed = nonNormal.length > 0 ? nonNormal : (pruned.length > 0 ? pruned : confirmed);
     return {
       primaryFindings: [...finalConfirmed.slice(0, 4), ...demoted],
       unverifiedSignals: unverified,

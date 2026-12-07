@@ -33,6 +33,7 @@ export interface PerImageAnalysis {
   gradcamUrl: string | null;
   gradcamFocusRegion: string | null;
   lead_reversal_alert: boolean;
+  lead_reversal_prob?: number;
   detected_speed_mm_s: 25 | 50;
   detected_gain_mm_mv: 10 | 5;
 }
@@ -41,6 +42,7 @@ export interface FusedMultiImageResult {
   ai_diagnoses: AiPredictionItem[];
   measurements: PerImageMeasurements;
   lead_reversal_alert: boolean;
+  lead_reversal_prob?: number;
   detected_speed_mm_s: 25 | 50;
   detected_gain_mm_mv: 10 | 5;
   imageCount: number;
@@ -61,6 +63,7 @@ export function fuseMultiImageAnalyses(items: PerImageAnalysis[]): FusedMultiIma
       ai_diagnoses: only.ai_diagnoses,
       measurements: only.measurements,
       lead_reversal_alert: only.lead_reversal_alert,
+      lead_reversal_prob: only.lead_reversal_prob ?? 0,
       detected_speed_mm_s: only.detected_speed_mm_s,
       detected_gain_mm_mv: only.detected_gain_mm_mv,
       imageCount: 1,
@@ -130,6 +133,7 @@ export function fuseMultiImageAnalyses(items: PerImageAnalysis[]): FusedMultiIma
     ai_diagnoses: fusedDx,
     measurements: { hr_bpm: hr.val, pr_ms: pr.val, qrs_ms: qrs.val, qt_ms: qt.val, axis_deg: ax.val, source: topSrc },
     lead_reversal_alert: items.some((i) => i.lead_reversal_alert),
+    lead_reversal_prob: Math.max(0, ...items.map((i) => i.lead_reversal_prob ?? 0)),
     detected_speed_mm_s: items.some((i) => i.detected_speed_mm_s === 50) ? 50 : 25,
     detected_gain_mm_mv: items.some((i) => i.detected_gain_mm_mv === 5) ? 5 : 10,
     imageCount: items.length,

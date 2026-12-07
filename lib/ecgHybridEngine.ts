@@ -44,6 +44,7 @@ export interface WizardFeatures {
   lvh_voltage: boolean;
   // Step 4: ST Segment & J-Point
   st_elevation_leads: string[];
+  st_elevation_mm?: Record<string, number>;
   st_depression_leads: string[];
   st_morphology_concave: boolean;
   pr_depression: boolean;
@@ -90,7 +91,7 @@ export interface WizardFeatures {
   rv_strain_twi_v1_v4?: boolean;
   lafb?: boolean;
   lpfb?: boolean;
-  ai_predictions?: { label: string; code: string | null; prob: number; uncertainty?: number }[]; lead_reversal_alert?: boolean;
+  ai_predictions?: { label: string; code: string | null; prob: number; uncertainty?: number }[]; lead_reversal_alert?: boolean; lead_reversal_prob?: number;
   measurement_provenance?: Partial<MeasurementProvenanceMap>;
 }
 export const INITIAL_WIZARD_FEATURES: WizardFeatures = {
@@ -284,6 +285,7 @@ export function buildEcgInputFromWizard(f: WizardFeatures): ECGInput {
     lafb: f.lafb || undefined,
     lpfb: f.lpfb || undefined,
     st_elevation_leads: f.st_elevation_leads.length ? f.st_elevation_leads : undefined,
+    st_elevation_mm: f.st_elevation_mm && Object.keys(f.st_elevation_mm).length ? f.st_elevation_mm : undefined,
     st_depression_leads: f.st_depression_leads.length ? f.st_depression_leads : undefined,
     q_wave_leads: f.q_wave_leads.length ? f.q_wave_leads : undefined,
     early_repolarization_leads: erLeads,
@@ -953,10 +955,20 @@ export function runHybridEcgDiagnosis(f: WizardFeatures): HybridDiagnosisResult 
   const combined = fuseHybridFindings(candidates, demotedCodes);
   const { primaryFindings: gatedFindings, unverifiedSignals } = filterConfirmedDiagnoses(combined);
 
-  // Aggregate unique clinical pitfalls from top matched cases
+  // FIX F: attach pitfalls ONLY from matched cases whose diagnosis actually reached the primary list
+  const activeDxTokens = new Set(
+    gatedFindings
+      .filter((x) => !x.isDemoted && x.code !== "INSUFFICIENT_DATA")
+      .flatMap((x) => [x.code.toUpperCase(), (x.name_en || "").toUpperCase()])
+  );
   const aggregatedPitfalls: (CasePitfall & { from_diagnosis: string })[] = [];
   const seenTraps = new Set<string>();
   for (const mc of matchedCases) {
+    const mcDx = (mc.final_diagnosis || "").toUpperCase();
+    const relevant = Array.from(activeDxTokens).some(
+      (tok) => tok.length >= 3 && (mcDx.includes(tok) || tok.includes(mcDx) || (tok.includes("STEMI") && mcDx.includes("STEMI")) || (tok.includes("MI") && mcDx.includes("MI")))
+    );
+    if (!relevant) continue;
     for (const p of mc.pitfalls) {
       if (!seenTraps.has(p.trap)) {
         seenTraps.add(p.trap);
@@ -984,9 +996,18 @@ export function runHybridEcgDiagnosis(f: WizardFeatures): HybridDiagnosisResult 
     pixelRuleFindings,
     aiPreds.filter((p) => p && typeof p.prob === "number" && p.code).map((p) => ({ code: String(p.code), label: p.label, prob: p.prob }))
   );
+  const urgRank: Record<UrgencyLevel, number> = { CRITICAL: 4, URGENT: 3, ABNORMAL: 2, NORMAL: 1 };
+  const allUrg: UrgencyLevel[] = [
+    rulesResult.overall_urgency,
+    ...finalFindings.filter((x) => !x.isDemoted && x.code !== "INSUFFICIENT_DATA").map((x) => x.urgency),
+  ];
+  const computedFinalUrgency = allUrg.reduce<UrgencyLevel>(
+    (best, cur) => ((urgRank[cur] ?? 0) > (urgRank[best] ?? 0) ? cur : best),
+    topActive?.urgency || rulesResult.overall_urgency
+  );
   return {
     rulesResult,
-    finalUrgency: topActive?.urgency || rulesResult.overall_urgency,
+    finalUrgency: computedFinalUrgency,
     primaryFindings: finalFindings,
     unverifiedSignals,
     contextAdjustments: adjustments,

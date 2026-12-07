@@ -105,7 +105,7 @@ def fastapi_app():
         "HIGH_GRADE_AV_BLOCK": "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
         "RBBB": "RBBB",
         "LBBB": "LBBB",
-        "LAFB_LPFB": "RBBB",
+        "LAFB_LPFB": "FASCICULAR_BLOCK",
         "LVH_RVH": "LVH",
         "PACEMAKER_RHYTHM": "PACEMAKER_RHYTHM",
         "WPW_PREEXCITATION": "WPW_PATTERN",
@@ -226,7 +226,7 @@ def fastapi_app():
 
     # --- Optional Einthoven Lead-Reversal Detector (<120ms CPU) ---
     MODEL_REV = None
-    REV_THR = 0.85
+    REV_THR = 0.45
     REV_PATH = "/vol/outputs/ecg_lead_reversal_detector.pt"
     if os.path.exists(REV_PATH):
         ck_rev = torch.load(REV_PATH, map_location=DEVICE, weights_only=False)
@@ -347,6 +347,10 @@ def fastapi_app():
             return False, "excessive_noise_or_non_ecg", "12_lead"
         if lap_var < 20.0:
             return False, "extreme_blur_unreadable", "12_lead"
+        dark_ratio = float(np.mean(luma < 85.0))
+        green_trace = float(np.mean((g - r > 35.0) & (g > 120.0)))
+        if dark_ratio > 0.50 and green_trace < 0.01:
+            return False, "non_ecg_dark_or_ui_image", "12_lead"
         # Mask out solid dark banners (e.g., stock watermarks, black borders) + 14px margin
         valid_y = np.ones(340, dtype=bool)
         for y in np.where(np.mean(luma < 85.0, axis=1) > 0.55)[0]:
@@ -934,7 +938,7 @@ def fastapi_app():
                 "ai_diagnoses": [], "ai_intervals": None, "gradcam_data_url": None, "gradcam_focus_region": None,
                 "lead_reversal_prob": 0.0, "lead_reversal_alert": False,
             }
-        is_single_lead = layout_hint == "single_lead" or (layout_hint != "12_lead" and layout_mode == "single_lead")
+        is_single_lead = layout_hint == "single_lead" or layout_mode == "single_lead"
         if is_single_lead:
             ocr_info = extract_header_ocr(pil_img, extra_pdf_text=pdf_text)
             if MODEL_SL is not None:
@@ -971,6 +975,16 @@ def fastapi_app():
         passed.sort(key=lambda x: x[0], reverse=True)
 
         low_conf = (len(passed) == 0) or (passed[0][3] > 0.22)
+        has_any_ocr = any(ocr_info.get(k) is not None for k in ("hr_bpm", "pr_ms", "qrs_ms", "qt_ms"))
+        if low_conf and len(passed) == 0 and not has_any_ocr:
+            return {
+                "ok": True, "engine": "densenet121-v2-gradcam", "layout_mode": "12_lead",
+                "elapsed_sec": round(time.time() - t0, 2), "detected_speed_mm_s": 25, "detected_gain_mm_mv": 10,
+                "low_confidence": True, "invalid_ecg_image": True, "invalid_reason": "low_confidence_no_ecg_signal",
+                "measurements": {"hr_bpm": None, "pr_ms": None, "qrs_ms": None, "qt_ms": None, "qtc_ms": None, "axis_deg": None},
+                "ai_diagnoses": [], "ai_intervals": None, "gradcam_data_url": None, "gradcam_focus_region": None,
+                "lead_reversal_prob": 0.0, "lead_reversal_alert": False,
+            }
         ai_diagnoses = []
         for norm_p, raw_p, thr, sd, cname in passed[:4]:
             ai_diagnoses.append({

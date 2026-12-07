@@ -300,7 +300,18 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
     { k: "PR", v: meas?.pr_ms != null ? `${Math.round(meas.pr_ms)} ms` : "—" },
     { k: "QRS", v: meas?.qrs_ms != null ? `${Math.round(meas.qrs_ms)} ms` : "—" },
     { k: "QT", v: meas?.qt_ms != null ? `${Math.round(meas.qt_ms)} ms` : "—" },
-    { k: "QTc", v: meas?.qtc_ms != null ? `${Math.round(meas.qtc_ms)} ms` : "—" },
+    {
+      k: "QTc",
+      v: (() => {
+        const qtcVal =
+          meas?.qtc_ms ??
+          (meas as unknown as { qtc_bazett_ms?: number | null })?.qtc_bazett_ms ??
+          (meas?.qt_ms != null && meas?.hr_bpm != null && meas.hr_bpm > 0
+            ? meas.qt_ms / Math.sqrt(60 / meas.hr_bpm)
+            : null);
+        return qtcVal != null ? `${Math.round(qtcVal)} ms` : "—";
+      })(),
+    },
     { k: "Axis", v: meas?.axis_deg != null ? `${Math.round(meas.axis_deg)}°` : "—" },
   ];
   const cellW = (leftW - 32) / 6;

@@ -34,6 +34,8 @@ interface Props {
   showCalibratedPercent?: boolean;
   ecgImageDataUrl?: string | null;
   isSingleLead?: boolean;
+  leadReversalAlert?: boolean;
+  leadReversalProb?: number;
 }
 
 export function EcgResultsPanel({
@@ -47,6 +49,8 @@ export function EcgResultsPanel({
   showCalibratedPercent = false,
   ecgImageDataUrl = null,
   isSingleLead = false,
+  leadReversalAlert = false,
+  leadReversalProb = 0,
 }: Props) {
   const [exportingSlide, setExportingSlide] = useState(false);
   // Expandable inline Inv/TTT drawer for each Co-Existing Confirmed Diagnosis inside the main panel
@@ -257,6 +261,17 @@ export function EcgResultsPanel({
                 {isAr
                   ? "⚠️ وضع تعليمي فقط (ليد واحد): لم يتم الاعتماد على البطاقات السريرية لأن الإدخال ليد واحد — هذه النتيجة تعليمية وليست تشخيصية سريرية."
                   : "⚠️ Educational Mode Only (Single-Lead): Clinical cards were NOT used because a single lead was provided — this output is educational, not clinical diagnosis."}
+              </span>
+            </div>
+          )}
+
+          {(leadReversalAlert || leadReversalProb >= 0.45) && (
+            <div className={`rounded-xl border px-3.5 py-2.5 text-xs font-extrabold flex items-start gap-2 ${isLight ? "bg-amber-100 border-amber-500 text-amber-950" : "bg-amber-950/60 border-amber-400/70 text-amber-100"}`}>
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+              <span>
+                {isAr
+                  ? `⚠️ اشتباه عكس أقطاب الأطراف (ثقة ${Math.round(leadReversalProb * 100)}%) — تأكد من تركيب أقطاب RA / LA / LL قبل اعتماد التشخيص.`
+                  : `⚠️ Possible limb lead reversal (${Math.round(leadReversalProb * 100)}% confidence) — confirm RA/LA/LL placement before acting.`}
               </span>
             </div>
           )}
