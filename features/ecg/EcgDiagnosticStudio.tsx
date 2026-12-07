@@ -44,6 +44,10 @@ interface RemoteAnalysisSummary {
   detected_gain_mm_mv: 10 | 5;
   ai_diagnoses: { label: string; code: string | null; prob: number }[];
   elapsed_sec?: number;
+  /** Where the QTc came from, straight from the server's rules_qtc block. */
+  qtc_source?: "printed_header" | "ai_intervals" | "manual" | null;
+  ai_qtc_suppressed?: boolean;
+  ai_qtc_suppressed_reason?: string | null;
 }
 async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   const res = await fetch(dataUrl);
@@ -183,6 +187,9 @@ export function EcgDiagnosticStudio() {
               detected_gain_mm_mv: detGain,
               ai_diagnoses: aiList,
               elapsed_sec: typeof j.elapsed_sec === "number" ? j.elapsed_sec : undefined,
+              qtc_source: j.hybrid_diagnosis?.rules_qtc?.source ?? null,
+              ai_qtc_suppressed: Boolean(j.hybrid_diagnosis?.rules_qtc?.ai_alert_suppressed),
+              ai_qtc_suppressed_reason: typeof j.hybrid_diagnosis?.rules_qtc?.ai_alert_suppressed_reason === "string" ? j.hybrid_diagnosis.rules_qtc.ai_alert_suppressed_reason : null,
             });
             // FIX A: keep full localRes morphology (st_elevation_mm, leads, rr_pattern) on the server path too
             let fallbackM: { hr_bpm?: number | null; pr_ms?: number | null; qrs_ms?: number | null; qt_ms?: number | null } = {};
@@ -917,7 +924,7 @@ export function EcgDiagnosticStudio() {
             ) : layoutMode === "single_lead" ? (
               <EcgSingleLeadCard predictions={remoteAnalysis?.ai_diagnoses ?? features.ai_predictions ?? []} measurements={{ hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }} focusRegion={gradcamFocusRegion} isAr={isAr} isLight={isLight} cardCls={cardCls} onNewCase={resetAll} />
             ) : (
-              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => setShowResults(false)} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} ecgImageDataUrl={activeImage?.dataUrl ?? null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} />
+              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => setShowResults(false)} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} ecgImageDataUrl={activeImage?.dataUrl ?? null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} aiQtcSuppressed={Boolean(remoteAnalysis?.ai_qtc_suppressed)} aiQtcSuppressedReason={remoteAnalysis?.ai_qtc_suppressed_reason ?? null} />
             )}
           </div>
         </div>
