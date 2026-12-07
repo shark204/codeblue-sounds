@@ -1224,8 +1224,10 @@ def fastapi_app():
             out["gain_mm_mv"] = 5
 
         def _to_ms(val_s: str, lo: int, hi: int) -> Optional[int]:
-            # Normalize OCR '8.368' -> '0.368' when decimal seconds clearly had leading 0 misread as 8
+            # Normalize OCR '8.368' -> '0.368' or '.404' -> '0.404'
             s_clean = val_s.strip()
+            if s_clean.startswith("."):
+                s_clean = "0" + s_clean
             if re.match(r"^8\.\d{2,3}$", s_clean):
                 s_clean = "0." + s_clean.split(".", 1)[1]
             v = float(s_clean)
@@ -1233,6 +1235,33 @@ def fastapi_app():
                 v = round(v * 1000.0)
             iv = int(round(v))
             return iv if lo <= iv <= hi else None
+
+        def _parse_qt_qtc(txt: str) -> None:
+            # QT/QTc in EITHER seconds (0.374s/0.418, =0.374s70.418, 0.344秒/0.404秒, .344/.404) OR ms (374/418)
+            m_qt_sec = re.search(r"\b[QO0GC]T\s*[/\\|]\s*[QO0GC]Tc[BF]?[^\d.]{0,35}([08]?\.\d{3})\s*(?:s|秒)?\s*[/|7\s]+\s*([08]?\.\d{3})\s*(?:s|秒)?", txt, re.I)
+            if not m_qt_sec:
+                m_qt_sec = re.search(r"\b([08]\.[2-6]\d{2})\s*(?:s|秒)?\s*[/|7]\s*([08]\.[3-7]\d{2})\s*(?:s|秒)?", txt, re.I)
+            m_qt_ms = re.search(r"\b[QO0GC]T\s*[/\\|]\s*[QO0GC]Tc[BF]?[^\d]{0,45}(\d{3})\s*[/|]\s*(\d{3})\b", txt, re.I)
+            if not m_qt_ms:
+                m_qt_ms = re.search(r"\b([2-6]\d{2})\s*/\s*([3-7]\d{2})\b", txt)
+            if m_qt_sec:
+                if out["qt_ms"] is None:
+                    out["qt_ms"] = _to_ms(m_qt_sec.group(1), 240, 700)
+                if out["qtc_ms"] is None:
+                    out["qtc_ms"] = _to_ms(m_qt_sec.group(2), 260, 750)
+            elif m_qt_ms:
+                if out["qt_ms"] is None:
+                    out["qt_ms"] = _to_ms(m_qt_ms.group(1), 240, 700)
+                if out["qtc_ms"] is None:
+                    out["qtc_ms"] = _to_ms(m_qt_ms.group(2), 260, 750)
+            if out["qt_ms"] is None:
+                m_qt = re.search(r"\b[QO0GC]T\s*(?:int(?:erval)?)?\s*[:=.]?\s*([08]?\.\d{2,3}|\d{3})(?:\s*(?:m?s|秒))?", txt, re.I)
+                if m_qt:
+                    out["qt_ms"] = _to_ms(m_qt.group(1), 240, 700)
+            if out["qtc_ms"] is None:
+                m_qtc = re.search(r"\b[QO0GC]Tc[BF]?\s*[:=.]?\s*([08]?\.\d{2,3}|\d{3})(?:\s*(?:m?s|秒))?", txt, re.I)
+                if m_qtc:
+                    out["qtc_ms"] = _to_ms(m_qtc.group(1), 260, 750)
 
         m_hr = re.search(r"(?:H\.?R\.?|Heart\s*Rate|Vent\.?\s*rate|Rate|BPM)\s*[:=.]?\s*(\d{2,3})\b", joined, re.I)
         if m_hr and 25 <= int(m_hr.group(1)) <= 260:
@@ -1270,26 +1299,7 @@ def fastapi_app():
                 q_val = _to_ms("0.0" + q_raw.split(".", 1)[1][1:], 50, 240)
             out["qrs_ms"] = q_val
 
-        # QT/QTc in EITHER seconds (0.374s/0.418, =0.374s70.418, 0.344秒/0.404秒) OR ms (374/418)
-        m_qt_sec = re.search(r"\b[QO0]T\s*/\s*[QO0]Tc[BF]?[^\d]{0,35}([08]\.\d{3})\s*(?:s|秒)?\s*[/|7]\s*([08]\.\d{3})\s*(?:s|秒)?", joined, re.I)
-        if not m_qt_sec:
-            m_qt_sec = re.search(r"\b([08]\.[2-6]\d{2})\s*(?:s|秒)\s*[/|7]\s*([08]\.[3-7]\d{2})\s*(?:s|秒)?", joined, re.I)
-        m_qt_ms = re.search(r"\b[QO0]T\s*/\s*[QO0]Tc[BF]?[^\d]{0,45}(\d{3})\s*/\s*(\d{3})\b", joined, re.I)
-        if not m_qt_ms:
-            m_qt_ms = re.search(r"\b([2-6]\d{2})\s*/\s*([3-7]\d{2})\b", joined)
-        if m_qt_sec:
-            out["qt_ms"] = _to_ms(m_qt_sec.group(1), 240, 700)
-            out["qtc_ms"] = _to_ms(m_qt_sec.group(2), 260, 750)
-        elif m_qt_ms:
-            out["qt_ms"] = _to_ms(m_qt_ms.group(1), 240, 700)
-            out["qtc_ms"] = _to_ms(m_qt_ms.group(2), 260, 750)
-        else:
-            m_qt = re.search(r"\b[QO0]T\s*(?:int(?:erval)?)?\s*[:=]?\s*([08]\.\d{2,3}|\d{3})(?:\s*(?:m?s|秒))?", joined, re.I)
-            if m_qt:
-                out["qt_ms"] = _to_ms(m_qt.group(1), 240, 700)
-            m_qtc = re.search(r"\b[QO0]Tc[BF]?\s*[:=]?\s*([08]\.\d{2,3}|\d{3})(?:\s*(?:m?s|秒))?", joined, re.I)
-            if m_qtc:
-                out["qtc_ms"] = _to_ms(m_qtc.group(1), 260, 750)
+        _parse_qt_qtc(joined)
 
         def _parse_signed_deg(s: str) -> Optional[int]:
             v = int(re.sub(r"\s+", "", s.replace("−", "-").replace("–", "-")))
@@ -1312,6 +1322,49 @@ def fastapi_app():
                 out["axis_deg"] = _parse_signed_deg(m_ax_deg.group(1))
             elif m_ax:
                 out["axis_deg"] = _parse_signed_deg(m_ax.group(1))
+        # High-res top-left-center rescue pass ONLY when a header is present but QT/QTc (or axis) was missed due to downscaling
+        if OCR_ENGINE is not None and (out["qt_ms"] is None or out["qtc_ms"] is None) and (
+            out["hr_bpm"] is not None or out["pr_ms"] is not None or out["qrs_ms"] is not None
+        ):
+            try:
+                w, h = pil_img.size
+                hi_crop = pil_img.crop((0, 0, max(120, int(w * 0.68)), max(100, int(h * 0.36))))
+                h_arr = np.array(hi_crop)
+                target_w = 1800.0
+                if h_arr.shape[1] < target_w:
+                    sc = min(2.6, target_w / max(1.0, float(h_arr.shape[1])))
+                    h_arr = cv2.resize(h_arr, None, fx=sc, fy=sc, interpolation=cv2.INTER_CUBIC)
+                elif h_arr.shape[1] > 2200:
+                    sc = 2000.0 / float(h_arr.shape[1])
+                    h_arr = cv2.resize(h_arr, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
+                hi_variants = []
+                if h_arr.ndim == 3:
+                    gray_raw = cv2.cvtColor(h_arr, cv2.COLOR_RGB2GRAY)
+                    hi_variants.append(cv2.createCLAHE(clipLimit=1.5, tileGridSize=(8, 8)).apply(gray_raw))
+                    r_c, g_c, b_c = h_arr[:, :, 0].astype(np.float32), h_arr[:, :, 1].astype(np.float32), h_arr[:, :, 2].astype(np.float32)
+                    pk_c = np.clip((r_c - np.minimum(g_c, b_c)) - 14.0, 0.0, 255.0)
+                    gentle = np.clip(0.55 * r_c + 0.35 * g_c + 0.10 * b_c + pk_c * 0.55, 0.0, 255.0).astype(np.uint8)
+                    hi_variants.append(cv2.createCLAHE(clipLimit=1.6, tileGridSize=(8, 8)).apply(gentle))
+                else:
+                    hi_variants.append(cv2.createCLAHE(clipLimit=1.5, tileGridSize=(8, 8)).apply(h_arr))
+                hi_lines: List[str] = []
+                for hv in hi_variants:
+                    res_hi, _ = OCR_ENGINE(hv)
+                    if res_hi:
+                        sorted_hi = sorted(
+                            res_hi,
+                            key=lambda it: (
+                                int((it[0][0][1] + it[0][2][1]) / 24) if it and len(it) >= 2 and it[0] else 0,
+                                float(it[0][0][0]) if it and len(it) >= 2 and it[0] else 0.0,
+                            ),
+                        )
+                        hi_lines.append(" ".join(str(it[1]) for it in sorted_hi if len(it) >= 2 and it[1]))
+                if hi_lines:
+                    hi_joined = " | ".join(hi_lines)
+                    _parse_qt_qtc(hi_joined)
+                    joined = joined + " | " + hi_joined
+            except Exception as e:
+                logger.warning(f"High-res header OCR rescue warning: {e}")
         # Bazett cross-check for low-res OCR '0'->'8' typo in QTc (e.g. 407 read as 487 when HR=77, QT=360 -> Bazett=408)
         if out.get("qt_ms") and out.get("qtc_ms") and out.get("hr_bpm"):
             rr_sec = 60.0 / float(out["hr_bpm"])

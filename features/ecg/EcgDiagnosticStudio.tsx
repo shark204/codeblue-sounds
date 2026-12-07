@@ -127,7 +127,7 @@ export function EcgDiagnosticStudio() {
     const io = new IntersectionObserver(([e]) => setCardsInView(e.isIntersecting), { threshold: 0.15 });
     io.observe(el); return () => io.disconnect();
   }, [images.length, showResults]);
-  const [features, setFeatures] = useState<WizardFeatures>(INITIAL_WIZARD_FEATURES);
+  const [features, setFeatures] = useState<WizardFeatures>(INITIAL_WIZARD_FEATURES); const featuresRef = useRef<WizardFeatures>(INITIAL_WIZARD_FEATURES); featuresRef.current = features;
   const [symptomChoice, setSymptomChoice] = useState<"chest_pain" | "syncope" | "secondary_trigger" | "asymptomatic" | null>(null);
   const runImageExtraction = async (dataUrl: string, rawFile?: File, layoutOverride?: "12_lead" | "single_lead", imageId?: string, reqSeq?: number) => {
     const mySeq = reqSeq ?? ++uploadSeqRef.current;
@@ -137,6 +137,9 @@ export function EcgDiagnosticStudio() {
         const blob = rawFile ?? (await dataUrlToBlob(dataUrl)); if (mySeq !== uploadSeqRef.current) return;
         const fd = new FormData();
         const effHint = layoutOverride ?? selectedLayout; fd.append("file", blob, rawFile?.name || "ecg.png"); fd.append("layout_hint", effHint);
+        const cf = featuresRef.current; const cardPayload: Record<string, unknown> = {};
+        (["age","age_band","sex","chest_pain_or_shock","pleuritic_or_dehydration_or_bleed","palpitations","pulse_absent","pain_free_window","hemodynamic_unstable","dka_ckd_or_high_k","fever_or_cocaine_or_sodium_blocker","has_pacemaker","tremor_or_nebulizer_or_loose_lead","syncope_or_family_scd","post_emotional_stress","is_competitive_athlete","asymptomatic_nocturnal"] as const).forEach((k) => { const v = cf[k]; if (v != null && v !== false && v !== "unknown") cardPayload[k] = v; });
+        if (Object.keys(cardPayload).length > 0) fd.append("cards", JSON.stringify(cardPayload));
         const apiRes = await postEcgAnalyze(fd, isAr); if (mySeq !== uploadSeqRef.current) return;
         if (!apiRes.ok) {
           if (apiRes.err.quotaExceeded) { setImgAnalysis(`⚠️ ${apiRes.err.message} (${formatUtcResetCountdown(isAr)})`); setFeatures((prev) => ({ ...prev, ai_predictions: [], lead_reversal_alert: false })); openPricingModal(); return; }
@@ -196,7 +199,7 @@ export function EcgDiagnosticStudio() {
             const nextHr = bm.hr_bpm ?? aiIv.hr_bpm ?? fallbackM.hr_bpm ?? null;
             const nextPr = bm.pr_ms ?? aiIv.pr_ms ?? (isSingle ? (fallbackM.pr_ms ?? null) : null);
             const nextQrs = bm.qrs_ms ?? aiIv.qrs_ms ?? (isSingle ? (fallbackM.qrs_ms ?? null) : null);
-            const nextQt = bm.qt_ms ?? aiIv.qt_ms ?? fallbackM.qt_ms ?? null;
+            const nextQt = bm.qt_ms ?? (bm.hr_bpm != null ? null : (aiIv.qt_ms ?? fallbackM.qt_ms ?? null));
             const nextAx = bm.axis_deg ?? aiIv.axis_deg ?? null;
             const curKey = imageId || activeImage?.id || "img-0";
             const imgSrcTag: PerImageAnalysis["measurements"]["source"] = (bm.hr_bpm != null || bm.pr_ms != null || bm.qrs_ms != null || bm.qt_ms != null) ? "device_ocr" : (aiIv.hr_bpm != null || aiIv.qrs_ms != null) ? "ai_regressor" : (fallbackM.hr_bpm != null ? "auto_waveform" : null);
@@ -281,7 +284,7 @@ export function EcgDiagnosticStudio() {
     const valid = Array.from(fileList).filter((f) => f.type.startsWith("image/") || f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"));
     if (valid.length === 0) return;
     // FIX B + FIX 4: Reset prior case state and stamp monotonic request ID so the last upload always wins
-    const batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false); setSmartConfirmOpen(false); setSymptomChoice(null); setStep(1); setImages([]);
+    const batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; const keepPre = images.length === 0 ? featuresRef.current : null; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(keepPre ? { age: keepPre.age, age_band: keepPre.age_band, sex: keepPre.sex, chest_pain_or_shock: keepPre.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: keepPre.pleuritic_or_dehydration_or_bleed, palpitations: keepPre.palpitations, pulse_absent: keepPre.pulse_absent, pain_free_window: keepPre.pain_free_window, hemodynamic_unstable: keepPre.hemodynamic_unstable, dka_ckd_or_high_k: keepPre.dka_ckd_or_high_k, fever_or_cocaine_or_sodium_blocker: keepPre.fever_or_cocaine_or_sodium_blocker, has_pacemaker: keepPre.has_pacemaker, tremor_or_nebulizer_or_loose_lead: keepPre.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: keepPre.syncope_or_family_scd, post_emotional_stress: keepPre.post_emotional_stress, is_competitive_athlete: keepPre.is_competitive_athlete, asymptomatic_nocturnal: keepPre.asymptomatic_nocturnal } : {}), ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false); setSmartConfirmOpen(false); setSymptomChoice(null); setStep(1); setImages([]);
     valid.slice(0, selectedLayout === "single_lead" ? 1 : 10).forEach((file) => {
       const reader = new FileReader();
       reader.onload = () => { if (batchSeq !== uploadSeqRef.current) return;
