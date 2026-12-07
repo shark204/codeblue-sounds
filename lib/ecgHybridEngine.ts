@@ -197,6 +197,7 @@ export interface HybridDiagnosisResult {
   rulesResult: ECGInterpretationResult;
   finalUrgency: UrgencyLevel;
   primaryFindings: FusedECGFinding[];
+  unverifiedSignals?: FusedECGFinding[];
   suppressedFindings?: (FusedECGFinding & { suppressedReasonEn: string; suppressedReasonAr: string })[];
   stEstimatePrompt?: { en: string; ar: string } | null;
   contextAdjustments: ContextAdjustment[];
