@@ -953,7 +953,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
 
   for (const pred of aiPreds) {
     const isInfMi = pred?.code === "STEMI" && /inferior|posterior/i.test(pred?.label || "");
-    const minAiProb = (pred?.code === "LVH" || pred?.code === "FASCICULAR_BLOCK") ? 0.18 : (isInfMi ? 0.22 : FUSION_CONSTANTS.MIN_AI_PROB);
+    const minAiProb = pred?.code === "LVH" ? 0.18 : (isInfMi ? 0.22 : FUSION_CONSTANTS.MIN_AI_PROB);
     if (!pred || typeof pred.prob !== "number" || pred.prob < minAiProb) continue;
     const code = pred.code || `AI_${pred.label.replace(/[^A-Z0-9]+/gi, "_").toUpperCase()}`;
     const pct = Math.round(pred.prob * 100);
