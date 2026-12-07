@@ -472,7 +472,7 @@ export function applyContext<T extends ScopedFinding>(findings: T[], cards: Wiza
 export function collectStandaloneCardWarnings(cards: WizardFeatures, activeCodes: string[]): StandaloneCardWarning[] {
   const out: StandaloneCardWarning[] = [];
   const hasAny = (...codes: string[]) => codes.some((k) => activeCodes.includes(k));
-  const hasIschemia = hasAny("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "RV_STEMI", "POSTERIOR_STEMI", "NSTEMI_ISCHEMIA", "WELLENS_SYNDROME", "DE_WINTER_T_WAVES", "LMCA_OCCLUSION");
+  const hasIschemia = hasAny("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "RV_STEMI", "POSTERIOR_STEMI", "NSTEMI_ISCHEMIA", "WELLENS_SYNDROME", "DE_WINTER_T_WAVES", "LMCA_OCCLUSION", "SGARBOSSA_POSITIVE", "TAKOTSUBO_CARDIOMYOPATHY");
   const hasBrady = hasAny("BRADYCARDIA", "SINUS_BRADYCARDIA", "MARKED_BRADYCARDIA", "HIGH_GRADE_AV_BLOCK", "COMPLETE_HEART_BLOCK", "THIRD_DEGREE_COMPLETE_AV_BLOCK");
   const hasTachy = hasAny("SINUS_TACHYCARDIA", "TACHYCARDIA_UNSPECIFIED", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "SVT_NARROW", "VENTRICULAR_TACHYCARDIA", "VT_MONOMORPHIC");
 
