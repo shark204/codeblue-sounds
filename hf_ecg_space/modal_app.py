@@ -431,7 +431,7 @@ def fastapi_app():
             logger.warning(f"OCR lead anchor scan skipped: {_oe}")
         return anchors
 
-    def _estimate_local_px_per_mm(patch_bgr: np.ndarray) -> Optional[float]:
+    def _estimate_local_px_per_mm(patch_bgr: np.ndarray, full_img_w: int = 1024) -> Optional[float]:
         """Estimate local mm-per-pixel directly inside a lead ROI from periodic ECG grid lines (1mm / 5mm).
         Works locally to avoid perspective/tilt distortion across the full page.
         """
@@ -465,12 +465,14 @@ def fastapi_app():
                 return None
             ac = ac / ac[0]
             # First search for strong 5mm large-box lag (15..110 px) — much cleaner on phone photos!
-            max_lag = min(115, n // 2)
-            if max_lag < 20:
+            # Physical 5mm large-box bounds for a standard 10s (250mm) 12-lead ECG: px_per_mm in [W/340, W/165]
+            lo_5mm = max(10, int(round(5.0 * float(full_img_w) / 340.0)))
+            hi_5mm = min(115, n // 2, int(round(5.0 * float(full_img_w) / 165.0)) + 2)
+            if hi_5mm <= lo_5mm + 2:
                 return None
             best_5mm = None
-            best_score = 0.12
-            for lag in range(15, max_lag):
+            best_score = 0.10
+            for lag in range(lo_5mm, hi_5mm):
                 if ac[lag] > ac[lag - 1] and ac[lag] >= ac[lag + 1 if lag + 1 < len(ac) else lag]:
                     # Check harmonic reinforcement at 2*lag and 1/5*lag
                     sc = float(ac[lag])
@@ -653,6 +655,26 @@ def fastapi_app():
                 n_i, n_avf = float(out["I"]["net_px"]), float(out["aVF"]["net_px"])
                 if abs(n_i) + abs(n_avf) > 0.5:
                     out["axis_from_limb_px"] = int(round(float(np.degrees(np.arctan2(n_avf, n_i)))))
+            # Einthoven self-verification gate (zero ground truth required): II == I + III and aVR == -(I + II)/2
+            if isinstance(out.get("I"), dict) and isinstance(out.get("II"), dict) and isinstance(out.get("III"), dict):
+                n_i = float(out["I"]["net_px"])
+                n_ii = float(out["II"]["net_px"])
+                n_iii = float(out["III"]["net_px"])
+                ii_calc = n_i + n_iii
+                ii_res = abs(n_ii - ii_calc)
+                scale_ref = max(abs(n_i), abs(n_ii), abs(n_iii), 6.0)
+                ii_ok = (ii_res / scale_ref) <= 0.35
+                avr_ok = True
+                if isinstance(out.get("aVR"), dict):
+                    avr_calc = -(n_i + n_ii) / 2.0
+                    avr_res = abs(float(out["aVR"]["net_px"]) - avr_calc)
+                    avr_ok = (avr_res / max(scale_ref, abs(float(out["aVR"]["net_px"])), 6.0)) <= 0.45
+                out["einthoven_valid"] = bool(ii_ok and avr_ok)
+                out["einthoven_residual_px"] = round(ii_res, 2)
+                out["reliable"] = bool(ii_ok and avr_ok)
+            else:
+                out["einthoven_valid"] = False
+                out["reliable"] = False
             return out
         except Exception:
             return None
@@ -709,7 +731,7 @@ def fastapi_app():
             hr_estimates, qrs_estimates, px_mm_list, details = [], [], [], []
             for rname, x1, y1, x2, y2, spd in rois[:3]:
                 patch_bgr = img_bgr[y1:y2, x1:x2]
-                px_per_mm = _estimate_local_px_per_mm(patch_bgr)
+                px_per_mm = _estimate_local_px_per_mm(patch_bgr, full_img_w=W)
                 if px_per_mm is None or px_per_mm < 2.0 or px_per_mm > 30.0:
                     continue
                 patch_ink = ink_full[y1:y2, x1:x2]
@@ -764,7 +786,13 @@ def fastapi_app():
                     continue
                 med_rr_px = float(np.median(rrs_ok))
                 rr_mm = med_rr_px / px_per_mm
-                hr_val = 60.0 / (rr_mm / spd)
+                eff_spd = spd
+                hr_val = 60.0 / (rr_mm / eff_spd)
+                if rname in ("BOTTOM_STRIP", "II_RHYTHM") and eff_spd == 25.0 and len(peaks) >= 14 and hr_val >= 125.0:
+                    hr_half = 60.0 / (rr_mm / 12.5)
+                    if 45.0 <= hr_half <= 115.0:
+                        eff_spd = 12.5
+                        hr_val = hr_half
                 hr_estimates.append(hr_val)
                 px_mm_list.append(px_per_mm)
 
@@ -781,12 +809,12 @@ def fastapi_app():
                             q_mm = float(above[-1] - above[0] + 1) / px_per_mm
                             if 1.0 <= q_mm <= 6.5:
                                 qrs_mms.append(q_mm)
-                qrs_ms_val = float(np.median(qrs_mms)) * (1000.0 / spd) if qrs_mms else None
+                qrs_ms_val = float(np.median(qrs_mms)) * (1000.0 / eff_spd) if qrs_mms else None
                 if qrs_ms_val is not None:
                     qrs_estimates.append(qrs_ms_val)
                 details.append({
                     "lead": rname,
-                    "speed_mm_s": spd,
+                    "speed_mm_s": eff_spd,
                     "px_per_mm": round(px_per_mm, 3),
                     "rr_mm": round(rr_mm, 2),
                     "hr_bpm": round(hr_val, 1),
@@ -1280,9 +1308,9 @@ def fastapi_app():
                             out["qtc_ms"] = cand
                             break
         header_seen = bool(re.search(r"(?:H\.?R\.?|PR|QRS|QT|AXIS|bpm|mm/s|AGE|SEX)", joined, re.I))
-        missing_core = any(out.get(k) is None for k in ("hr_bpm", "qrs_ms", "qt_ms", "qtc_ms"))
+        no_fields_parsed = all(out.get(k) is None for k in ("hr_bpm", "pr_ms", "qrs_ms", "qt_ms", "qtc_ms", "axis_deg"))
         out["header_ocr_seen"] = header_seen
-        out["header_ocr_unreadable"] = bool(header_seen and missing_core)
+        out["header_ocr_unreadable"] = bool(header_seen and no_fields_parsed)
         return out
 
     def run_mc_and_gradcam(img_bgr: np.ndarray, n_passes: int = 2) -> Tuple[np.ndarray, np.ndarray, str, str]:
@@ -1779,6 +1807,22 @@ def fastapi_app():
             "lead_reversal_prob": round(lead_rev_prob, 4),
             "lead_reversal_alert": bool(lead_rev_alert),
             "limb_lead_amplitudes": ({**limb_lead_amplitudes, "axis_deg": eff_axis} if isinstance(limb_lead_amplitudes, dict) else ({"axis_deg": eff_axis} if eff_axis is not None else None)),
+            "effective_measurements": {
+                "hr_bpm": ocr_info.get("hr_bpm") if ocr_info.get("hr_bpm") is not None else (grid_hr if grid_hr is not None else mod_hr),
+                "pr_ms": ocr_info.get("pr_ms") if ocr_info.get("pr_ms") is not None else (ai_intervals.get("pr_ms") if ai_intervals else None),
+                "qrs_ms": ocr_info.get("qrs_ms") if ocr_info.get("qrs_ms") is not None else (grid_qrs if grid_qrs is not None else mod_qrs),
+                "qt_ms": ocr_info.get("qt_ms") if ocr_info.get("qt_ms") is not None else (ai_intervals.get("qt_ms") if ai_intervals else None),
+                "qtc_ms": ocr_info.get("qtc_ms") if ocr_info.get("qtc_ms") is not None else (ai_intervals.get("qtc_ms") if ai_intervals else None),
+                "axis_deg": ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (ai_intervals.get("axis_deg") if ai_intervals else None),
+                "sources": {
+                    "hr_bpm": "printed_header" if ocr_info.get("hr_bpm") is not None else ("grid" if grid_hr is not None else ("model_fallback" if mod_hr is not None else None)),
+                    "pr_ms": "printed_header" if ocr_info.get("pr_ms") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("pr_ms") is not None) else None),
+                    "qrs_ms": "printed_header" if ocr_info.get("qrs_ms") is not None else ("grid" if grid_qrs is not None else ("model_fallback" if mod_qrs is not None else None)),
+                    "qt_ms": "printed_header" if ocr_info.get("qt_ms") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("qt_ms") is not None) else None),
+                    "qtc_ms": "printed_header" if ocr_info.get("qtc_ms") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("qtc_ms") is not None) else None),
+                    "axis_deg": "printed_header" if ocr_info.get("axis_deg") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("axis_deg") is not None) else None),
+                },
+            },
             "ai_intervals": ai_intervals,
             "grid_measurements": grid_measurements,
             "interval_disagreement_flags": interval_disagreement_flags,

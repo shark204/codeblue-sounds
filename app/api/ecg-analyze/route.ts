@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin, verifyBearerUser } from "@/lib/supabaseAdmin";
+import { INITIAL_WIZARD_FEATURES, type WizardFeatures, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
+import type { CardMode } from "@/lib/ecgScopedCards";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -45,27 +47,138 @@ function checkBurstLimit(key: string): { allowed: boolean; retryAfterSec: number
 
 function hasValidMagicBytes(buf: Uint8Array): boolean {
   if (buf.length < 4) return false;
-  // JPEG: FF D8 FF
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
-  // PNG: 89 50 4E 47
   if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true;
-  // PDF: %PDF
   if (buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) return true;
-  // WEBP: RIFF....WEBP
   if (
     buf.length >= 12 &&
-    buf[0] === 0x52 &&
-    buf[1] === 0x49 &&
-    buf[2] === 0x46 &&
-    buf[3] === 0x46 &&
-    buf[8] === 0x57 &&
-    buf[9] === 0x45 &&
-    buf[10] === 0x42 &&
-    buf[11] === 0x50
+    buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
+    buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
   ) {
     return true;
   }
   return false;
+}
+
+/** Parse optional clinical cards from FormData (`cards` JSON object, JSON array, or comma-separated tokens). */
+function parseCardsFromForm(raw: FormDataEntryValue | null): Partial<WizardFeatures> {
+  if (!raw || typeof raw !== "string" || !raw.trim()) return {};
+  const trimmed = raw.trim();
+  const out: Partial<WizardFeatures> = {};
+
+  const applyToken = (tok: string) => {
+    const t = tok.trim().toLowerCase().replace(/[\s-]+/g, "_");
+    if (!t) return;
+    if (["chest_pain", "acute_chest_pain", "chest_pain_or_shock", "angina"].includes(t)) out.chest_pain_or_shock = true;
+    else if (["hypotension", "shock", "low_bp", "bp_low"].includes(t)) { out.bp_status = "low"; out.hemodynamic_unstable = true; }
+    else if (["unstable", "hemodynamic_unstable"].includes(t)) out.hemodynamic_unstable = true;
+    else if (["htn", "hypertension", "high_bp", "bp_high"].includes(t)) out.bp_status = "high";
+    else if (["syncope", "family_scd", "syncope_or_family_scd"].includes(t)) out.syncope_or_family_scd = true;
+    else if (["pleuritic", "positional", "dyspnea", "dehydration", "bleeding", "pleuritic_or_dehydration_or_bleed"].includes(t)) out.pleuritic_or_dehydration_or_bleed = true;
+    else if (["athlete", "is_competitive_athlete", "competitive_athlete"].includes(t)) out.is_competitive_athlete = true;
+    else if (["nocturnal", "asymptomatic_nocturnal", "sleep"].includes(t)) out.asymptomatic_nocturnal = true;
+    else if (["fever", "temp_fever"].includes(t)) out.temp_status = "fever";
+    else if (["hypothermia", "cold"].includes(t)) out.temp_status = "hypothermia";
+    else if (["drugs", "cocaine", "sodium_blocker", "fever_or_cocaine_or_sodium_blocker"].includes(t)) out.fever_or_cocaine_or_sodium_blocker = true;
+    else if (["hypoxia", "low_spo2", "spo2_low"].includes(t)) out.spo2_status = "low";
+    else if (["hyperglycemia", "dka", "high_glucose", "glucose_high"].includes(t)) out.glucose_status = "high";
+  };
+
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) if (typeof item === "string") applyToken(item);
+      return out;
+    }
+    if (parsed && typeof parsed === "object") {
+      for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        if (k in INITIAL_WIZARD_FEATURES) {
+          (out as Record<string, unknown>)[k] = v;
+        } else if (v === true) {
+          applyToken(k);
+        }
+      }
+      return out;
+    }
+  } catch {
+    for (const part of trimmed.split(",")) applyToken(part);
+  }
+  return out;
+}
+
+function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: Partial<WizardFeatures>, cardMode: CardMode) {
+  if (modalData.invalid_ecg_image || modalData.layout_mode === "single_lead") return null;
+  const ocr = (modalData.measurements || {}) as Record<string, number | null | undefined>;
+  const eff = (modalData.effective_measurements || {}) as Record<string, unknown>;
+  const aiIv = (modalData.ai_intervals || {}) as Record<string, number | null | undefined>;
+  const pickNum = (k: string): number | null => {
+    const vOcr = ocr[k];
+    if (typeof vOcr === "number" && Number.isFinite(vOcr)) return vOcr;
+    const vEff = eff[k];
+    if (typeof vEff === "number" && Number.isFinite(vEff)) return vEff;
+    const vAi = aiIv[k];
+    return typeof vAi === "number" && Number.isFinite(vAi) ? vAi : null;
+  };
+  const pickProv = (k: string): { source: "device_ocr" | "pixel_estimate" } | undefined => {
+    if (typeof ocr[k] === "number" && Number.isFinite(ocr[k] as number)) return { source: "device_ocr" };
+    if (pickNum(k) !== null) return { source: "pixel_estimate" };
+    return undefined;
+  };
+
+  const stMap = modalData.st_elevation_mm && typeof modalData.st_elevation_mm === "object"
+    ? (modalData.st_elevation_mm as Record<string, number>)
+    : {};
+  const stDep = Array.isArray(modalData.st_depression_leads) ? (modalData.st_depression_leads as string[]) : [];
+  const twi = Array.isArray(modalData.t_wave_inversion_leads) ? (modalData.t_wave_inversion_leads as string[]) : [];
+  const hasStModel = Boolean(modalData.st_measurable) && (Object.keys(stMap).length > 0 || stDep.length > 0 || twi.length > 0);
+  const aiList = Array.isArray(modalData.ai_diagnoses)
+    ? (modalData.ai_diagnoses as { label: string; code: string | null; prob: number; uncertainty?: number }[])
+    : [];
+
+  const features: WizardFeatures = {
+    ...INITIAL_WIZARD_FEATURES,
+    ...cards,
+    paper_speed_mm_s: modalData.detected_speed_mm_s === 50 ? 50 : 25,
+    gain_mm_mv: modalData.detected_gain_mm_mv === 5 ? 5 : 10,
+    hr_bpm: pickNum("hr_bpm"),
+    pr_ms: pickNum("pr_ms"),
+    qrs_ms: pickNum("qrs_ms"),
+    qt_ms: pickNum("qt_ms"),
+    axis_deg: pickNum("axis_deg"),
+    ...(hasStModel ? { st_elevation_mm: stMap, st_elevation_leads: Object.keys(stMap), st_depression_leads: stDep, t_wave_inversion_leads: twi, st_provenance: "ai_model" as const } : {}),
+    measurement_provenance: {
+      hr_bpm: pickProv("hr_bpm"),
+      pr_ms: pickProv("pr_ms"),
+      qrs_ms: pickProv("qrs_ms"),
+      qt_ms: pickProv("qt_ms"),
+      axis_deg: pickProv("axis_deg"),
+    },
+    ai_predictions: aiList,
+    lead_reversal_alert: Boolean(modalData.lead_reversal_alert),
+    lead_reversal_prob: typeof modalData.lead_reversal_prob === "number" ? modalData.lead_reversal_prob : 0,
+  };
+
+  try {
+    const res = runHybridEcgDiagnosis(features, { cardMode });
+    return {
+      cardMode: res.cardMode ?? cardMode,
+      finalUrgency: res.finalUrgency,
+      primaryFindings: res.primaryFindings.map((f) => ({
+        code: f.code,
+        urgency: f.urgency,
+        name_en: f.name_en,
+        name_ar: f.name_ar,
+        cardWarningEn: (f as { cardWarningEn?: string | null }).cardWarningEn ?? null,
+        cardWarningAr: (f as { cardWarningAr?: string | null }).cardWarningAr ?? null,
+        isPlainNote: Boolean((f as { isPlainNote?: boolean }).isPlainNote),
+        isDemoted: Boolean(f.isDemoted),
+      })),
+      standaloneWarnings: res.standaloneWarnings ?? [],
+    };
+  } catch (err) {
+    console.error("Server hybrid diagnosis error:", err);
+    return null;
+  }
 }
 
 async function callModalWithRetry(
@@ -93,8 +206,6 @@ async function callModalWithRetry(
       if (resp.ok || (resp.status >= 400 && resp.status < 500)) {
         return { resp, attempts: i + 1 };
       }
-
-      // Retry once on transient 502/503/504 (Modal cold start)
       if (i === 0 && (resp.status === 502 || resp.status === 503 || resp.status === 504)) {
         await new Promise((r) => setTimeout(r, 1400));
         continue;
@@ -131,7 +242,6 @@ async function refundDailyQuotaOnce(
       }
       return;
     }
-    // Fallback if atomic SQL RPC has not been installed yet
     const { data } = await admin
       .from("ai_usage_daily")
       .select("usage_count")
@@ -158,7 +268,6 @@ export async function POST(req: NextRequest) {
   const usageDateUtc = new Date().toISOString().slice(0, 10);
   const refundState = { refunded: false };
   try {
-    // 1) Mandatory Authentication (prevents unauthenticated AI cost abuse)
     const authUser = await verifyBearerUser(req.headers.get("authorization"));
     if (!authUser) {
       return NextResponse.json(
@@ -172,7 +281,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2) Burst Rate Limiting (6 req / min per user, bypassed for Admin)
     if (!authUser.isAdmin) {
       const rate = checkBurstLimit(authUser.id);
       if (!rate.allowed) {
@@ -188,7 +296,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 3) Validate File Presence, Size (<= 12 MB), MIME & Binary Magic Bytes BEFORE consuming quota
     const form = await req.formData();
     const file = form.get("file");
     if (!file || !(file instanceof Blob)) {
@@ -222,7 +329,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 4) Atomic Server-Side Daily Quota Enforcement via Supabase RPC (bypassed for Admin)
     const admin = getSupabaseAdmin();
     let quotaInfo: { is_pro: boolean; daily_limit: number; used: number; remaining: number } | null = null;
 
@@ -273,9 +379,10 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 5) Forward ECG to Modal AI Engine with Cold-Start Retry & Structured Logging (zero PHI stored)
     const layoutHintRaw = form.get("layout_hint");
     const layoutHint = typeof layoutHintRaw === "string" && layoutHintRaw ? layoutHintRaw : null;
+    const cardMode: CardMode = req.nextUrl.searchParams.get("cards") === "legacy" ? "legacy" : "scoped";
+    const cardsParsed = parseCardsFromForm(form.get("cards"));
 
     const { resp, attempts } = await callModalWithRetry(fileBuf, fileName, declaredType, layoutHint);
     const elapsedMs = Date.now() - startedAt;
@@ -303,11 +410,18 @@ export async function POST(req: NextRequest) {
 
     const data = await resp.json();
     if (quotaInfo) data.quota = quotaInfo;
+    data.card_mode = cardMode;
+    data.cards_received = cardsParsed;
+    const serverHybrid = buildServerHybridDiagnosis(data, cardsParsed, cardMode);
+    if (serverHybrid) data.hybrid_diagnosis = serverHybrid;
+
     console.info(
       JSON.stringify({
         event: "ecg_analyze_ok",
         user: authUser.id.slice(0, 8),
         is_pro: quotaInfo?.is_pro ?? authUser.isAdmin,
+        card_mode: cardMode,
+        cards_count: Object.keys(cardsParsed).length,
         attempts,
         bytes: file.size,
         ms: elapsedMs,
