@@ -144,9 +144,92 @@ export function EcgResultsPanel({
     ? getClinicalInvTtt(primary.code, primary.immediate_action_en, primary.immediate_action_ar, primary.name_en)
     : null;
 
+  // Always display full English medical term before abbreviation (never translated to Arabic)
+  const FULL_MED_TITLES: Record<string, string> = {
+    NORMAL_SINUS_RHYTHM: "Normal Sinus Rhythm (NSR)",
+    NO_ABNORMALITY_IN_ASSESSED_PARAMETERS: "Normal Sinus Rhythm — No Abnormality in Assessed Parameters (NSR)",
+    STEMI: "ST-Elevation Myocardial Infarction (STEMI)",
+    ANTERIOR_SEPTAL_MI: "Anterior / Septal ST-Elevation Myocardial Infarction (Anterior STEMI)",
+    INFERIOR_POSTERIOR_MI: "Inferior / Posterior ST-Elevation Myocardial Infarction (Inferior STEMI)",
+    LATERAL_MI: "Lateral ST-Elevation Myocardial Infarction (Lateral STEMI)",
+    POSTERIOR_STEMI: "Posterior ST-Elevation Myocardial Infarction (Posterior STEMI)",
+    RV_STEMI: "Right Ventricular ST-Elevation Myocardial Infarction (RV STEMI)",
+    NSTEMI_ISCHEMIA: "Non-ST-Elevation Myocardial Infarction / Myocardial Ischemia (NSTEMI)",
+    LMCA_OCCLUSION: "Left Main Coronary Artery Occlusion Pattern (LMCA)",
+    DE_WINTER_T_WAVES: "De Winter T-Wave Pattern (Proximal LAD Occlusion)",
+    WELLENS_SYNDROME: "Wellens Syndrome (Critical Proximal LAD Stenosis)",
+    SGARBOSSA_POSITIVE: "Sgarbossa-Positive Acute Myocardial Infarction (LBBB / Paced STEMI Equivalent)",
+    ATRIAL_FIBRILLATION: "Atrial Fibrillation (AFib)",
+    ATRIAL_FLUTTER: "Atrial Flutter (AFlutter)",
+    SVT_TACHYCARDIA: "Supraventricular Tachycardia (SVT)",
+    SVT_NARROW: "Narrow-Complex Supraventricular Tachycardia (SVT)",
+    SINUS_TACHYCARDIA: "Sinus Tachycardia (STach)",
+    TACHYCARDIA_UNSPECIFIED: "Tachycardia (Unspecified)",
+    SINUS_BRADYCARDIA: "Sinus Bradycardia",
+    BRADYCARDIA: "Bradycardia",
+    MARKED_BRADYCARDIA: "Marked Bradycardia",
+    VENTRICULAR_TACHYCARDIA: "Ventricular Tachycardia (VT)",
+    VT_MONOMORPHIC: "Monomorphic Ventricular Tachycardia (Monomorphic VT)",
+    VF_OR_POLYMORPHIC_VT: "Ventricular Fibrillation / Polymorphic Ventricular Tachycardia (VF / PMVT)",
+    VF_OR_ASYSTOLE: "Ventricular Fibrillation / Asystole (VF / Asystole)",
+    TORSADES_DE_POINTES: "Torsades de Pointes (TdP)",
+    MAT: "Multifocal Atrial Tachycardia (MAT)",
+    JUNCTIONAL_RHYTHM: "Junctional Escape Rhythm",
+    LBBB: "Left Bundle Branch Block (LBBB)",
+    RBBB: "Right Bundle Branch Block (RBBB)",
+    FASCICULAR_BLOCK: "Left Anterior / Posterior Fascicular Block (LAFB / LPFB)",
+    BIFASCICULAR_BLOCK: "Bifascicular Block (RBBB + LAFB / LPFB)",
+    TRIFASCICULAR_BLOCK_PATTERN: "Trifascicular Block Pattern (RBBB + LAFB/LPFB + 1st-Degree AVB)",
+    FIRST_DEGREE_AV_BLOCK: "First-Degree Atrioventricular Block (1st-Degree AVB)",
+    MOBITZ_I_AV_BLOCK: "Second-Degree Atrioventricular Block — Mobitz Type I (Wenckebach)",
+    MOBITZ_TYPE_1_WENCKEBACH: "Second-Degree Atrioventricular Block — Mobitz Type I (Wenckebach)",
+    MOBITZ_II_AV_BLOCK: "Second-Degree Atrioventricular Block — Mobitz Type II (Mobitz II AVB)",
+    MOBITZ_TYPE_2_AV_BLOCK: "Second-Degree Atrioventricular Block — Mobitz Type II (Mobitz II AVB)",
+    HIGH_GRADE_AV_BLOCK: "High-Grade Atrioventricular Block (High-Grade AVB)",
+    HIGH_GRADE_OR_2_TO_1_AV_BLOCK: "High-Grade / 2:1 Atrioventricular Block (2:1 AVB)",
+    COMPLETE_HEART_BLOCK: "Third-Degree / Complete Heart Block (CHB)",
+    THIRD_DEGREE_COMPLETE_AV_BLOCK: "Third-Degree / Complete Atrioventricular Block (CHB)",
+    VAGAL_AV_BLOCK_BENIGN: "Benign Vagally Mediated Atrioventricular Block (Vagal AVB)",
+    LVH: "Left Ventricular Hypertrophy (LVH)",
+    LVH_STRAIN: "Left Ventricular Hypertrophy with Strain Pattern (LVH Strain)",
+    RVH: "Right Ventricular Hypertrophy (RVH)",
+    HCM_PATTERN: "Hypertrophic Cardiomyopathy Pattern (HCM)",
+    WPW_PATTERN: "Wolff-Parkinson-White Pre-Excitation Pattern (WPW)",
+    PRE_EXCITED_AFIB: "Pre-Excited Atrial Fibrillation (WPW + AFib)",
+    PREEXCITED_AF: "Pre-Excited Atrial Fibrillation (WPW + AFib)",
+    LONG_QT: "Prolonged QT Interval (Long QT)",
+    LONG_QT_CRITICAL: "Critical QT Prolongation — Torsades Risk (Critical Long QT)",
+    SHORT_QT: "Short QT Interval (Short QT)",
+    BRUGADA_TYPE_1: "Brugada Syndrome Pattern — Type 1 (Coved ST Elevation)",
+    BRUGADA_TYPE_2: "Brugada Pattern — Type 2 (Saddleback ST Elevation)",
+    BRUGADA_PATTERN_DRUG_INDUCED: "Drug-Induced Brugada Pattern",
+    ACUTE_PERICARDITIS: "Acute Pericarditis",
+    EARLY_REPOLARIZATION: "Benign Early Repolarization (BER)",
+    PULMONARY_EMBOLISM: "Pulmonary Embolism / Right Ventricular Strain Pattern (PE)",
+    PULMONARY_EMBOLISM_S1Q3T3: "Pulmonary Embolism Pattern (PE / S1Q3T3)",
+    CARDIAC_TAMPONADE_SUSPECTED: "Suspected Cardiac Tamponade",
+    HYPERKALEMIA: "Hyperkalemia",
+    HYPERKALEMIA_SEVERE: "Severe Hyperkalemia",
+    HYPOKALEMIA: "Hypokalemia",
+    HYPOTHERMIA_OSBORN: "Hypothermia — Osborn J-Wave Pattern",
+    TCA_SODIUM_BLOCKADE: "Sodium-Channel Blocker / Tricyclic Antidepressant Toxicity (TCA)",
+    TCA_TOXICITY: "Tricyclic Antidepressant Toxicity (TCA)",
+    PACEMAKER_RHYTHM: "Ventricular Paced Rhythm (Pacemaker)",
+    PACEMAKER_DEMAND_INHIBITION: "Normal Demand Pacemaker Function",
+    PVC_BIGEMINY: "Premature Ventricular Contractions — Bigeminy (PVC Bigeminy)",
+    PVC_VENTRICULAR_ECTOPY: "Premature Ventricular Contractions (PVCs)",
+    PAC_ATRIAL_ECTOPY: "Premature Atrial Contractions (PACs)",
+    DEXTROCARDIA_LEAD_REVERSAL: "Suspected Limb Lead Reversal vs Dextrocardia",
+    LEAD_REVERSAL_RA_LA: "Right Arm – Left Arm Lead Reversal (RA–LA Swap)",
+    TAKOTSUBO_CARDIOMYOPATHY: "Takotsubo (Stress-Induced) Cardiomyopathy",
+    ARTIFACT_LEAD_FAULT: "Motion Artifact / Loose Lead Fault",
+    INSUFFICIENT_DATA: "Insufficient ECG Data for Definitive Diagnosis",
+  };
+  const formatDxTitle = (code: string, nameEn: string) => FULL_MED_TITLES[code] || nameEn;
+
   const sourceLabel = (src: string) => {
     if (src === "context_override") return isAr ? "سياق المريض والفايتلز" : "Vitals & Context";
-    if (src === "ai_model") return isAr ? "الذكاء الاصطناعي البصري" : "Visual AI";
+    if (src === "ai_model") return "Fine-Tuned Model";
     if (src === "case_kb") return isAr ? "حالة مرجعية" : "Reference Case";
     return isAr ? "محرك القواعد" : "Rules Engine";
   };
@@ -212,8 +295,8 @@ export function EcgResultsPanel({
                   </span>
                   {!isInsufficient && renderEvidenceMeter(primary)}
                 </div>
-                <div className="font-black text-base sm:text-lg leading-snug mt-1.5 break-words">
-                  {isAr ? primary.name_ar : primary.name_en}
+                <div dir="ltr" className="font-black text-base sm:text-lg leading-snug mt-1.5 break-words text-start">
+                  {formatDxTitle(primary.code, primary.name_en)}
                 </div>
               </div>
             </div>
@@ -373,8 +456,8 @@ export function EcgResultsPanel({
                           <span className="w-5 h-5 rounded-md bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
                             {isOpen ? <Minus className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
                           </span>
-                          <span className="font-extrabold text-xs sm:text-[13px] leading-snug break-words">
-                            {isAr ? dx.name_ar : dx.name_en}
+                          <span dir="ltr" className="font-extrabold text-xs sm:text-[13px] leading-snug break-words text-start">
+                            {formatDxTitle(dx.code, dx.name_en)}
                           </span>
                         </div>
                       </button>
@@ -434,7 +517,7 @@ export function EcgResultsPanel({
           <ul className="mt-2 space-y-1.5 list-disc ps-4 text-[11.5px]">
             {result.suppressedFindings.map((sf, idx) => (
               <li key={`${sf.code}-${idx}`}>
-                <span className="font-bold">{isAr ? sf.name_ar : sf.name_en}</span>
+                <span dir="ltr" className="font-bold">{formatDxTitle(sf.code, sf.name_en)}</span>
                 {" — "}
                 <span className="opacity-80">{isAr ? sf.suppressedReasonAr : sf.suppressedReasonEn}</span>
               </li>
