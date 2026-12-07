@@ -1178,7 +1178,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   }
   const finalFindings = [...rankedActive, ...demotedMerged];
   const topActive = rankedActive[0] ?? finalFindings[0];
-  const computedFinalUrgency: UrgencyLevel = topActive ? topActive.urgency : "NORMAL";
+  const baseFinalUrgency: UrgencyLevel = topActive ? topActive.urgency : "NORMAL";
+  const computedFinalUrgency: UrgencyLevel = (f.hemodynamic_unstable || f.bp_status === "low") ? "CRITICAL" : baseFinalUrgency;
 
   // Defect 5: Conditional pitfall checks strictly read the finalized primary findings
   const activePrimaryCodes = new Set(rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code));

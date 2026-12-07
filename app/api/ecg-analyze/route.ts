@@ -82,7 +82,7 @@ function parseCardsFromForm(raw: FormDataEntryValue | null): { cards: Partial<Wi
     else if (["hypothermia", "cold"].includes(t)) out.temp_status = "hypothermia";
     else if (["drugs", "cocaine", "sodium_blocker", "fever_or_cocaine_or_sodium_blocker"].includes(t)) out.fever_or_cocaine_or_sodium_blocker = true;
     else if (["hypoxia", "low_spo2", "spo2_low"].includes(t)) out.spo2_status = "low";
-    else if (["hyperglycemia", "dka", "high_glucose", "glucose_high"].includes(t)) out.glucose_status = "high";
+    else if (["hyperglycemia", "dka", "high_glucose", "glucose_high"].includes(t)) { out.glucose_status = "high"; out.dka_ckd_or_high_k = true; }
     else if (["pulse", "pulseless", "no_pulse", "pulse_absent"].includes(t)) out.pulse_absent = true;
     else if (["palpitations", "palpitation"].includes(t)) out.palpitations = true;
     else if (["pain_free", "pain_free_window"].includes(t)) out.pain_free_window = true;

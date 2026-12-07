@@ -554,6 +554,37 @@ export function collectStandaloneCardWarnings(cards: WizardFeatures, activeCodes
       });
     }
   }
+  if (hasUnstable(cards)) {
+    const hasShockExplainingEcg = hasAny("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "VENTRICULAR_TACHYCARDIA", "VT_MONOMORPHIC", "VENTRICULAR_FIBRILLATION", "VF_OR_POLYMORPHIC_VT", "TORSADES_DE_POINTES", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "PULMONARY_EMBOLISM", "PULMONARY_EMBOLISM_S1Q3T3");
+    if (!hasShockExplainingEcg) {
+      out.push({
+        code: "HEMODYNAMIC_UNSTABLE_NON_DIAGNOSTIC_ECG",
+        text_en: "Hemodynamically unstable patient — ECG alone does not explain shock/altered mental status; stabilize ABCs immediately and evaluate occult cardiac or non-cardiac causes (PE, tamponade, sepsis, hemorrhage, aortic dissection).",
+        text_ar: "مريض غير مستقر ديناميكياً — الرسم وحده لا يفسّر الصدمة/اضطراب الوعي؛ ثبّت المريض فوراً وابحث عن الأسباب الخفية (انصمام رئوي، انصباب تاموري، إنتان، نزيف، تسلّخ أبهر).",
+      });
+    }
+  }
+  if (cards.pain_free_window && !hasAny("WELLENS_SYNDROME", "STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI")) {
+    out.push({
+      code: "PAIN_FREE_RECENT_ACS_WINDOW",
+      text_en: "Pain-free window after recent chest pain: do NOT reassure on a single ECG or perform a stress test — obtain serial ECGs/troponins and watch for evolving Wellens anterior T-wave inversions.",
+      text_ar: "فترة راحة بعد ألم صدري حديث: لا تطمئن برسم واحد وممنوع اختبار المجهود — أعد التخطيط والتروبونين تسلسلياً وراقب تطور انقلاب T الأمامي (Wellens).",
+    });
+  }
+  if (cards.palpitations && !hasAny("WPW_PATTERN", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA", "VT_MONOMORPHIC", "VENTRICULAR_TACHYCARDIA", "PVC_BIGEMINY", "PVC_VENTRICULAR_ECTOPY", "PAC_ATRIAL_ECTOPY")) {
+    out.push({
+      code: "PALPITATIONS_PAROXYSMAL_WORKUP",
+      text_en: "Palpitations reported without a captured tachyarrhythmia on resting 12-lead — consider ambulatory rhythm monitoring (Holter/patch) and check electrolytes/TSH.",
+      text_ar: "خفقان بدون اضطراب نظم ظاهر في التخطيط الساكن — قيّم المراقبة المتنقلة (Holter) وافحص الشوارد ووظائف الغدة الدرقية.",
+    });
+  }
+  if ((cards.dka_ckd_or_high_k || cards.glucose_status === "high") && hasIschemia) {
+    out.push({
+      code: "DKA_METABOLIC_ISCHEMIA_MIMIC",
+      text_en: "DKA / electrolyte disturbance reported alongside ST-T changes — verify stat serum K+, VBG, and ketones to exclude hyperkalemic pseudo-STEMI or metabolic ST depression.",
+      text_ar: "DKA أو اضطراب شوارد مع تغيّرات ST-T — افحص البوتاسيوم وغازات الدم والكيتونات فوراً لاستبعاد محاكاة الجلطة أو الاكتئاب الأيضي لـ ST.",
+    });
+  }
   if (!cards.chest_pain_or_shock && !hasIschemia && hasAny("LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN", "DEXTROCARDIA_LEAD_REVERSAL")) {
     out.push({
       code: "ECG_ST_UNINTERPRETABLE_BASELINE",
