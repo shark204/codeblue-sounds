@@ -60,7 +60,7 @@ export function EcgDiagnosticStudio() {
   const [zoom, setZoom] = useState<number>(1);
   const [highContrast, setHighContrast] = useState<boolean>(false);
   const [gradcamUrl, setGradcamUrl] = useState<string | null>(null);
-  const [gradcamFocusRegion, setGradcamFocusRegion] = useState<string | null>(null); const [layoutMode, setLayoutMode] = useState<"12_lead" | "single_lead">("12_lead"); const [selectedLayout, setSelectedLayout] = useState<"12_lead" | "single_lead">("12_lead"); const [showSlMinQrsToast, setShowSlMinQrsToast] = useState<boolean>(true); const perImgRef = useRef<Record<string, PerImageAnalysis>>({});
+  const [gradcamFocusRegion, setGradcamFocusRegion] = useState<string | null>(null); const [layoutMode, setLayoutMode] = useState<"12_lead" | "single_lead">("12_lead"); const [selectedLayout, setSelectedLayout] = useState<"12_lead" | "single_lead">("12_lead"); const [showSlMinQrsToast, setShowSlMinQrsToast] = useState<boolean>(true); const perImgRef = useRef<Record<string, PerImageAnalysis>>({}); const uploadSeqRef = useRef(0);
   const [measurementSource, setMeasurementSource] = useState<"device_ocr" | "auto_waveform" | "manual" | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [pasteMenu, setPasteMenu] = useState<{ x: number; y: number } | null>(null);
@@ -129,17 +129,15 @@ export function EcgDiagnosticStudio() {
   }, [images.length, showResults]);
   const [features, setFeatures] = useState<WizardFeatures>(INITIAL_WIZARD_FEATURES);
   const [symptomChoice, setSymptomChoice] = useState<"chest_pain" | "syncope" | "secondary_trigger" | "asymptomatic" | null>(null);
-  const runImageExtraction = async (dataUrl: string, rawFile?: File, layoutOverride?: "12_lead" | "single_lead", imageId?: string) => {
-    setAnalyzingImg(true);
-    setRemoteAnalysis(null);
-    setGradcamUrl(null);
-    setGradcamFocusRegion(null); setLayoutMode("12_lead");
+  const runImageExtraction = async (dataUrl: string, rawFile?: File, layoutOverride?: "12_lead" | "single_lead", imageId?: string, reqSeq?: number) => {
+    const mySeq = reqSeq ?? ++uploadSeqRef.current;
+    setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setLayoutMode("12_lead");
     try {
       try {
-        const blob = rawFile ?? (await dataUrlToBlob(dataUrl));
+        const blob = rawFile ?? (await dataUrlToBlob(dataUrl)); if (mySeq !== uploadSeqRef.current) return;
         const fd = new FormData();
         const effHint = layoutOverride ?? selectedLayout; fd.append("file", blob, rawFile?.name || "ecg.png"); fd.append("layout_hint", effHint);
-        const apiRes = await postEcgAnalyze(fd, isAr);
+        const apiRes = await postEcgAnalyze(fd, isAr); if (mySeq !== uploadSeqRef.current) return;
         if (!apiRes.ok) {
           if (apiRes.err.quotaExceeded) { setImgAnalysis(`⚠️ ${apiRes.err.message} (${formatUtcResetCountdown(isAr)})`); setFeatures((prev) => ({ ...prev, ai_predictions: [], lead_reversal_alert: false })); openPricingModal(); return; }
           if (apiRes.err.authRequired || apiRes.err.rateLimited || apiRes.err.status === 413 || apiRes.err.status === 415) {
@@ -163,12 +161,8 @@ export function EcgDiagnosticStudio() {
                   uncertainty: typeof d.uncertainty === "number" ? d.uncertainty : typeof d.uncertainty_std === "number" ? Math.min(0.9, d.uncertainty_std * 2.5) : undefined,
                 }))
               : [];
-            if (typeof j.gradcam_data_url === "string" && j.gradcam_data_url.startsWith("data:image/")) {
-              setGradcamUrl(j.gradcam_data_url);
-            }
-            if (typeof j.gradcam_focus_region === "string") {
-              setGradcamFocusRegion(j.gradcam_focus_region);
-            }
+            if (typeof j.gradcam_data_url === "string" && j.gradcam_data_url.startsWith("data:image/")) setGradcamUrl(j.gradcam_data_url);
+            if (typeof j.gradcam_focus_region === "string") setGradcamFocusRegion(j.gradcam_focus_region);
             const isSingle = j.layout_mode === "single_lead"; setLayoutMode(isSingle ? "single_lead" : "12_lead"); if (isSingle) { setSmartConfirmOpen(false); setSymptomChoice(null); setShowResults(true); } setBackendSource("modal-ai");
             setRemoteAnalysis({
               hr_bpm: bm.hr_bpm ?? null,
@@ -189,13 +183,14 @@ export function EcgDiagnosticStudio() {
             // FIX A: keep full localRes morphology (st_elevation_mm, leads, rr_pattern) on the server path too
             let fallbackM: { hr_bpm?: number | null; pr_ms?: number | null; qrs_ms?: number | null; qt_ms?: number | null } = {};
             let localFull: LocalECGAnalysisResult | null = null;
-            if (dataUrl.startsWith("data:image/")) {
+            if (!isSingle && dataUrl.startsWith("data:image/")) {
               try {
-                localFull = await analyzeEcgImageLocally(dataUrl, { paperSpeedMmS: detSpeed, gainMmMv: detGain });
+                localFull = await analyzeEcgImageLocally(dataUrl, { paperSpeedMmS: detSpeed, gainMmMv: detGain }); if (mySeq !== uploadSeqRef.current) return;
                 const lm = localFull.interpretation.measurements;
                 fallbackM = { hr_bpm: lm.hr_bpm != null ? Math.round(lm.hr_bpm) : null, pr_ms: lm.pr_ms != null ? Math.round(lm.pr_ms) : null, qrs_ms: lm.qrs_ms != null ? Math.round(lm.qrs_ms) : null, qt_ms: lm.qt_ms != null ? Math.round(lm.qt_ms) : null };
               } catch {}
             }
+            if (mySeq !== uploadSeqRef.current) return;
             const aiIv = j.ai_intervals ?? {};
             const nextHr = bm.hr_bpm ?? aiIv.hr_bpm ?? fallbackM.hr_bpm ?? null;
             const nextPr = bm.pr_ms ?? aiIv.pr_ms ?? (isSingle ? (fallbackM.pr_ms ?? null) : null);
@@ -214,17 +209,19 @@ export function EcgDiagnosticStudio() {
             const provKind = fm.source === "device_ocr" ? "device_ocr" : "pixel_estimate";
             const lmorph = localFull?.extracted_morphology;
             const lrr = localFull?.extracted_input?.rr_pattern;
+            const aiHasNsrOnly = finalAi.length > 0 && finalAi.every((p) => p.code === "NORMAL_SINUS_RHYTHM");
             setFeatures((prev) => ({
               ...prev, paper_speed_mm_s: fused ? fused.detected_speed_mm_s : detSpeed, gain_mm_mv: fused ? fused.detected_gain_mm_mv : detGain,
               hr_bpm: fm.hr_bpm ?? prev.hr_bpm, pr_ms: fm.pr_ms ?? prev.pr_ms, qrs_ms: fm.qrs_ms ?? prev.qrs_ms, qt_ms: fm.qt_ms ?? prev.qt_ms, axis_deg: fm.axis_deg ?? prev.axis_deg,
-              rhythm_class: lrr === "regular" || lrr === "irregularly_irregular" || lrr === "pauses" ? lrr : prev.rhythm_class,
-              st_elevation_leads: lmorph?.st_elevation_leads?.length ? lmorph.st_elevation_leads : prev.st_elevation_leads,
-              st_elevation_mm: lmorph?.st_elevation_mm && Object.keys(lmorph.st_elevation_mm).length ? lmorph.st_elevation_mm : prev.st_elevation_mm,
-              st_depression_leads: lmorph?.st_depression_leads?.length ? lmorph.st_depression_leads : prev.st_depression_leads,
-              t_wave_inversion_leads: lmorph?.t_wave_inversion_leads?.length ? lmorph.t_wave_inversion_leads : prev.t_wave_inversion_leads,
-              peaked_t_waves: lmorph?.peaked_t_waves || prev.peaked_t_waves,
-              pacing_spikes: lmorph?.pacing_spikes || prev.pacing_spikes,
-              brugada_pattern: lmorph?.brugada_pattern ?? prev.brugada_pattern,
+              rhythm_class: !isSingle && !aiHasNsrOnly && (lrr === "regular" || lrr === "irregularly_irregular" || lrr === "pauses") ? lrr : prev.rhythm_class,
+              st_elevation_leads: !isSingle && lmorph?.st_elevation_leads?.length ? lmorph.st_elevation_leads : prev.st_elevation_leads,
+              st_elevation_mm: !isSingle && lmorph?.st_elevation_mm && Object.keys(lmorph.st_elevation_mm).length ? lmorph.st_elevation_mm : prev.st_elevation_mm,
+              st_provenance: !isSingle && (lmorph?.st_elevation_leads?.length || (lmorph?.st_elevation_mm && Object.keys(lmorph.st_elevation_mm).length) || lmorph?.st_depression_leads?.length || lmorph?.t_wave_inversion_leads?.length) ? "pixel_estimate" : prev.st_provenance,
+              st_depression_leads: !isSingle && lmorph?.st_depression_leads?.length ? lmorph.st_depression_leads : prev.st_depression_leads,
+              t_wave_inversion_leads: !isSingle && lmorph?.t_wave_inversion_leads?.length ? lmorph.t_wave_inversion_leads : prev.t_wave_inversion_leads,
+              peaked_t_waves: !isSingle && lmorph?.peaked_t_waves ? true : prev.peaked_t_waves,
+              pacing_spikes: !isSingle && lmorph?.pacing_spikes ? true : prev.pacing_spikes,
+              brugada_pattern: !isSingle ? (lmorph?.brugada_pattern ?? prev.brugada_pattern) : prev.brugada_pattern,
               measurement_provenance: { hr_bpm: makeProvenanced(fm.hr_bpm, provKind, "hr_bpm"), pr_ms: makeProvenanced(fm.pr_ms, provKind, "pr_ms"), qrs_ms: makeProvenanced(fm.qrs_ms, provKind, "qrs_ms"), qt_ms: makeProvenanced(fm.qt_ms, provKind, "qt_ms"), axis_deg: makeProvenanced(fm.axis_deg, provKind, "axis_deg") },
               ai_predictions: finalAi, lead_reversal_alert: fused ? fused.lead_reversal_alert : lrAlert, lead_reversal_prob: fused ? (fused.lead_reversal_prob ?? lrProb) : lrProb,
             }));
@@ -238,9 +235,9 @@ export function EcgDiagnosticStudio() {
       } catch {
         // Fallback to local browser quality/grid analyzer if backend is offline
       }
-      if (!dataUrl.startsWith("data:image/")) return;
+      if (mySeq !== uploadSeqRef.current || !dataUrl.startsWith("data:image/")) return;
       setBackendSource("local");
-      const res = await analyzeEcgImageLocally(dataUrl, { paperSpeedMmS: 25, gainMmMv: 10 });
+      const res = await analyzeEcgImageLocally(dataUrl, { paperSpeedMmS: 25, gainMmMv: 10 }); if (mySeq !== uploadSeqRef.current) return;
       setImgAnalysis(res);
       setMeasurementSource("auto_waveform");
       const m = res.interpretation.measurements;
@@ -248,9 +245,7 @@ export function EcgDiagnosticStudio() {
       const rrPat = res.extracted_input.rr_pattern;
       // Only HR may use approximate visual estimate; PR/QRS/QT require printed header or manual entry
       const offHr = m.hr_bpm != null ? Math.round(m.hr_bpm) : null;
-      const offPr = null;
-      const offQrs = null;
-      const offQt = null;
+      const offPr = null, offQrs = null, offQt = null;
       setFeatures((prev) => ({
         ...prev,
         paper_speed_mm_s: 25,
@@ -271,6 +266,7 @@ export function EcgDiagnosticStudio() {
             : prev.rhythm_class,
         st_elevation_leads: morph.st_elevation_leads,
         st_elevation_mm: morph.st_elevation_mm,
+        st_provenance: "pixel_estimate",
         st_depression_leads: morph.st_depression_leads,
         t_wave_inversion_leads: morph.t_wave_inversion_leads,
         peaked_t_waves: morph.peaked_t_waves,
@@ -279,25 +275,24 @@ export function EcgDiagnosticStudio() {
         ai_predictions: [], lead_reversal_alert: false,
       }));
     } catch {
-      setImgAnalysis(null);
-      setRemoteAnalysis(null);
+      if (mySeq === uploadSeqRef.current) { setImgAnalysis(null); setRemoteAnalysis(null); }
     } finally {
-      setAnalyzingImg(false);
+      if (mySeq === uploadSeqRef.current) setAnalyzingImg(false);
     }
   };
   const addFiles = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     const valid = Array.from(fileList).filter((f) => f.type.startsWith("image/") || f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"));
     if (valid.length === 0) return;
-    // FIX B: Every new upload unconditionally resets prior case state so no previous diagnosis can leak
-    perImgRef.current = {}; setFeatures(INITIAL_WIZARD_FEATURES); setRemoteAnalysis(null); setImgAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false); setSmartConfirmOpen(false); setSymptomChoice(null); setStep(1); setImages([]);
+    // FIX B + FIX 4: Reset prior case state and stamp monotonic request ID so the last upload always wins
+    const batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; setFeatures(INITIAL_WIZARD_FEATURES); setRemoteAnalysis(null); setImgAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false); setSmartConfirmOpen(false); setSymptomChoice(null); setStep(1); setImages([]);
     valid.slice(0, selectedLayout === "single_lead" ? 1 : 10).forEach((file) => {
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = () => { if (batchSeq !== uploadSeqRef.current) return;
         const dataUrl = String(reader.result || "");
         const newId = `${Date.now()}-${Math.random()}`;
         setImages((prev) => { const next = [...prev, { id: newId, name: file.name, dataUrl }]; setActiveImgIdx(next.length - 1); return next; });
-        void runImageExtraction(dataUrl, file, undefined, newId);
+        void runImageExtraction(dataUrl, file, undefined, newId, batchSeq);
       };
       reader.readAsDataURL(file);
     });
@@ -360,7 +355,7 @@ export function EcgDiagnosticStudio() {
     const nextAfter2 = visibleSteps.find((n) => n > 2);
     if (nextAfter2) setStep(nextAfter2); else requestShowResults();
   }, [awaitingImage, hasAnalyzedImage, visibleSteps]);
-  const resetAll = () => {
+  const resetAll = () => { uploadSeqRef.current += 1;
     perImgRef.current = {};
     setFeatures(INITIAL_WIZARD_FEATURES);
     setSymptomChoice(null);
@@ -955,7 +950,7 @@ export function EcgDiagnosticStudio() {
                 onSkip={() => { setSmartConfirmOpen(false); setShowResults(true); }}
               />
             ) : layoutMode === "single_lead" ? (
-              <EcgSingleLeadCard predictions={remoteAnalysis?.ai_diagnoses ?? features.ai_predictions ?? []} measurements={{ hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }} isAr={isAr} isLight={isLight} cardCls={cardCls} onNewCase={resetAll} />
+              <EcgSingleLeadCard predictions={remoteAnalysis?.ai_diagnoses ?? features.ai_predictions ?? []} measurements={{ hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }} focusRegion={gradcamFocusRegion} isAr={isAr} isLight={isLight} cardCls={cardCls} onNewCase={resetAll} />
             ) : (
               hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => setShowResults(false)} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} ecgImageDataUrl={activeImage?.dataUrl ?? null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} />
             )}

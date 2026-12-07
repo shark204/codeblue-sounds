@@ -289,7 +289,9 @@ def fastapi_app():
         hsv = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2HSV)
         b, g, r = cv2.split(small_bgr.astype(np.float32))
         luma = 0.55 * r + 0.35 * g + 0.10 * b
-        colored = ((hsv[:, :, 1] > 8) & (hsv[:, :, 2] > 110) & (luma > 105)) | (((r - np.minimum(g, b)) > 6) & (luma > 105))
+        hue = hsv[:, :, 0]
+        is_ecg_hue = (hue <= 22) | (hue >= 155) | ((hue >= 35) & (hue <= 85))
+        colored = ((hsv[:, :, 1] > 10) & (hsv[:, :, 2] > 110) & (luma > 105) & is_ecg_hue) | (((r - np.minimum(g, b)) > 8) & (luma > 105))
         grid_rows = np.where(np.mean(colored, axis=1) > 0.16)[0]
         if len(grid_rows) < 40:
             return None
@@ -331,6 +333,8 @@ def fastapi_app():
         h, w = img_bgr.shape[:2]
         if h < 80 or w < 160:
             return False, "resolution_too_low", "12_lead"
+        if (float(w) / float(max(1, h))) > 12.0 or (float(h) / float(max(1, w))) > 6.0:
+            return False, "extreme_aspect_ratio", "12_lead"
         small = cv2.resize(img_bgr, (512, 340), interpolation=cv2.INTER_AREA)
         b, g, r = cv2.split(small.astype(np.float32))
         pink = np.clip((r - np.minimum(g, b)) - 12.0, 0.0, 255.0)
@@ -348,15 +352,33 @@ def fastapi_app():
         if lap_var < 20.0:
             return False, "extreme_blur_unreadable", "12_lead"
         dark_ratio = float(np.mean(luma < 85.0))
-        green_trace = float(np.mean((g - r > 35.0) & (g > 120.0)))
+        # True green monitor trace requires green > red AND green > blue (excludes cyan/teal web UI buttons)
+        green_trace = float(np.mean((g - r > 35.0) & (g - b > 25.0) & (g > 120.0)))
         if dark_ratio > 0.50 and green_trace < 0.01:
             return False, "non_ecg_dark_or_ui_image", "12_lead"
+        gb = _detect_grid_y_bounds(small)
+        # FIX 2: Reject QR codes, blocky graphics, and colorful web/UI screenshots
+        if green_trace < 0.01:
+            inner_luma = luma[20:320, 20:492]
+            abs_dark = (inner_luma < 95.0).astype(np.uint8)
+            solid_5x5_ratio = float(np.mean(cv2.erode(abs_dark, np.ones((5, 5), np.uint8)) > 0))
+            dark_px = float(np.sum(abs_dark > 0))
+            solid_3x3_frac = float(np.sum(cv2.erode(abs_dark, np.ones((3, 3), np.uint8)) > 0)) / max(1.0, dark_px)
+            if solid_5x5_ratio > 0.045 or (dark_px / inner_luma.size > 0.14 and solid_3x3_frac > 0.42):
+                return False, "non_ecg_blocky_or_qr_image", "12_lead"
+            hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+            sat, hue = hsv[:, :, 1], hsv[:, :, 0]
+            ui_color_ratio = float(np.mean((sat > 75) & (((hue >= 80) & (hue <= 155)) | ((hue >= 18) & (hue <= 42)))))
+            if ui_color_ratio > 0.05:
+                return False, "non_ecg_ui_or_photo", "12_lead"
         # Mask out solid dark banners (e.g., stock watermarks, black borders) + 14px margin
         valid_y = np.ones(340, dtype=bool)
-        for y in np.where(np.mean(luma < 85.0, axis=1) > 0.55)[0]:
+        dark_rows_u8 = (np.mean(luma < 85.0, axis=1) > 0.55).astype(np.uint8)
+        # Only mask true solid dark banners (>=6 consecutive dark rows), never a 1-3px ECG isoelectric baseline
+        banner_rows = cv2.erode(dark_rows_u8.reshape(-1, 1), np.ones((6, 1), np.uint8)).ravel()
+        for y in np.where(banner_rows > 0)[0]:
             valid_y[max(0, int(y) - 16):min(340, int(y) + 17)] = False
         # Restrict row-counting to colored ECG grid when present (excludes title headers & footers)
-        gb = _detect_grid_y_bounds(small)
         if gb is not None:
             roi_mask = np.zeros(340, dtype=bool)
             roi_mask[max(0, gb[0] + 4):min(340, gb[1] - 4)] = True
@@ -367,8 +389,13 @@ def fastapi_app():
         if int(np.sum(valid_y)) < 30:
             valid_y = np.ones(340, dtype=bool)
         ink_roi = raw_ink[valid_y]
-        trace_thr = max(35.0, float(np.percentile(ink_roi, 97.5)) * 0.45)
+        trace_thr = max(22.0, float(np.percentile(ink_roi, 97.5)) * 0.45)
         bin_ink = (raw_ink > trace_thr).astype(np.float32)
+        if green_trace < 0.01:
+            gentle_ink = (raw_ink[valid_y, 20:492] > 16.0).astype(np.uint8)
+            col_has_ink = float(np.mean(np.max(gentle_ink, axis=0) > 0))
+            if col_has_ink < 0.55:
+                return False, "non_ecg_no_continuous_waveform", "12_lead"
         row_trace = np.mean(bin_ink, axis=1) * valid_y.astype(np.float32)
         row_smooth = np.convolve(row_trace, np.ones(9, dtype=np.float32) / 9.0, mode="same")
         ys = np.where(valid_y)[0]
@@ -394,6 +421,8 @@ def fastapi_app():
         aspect = float(w) / float(max(1, h))
         if strong_bands == 0 and max_bp < 0.008:
             return False, "incomplete_or_non_ecg_layout", "12_lead"
+        if gb is None and green_trace < 0.01 and trace_row_peaks == 0:
+            return False, "non_ecg_no_waveform_rows", "12_lead"
         # Non-interference guardrails: portrait A4 scans (aspect < 1.15) or >=3 strong bands always stay 12_lead
         if aspect >= 1.15 and (trace_row_peaks == 1 or (strong_bands <= 2 and (trace_row_peaks == 0 or strong_bands <= 1 or (trace_row_peaks <= 2 and aspect >= 2.2)))):
             return True, None, "single_lead"
@@ -656,7 +685,10 @@ def fastapi_app():
                 else None
             )
             x_mc = x.repeat(n_passes, 1, 1, 1)
-            logits_dn_batch = MODEL(x_mc).numpy()
+            # FIX 7: Deterministic RNG seed per request so repeat uploads are byte-identical while keeping 2 distinct MC passes
+            with torch.random.fork_rng(devices=[]):
+                torch.manual_seed(42)
+                logits_dn_batch = MODEL(x_mc).numpy()
             for pass_i in range(n_passes):
                 logit_dn = logits_dn_batch[pass_i]
                 if p_cnx is not None and p_ef is not None:
@@ -904,7 +936,7 @@ def fastapi_app():
             "low_confidence": passed[0][0] < 0.35,
             "measurements": {"hr_bpm": ocr_info["hr_bpm"], "pr_ms": ocr_info["pr_ms"], "qrs_ms": ocr_info["qrs_ms"], "qt_ms": ocr_info["qt_ms"], "qtc_ms": ocr_info["qtc_ms"], "axis_deg": None},
             "ai_diagnoses": ai_dx, "gradcam_data_url": gradcam_url,
-            "gradcam_focus_region": f"Single-Lead Educational Deep Model ({ai_dx[0]['label']})",
+            "gradcam_focus_region": "Single-Lead Rhythm Strip (Educational Observations Only — Full 12-Lead Required)",
             "lead_reversal_prob": 0.0, "lead_reversal_alert": False, "ai_intervals": None,
         }
 

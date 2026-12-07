@@ -45,6 +45,7 @@ export interface WizardFeatures {
   // Step 4: ST Segment & J-Point
   st_elevation_leads: string[];
   st_elevation_mm?: Record<string, number>;
+  st_provenance?: "pixel_estimate" | "clinician";
   st_depression_leads: string[];
   st_morphology_concave: boolean;
   pr_depression: boolean;
@@ -196,6 +197,8 @@ export interface HybridDiagnosisResult {
   rulesResult: ECGInterpretationResult;
   finalUrgency: UrgencyLevel;
   primaryFindings: FusedECGFinding[];
+  suppressedFindings?: (FusedECGFinding & { suppressedReasonEn: string; suppressedReasonAr: string })[];
+  stEstimatePrompt?: { en: string; ar: string } | null;
   contextAdjustments: ContextAdjustment[];
   conditionalChecks: ConditionalPitfallCheck[];
   matchedCases: MatchedCaseResult[];
@@ -284,17 +287,33 @@ export function buildEcgInputFromWizard(f: WizardFeatures): ECGInput {
     lvh_voltage: f.lvh_voltage || undefined,
     lafb: f.lafb || undefined,
     lpfb: f.lpfb || undefined,
-    st_elevation_leads: f.st_elevation_leads.length ? f.st_elevation_leads : undefined,
-    st_elevation_mm: f.st_elevation_mm && Object.keys(f.st_elevation_mm).length ? f.st_elevation_mm : undefined,
-    st_depression_leads: f.st_depression_leads.length ? f.st_depression_leads : undefined,
+    // FIX 1: Pixel-extractor ST/T-wave values MUST NOT trigger ischemia/STEMI rules on their own without AI or clinician corroboration
+    ...(() => {
+      const isPixelSt = f.st_provenance === "pixel_estimate";
+      const aiCorroboratesIschemia = (f.ai_predictions || []).some(
+        (p) =>
+          p &&
+          typeof p.prob === "number" &&
+          p.prob >= 0.25 &&
+          ["STEMI", "NSTEMI_ISCHEMIA", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_STEMI", "WELLENS_SYNDROME", "LMCA_OCCLUSION"].includes(
+            p.code || ""
+          )
+      );
+      const allowSt = !isPixelSt || aiCorroboratesIschemia;
+      return {
+        st_elevation_leads: allowSt && f.st_elevation_leads.length ? f.st_elevation_leads : undefined,
+        st_elevation_mm: allowSt && f.st_elevation_mm && Object.keys(f.st_elevation_mm).length ? f.st_elevation_mm : undefined,
+        st_depression_leads: allowSt && f.st_depression_leads.length ? f.st_depression_leads : undefined,
+        t_wave_inversion_leads: allowSt && f.t_wave_inversion_leads.length ? f.t_wave_inversion_leads : undefined,
+        peaked_t_waves: allowSt && f.peaked_t_waves ? true : undefined,
+        brugada_pattern: allowSt ? (f.brugada_pattern ?? undefined) : undefined,
+      };
+    })(),
     q_wave_leads: f.q_wave_leads.length ? f.q_wave_leads : undefined,
     early_repolarization_leads: erLeads,
     st_morphology_concave: f.st_morphology_concave || undefined,
     pr_depression: f.pr_depression || undefined,
-    brugada_pattern: f.brugada_pattern ?? undefined,
     wellens_pattern: f.wellens_pattern ?? undefined,
-    t_wave_inversion_leads: f.t_wave_inversion_leads.length ? f.t_wave_inversion_leads : undefined,
-    peaked_t_waves: f.peaked_t_waves || undefined,
     prominent_u_waves: f.prominent_u_waves || undefined,
     osborn_j_waves: f.osborn_j_waves || undefined,
     polymorphic_vt: f.polymorphic_vt || undefined,
@@ -953,26 +972,66 @@ export function runHybridEcgDiagnosis(f: WizardFeatures): HybridDiagnosisResult 
   }
 
   const combined = fuseHybridFindings(candidates, demotedCodes);
-  const { primaryFindings: gatedFindings, unverifiedSignals } = filterConfirmedDiagnoses(combined);
+  const { primaryFindings: gatedFindings, unverifiedSignals, suppressedFindings } = filterConfirmedDiagnoses(combined);
 
-  // FIX F: attach pitfalls ONLY from matched cases whose diagnosis actually reached the primary list
-  const activeDxTokens = new Set(
-    gatedFindings
-      .filter((x) => !x.isDemoted && x.code !== "INSUFFICIENT_DATA")
-      .flatMap((x) => [x.code.toUpperCase(), (x.name_en || "").toUpperCase()])
+  // FIX 1: Neutral prompt when pixel extractor saw ST deviations without AI/clinician corroboration
+  const hasPixelStRaw =
+    f.st_provenance === "pixel_estimate" &&
+    ((f.st_elevation_mm && Object.keys(f.st_elevation_mm).length > 0) ||
+      f.st_elevation_leads.length > 0 ||
+      f.st_depression_leads.length > 0);
+  const aiCorroboratesIschemiaNow = aiPreds.some(
+    (p) =>
+      p &&
+      typeof p.prob === "number" &&
+      p.prob >= 0.25 &&
+      ["STEMI", "NSTEMI_ISCHEMIA", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_STEMI", "WELLENS_SYNDROME", "LMCA_OCCLUSION"].includes(
+        p.code || ""
+      )
   );
+  const stEstimatePrompt =
+    hasPixelStRaw && !aiCorroboratesIschemiaNow
+      ? {
+          en: "ST values from image estimate — verify ST segments manually before diagnosing ischemia.",
+          ar: "قيم ST تقديرية من الصورة — يرجى التحقق من قطعة ST يدوياً قبل تشخيص نقص التروية.",
+        }
+      : null;
+
+  // FIX 8: Strict word-boundary pitfall attachment ONLY for non-normal active displayed diagnoses (never match 'MI' inside 'HYPERKALEMIA')
+  const nonNormalPrimary = gatedFindings.filter(
+    (x) =>
+      !x.isDemoted &&
+      x.code !== "INSUFFICIENT_DATA" &&
+      x.code !== "NORMAL_SINUS_RHYTHM" &&
+      x.code !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS"
+  );
+  const pitfallKeywords = new Set<string>();
+  for (const x of nonNormalPrimary) {
+    const codeClean = x.code.toUpperCase().replace(/_/g, " ");
+    pitfallKeywords.add(codeClean);
+    for (const w of `${codeClean} ${(x.name_en || "").toUpperCase()}`.split(/[^A-Z0-9]+/)) {
+      if (w.length >= 4 && !["WITH", "FROM", "ONLY", "AUTO", "ESTIMATE", "VERIFY", "POSSIBLE", "PATTERN", "RHYTHM", "INTERVAL", "SYNDROME", "ABNORMAL", "SINUS", "REGULAR", "IRREGULAR"].includes(w)) {
+        pitfallKeywords.add(w);
+      } else if (["STEMI", "AFIB", "LBBB", "RBBB", "LVH", "RVH", "WPW", "SVT", "AVB", "HCM"].includes(w)) {
+        pitfallKeywords.add(w);
+      }
+    }
+  }
   const aggregatedPitfalls: (CasePitfall & { from_diagnosis: string })[] = [];
   const seenTraps = new Set<string>();
-  for (const mc of matchedCases) {
-    const mcDx = (mc.final_diagnosis || "").toUpperCase();
-    const relevant = Array.from(activeDxTokens).some(
-      (tok) => tok.length >= 3 && (mcDx.includes(tok) || tok.includes(mcDx) || (tok.includes("STEMI") && mcDx.includes("STEMI")) || (tok.includes("MI") && mcDx.includes("MI")))
-    );
-    if (!relevant) continue;
-    for (const p of mc.pitfalls) {
-      if (!seenTraps.has(p.trap)) {
-        seenTraps.add(p.trap);
-        aggregatedPitfalls.push({ ...p, from_diagnosis: mc.final_diagnosis });
+  if (nonNormalPrimary.length > 0 && pitfallKeywords.size > 0) {
+    for (const mc of matchedCases) {
+      const mcDx = (mc.final_diagnosis || "").toUpperCase();
+      const mcWords = new Set(mcDx.split(/[^A-Z0-9]+/).filter(Boolean));
+      const relevant = Array.from(pitfallKeywords).some((kw) =>
+        kw.includes(" ") ? mcDx.includes(kw) : mcWords.has(kw)
+      );
+      if (!relevant) continue;
+      for (const p of mc.pitfalls) {
+        if (!seenTraps.has(p.trap)) {
+          seenTraps.add(p.trap);
+          aggregatedPitfalls.push({ ...p, from_diagnosis: mc.final_diagnosis });
+        }
       }
     }
   }
@@ -1010,6 +1069,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures): HybridDiagnosisResult 
     finalUrgency: computedFinalUrgency,
     primaryFindings: finalFindings,
     unverifiedSignals,
+    suppressedFindings,
+    stEstimatePrompt,
     contextAdjustments: adjustments,
     conditionalChecks,
     matchedCases,

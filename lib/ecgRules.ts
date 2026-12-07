@@ -150,6 +150,8 @@ export interface ECGInterpretationResult {
     qtc_bazett_ms: number | null;
     qtc_fridericia_ms: number | null;
     qtc_hodges_ms: number | null;
+    qtc_primary_ms?: number | null;
+    qtc_primary_formula?: "bazett" | "fridericia" | "hodges" | null;
     axis_deg: number | null;
     axis_classification: string | null;
   };
@@ -833,6 +835,8 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
       qtc_bazett_ms: qtc.bazett,
       qtc_fridericia_ms: qtc.fridericia,
       qtc_hodges_ms: qtc.hodges,
+      qtc_primary_ms: qtc.primary,
+      qtc_primary_formula: qtc.primary != null ? (qtc.formula as "bazett" | "fridericia" | "hodges") : null,
       axis_deg: axisDeg,
       axis_classification: axisLabel,
     },
@@ -847,3 +851,38 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
 
 export const ECG_CRITERIA_META = criteria.metadata;
 export const ECG_UNITS = criteria.units_and_calibration;
+
+
+/**
+ * FIX 6: Single source of truth for primary QTc value and label across screen and exported slides.
+ */
+export function getPrimaryQtcDisplay(meas?: {
+  hr_bpm?: number | null;
+  qt_ms?: number | null;
+  qtc_primary_ms?: number | null;
+  qtc_primary_formula?: string | null;
+  qtc_fridericia_ms?: number | null;
+  qtc_bazett_ms?: number | null;
+  qtc_ms?: number | null;
+} | null): { label: string; valueMs: number | null; formatted: string } {
+  if (!meas) return { label: "QTc (Baz)", valueMs: null, formatted: "—" };
+  const useFrid =
+    meas.qtc_primary_formula === "fridericia" ||
+    (meas.qtc_primary_formula == null && meas.hr_bpm != null && (meas.hr_bpm > 100 || meas.hr_bpm < 50));
+  const label = useFrid ? "QTc (Frid)" : "QTc (Baz)";
+  let val: number | null =
+    meas.qtc_primary_ms ??
+    (useFrid ? meas.qtc_fridericia_ms : meas.qtc_bazett_ms) ??
+    meas.qtc_ms ??
+    null;
+  if (val == null && meas.qt_ms != null && meas.hr_bpm != null && meas.hr_bpm > 0) {
+    const rrSec = 60 / meas.hr_bpm;
+    const raw = useFrid ? meas.qt_ms / Math.cbrt(rrSec) : meas.qt_ms / Math.sqrt(rrSec);
+    val = Math.round(raw * 10) / 10;
+  }
+  return {
+    label,
+    valueMs: val,
+    formatted: val != null ? `${val} ms` : "—",
+  };
+}

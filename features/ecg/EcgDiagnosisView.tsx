@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { HybridDiagnosisResult, WizardFeatures } from "@/lib/ecgHybridEngine";
+import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
 import { getClinicalInvTtt } from "@/lib/ecgClinicalLibrary";
 import { buildClinicalSynthesis, explainExtractedIntervals, ExtractedMeasurementsInput, getEducationalPearlsForFindings } from "@/lib/ecgEducationalPearls";
 import { downloadEcgReportSlide } from "@/lib/ecgReportSlide";
@@ -126,9 +127,10 @@ export function EcgResultsPanel({
   const activeOnly = result.primaryFindings.filter((f) => !("isDemoted" in f && f.isDemoted));
   const primary = activeOnly[0] ?? result.primaryFindings[0];
   const isInsufficient = primary?.code === "INSUFFICIENT_DATA";
+  // FIX 5: Render ALL confirmed co-existing findings (no .slice(1, 4) truncation)
   const coExisting = isInsufficient
     ? []
-    : activeOnly.slice(1, 4).filter((f) => !("isConfirmed" in f) || f.isConfirmed);
+    : activeOnly.slice(1).filter((f) => !("isConfirmed" in f) || f.isConfirmed);
 
   const isAfibCase = [primary, ...coExisting].some(
     (f) =>
@@ -390,6 +392,34 @@ export function EcgResultsPanel({
         </div>
       )}
 
+      {/* FIX 1: Neutral prompt when image pixel extractor saw ST deviations without AI/clinician corroboration */}
+      {result.stEstimatePrompt && (
+        <div className={`rounded-xl border px-3.5 py-2 text-xs font-semibold flex items-center gap-2 ${isLight ? "border-sky-300 bg-sky-50 text-sky-900" : "border-sky-400/35 bg-sky-500/10 text-sky-100"}`}>
+          <Activity className="w-4 h-4 text-sky-400 shrink-0" />
+          <span>{isAr ? result.stEstimatePrompt.ar : result.stEstimatePrompt.en}</span>
+        </div>
+      )}
+
+      {/* FIX 5: Collapsed disclosure for any computed findings set aside by specificity/context */}
+      {result.suppressedFindings && result.suppressedFindings.length > 0 && (
+        <details className={`rounded-xl border px-3.5 py-2 text-xs ${isLight ? "border-slate-200 bg-slate-50 text-slate-700" : "border-white/10 bg-white/[0.03] text-slate-300"}`}>
+          <summary className="cursor-pointer font-bold select-none">
+            {isAr
+              ? `نتائج تم تقييمها واستبعادها بالسياق (${result.suppressedFindings.length})`
+              : `Considered & Set Aside (${result.suppressedFindings.length})`}
+          </summary>
+          <ul className="mt-2 space-y-1.5 list-disc ps-4 text-[11.5px]">
+            {result.suppressedFindings.map((sf, idx) => (
+              <li key={`${sf.code}-${idx}`}>
+                <span className="font-bold">{isAr ? sf.name_ar : sf.name_en}</span>
+                {" — "}
+                <span className="opacity-80">{isAr ? sf.suppressedReasonAr : sf.suppressedReasonEn}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       {/* Explicit Source Conflict Banner (Requirement 5: never silently outvote) */}
       {result.sourceConflict && (
         <div className="rounded-xl border border-amber-400/60 bg-amber-500/15 backdrop-blur-xl px-4 py-2.5 flex items-start gap-2.5 text-amber-100">
@@ -457,13 +487,10 @@ export function EcgResultsPanel({
             { label: "PR", val: m.pr_ms ? `${m.pr_ms} ms` : "—" },
             { label: "QRS", val: m.qrs_ms ? `${m.qrs_ms} ms` : "—" },
             { label: "QT", val: m.qt_ms ? `${m.qt_ms} ms` : "—" },
-            {
-              label: m.hr_bpm && (m.hr_bpm > 100 || m.hr_bpm < 50) ? "QTc (Frid)" : "QTc (Baz)",
-              val:
-                m.hr_bpm && (m.hr_bpm > 100 || m.hr_bpm < 50)
-                  ? m.qtc_fridericia_ms ? `${m.qtc_fridericia_ms} ms` : "—"
-                  : m.qtc_bazett_ms ? `${m.qtc_bazett_ms} ms` : "—",
-            },
+            (() => {
+              const qtcDisp = getPrimaryQtcDisplay(m);
+              return { label: qtcDisp.label, val: qtcDisp.formatted };
+            })(),
             { label: "Axis", val: m.axis_deg != null ? `${m.axis_deg}°` : "—" },
           ].map((item) => (
             <div key={item.label} className={`rounded-xl border px-2 py-1.5 ${subCardCls}`}>

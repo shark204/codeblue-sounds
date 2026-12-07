@@ -1,6 +1,7 @@
 "use client";
 
 import { HybridDiagnosisResult } from "@/lib/ecgHybridEngine";
+import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
 import { getClinicalInvTtt } from "@/lib/ecgClinicalLibrary";
 
 export interface ReportSlideOptions {
@@ -300,18 +301,10 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
     { k: "PR", v: meas?.pr_ms != null ? `${Math.round(meas.pr_ms)} ms` : "—" },
     { k: "QRS", v: meas?.qrs_ms != null ? `${Math.round(meas.qrs_ms)} ms` : "—" },
     { k: "QT", v: meas?.qt_ms != null ? `${Math.round(meas.qt_ms)} ms` : "—" },
-    {
-      k: "QTc",
-      v: (() => {
-        const qtcVal =
-          meas?.qtc_ms ??
-          (meas as unknown as { qtc_bazett_ms?: number | null })?.qtc_bazett_ms ??
-          (meas?.qt_ms != null && meas?.hr_bpm != null && meas.hr_bpm > 0
-            ? meas.qt_ms / Math.sqrt(60 / meas.hr_bpm)
-            : null);
-        return qtcVal != null ? `${Math.round(qtcVal)} ms` : "—";
-      })(),
-    },
+    (() => {
+      const qtcDisp = getPrimaryQtcDisplay(meas);
+      return { k: qtcDisp.label, v: qtcDisp.formatted };
+    })(),
     { k: "Axis", v: meas?.axis_deg != null ? `${Math.round(meas.axis_deg)}°` : "—" },
   ];
   const cellW = (leftW - 32) / 6;
@@ -342,9 +335,17 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
   const activeOnly = result.primaryFindings.filter((f) => !("isDemoted" in f && f.isDemoted));
   const primary = activeOnly[0] ?? result.primaryFindings[0];
   const isInsufficient = !primary || primary.code === "INSUFFICIENT_DATA";
+  const unverifiedList = (result.unverifiedSignals || []).map((u) => ({
+    ...u,
+    name_en: `${u.name_en} (${u.urgency} — Auto Estimate)`,
+    name_ar: `${u.name_ar} (${u.urgency} — تقدير آلي)`,
+  }));
   const coExisting = isInsufficient
-    ? []
-    : activeOnly.slice(1, 4).filter((f) => !("isConfirmed" in f) || f.isConfirmed);
+    ? unverifiedList
+    : [
+        ...activeOnly.slice(1).filter((f) => !("isConfirmed" in f) || f.isConfirmed),
+        ...unverifiedList,
+      ];
   const urgency = result.finalUrgency || "MODERATE";
 
   // Diagnosis Hero Card
@@ -425,7 +426,7 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
     ctx.fillText(isAr ? "تشخيصات مصاحبة مؤكدة:" : "Co-existing Confirmed Diagnoses:", rTextX, afterTitleY);
     ctx.fillStyle = "#E2E8F0";
     ctx.font = "600 13px system-ui, sans-serif";
-    coExisting.slice(0, 3).forEach((d, idx) => {
+    coExisting.slice(0, 6).forEach((d, idx) => {
       const lbl = `• ${isAr ? d.name_ar : d.name_en}`;
       const line = wrapText(ctx, lbl, rightW - 48, 1)[0] || lbl;
       ctx.fillText(line, rTextX, afterTitleY + 20 + idx * 20);

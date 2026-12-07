@@ -1,12 +1,7 @@
 "use client";
 import React from "react";
-import { AlertTriangle, BookOpen, GraduationCap, Activity, RotateCcw, Sparkles } from "lucide-react";
-import {
-  getEducationalPearlsForFindings,
-  explainExtractedIntervals,
-  buildClinicalSynthesis,
-  ExtractedMeasurementsInput,
-} from "@/lib/ecgEducationalPearls";
+import { AlertTriangle, BookOpen, GraduationCap, Activity, RotateCcw } from "lucide-react";
+import { ExtractedMeasurementsInput } from "@/lib/ecgEducationalPearls";
 
 export interface SingleLeadPrediction {
   label: string;
@@ -18,6 +13,7 @@ export interface SingleLeadPrediction {
 interface EcgSingleLeadCardProps {
   predictions: SingleLeadPrediction[];
   measurements?: ExtractedMeasurementsInput | null;
+  focusRegion?: string | null;
   isAr: boolean;
   isLight: boolean;
   cardCls: string;
@@ -25,21 +21,13 @@ interface EcgSingleLeadCardProps {
 }
 
 export function EcgSingleLeadCard({
-  predictions,
   measurements,
+  focusRegion,
   isAr,
   isLight,
   cardCls,
   onNewCase,
 }: EcgSingleLeadCardProps) {
-  const top = predictions[0] ?? null;
-  const others = predictions.slice(1, 3);
-  const pearls = getEducationalPearlsForFindings(
-    predictions.map((p) => ({ code: p.code, label: p.label }))
-  );
-  const intervalNotes = explainExtractedIntervals(measurements);
-  const synthesis = buildClinicalSynthesis(pearls, intervalNotes, true, isAr);
-
   const hasAnyInterval = Boolean(
     measurements &&
       (measurements.hr_bpm != null ||
@@ -48,9 +36,37 @@ export function EcgSingleLeadCard({
         measurements.qt_ms != null)
   );
 
+  // FIX 3: Single-lead strips show neutral rhythm & morphology observations ONLY — no named diagnosis, no urgency badge
+  const observations: { en: string; ar: string }[] = [];
+  if (measurements?.hr_bpm != null) {
+    const hr = Math.round(measurements.hr_bpm);
+    const rateDescEn = hr > 100 ? "fast ventricular rate" : hr < 60 ? "slow ventricular rate" : "rate within 60–100 bpm range";
+    const rateDescAr = hr > 100 ? "معدل بطيني سريع" : hr < 60 ? "معدل بطيني بطيء" : "معدل ضمن النطاق 60–100 نبضة/دقيقة";
+    observations.push({
+      en: `Estimated ventricular rate: ~${hr} bpm (${rateDescEn}).`,
+      ar: `المعدل البطيني التقديري: ~${hr} نبضة/دقيقة (${rateDescAr}).`,
+    });
+  }
+  if (measurements?.qrs_ms != null) {
+    const qrs = Math.round(measurements.qrs_ms);
+    observations.push({
+      en: qrs >= 120 ? `QRS duration appears wide (~${qrs} ms) on this strip.` : `QRS duration appears narrow (~${qrs} ms) on this strip.`,
+      ar: qrs >= 120 ? `عرض مركب QRS يبدو عريضاً (~${qrs} مللي ثانية) في هذا الشريط.` : `عرض مركب QRS يبدو ضيقاً (~${qrs} مللي ثانية) في هذا الشريط.`,
+    });
+  }
+  if (focusRegion && !/AFib|Atrial|Flutter|STEMI|VT|SVT|Block|LBBB|RBBB/i.test(focusRegion)) {
+    observations.push({ en: focusRegion, ar: focusRegion });
+  }
+  if (observations.length === 0) {
+    observations.push({
+      en: "Single-lead rhythm strip detected. Review R–R regularity, P-wave morphology, and QRS width directly on the waveform.",
+      ar: "تم التعرف على شريط إيقاع بليد واحد. راجع انتظام المسافة R–R وشكل موجة P وعرض QRS مباشرة على التخطيط.",
+    });
+  }
+
   return (
     <div className="space-y-3">
-      {/* 1. Primary Rhythm Result Hero Card */}
+      {/* 1. Single-Lead Educational Observation Card (No Named Diagnosis, No Urgency Badge) */}
       <div
         className={`rounded-2xl border p-4 sm:p-5 space-y-3.5 ${
           isLight
@@ -67,7 +83,7 @@ export function EcgSingleLeadCard({
             }`}
           >
             <GraduationCap className="w-3.5 h-3.5" />
-            {isAr ? "وضع تعليمي — ليد واحد فقط" : "Educational Study — Single Lead"}
+            {isAr ? "لوحة دراسة ليد واحد — ملاحظات فقط" : "Single-Lead Study Panel — Observations Only"}
           </span>
           <button
             type="button"
@@ -83,60 +99,16 @@ export function EcgSingleLeadCard({
           </button>
         </div>
 
-        {top ? (
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="space-y-0.5">
-                <div className="text-[11px] font-semibold opacity-65">
-                  {isAr ? "النمط الإيقاعي الأقرب" : "Closest Rhythm Pattern"}
-                </div>
-                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">{top.label}</h2>
-              </div>
-              <div
-                className={`px-3 py-1 rounded-xl border font-mono text-sm font-extrabold ${
-                  isLight
-                    ? "bg-cyan-50 border-cyan-200 text-cyan-800"
-                    : "bg-cyan-500/15 border-cyan-400/35 text-cyan-200"
-                }`}
-              >
-                {Math.round(top.prob * 100)}%
-              </div>
-            </div>
-            <div className={`w-full h-2 rounded-full overflow-hidden ${isLight ? "bg-slate-200" : "bg-white/10"}`}>
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-teal-400 transition-all duration-500"
-                style={{ width: `${Math.min(100, Math.max(8, Math.round(top.prob * 100)))}%` }}
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="text-sm font-bold opacity-80">
-            {isAr
-              ? "لم يتم استخراج نمط واضح من هذا الشريط — جرّب قصّ منطقة الموجة بوضوح."
-              : "No clear pattern extracted — try cropping cleanly around the waveform."}
-          </div>
-        )}
-
-        {others.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="text-[11px] font-bold opacity-65">
-              {isAr ? "أنماط مرافقة:" : "Also noted:"}
-            </span>
-            {others.map((o, idx) => (
-              <span
-                key={`${o.code ?? o.label}-${idx}`}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold ${
-                  isLight
-                    ? "bg-slate-50 border-slate-200 text-slate-700"
-                    : "bg-white/5 border-white/10 text-slate-200"
-                }`}
-              >
-                <span>{o.label}</span>
-                <span className="font-mono text-[10px] opacity-70">{Math.round(o.prob * 100)}%</span>
-              </span>
+        <div className="space-y-2">
+          <h2 className="text-base sm:text-lg font-extrabold tracking-tight">
+            {isAr ? "ملاحظات الإيقاع والمورفولوجيا (بدون تشخيص سريري)" : "Rhythm & Morphology Observations (No Clinical Diagnosis)"}
+          </h2>
+          <ul className="space-y-1.5 text-xs sm:text-[13px] leading-relaxed list-disc ps-4 opacity-90">
+            {observations.map((obs, idx) => (
+              <li key={idx}>{isAr ? obs.ar : obs.en}</li>
             ))}
-          </div>
-        )}
+          </ul>
+        </div>
 
         <div
           className={`rounded-xl border px-3 py-2 text-[11px] leading-relaxed flex items-center gap-2 ${
@@ -148,13 +120,13 @@ export function EcgSingleLeadCard({
           <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
           <span>
             {isAr
-              ? "تحليل تعليمي للإيقاع فقط وليس تشخيصاً سريرياً — التأكيد التشخيصي يتطلب تخطيط 12-Lead كامل."
-              : "Educational rhythm study only (not a clinical diagnosis) — full 12-lead ECG required for clinical confirmation."}
+              ? "الشريط أحادي الليد لا يكفي لإصدار تشخيص أو تقييم قطعة ST أو المحور — ارفع تخطيط 12-Lead كامل للتقييم السريري."
+              : "A single-lead strip cannot establish a clinical diagnosis, ST territory, or axis — upload a full 12-lead ECG for clinical interpretation."}
           </span>
         </div>
       </div>
 
-      {/* 2. Estimated Strip Measurements */}
+      {/* 2. Estimated Strip Measurements (only when printed/available) */}
       {hasAnyInterval && (
         <div className={`rounded-2xl border p-3.5 ${cardCls}`}>
           <div className="flex items-center gap-1.5 text-xs font-bold mb-2 opacity-80">
@@ -182,49 +154,19 @@ export function EcgSingleLeadCard({
         </div>
       )}
 
-      {/* 3. Structured Study Notes & Key ECG Criteria */}
-      {(pearls.length > 0 || synthesis) && (
-        <div className={`rounded-2xl border p-4 space-y-3 ${cardCls}`}>
-          <div className="flex items-center gap-2 text-xs font-extrabold">
-            <BookOpen className="w-4 h-4 text-cyan-400" />
-            <span>{isAr ? "ملخص المراجعة التعليمية ومعايير القراءة" : "Educational Summary & Key ECG Criteria"}</span>
-          </div>
-          <div className={`grid gap-3 ${pearls.length > 1 ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1"}`}>
-            {pearls.slice(0, 2).map((pearl) => (
-              <div
-                key={pearl.code}
-                className={`rounded-xl border p-3.5 space-y-2 ${
-                  isLight ? "bg-slate-50/90 border-slate-200" : "bg-black/25 border-white/10"
-                }`}
-              >
-                <div className="text-xs font-extrabold text-cyan-400">
-                  {isAr ? pearl.title_ar : pearl.title_en}
-                </div>
-                <p className="text-xs leading-relaxed opacity-90">
-                  {isAr ? pearl.simple_ar : pearl.simple_en}
-                </p>
-                <ul className="list-disc ps-4 space-y-1 text-[11px] opacity-80">
-                  {(isAr ? pearl.key_criteria_ar : pearl.key_criteria_en).map((c, i) => (
-                    <li key={i}>{c}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-          {synthesis && (
-            <div
-              className={`rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed flex items-start gap-2 ${
-                isLight
-                  ? "bg-teal-50 border-teal-200 text-teal-950"
-                  : "bg-teal-950/35 border-teal-400/25 text-teal-100"
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5 text-teal-400" />
-              <span>{synthesis}</span>
-            </div>
-          )}
+      {/* 3. Systematic Single-Lead Review Checklist */}
+      <div className={`rounded-2xl border p-4 space-y-2 ${cardCls}`}>
+        <div className="flex items-center gap-2 text-xs font-extrabold">
+          <BookOpen className="w-4 h-4 text-cyan-400" />
+          <span>{isAr ? "قائمة الفحص التعليمي لشريط الإيقاع" : "Systematic Rhythm Strip Checklist"}</span>
         </div>
-      )}
+        <ul className="space-y-1 text-xs leading-relaxed opacity-85 list-disc ps-4">
+          <li>{isAr ? "انتظام المسافة R–R: هل المسافات متساوية أم غير منتظمة بانتظام أم غير منتظمة تماماً؟" : "R–R regularity: regular, regularly irregular, or irregularly irregular?"}</li>
+          <li>{isAr ? "موجات P: هل توجد موجة P واضحة قبل كل مركب QRS وبعلاقة ثابتة؟" : "P waves: upright, uniform P wave preceding every QRS with a consistent PR interval?"}</li>
+          <li>{isAr ? "عرض QRS: ضيق (< 120 ms) أم عريض (≥ 120 ms)؟" : "QRS width: narrow (< 120 ms) or wide (≥ 120 ms)?"}</li>
+          <li>{isAr ? "تأكد دائماً بتخطيط 12-Lead كامل قبل أي قرار علاجي." : "Always confirm with a standard 12-lead ECG before making any clinical decision."}</li>
+        </ul>
+      </div>
     </div>
   );
 }

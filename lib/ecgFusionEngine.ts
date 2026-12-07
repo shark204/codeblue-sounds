@@ -587,6 +587,7 @@ export function fuseHybridFindings(
 export function filterConfirmedDiagnoses(fused: FusedECGFinding[]): {
   primaryFindings: FusedECGFinding[];
   unverifiedSignals: FusedECGFinding[];
+  suppressedFindings: (FusedECGFinding & { suppressedReasonEn: string; suppressedReasonAr: string })[];
 } {
   const demoted = fused.filter((f) => f.isDemoted);
   const confirmed = fused.filter((f) => !f.isDemoted && f.isConfirmed && f.code !== "INSUFFICIENT_DATA");
@@ -610,17 +611,36 @@ export function filterConfirmedDiagnoses(fused: FusedECGFinding[]): {
       "COMPLETE_HEART_BLOCK", "HIGH_GRADE_AV_BLOCK", "UNSTABLE_BRADYARRHYTHMIA", "SINUS_BRADYCARDIA",
     ].some((c) => confirmedCodes.has(c));
 
+    const suppressedFindings: (FusedECGFinding & { suppressedReasonEn: string; suppressedReasonAr: string })[] = [];
     const pruned = confirmed.filter((f) => {
-      if (hasSpecificIrreg && f.code === "IRREGULAR_RHYTHM_UNSPECIFIED") return false;
-      if (hasSpecificTachyOrAfib && (f.code === "TACHYCARDIA_UNSPECIFIED" || f.code === "SINUS_TACHYCARDIA")) return false;
-      if (hasSpecificBrady && (f.code === "BRADYCARDIA" || f.code === "MARKED_BRADYCARDIA")) return false;
+      if (hasSpecificIrreg && f.code === "IRREGULAR_RHYTHM_UNSPECIFIED") {
+        suppressedFindings.push({ ...f, suppressedReasonEn: "Superseded by specific irregular rhythm diagnosis", suppressedReasonAr: "مشمول ضمن تشخيص الإيقاع غير المنتظم المحدد" });
+        return false;
+      }
+      if (hasSpecificTachyOrAfib && (f.code === "TACHYCARDIA_UNSPECIFIED" || f.code === "SINUS_TACHYCARDIA")) {
+        suppressedFindings.push({ ...f, suppressedReasonEn: "Superseded by specific tachyarrhythmia diagnosis", suppressedReasonAr: "مشمول ضمن تشخيص تسارع القلب المحدد" });
+        return false;
+      }
+      if (hasSpecificBrady && (f.code === "BRADYCARDIA" || f.code === "MARKED_BRADYCARDIA")) {
+        suppressedFindings.push({ ...f, suppressedReasonEn: "Superseded by specific bradyarrhythmia/AV block diagnosis", suppressedReasonAr: "مشمول ضمن تشخيص بطء القلب/الإحصار المحدد" });
+        return false;
+      }
       return true;
     });
     const nonNormal = pruned.filter((f) => f.code !== "NORMAL_SINUS_RHYTHM" && f.code !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS");
+    if (nonNormal.length > 0) {
+      for (const f of pruned) {
+        if (f.code === "NORMAL_SINUS_RHYTHM" || f.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS") {
+          suppressedFindings.push({ ...f, suppressedReasonEn: "Set aside because abnormal confirmed finding(s) are present", suppressedReasonAr: "مُستبعد لوجود تشخيص غير طبيعي مؤكد" });
+        }
+      }
+    }
     const finalConfirmed = nonNormal.length > 0 ? nonNormal : (pruned.length > 0 ? pruned : confirmed);
+    // FIX 5: Never silently truncate confirmed findings (no .slice(0, 4)) — every computed finding renders visibly
     return {
-      primaryFindings: [...finalConfirmed.slice(0, 4), ...demoted],
+      primaryFindings: [...finalConfirmed, ...demoted],
       unverifiedSignals: unverified,
+      suppressedFindings,
     };
   }
 
@@ -657,5 +677,6 @@ export function filterConfirmedDiagnoses(fused: FusedECGFinding[]): {
   return {
     primaryFindings: [insufficient, ...demoted],
     unverifiedSignals: unverified,
+    suppressedFindings: [],
   };
 }
