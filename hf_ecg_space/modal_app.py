@@ -342,9 +342,9 @@ def fastapi_app():
 
 
     def compute_physics_lead_reversal(img_bgr: np.ndarray) -> Tuple[float, bool]:
-        """Domain-shift-free Einthoven QRS polarity check on Lead I, Lead II, and Lead aVR.
-        Normal 12-lead: I (+), II (+), aVR (-).
-        RA-LA swap: I (-), aVR (+). RA-LL swap (E279): II (-), aVR (+).
+        """Strict criteria-based Einthoven QRS polarity check on Lead I, Lead II, and Lead aVR.
+        Requires BOTH positive aVR (>= +0.20) AND inverted Lead I or Lead II (<= -0.20).
+        Never alerts on missing/neutral polarity (0.0) or single-lead text artifacts.
         100% deterministic, strictly monotone (alert == prob >= 0.50).
         """
         try:
@@ -357,7 +357,7 @@ def fastapi_app():
             ink = np.clip(bg - ng, 0.0, 255.0)
             p99 = float(np.percentile(ink, 99.0))
             if p99 < 15.0:
-                return 0.0, False
+                return 0.01, False
             H, W = ink.shape
             bin_ink = (ink > max(20.0, p99 * 0.35)).astype(np.float32)
             row_prof = np.convolve(np.mean(bin_ink[:, 30:W - 30], axis=1), np.ones(11) / 11.0, mode="same")
@@ -370,40 +370,47 @@ def fastapi_app():
                     last_y = y
             is_6x2 = len(peaks) >= 6
             if len(peaks) < 3:
-                peaks = [int(H * 0.24), int(H * 0.46), int(H * 0.68)]
+                return 0.01, False
             col_prof = np.mean(bin_ink[max(0, peaks[0] - 28):min(H, peaks[min(2, len(peaks) - 1)] + 28), :], axis=0)
             xs_active = np.where(col_prof > 0.005)[0]
             if len(xs_active) < 100:
-                return 0.0, False
+                return 0.01, False
             x_lo, x_hi = int(xs_active[0]), int(xs_active[-1])
             span_w = max(80, x_hi - x_lo)
-            row_half = int(min(46, max(22, (peaks[1] - peaks[0]) * 0.42)))
+            row_half = int(min(44, max(22, (peaks[1] - peaks[0]) * 0.40)))
 
             def lead_pol(row_i: int, col_i: int, ncols: int) -> float:
                 yc = peaks[row_i]
                 y1, y2 = max(0, yc - row_half), min(H, yc + row_half)
                 cw = span_w / float(ncols)
-                x1 = int(x_lo + col_i * cw + cw * 0.18)
+                # Skip leftmost 22% (calibration pulse & lead label text like 'I', 'II', 'aVR')
+                x1 = int(x_lo + col_i * cw + cw * 0.22)
                 x2 = int(x_lo + (col_i + 1) * cw - cw * 0.05)
                 patch = ink[y1:y2, x1:x2]
-                if patch.size == 0:
+                if patch.size == 0 or patch.shape[1] < 20:
                     return 0.0
-                thr = max(18.0, float(np.percentile(patch, 98.0)) * 0.38)
+                thr = max(18.0, float(np.percentile(patch, 98.0)) * 0.40)
+                # Find true isoelectric baseline row (highest horizontal ink density near center)
+                row_counts = np.sum(patch > thr, axis=1)
+                center_lo, center_hi = max(0, patch.shape[0] // 4), min(patch.shape[0], (3 * patch.shape[0]) // 4)
+                y_base = float(center_lo + int(np.argmax(row_counts[center_lo:center_hi])))
                 ys_list = []
                 for cx in range(patch.shape[1]):
                     col_v = patch[:, cx]
                     idx = np.where(col_v > thr)[0]
-                    if len(idx) == 0 or len(idx) > row_half * 1.4:
+                    # Keep only waveform ink within +-32px of baseline (excludes distant header/label text)
+                    idx = idx[np.abs(idx - y_base) <= 32]
+                    if len(idx) == 0 or len(idx) > 28:
                         continue
                     w_v = col_v[idx]
                     ys_list.append(float(np.sum(idx * w_v) / np.sum(w_v)))
-                if len(ys_list) < 15:
+                if len(ys_list) < 18:
                     return 0.0
                 y_arr = np.array(ys_list, dtype=np.float32)
-                y_base = float(np.median(y_arr))
-                up_amp = float(np.percentile(np.clip(y_base - y_arr, 0, None), 98.0))
-                dn_amp = float(np.percentile(np.clip(y_arr - y_base, 0, None), 98.0))
-                if (up_amp + dn_amp) < 3.0:
+                y_med = float(np.median(y_arr))
+                up_amp = float(np.percentile(np.clip(y_med - y_arr, 0, None), 98.0))
+                dn_amp = float(np.percentile(np.clip(y_arr - y_med, 0, None), 98.0))
+                if (up_amp + dn_amp) < 4.0:
                     return 0.0
                 return float((up_amp - dn_amp) / (up_amp + dn_amp + 1e-5))
 
@@ -412,16 +419,20 @@ def fastapi_app():
             else:
                 pol_I, pol_II, pol_aVR = lead_pol(0, 0, 4), lead_pol(1, 0, 4), lead_pol(0, 1, 4)
 
-            ra_la = max(0.0, -pol_I) * 0.55 + max(0.0, pol_aVR) * 0.45
-            ra_ll = max(0.0, -pol_II) * 0.55 + max(0.0, pol_aVR) * 0.45
-            raw_s = max(ra_la, ra_ll)
-            if pol_aVR < -0.10 or (pol_I > 0.05 and pol_II > 0.05):
-                prob = round(min(0.18, max(0.01, raw_s * 0.25)), 4)
-            else:
-                prob = round(min(0.96, max(0.50, 0.35 + raw_s * 0.75)), 4)
-            return prob, bool(prob >= 0.50)
+            # STRICT AND criteria: BOTH positive aVR (>= +0.20) AND inverted Lead I or II (<= -0.20)
+            ra_la_ok = (pol_aVR >= 0.20) and (pol_I <= -0.20)
+            ra_ll_ok = (pol_aVR >= 0.20) and (pol_II <= -0.20)
+            raw_s = max(
+                max(0.0, -pol_I) * 0.55 + max(0.0, pol_aVR) * 0.45,
+                max(0.0, -pol_II) * 0.55 + max(0.0, pol_aVR) * 0.45,
+            )
+            if ra_la_ok or ra_ll_ok:
+                prob = round(min(0.96, 0.55 + min(1.0, raw_s) * 0.40), 4)
+                return prob, True
+            prob = round(min(0.15, max(0.01, raw_s * 0.15)), 4)
+            return prob, False
         except Exception:
-            return 0.0, False
+            return 0.01, False
 
     def validate_ecg_image(img_bgr: np.ndarray) -> Tuple[bool, Optional[str], str]:
         """Fast (<15ms) physics-based OOD Gate + Grid-Aware Single-Lead vs 12-Lead Detector."""
@@ -1172,7 +1183,12 @@ def fastapi_app():
         if eff_hr is not None and eff_hr >= 62:
             ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "SINUS_BRADYCARDIA"]
 
-        # Strictly monotone alert derived directly from Einthoven Lead I/II/aVR polarity physics
+        # Criteria-based reversal alert: strict Einthoven polarity (aVR+ with I/II-) OR measured extreme frontal axis with narrow QRS
+        eff_axis = ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (ai_intervals.get("axis_deg") if ai_intervals else None)
+        eff_qrs = ocr_info.get("qrs_ms") if ocr_info.get("qrs_ms") is not None else (ai_intervals.get("qrs_ms") if ai_intervals else None)
+        axis_rev_criterion = eff_axis is not None and (eff_axis <= -90 or eff_axis >= 140) and (eff_qrs is None or eff_qrs < 120)
+        if axis_rev_criterion and lead_rev_prob < 0.72:
+            lead_rev_prob = 0.72
         lead_rev_alert = bool(lead_rev_prob >= 0.50)
 
         return {

@@ -240,7 +240,7 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
     out.push(
       fromLib(
         "DEXTROCARDIA_LEAD_REVERSAL",
-        "URGENT",
+        "ABNORMAL",
         "co_existing",
         "Suspected Limb Lead Reversal (LA–RA Swap) vs Dextrocardia",
         "⚠️ اشتباه خطأ في تركيب أقطاب الـ ECG (عكس اليدين) أو انعكاس موضع القلب — راجع الأقطاب وأعد التخطيط",
