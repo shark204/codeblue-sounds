@@ -48,6 +48,65 @@ const DE_ESCALATION_CODES = new Set<string>([
   "EARLY_REPOLARIZATION",
 ]);
 
+export type IschemiaInterpretability = "interpretable" | "limited" | "uninterpretable";
+
+/**
+ * Axis of ECG ischemia interpretability for non-ischemic findings when chest pain is present.
+ * - uninterpretable: lead reversal, artifact, insufficient data, LBBB/paced (cannot exclude ACS)
+ * - limited: readable non-ischemic abnormality (RBBB, LVH, fascicular block, ectopy, etc.)
+ * - interpretable: NSR / normal (already handled by its own plain note)
+ */
+export const ISCHEMIA_INTERPRETABILITY: Record<string, IschemiaInterpretability> = {
+  // Uninterpretable for ischemia
+  DEXTROCARDIA_LEAD_REVERSAL: "uninterpretable",
+  LEAD_REVERSAL_RA_LA: "uninterpretable",
+  ARTIFACT_LEAD_FAULT: "uninterpretable",
+  INSUFFICIENT_DATA: "uninterpretable",
+  LBBB: "uninterpretable",
+  PACEMAKER_RHYTHM: "uninterpretable",
+  PACEMAKER_DEMAND_INHIBITION: "uninterpretable",
+  VF_OR_ASYSTOLE: "uninterpretable",
+  VF_OR_POLYMORPHIC_VT: "uninterpretable",
+  ASYSTOLE_OR_SINUS_ARREST: "uninterpretable",
+  TORSADES_DE_POINTES: "uninterpretable",
+  PRE_EXCITED_AFIB: "uninterpretable",
+  PREEXCITED_AF: "uninterpretable",
+  HYPERKALEMIA_SEVERE: "uninterpretable",
+  TCA_SODIUM_BLOCKADE: "uninterpretable",
+  TCA_TOXICITY: "uninterpretable",
+  // Interpretable (normal baseline — handled directly by NSR plain note)
+  NORMAL_SINUS_RHYTHM: "interpretable",
+  NO_ABNORMALITY_IN_ASSESSED_PARAMETERS: "interpretable",
+  // Limited (readable non-ischemic abnormality — does not exclude ACS)
+  RBBB: "limited",
+  FASCICULAR_BLOCK: "limited",
+  LVH: "limited",
+  RVH: "limited",
+  SHORT_QT: "limited",
+  LONG_QT: "limited",
+  LONG_QT_CRITICAL: "limited",
+  PVC_BIGEMINY: "limited",
+  PVC_VENTRICULAR_ECTOPY: "limited",
+  PAC_ATRIAL_ECTOPY: "limited",
+  UNCLASSIFIED_QT_ECTOPY: "limited",
+  IRREGULAR_RHYTHM_UNSPECIFIED: "limited",
+  JUNCTIONAL_RHYTHM: "limited",
+  MAT: "limited",
+  HYPERKALEMIA: "limited",
+  HYPOKALEMIA: "limited",
+  FIRST_DEGREE_AV_BLOCK: "limited",
+  SINUS_BRADYCARDIA: "limited",
+  BRADYCARDIA: "limited",
+  WPW_PATTERN: "limited",
+  EARLY_REPOLARIZATION: "limited",
+  BIFASCICULAR_BLOCK: "limited",
+  TRIFASCICULAR_BLOCK_PATTERN: "limited",
+};
+
+export function getIschemiaInterpretability(code: string): IschemiaInterpretability {
+  return ISCHEMIA_INTERPRETABILITY[code] ?? "limited";
+}
+
 /** The 41 legacy context codes (76-116) that must NEVER be emitted as ECG diagnoses in scoped mode. */
 export const CONTEXT_ONLY_CODES = new Set<string>([
   "SEPTIC_SHOCK_CARDIAC_STRESS", "MASSIVE_PE_OR_OBSTRUCTIVE_SHOCK", "SEVERE_DKA_DECOMPENSATION",
@@ -476,6 +535,24 @@ export function collectStandaloneCardWarnings(cards: WizardFeatures, activeCodes
       text_en: "Syncope/family SCD reported without a captured arrhythmia: monitor on telemetry and verify QT/Brugada/conduction.",
       text_ar: "إغماء/تاريخ موت مفاجئ بدون اضطراب نظم ظاهر: راقب على المونيتور وتأكد من QT وBrugada والتوصيل.",
     });
+  }
+  // Chest-pain ACS guard driven by ischemia_interpretability (never fires when an ischemic diagnosis or NSR/LBBB/LVH_STRAIN/PACEMAKER chest-pain rule already covers it)
+  const hasOwnChestPainRule = hasAny("NORMAL_SINUS_RHYTHM", "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS", "LBBB", "LVH_STRAIN", "PACEMAKER_RHYTHM", "WELLENS_SYNDROME");
+  if (cards.chest_pain_or_shock && !hasIschemia && !hasOwnChestPainRule && activeCodes.length > 0) {
+    const anyUninterpretable = activeCodes.some((c) => getIschemiaInterpretability(c) === "uninterpretable");
+    if (anyUninterpretable) {
+      out.push({
+        code: "CHEST_PAIN_UNINTERPRETABLE_ECG",
+        text_en: "ECG is uninterpretable for ischemia — ACS cannot be excluded; repeat ECG after correcting lead/recording issue and compare with a prior tracing.",
+        text_ar: "الرسم غير صالح لتقييم الإقفار — لا يمكن استبعاد ACS؛ أعد التخطيط بعد تصحيح المشكلة وقارن بـ ECG قديم.",
+      });
+    } else {
+      out.push({
+        code: "CHEST_PAIN_NON_ISCHEMIC_ECG",
+        text_en: "Non-ischemic ECG does not exclude ACS; correlate clinically and repeat serial ECGs.",
+        text_ar: "رسم غير إقفاري لا ينفي ACS؛ اربطه بالصورة السريرية وأعد التخطيط.",
+      });
+    }
   }
   return out;
 }

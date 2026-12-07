@@ -1179,7 +1179,7 @@ def fastapi_app():
                 w, h = pil_img.size
                 # Scan Top 32% (GE/Philips/Schiller), Right 38% (Kenz Cardico vertical table), Bottom 22% (footer), Left 28%
                 crops = [
-                    pil_img.crop((0, 0, w, max(80, int(h * 0.32)))),
+                    pil_img.crop((0, 0, w, max(80, int(h * 0.40)))),
                     pil_img.crop((max(0, int(w * 0.42)), 0, w, max(80, int(h * 0.45)))),
                     pil_img.crop((0, max(0, int(h * 0.78)), w, h)),
                     pil_img.crop((0, 0, max(80, int(w * 0.28)), h)),
@@ -1234,37 +1234,47 @@ def fastapi_app():
             iv = int(round(v))
             return iv if lo <= iv <= hi else None
 
-        m_hr = re.search(r"(?:H\.?R\.?|Heart\s*Rate|Vent\.?\s*rate|Rate|BPM)\s*[:=]?\s*(\d{2,3})\b", joined, re.I)
+        m_hr = re.search(r"(?:H\.?R\.?|Heart\s*Rate|Vent\.?\s*rate|Rate|BPM)\s*[:=.]?\s*(\d{2,3})\b", joined, re.I)
         if m_hr and 25 <= int(m_hr.group(1)) <= 260:
             out["hr_bpm"] = int(m_hr.group(1))
         else:
-            m_bpm = re.search(r"\b(\d{2,3})\s*(?:bpm|/[mn]in)\b", joined, re.I)
+            m_bpm = re.search(r"\b(\d{2,3})\s*(?:bpm|bp\b|/[mn]?in)", joined, re.I)
             if m_bpm and 25 <= int(m_bpm.group(1)) <= 260:
                 out["hr_bpm"] = int(m_bpm.group(1))
             else:
-                m_rr = re.search(r"\bR-?R\s*(?:int(?:erval)?)?\s*[:=]?\s*(\d{3,4})\s*m?s\b", joined, re.I)
+                m_rr = re.search(r"\bR-?R\s*(?:int(?:erval)?)?\s*[:=]?\s*(\d{3,4})\s*(?:m?s|秒)", joined, re.I)
                 if m_rr and 250 <= int(m_rr.group(1)) <= 2400:
                     out["hr_bpm"] = int(round(60000.0 / float(m_rr.group(1))))
 
-        m_pr = re.search(r"(?:PR|PQ)\s*(?:int(?:erval)?)?\s*[:=]?\s*([08]\.\d{2,3}|\d{2,3})(?:\s*m?s)?\b", joined, re.I)
+        m_pr = re.search(r"(?:P-?R|P-?Q)\s*(?:int(?:erval)?)?\s*[:=]?\s*([08O]\.\d{2,3}|\d{2,3})(?:\s*(?:m?s|秒))?", joined, re.I)
         if m_pr:
-            out["pr_ms"] = _to_ms(m_pr.group(1), 70, 420)
-        elif re.search(r"\b(?:PR|PQ)\s*(?:int(?:erval)?)?\s*[:=]?\s*(?:-{2,}|\*{2,}|N/?A)\b", joined, re.I):
-            out["pr_absent"] = True
+            out["pr_ms"] = _to_ms(m_pr.group(1).replace("O", "0").replace("o", "0"), 70, 420)
+        if out["pr_ms"] is None:
+            m_pr_nodot = re.search(r"(?:P-?R|P-?Q)\s*[:=]?\s*[08](\d{3})\s*s\b", joined, re.I)
+            if m_pr_nodot:
+                out["pr_ms"] = _to_ms(m_pr_nodot.group(1), 70, 420)
+            elif re.search(r"\b(?:P-?R|P-?Q)\s*(?:int(?:erval)?)?\s*[:=]?\s*(?:-{2,}|\*{2,}|N/?A)\b", joined, re.I):
+                out["pr_absent"] = True
         if re.search(r"\bright\s+axis\s+deviation\b", joined, re.I):
             out["axis_hint"] = "RAD"
         elif re.search(r"\bleft\s+axis\s+deviation\b", joined, re.I):
             out["axis_hint"] = "LAD"
 
-        m_qrs = re.search(r"\bQRSd?\s*(?:dur(?:ation)?)?[^\d]{0,16}([08]\.\d{2,3}|\d{2,3})(?:\s*m?s)?\b", joined, re.I)
+        # Allow OCR Q->O ('ORS 0.096s'), 0->O ('QRSO.884S' where 0.884 -> 0.084s), and Chinese 秒
+        m_qrs = re.search(r"\b[QO]RSd?\s*(?:dur(?:ation)?)?[^\dO0]{0,14}([08O]\.\d{2,3}|\d{2,3})(?:\s*(?:m?s|秒))?", joined, re.I)
         if m_qrs:
-            out["qrs_ms"] = _to_ms(m_qrs.group(1), 50, 240)
+            q_raw = m_qrs.group(1).replace("O", "0").replace("o", "0")
+            q_val = _to_ms(q_raw, 50, 240)
+            if q_val is None and re.match(r"^[08]\.8\d{2}$", q_raw):
+                # Low-res OCR '0.084s' -> '0.884s' (second '0' misread as '8')
+                q_val = _to_ms("0.0" + q_raw.split(".", 1)[1][1:], 50, 240)
+            out["qrs_ms"] = q_val
 
-        # QT/QTc in EITHER seconds (0.374s/0.418 or 0.368s/0.407s) OR ms (374/418)
-        m_qt_sec = re.search(r"\bQT\s*/\s*QTc[BF]?[^\d]{0,35}([08]\.\d{3})\s*s?\s*/\s*([08]\.\d{3})\s*s?\b", joined, re.I)
+        # QT/QTc in EITHER seconds (0.374s/0.418, =0.374s70.418, 0.344秒/0.404秒) OR ms (374/418)
+        m_qt_sec = re.search(r"\b[QO0]T\s*/\s*[QO0]Tc[BF]?[^\d]{0,35}([08]\.\d{3})\s*(?:s|秒)?\s*[/|7]\s*([08]\.\d{3})\s*(?:s|秒)?", joined, re.I)
         if not m_qt_sec:
-            m_qt_sec = re.search(r"\b([08]\.[2-6]\d{2})\s*s\s*/\s*([08]\.[3-7]\d{2})\s*s?\b", joined, re.I)
-        m_qt_ms = re.search(r"\bQT\s*/\s*QTc[BF]?[^\d]{0,45}(\d{3})\s*/\s*(\d{3})\b", joined, re.I)
+            m_qt_sec = re.search(r"\b([08]\.[2-6]\d{2})\s*(?:s|秒)\s*[/|7]\s*([08]\.[3-7]\d{2})\s*(?:s|秒)?", joined, re.I)
+        m_qt_ms = re.search(r"\b[QO0]T\s*/\s*[QO0]Tc[BF]?[^\d]{0,45}(\d{3})\s*/\s*(\d{3})\b", joined, re.I)
         if not m_qt_ms:
             m_qt_ms = re.search(r"\b([2-6]\d{2})\s*/\s*([3-7]\d{2})\b", joined)
         if m_qt_sec:
@@ -1274,10 +1284,10 @@ def fastapi_app():
             out["qt_ms"] = _to_ms(m_qt_ms.group(1), 240, 700)
             out["qtc_ms"] = _to_ms(m_qt_ms.group(2), 260, 750)
         else:
-            m_qt = re.search(r"\bQT\s*(?:int(?:erval)?)?\s*[:=]?\s*([08]\.\d{2,3}|\d{3})(?:\s*m?s)?\b", joined, re.I)
+            m_qt = re.search(r"\b[QO0]T\s*(?:int(?:erval)?)?\s*[:=]?\s*([08]\.\d{2,3}|\d{3})(?:\s*(?:m?s|秒))?", joined, re.I)
             if m_qt:
                 out["qt_ms"] = _to_ms(m_qt.group(1), 240, 700)
-            m_qtc = re.search(r"\bQTc[BF]?\s*[:=]?\s*([08]\.\d{2,3}|\d{3})(?:\s*m?s)?\b", joined, re.I)
+            m_qtc = re.search(r"\b[QO0]Tc[BF]?\s*[:=]?\s*([08]\.\d{2,3}|\d{3})(?:\s*(?:m?s|秒))?", joined, re.I)
             if m_qtc:
                 out["qtc_ms"] = _to_ms(m_qtc.group(1), 260, 750)
 
@@ -1296,7 +1306,7 @@ def fastapi_app():
         elif m_prt:
             out["axis_deg"] = _parse_signed_deg(m_prt.group(1))
         else:
-            m_ax_deg = re.search(r"\b(?:QRS\s*)?AXIS\b[^\d−–-]{0,18}([-−–]?\s*\d{1,3})\s*(?:deg|°)", joined, re.I)
+            m_ax_deg = re.search(r"\b(?:QRS\s*)?AXIS\b[^\d−–-]{0,18}([-−–]?\s*\d{1,3})\s*(?:de[gs]|°)", joined, re.I)
             m_ax = re.search(r"\b(?:QRS\s*)?axis\s*[:=]?\s*([-−–]?\s*\d{1,3})\b", joined, re.I)
             if m_ax_deg:
                 out["axis_deg"] = _parse_signed_deg(m_ax_deg.group(1))
@@ -1314,10 +1324,26 @@ def fastapi_app():
                         if abs(float(cand) - baz) <= 18.0:
                             out["qtc_ms"] = cand
                             break
-        header_seen = bool(re.search(r"(?:H\.?R\.?|PR|QRS|QT|AXIS|bpm|mm/s|AGE|SEX)", joined, re.I))
-        no_fields_parsed = all(out.get(k) is None for k in ("hr_bpm", "pr_ms", "qrs_ms", "qt_ms", "qtc_ms", "axis_deg"))
+        cjk_count = len(re.findall(r"[\u4e00-\u9fff]", joined))
+        ar_count = len(re.findall(r"[\u0600-\u06ff]", joined))
+        header_seen = bool(cjk_count >= 4 or re.search(r"(?:H\.?R\.?|P-?R|[QO]RS|[QO0]T|AXIS|bpm|bp\b|mm/s|AGE|SEX)", joined, re.I))
+        parsed_count = sum(1 for k in ("hr_bpm", "pr_ms", "qrs_ms", "qt_ms", "qtc_ms", "axis_deg") if out.get(k) is not None)
+        header_script = "cjk" if cjk_count >= 4 else ("arabic" if ar_count >= 4 else ("latin" if header_seen else "none"))
+        if not header_seen:
+            ocr_status = "none"
+        elif header_script == "cjk":
+            ocr_status = "unsupported_script"
+        elif parsed_count == 6:
+            ocr_status = "full"
+        elif parsed_count > 0:
+            ocr_status = "partial"
+        else:
+            ocr_status = "unreadable"
         out["header_ocr_seen"] = header_seen
-        out["header_ocr_unreadable"] = bool(header_seen and no_fields_parsed)
+        out["header_script"] = header_script
+        out["header_ocr_status"] = ocr_status
+        out["ocr_raw_preview"] = joined[:320] if joined else ""
+        out["header_ocr_unreadable"] = bool(ocr_status == "unreadable")
         return out
 
     def run_mc_and_gradcam(img_bgr: np.ndarray, n_passes: int = 2) -> Tuple[np.ndarray, np.ndarray, str, str]:
@@ -1817,27 +1843,35 @@ def fastapi_app():
             "lead_reversal_prob": round(lead_rev_prob, 4),
             "lead_reversal_alert": bool(lead_rev_alert),
             "limb_lead_amplitudes": ({**limb_lead_amplitudes, "axis_deg": eff_axis} if isinstance(limb_lead_amplitudes, dict) else ({"axis_deg": eff_axis} if eff_axis is not None else None)),
-            "effective_measurements": {
-                "hr_bpm": ocr_info.get("hr_bpm") if ocr_info.get("hr_bpm") is not None else (grid_hr if grid_hr is not None else mod_hr),
+            "effective_measurements": (lambda _hr, _qt, _o_qtc, _m_qtc: {
+                "hr_bpm": _hr,
                 "pr_ms": ocr_info.get("pr_ms") if ocr_info.get("pr_ms") is not None else (ai_intervals.get("pr_ms") if ai_intervals else None),
                 "qrs_ms": ocr_info.get("qrs_ms") if ocr_info.get("qrs_ms") is not None else (grid_qrs if grid_qrs is not None else mod_qrs),
-                "qt_ms": ocr_info.get("qt_ms") if ocr_info.get("qt_ms") is not None else (ai_intervals.get("qt_ms") if ai_intervals else None),
-                "qtc_ms": ocr_info.get("qtc_ms") if ocr_info.get("qtc_ms") is not None else (ai_intervals.get("qtc_ms") if ai_intervals else None),
+                "qt_ms": _qt,
+                "qtc_ms": _o_qtc if _o_qtc is not None else (int(round(float(_qt) / ((60.0 / float(_hr)) ** 0.5))) if (_qt and _hr and _hr > 20) else _m_qtc),
                 "axis_deg": ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (ai_intervals.get("axis_deg") if ai_intervals else None),
                 "sources": {
                     "hr_bpm": "printed_header" if ocr_info.get("hr_bpm") is not None else ("grid" if grid_hr is not None else ("model_fallback" if mod_hr is not None else None)),
                     "pr_ms": "printed_header" if ocr_info.get("pr_ms") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("pr_ms") is not None) else None),
                     "qrs_ms": "printed_header" if ocr_info.get("qrs_ms") is not None else ("grid" if grid_qrs is not None else ("model_fallback" if mod_qrs is not None else None)),
                     "qt_ms": "printed_header" if ocr_info.get("qt_ms") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("qt_ms") is not None) else None),
-                    "qtc_ms": "printed_header" if ocr_info.get("qtc_ms") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("qtc_ms") is not None) else None),
+                    "qtc_ms": "printed_header" if _o_qtc is not None else ("computed_bazett" if (_qt and _hr and _hr > 20) else ("model_fallback" if _m_qtc is not None else None)),
                     "axis_deg": "printed_header" if ocr_info.get("axis_deg") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("axis_deg") is not None) else None),
                 },
-            },
+            })(
+                ocr_info.get("hr_bpm") if ocr_info.get("hr_bpm") is not None else (grid_hr if grid_hr is not None else mod_hr),
+                ocr_info.get("qt_ms") if ocr_info.get("qt_ms") is not None else (ai_intervals.get("qt_ms") if ai_intervals else None),
+                ocr_info.get("qtc_ms"),
+                ai_intervals.get("qtc_ms") if ai_intervals else None,
+            ),
             "ai_intervals": ai_intervals,
             "grid_measurements": grid_measurements,
             "interval_disagreement_flags": interval_disagreement_flags,
             "header_ocr_seen": bool(ocr_info.get("header_ocr_seen", False)),
             "header_ocr_unreadable": bool(ocr_info.get("header_ocr_unreadable", False)),
+            "header_script": ocr_info.get("header_script", "none"),
+            "header_ocr_status": ocr_info.get("header_ocr_status", "none"),
+            "ocr_raw_preview": ocr_info.get("ocr_raw_preview", ""),
             "st_elevation_mm": st_elevation_mm if st_elevation_mm else None,
             "st_depression_leads": st_depression_leads if st_depression_leads else [],
             "t_wave_inversion_leads": t_wave_inversion_leads if t_wave_inversion_leads else [],
