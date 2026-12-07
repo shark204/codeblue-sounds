@@ -224,25 +224,34 @@ def fastapi_app():
     DN_BIAS = float(ckpt.get("calib_bias", 1.447))
     logger.info(f"Loaded ECG Engine: {MODEL_DESC} ({len(CLASSES)} classes, {IMG_H}x{IMG_W})")
 
-    # --- Optional Einthoven Lead-Reversal Detector v2 (prefers v2 trained on RA-LA/RA-LL/LA-LL + hard negatives) ---
-    MODEL_REV = None
-    REV_THR = 0.55
-    REV_PATH = "/vol/outputs/ecg_lead_reversal_v2.pt" if os.path.exists("/vol/outputs/ecg_lead_reversal_v2.pt") else "/vol/outputs/ecg_lead_reversal_detector.pt"
-    if os.path.exists(REV_PATH):
-        ck_rev = torch.load(REV_PATH, map_location=DEVICE, weights_only=False)
-        MODEL_REV = timm.create_model(ck_rev.get("arch", "mobilenetv3_large_100"), pretrained=False, num_classes=1).to(DEVICE)
-        MODEL_REV.load_state_dict(ck_rev["state_dict"])
-        MODEL_REV.eval()
-        REV_THR = float(ck_rev.get("threshold", 0.55))
-        logger.info(f"Loaded Lead-Reversal Detector from {os.path.basename(REV_PATH)} (thr={REV_THR:.3f}, auc={ck_rev.get('test_auc', 0):.4f})")
+    # --- Domain-Randomized Einthoven Lead-Reversal Detector v3 (multi-template, zero domain shift) ---
+    MODEL_REV_V3 = None
+    REV_V3_THR = 0.65
+    REV_V3_PATH = "/vol/outputs/ecg_lead_reversal_v3.pt"
+    if os.path.exists(REV_V3_PATH):
+        ck_r3 = torch.load(REV_V3_PATH, map_location=DEVICE, weights_only=False)
+        MODEL_REV_V3 = timm.create_model(ck_r3.get("arch", "convnext_tiny.fb_in22k_ft_in1k_384"), pretrained=False, num_classes=1).to(DEVICE)
+        MODEL_REV_V3.load_state_dict(ck_r3["state_dict"])
+        MODEL_REV_V3.eval()
+        REV_V3_THR = float(ck_r3.get("threshold", 0.65))
+        logger.info(f"Loaded Lead-Reversal v3 (thr={REV_V3_THR:.3f}, auc={ck_r3.get('test_auc', 0):.4f})")
 
-    # --- Optional 12-Lead Per-Lead ST-Deviation Regressor v1 (<95ms CPU) ---
+    # --- Per-Lead Morphology Multi-Task v2 (STE mm + STD + TWI) with fallback to ST Regressor v1 ---
+    MODEL_MORPH = None
     MODEL_ST = None
     ST_LEADS: List[str] = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]
-    ST_CONF_THR = 0.72
-    ST_PATH = "/vol/outputs/ecg_st_regressor_v1.pt"
-    if os.path.exists(ST_PATH):
-        ck_st = torch.load(ST_PATH, map_location=DEVICE, weights_only=False)
+    MORPH_THRS = {"ste": 0.60, "std": 0.60, "twi": 0.65}
+    ST_CONF_THR = 0.85
+    if os.path.exists("/vol/outputs/ecg_morph_v2.pt"):
+        ck_m = torch.load("/vol/outputs/ecg_morph_v2.pt", map_location=DEVICE, weights_only=False)
+        ST_LEADS = list(ck_m.get("leads", ST_LEADS))
+        MORPH_THRS = dict(ck_m.get("thresholds", MORPH_THRS))
+        MODEL_MORPH = timm.create_model(ck_m.get("arch", "convnext_tiny.fb_in22k_ft_in1k_384"), pretrained=False, num_classes=48).to(DEVICE)
+        MODEL_MORPH.load_state_dict(ck_m["state_dict"])
+        MODEL_MORPH.eval()
+        logger.info(f"Loaded Per-Lead Morphology v2 (MAE={ck_m.get('val_mae_mm', 0):.3f} mm, thrs={MORPH_THRS})")
+    elif os.path.exists("/vol/outputs/ecg_st_regressor_v1.pt"):
+        ck_st = torch.load("/vol/outputs/ecg_st_regressor_v1.pt", map_location=DEVICE, weights_only=False)
         ST_LEADS = list(ck_st.get("leads", ST_LEADS))
         ST_CONF_THR = max(0.85, float(ck_st.get("conf_threshold", 0.72)))
         MODEL_ST = timm.create_model(ck_st.get("arch", "convnext_tiny.fb_in22k_ft_in1k_384"), pretrained=False, num_classes=24).to(DEVICE)
@@ -891,7 +900,7 @@ def fastapi_app():
             "ece_verified": 0.0053,
             "pdf_supported": True,
             "gradcam_supported": True,
-            "lead_reversal_detector": MODEL_REV is not None,
+            "lead_reversal_detector": MODEL_REV_V3 is not None,
             "interval_regressor": MODEL_INT is not None,
             "resolution": f"{IMG_H}x{IMG_W}",
         }
@@ -1094,14 +1103,45 @@ def fastapi_app():
             lr_p = 0.0
             lr_a = False
             st_mm_map: Dict[str, float] = {}
+            st_dep_leads: List[str] = []
+            twi_leads: List[str] = []
             st_conf_map: Dict[str, float] = {}
             st_meas = False
             x_aux = None
-            if MODEL_REV is not None or MODEL_ST is not None:
+            if MODEL_REV_V3 is not None or MODEL_MORPH is not None or MODEL_ST is not None:
                 x_aux, _ = normalize_ecg_to_clean_ink(img_bgr, (384, 512))
                 x_aux = x_aux.unsqueeze(0).to(DEVICE)
-            lr_p, lr_a = compute_physics_lead_reversal(img_bgr)
-            if MODEL_ST is not None and x_aux is not None:
+            if MODEL_REV_V3 is not None and x_aux is not None:
+                with torch.no_grad():
+                    lr_p = round(float(torch.sigmoid(MODEL_REV_V3(x_aux)).item()), 4)
+                lr_a = bool(lr_p >= REV_V3_THR)
+            else:
+                lr_p, lr_a = compute_physics_lead_reversal(img_bgr)
+            if MODEL_MORPH is not None and x_aux is not None:
+                try:
+                    with torch.no_grad():
+                        mo = MODEL_MORPH(x_aux).cpu().numpy()[0]
+                    pred_mm = mo[:12]
+                    p_ste = 1.0 / (1.0 + np.exp(-np.clip(mo[12:24], -20.0, 20.0)))
+                    p_std = 1.0 / (1.0 + np.exp(-np.clip(mo[24:36], -20.0, 20.0)))
+                    p_twi = 1.0 / (1.0 + np.exp(-np.clip(mo[36:48], -20.0, 20.0)))
+                    st_meas = True
+                    t_ste = max(0.55, float(MORPH_THRS.get("ste", 0.60)))
+                    t_std = max(0.55, float(MORPH_THRS.get("std", 0.60)))
+                    t_twi = max(0.60, float(MORPH_THRS.get("twi", 0.65)))
+                    for li, lname in enumerate(ST_LEADS):
+                        m_val = float(pred_mm[li])
+                        st_conf_map[lname] = round(float(p_ste[li]), 3)
+                        min_mm = 1.5 if lname in ("V2", "V3") else 1.0
+                        if lname != "aVR" and float(p_ste[li]) >= t_ste and m_val >= min_mm:
+                            st_mm_map[lname] = round(m_val, 1)
+                        if lname != "aVR" and float(p_std[li]) >= t_std and m_val <= -1.0:
+                            st_dep_leads.append(lname)
+                        if lname not in ("aVR", "V1") and float(p_twi[li]) >= t_twi:
+                            twi_leads.append(lname)
+                except Exception as _me:
+                    logger.warning(f"Per-lead Morphology v2 skipped: {_me}")
+            elif MODEL_ST is not None and x_aux is not None:
                 try:
                     with torch.no_grad():
                         st_out = MODEL_ST(x_aux).cpu().numpy()[0]
@@ -1117,12 +1157,12 @@ def fastapi_app():
                             st_mm_map[lname] = round(m_val, 1)
                 except Exception as _ste:
                     logger.warning(f"Per-lead ST regressor skipped: {_ste}")
-            return o, lr_p, lr_a, st_mm_map, st_conf_map, st_meas
+            return o, lr_p, lr_a, st_mm_map, st_dep_leads, twi_leads, st_conf_map, st_meas
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             fut_aux = pool.submit(_ocr_and_rev)
             mean_p, std_p, gradcam_url, focus_region = run_mc_and_gradcam(img_bgr, n_passes=2)
-            ocr_info, lead_rev_prob, lead_rev_alert, st_elevation_mm, st_lead_confidence, st_measurable = fut_aux.result()
+            ocr_info, lead_rev_prob, lead_rev_alert, st_elevation_mm, st_depression_leads, t_wave_inversion_leads, st_lead_confidence, st_measurable = fut_aux.result()
 
         # Per-class frozen threshold filtering (Fold-9 selected, N=1000 pristine verified)
         passed = []
@@ -1187,9 +1227,10 @@ def fastapi_app():
         eff_axis = ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (ai_intervals.get("axis_deg") if ai_intervals else None)
         eff_qrs = ocr_info.get("qrs_ms") if ocr_info.get("qrs_ms") is not None else (ai_intervals.get("qrs_ms") if ai_intervals else None)
         axis_rev_criterion = eff_axis is not None and (eff_axis <= -90 or eff_axis >= 140) and (eff_qrs is None or eff_qrs < 120)
-        if axis_rev_criterion and lead_rev_prob < 0.72:
-            lead_rev_prob = 0.72
-        lead_rev_alert = bool(lead_rev_prob >= 0.50)
+        eff_rev_thr = REV_V3_THR if MODEL_REV_V3 is not None else 0.50
+        if axis_rev_criterion and lead_rev_prob < max(0.72, eff_rev_thr + 0.05):
+            lead_rev_prob = round(max(0.72, eff_rev_thr + 0.05), 4)
+        lead_rev_alert = bool(lead_rev_prob >= eff_rev_thr)
 
         return {
             "ok": True,
@@ -1215,6 +1256,8 @@ def fastapi_app():
             "lead_reversal_alert": bool(lead_rev_alert),
             "ai_intervals": ai_intervals,
             "st_elevation_mm": st_elevation_mm if st_elevation_mm else None,
+            "st_depression_leads": st_depression_leads if st_depression_leads else [],
+            "t_wave_inversion_leads": t_wave_inversion_leads if t_wave_inversion_leads else [],
             "st_lead_confidence": st_lead_confidence if st_lead_confidence else None,
             "st_measurable": bool(st_measurable),
         }
