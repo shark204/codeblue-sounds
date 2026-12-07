@@ -1174,18 +1174,21 @@ def fastapi_app():
             "axis_deg": None,
         }
         lines: List[str] = [extra_pdf_text] if extra_pdf_text else []
+        qrs_anchor_orig: Optional[Tuple[float, float, float, float]] = None
         if OCR_ENGINE is not None:
             try:
                 w, h = pil_img.size
                 # Scan Top 32% (GE/Philips/Schiller), Right 38% (Kenz Cardico vertical table), Bottom 22% (footer), Left 28%
-                crops = [
-                    pil_img.crop((0, 0, w, max(80, int(h * 0.40)))),
-                    pil_img.crop((max(0, int(w * 0.42)), 0, w, max(80, int(h * 0.45)))),
-                    pil_img.crop((0, max(0, int(h * 0.78)), w, h)),
-                    pil_img.crop((0, 0, max(80, int(w * 0.28)), h)),
+                crop_specs = [
+                    (0, 0, w, max(80, int(h * 0.40))),
+                    (max(0, int(w * 0.42)), 0, w, max(80, int(h * 0.45))),
+                    (0, max(0, int(h * 0.78)), w, h),
+                    (0, 0, max(80, int(w * 0.28)), h),
                 ]
-                for crop in crops:
+                for (cx0, cy0, cx1, cy1) in crop_specs:
+                    crop = pil_img.crop((cx0, cy0, cx1, cy1))
                     arr = np.array(crop)
+                    sc = 1.0
                     if arr.shape[1] > 1100:
                         sc = 1100.0 / float(arr.shape[1])
                         arr = cv2.resize(arr, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
@@ -1209,6 +1212,14 @@ def fastapi_app():
                                 float(it[0][0][0]) if it and len(it) >= 2 and it[0] else 0.0,
                             ),
                         )
+                        if qrs_anchor_orig is None:
+                            for it in sorted_res:
+                                if len(it) >= 2 and it[0] and it[1] and re.search(r"(?:[QO]RS|P-?R)", str(it[1]), re.I):
+                                    xs = [float(pt[0]) for pt in it[0]]
+                                    ys = [float(pt[1]) for pt in it[0]]
+                                    qrs_anchor_orig = (cx0 + min(xs) / sc, cy0 + min(ys) / sc, cx0 + max(xs) / sc, cy0 + max(ys) / sc)
+                                    if re.search(r"[QO]RS", str(it[1]), re.I):
+                                        break
                         lines.append(" ".join(str(it[1]) for it in sorted_res if len(it) >= 2 and it[1]))
             except Exception as e:
                 logger.warning(f"OCR warning: {e}")
@@ -1322,49 +1333,69 @@ def fastapi_app():
                 out["axis_deg"] = _parse_signed_deg(m_ax_deg.group(1))
             elif m_ax:
                 out["axis_deg"] = _parse_signed_deg(m_ax.group(1))
-        # High-res top-left-center rescue pass ONLY when a header is present but QT/QTc (or axis) was missed due to downscaling
+            if out["axis_deg"] is None:
+                m_ax_cjk = re.search(r"(?:(?:电?轴|QRS\s*轴|AXIS)\s*[:=.]?\s*)?([-−–]?\s*\d{1,3})\s*度", joined, re.I)
+                if m_ax_cjk:
+                    out["axis_deg"] = _parse_signed_deg(m_ax_cjk.group(1))
+        # QRS-anchored tight high-res rescue pass (Red-channel ink extraction + white border) when header is present but QT/QTc missed
+        hi_preview = ""
         if OCR_ENGINE is not None and (out["qt_ms"] is None or out["qtc_ms"] is None) and (
             out["hr_bpm"] is not None or out["pr_ms"] is not None or out["qrs_ms"] is not None
         ):
             try:
                 w, h = pil_img.size
-                hi_crop = pil_img.crop((0, 0, max(120, int(w * 0.68)), max(100, int(h * 0.36))))
-                h_arr = np.array(hi_crop)
-                target_w = 1800.0
-                if h_arr.shape[1] < target_w:
-                    sc = min(2.6, target_w / max(1.0, float(h_arr.shape[1])))
-                    h_arr = cv2.resize(h_arr, None, fx=sc, fy=sc, interpolation=cv2.INTER_CUBIC)
-                elif h_arr.shape[1] > 2200:
-                    sc = 2000.0 / float(h_arr.shape[1])
-                    h_arr = cv2.resize(h_arr, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
-                hi_variants = []
-                if h_arr.ndim == 3:
-                    gray_raw = cv2.cvtColor(h_arr, cv2.COLOR_RGB2GRAY)
-                    hi_variants.append(cv2.createCLAHE(clipLimit=1.5, tileGridSize=(8, 8)).apply(gray_raw))
-                    r_c, g_c, b_c = h_arr[:, :, 0].astype(np.float32), h_arr[:, :, 1].astype(np.float32), h_arr[:, :, 2].astype(np.float32)
-                    pk_c = np.clip((r_c - np.minimum(g_c, b_c)) - 14.0, 0.0, 255.0)
-                    gentle = np.clip(0.55 * r_c + 0.35 * g_c + 0.10 * b_c + pk_c * 0.55, 0.0, 255.0).astype(np.uint8)
-                    hi_variants.append(cv2.createCLAHE(clipLimit=1.6, tileGridSize=(8, 8)).apply(gentle))
+                rescue_boxes: List[Tuple[int, int, int, int]] = []
+                if qrs_anchor_orig is not None:
+                    ax0, ay0, ax1, ay1 = qrs_anchor_orig
+                    bw = max(40.0, ax1 - ax0)
+                    bh = max(14.0, ay1 - ay0)
+                    rx0 = max(0, int(ax0 - 1.2 * bw))
+                    ry0 = max(0, int(ay0 - 0.8 * bh))
+                    rx1 = min(w, int(ax1 + 2.2 * bw))
+                    ry1 = min(h, int(ay1 + 6.5 * bh))
+                    if rx1 - rx0 >= 40 and ry1 - ry0 >= 30:
+                        rescue_boxes.append((rx0, ry0, rx1, ry1))
                 else:
-                    hi_variants.append(cv2.createCLAHE(clipLimit=1.5, tileGridSize=(8, 8)).apply(h_arr))
+                    rescue_boxes.append((0, 0, max(120, int(w * 0.68)), max(100, int(h * 0.42))))
                 hi_lines: List[str] = []
-                for hv in hi_variants:
-                    res_hi, _ = OCR_ENGINE(hv)
-                    if res_hi:
-                        sorted_hi = sorted(
-                            res_hi,
-                            key=lambda it: (
-                                int((it[0][0][1] + it[0][2][1]) / 24) if it and len(it) >= 2 and it[0] else 0,
-                                float(it[0][0][0]) if it and len(it) >= 2 and it[0] else 0.0,
-                            ),
-                        )
-                        hi_lines.append(" ".join(str(it[1]) for it in sorted_hi if len(it) >= 2 and it[1]))
+                for (rx0, ry0, rx1, ry1) in rescue_boxes:
+                    sub = np.array(pil_img.crop((rx0, ry0, rx1, ry1)))
+                    sc_hi = min(3.2, max(1.8, 1200.0 / max(1.0, float(sub.shape[1]))))
+                    sub = cv2.resize(sub, None, fx=sc_hi, fy=sc_hi, interpolation=cv2.INTER_CUBIC)
+                    hi_variants = []
+                    if sub.ndim == 3:
+                        # Red channel completely erases pink thermal grid while keeping black ink at full contrast
+                        red_ch = cv2.normalize(sub[:, :, 0], None, 0, 255, cv2.NORM_MINMAX)
+                        red_pad = cv2.copyMakeBorder(red_ch, 32, 32, 32, 32, cv2.BORDER_CONSTANT, value=255)
+                        hi_variants.append(red_pad)
+                        _, red_otsu = cv2.threshold(red_pad, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+                        hi_variants.append(red_otsu)
+                        gray_raw = cv2.copyMakeBorder(cv2.cvtColor(sub, cv2.COLOR_RGB2GRAY), 32, 32, 32, 32, cv2.BORDER_CONSTANT, value=255)
+                        hi_variants.append(cv2.createCLAHE(clipLimit=1.5, tileGridSize=(8, 8)).apply(gray_raw))
+                    else:
+                        g_pad = cv2.copyMakeBorder(sub, 32, 32, 32, 32, cv2.BORDER_CONSTANT, value=255)
+                        hi_variants.append(g_pad)
+                    for hv in hi_variants:
+                        res_hi, _ = OCR_ENGINE(hv)
+                        if res_hi:
+                            sorted_hi = sorted(
+                                res_hi,
+                                key=lambda it: (
+                                    int((it[0][0][1] + it[0][2][1]) / 24) if it and len(it) >= 2 and it[0] else 0,
+                                    float(it[0][0][0]) if it and len(it) >= 2 and it[0] else 0.0,
+                                ),
+                            )
+                            txt_hi = " ".join(str(it[1]) for it in sorted_hi if len(it) >= 2 and it[1])
+                            if txt_hi:
+                                hi_lines.append(txt_hi)
+                                _parse_qt_qtc(txt_hi)
+                                if out["qt_ms"] is not None and out["qtc_ms"] is not None:
+                                    break
                 if hi_lines:
-                    hi_joined = " | ".join(hi_lines)
-                    _parse_qt_qtc(hi_joined)
-                    joined = joined + " | " + hi_joined
+                    hi_preview = " | ".join(hi_lines)[:220]
+                    joined = joined + " | RESCUE: " + hi_preview
             except Exception as e:
-                logger.warning(f"High-res header OCR rescue warning: {e}")
+                logger.warning(f"QRS-anchored header OCR rescue warning: {e}")
         # Bazett cross-check for low-res OCR '0'->'8' typo in QTc (e.g. 407 read as 487 when HR=77, QT=360 -> Bazett=408)
         if out.get("qt_ms") and out.get("qtc_ms") and out.get("hr_bpm"):
             rr_sec = 60.0 / float(out["hr_bpm"])
@@ -1412,7 +1443,7 @@ def fastapi_app():
         out["header_ocr_seen"] = header_seen
         out["header_script"] = header_script
         out["header_ocr_status"] = ocr_status
-        out["ocr_raw_preview"] = joined[:320] if joined else ""
+        out["ocr_raw_preview"] = (joined[:300] + (" | RESCUE: " + hi_preview if hi_preview else "")) if joined else ""
         out["header_ocr_unreadable"] = bool(ocr_status == "unreadable")
         return out
 
