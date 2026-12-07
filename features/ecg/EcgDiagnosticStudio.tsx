@@ -128,7 +128,7 @@ export function EcgDiagnosticStudio() {
     io.observe(el); return () => io.disconnect();
   }, [images.length, showResults]);
   const [features, setFeatures] = useState<WizardFeatures>(INITIAL_WIZARD_FEATURES); const featuresRef = useRef<WizardFeatures>(INITIAL_WIZARD_FEATURES); featuresRef.current = features;
-  const [symptomChoice, setSymptomChoice] = useState<"chest_pain" | "syncope" | "secondary_trigger" | "asymptomatic" | null>(null);
+  const [symptomChoice, setSymptomChoice] = useState<"chest_pain" | "pain_free" | "syncope" | "palpitations" | "secondary_trigger" | "asymptomatic" | null>(null);
   const runImageExtraction = async (dataUrl: string, rawFile?: File, layoutOverride?: "12_lead" | "single_lead", imageId?: string, reqSeq?: number) => {
     const mySeq = reqSeq ?? ++uploadSeqRef.current;
     setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setLayoutMode("12_lead");
@@ -217,8 +217,9 @@ export function EcgDiagnosticStudio() {
               man[k] != null ? man[k]! : (autoVal ?? prevVal);
             const pickProv = (k: "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg", autoVal: number | null | undefined) =>
               man[k] != null ? makeProvenanced(man[k]!, "manual", k) : makeProvenanced(autoVal ?? null, provKind, k);
+            const jDemo = (j.demographics || {}) as { age?: number | null; age_band?: WizardFeatures["age_band"]; sex?: "male" | "female" | "unknown" | null };
             setFeatures((prev) => ({
-              ...prev, paper_speed_mm_s: fused ? fused.detected_speed_mm_s : detSpeed, gain_mm_mv: fused ? fused.detected_gain_mm_mv : detGain,
+              ...prev, age: prev.age ?? jDemo.age ?? null, age_band: prev.age_band ?? jDemo.age_band ?? null, sex: (prev.sex && prev.sex !== "unknown") ? prev.sex : (jDemo.sex ?? prev.sex ?? "unknown"), paper_speed_mm_s: fused ? fused.detected_speed_mm_s : detSpeed, gain_mm_mv: fused ? fused.detected_gain_mm_mv : detGain,
               hr_bpm: pickIv("hr_bpm", fm.hr_bpm, prev.hr_bpm), pr_ms: pickIv("pr_ms", fm.pr_ms, prev.pr_ms), qrs_ms: pickIv("qrs_ms", fm.qrs_ms, prev.qrs_ms), qt_ms: pickIv("qt_ms", fm.qt_ms, prev.qt_ms), axis_deg: pickIv("axis_deg", fm.axis_deg, prev.axis_deg),
               ...(!isSingle && j.st_measurable ? { ...(j.st_elevation_mm && Object.keys(j.st_elevation_mm).length > 0 ? { st_elevation_mm: j.st_elevation_mm as Record<string, number>, st_elevation_leads: Object.keys(j.st_elevation_mm), st_provenance: "ai_model" as const } : {}), ...(Array.isArray(j.st_depression_leads) && j.st_depression_leads.length > 0 ? { st_depression_leads: j.st_depression_leads as string[], st_provenance: "ai_model" as const } : {}), ...(Array.isArray(j.t_wave_inversion_leads) && j.t_wave_inversion_leads.length > 0 ? { t_wave_inversion_leads: j.t_wave_inversion_leads as string[], st_provenance: "ai_model" as const } : {}) } : {}),
               measurement_provenance: { hr_bpm: pickProv("hr_bpm", fm.hr_bpm), pr_ms: pickProv("pr_ms", fm.pr_ms), qrs_ms: pickProv("qrs_ms", fm.qrs_ms), qt_ms: pickProv("qt_ms", fm.qt_ms), axis_deg: pickProv("axis_deg", fm.axis_deg) },
@@ -666,10 +667,27 @@ export function EcgDiagnosticStudio() {
                 {/* CARD 1: Compact Vitals & Hemodynamic Stability Mini-Panels */}
                 {step === 1 && (
                   <div className="space-y-2.5">
-                    <h2 className="text-base font-black flex items-center gap-2">
-                      <HeartPulse className="w-5 h-5 text-cyan-400" />
-                      <span>{isAr ? "1. العلامات الحيوية والاستقرار (Vitals)" : "1. Vitals & Hemodynamic Stability"}</span>
-                    </h2>
+                    <h2 className="text-base font-black flex items-center gap-2"><HeartPulse className="w-5 h-5 text-cyan-400" /><span>{isAr ? "1. السن والنوع والعلامات الحيوية" : "1. Age, Sex & Hemodynamic Stability"}</span></h2>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="cb-glass-nested rounded-2xl p-3 space-y-2">
+                        <div className={`text-xs font-bold ${isLight ? "text-slate-700" : "text-slate-200"}`}>{isAr ? "الفئة العمرية (Age)" : "Age Group"}</div>
+                        <div className="grid grid-cols-5 gap-1">
+                          {([{ b: "age_paed", a: 8, l: "<13" }, { b: "age_adolescent", a: 15, l: "13–17" }, { b: "age_18_39", a: 28, l: "18–39" }, { b: "age_40_64", a: 50, l: "40–64" }, { b: "age_65_plus", a: 72, l: "65+" }] as const).map((o) => {
+                            const act = features.age_band === o.b;
+                            return <button key={o.b} type="button" onClick={() => setFeatures((p) => ({ ...p, age_band: act ? null : o.b, age: act ? null : o.a }))} className={`min-h-[38px] px-1 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer transition ${act ? (isLight ? "bg-rose-100 border-rose-500 text-[#881337]" : "bg-rose-600/30 border-rose-400 text-rose-100") : isLight ? "bg-white/85 border-slate-300 text-slate-700" : "bg-slate-800/70 border-slate-700 text-slate-300"}`}>{o.l}</button>;
+                          })}
+                        </div>
+                      </div>
+                      <div className="cb-glass-nested rounded-2xl p-3 space-y-2">
+                        <div className={`text-xs font-bold ${isLight ? "text-slate-700" : "text-slate-200"}`}>{isAr ? "النوع (Sex)" : "Sex"}</div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {([{ v: "male", ar: "ذكر", en: "Male" }, { v: "female", ar: "أنثى", en: "Female" }] as const).map((o) => {
+                            const act = features.sex === o.v;
+                            return <button key={o.v} type="button" onClick={() => setFeatures((p) => ({ ...p, sex: act ? "unknown" : o.v }))} className={`min-h-[38px] px-2 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${act ? (isLight ? "bg-rose-100 border-rose-500 text-[#881337]" : "bg-rose-600/30 border-rose-400 text-rose-100") : isLight ? "bg-white/85 border-slate-300 text-slate-700" : "bg-slate-800/70 border-slate-700 text-slate-300"}`}>{isAr ? o.ar : o.en}</button>;
+                          })}
+                        </div>
+                      </div>
+                    </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       {([
                         {
@@ -765,85 +783,31 @@ export function EcgDiagnosticStudio() {
                       </div>
                     </div>
                     <div className="cb-glass-nested rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
-                      <span className={`text-xs font-bold ${isLight ? "text-slate-700" : "text-slate-200"}`}>{isAr ? "الحالة العامة والوعي:" : "Hemodynamic Status:"}</span>
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setFeatures((p) => ({ ...p, hemodynamic_unstable: false }))}
-                          className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer transition ${
-                            !features.hemodynamic_unstable
-                              ? isLight ? "bg-teal-100 border-teal-500 text-teal-900" : "bg-teal-500/25 border-teal-400 text-teal-100"
-                              : isLight ? "bg-white/85 border-slate-300 text-slate-700 hover:bg-slate-50" : "bg-slate-800/70 border-slate-700 text-slate-400"
-                          }`}
-                        >
-                          {isAr ? "مستقر وواعٍ" : "Stable / Alert"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setFeatures((p) => ({ ...p, hemodynamic_unstable: true }))}
-                          className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer transition ${
-                            features.hemodynamic_unstable
-                              ? isLight ? "bg-rose-100 border-rose-500 text-[#881337]" : "bg-rose-500/30 border-rose-400 text-rose-100"
-                              : isLight ? "bg-white/85 border-slate-300 text-slate-700 hover:bg-slate-50" : "bg-slate-800/70 border-slate-700 text-slate-400"
-                          }`}
-                        >
-                          {isAr ? "غير مستقر (صدمة / اضطراب وعي)" : "Unstable (Shock / Altered)"}
-                        </button>
+                      <span className={`text-xs font-bold ${isLight ? "text-slate-700" : "text-slate-200"}`}>{isAr ? "الحالة العامة والنبض:" : "Hemodynamic & Pulse:"}</span>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button type="button" onClick={() => setFeatures((p) => ({ ...p, hemodynamic_unstable: false, pulse_absent: false }))} className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${!features.hemodynamic_unstable && !features.pulse_absent ? (isLight ? "bg-teal-100 border-teal-500 text-teal-900" : "bg-teal-500/25 border-teal-400 text-teal-100") : isLight ? "bg-white/85 border-slate-300 text-slate-700" : "bg-slate-800/70 border-slate-700 text-slate-400"}`}>{isAr ? "مستقر وواعٍ" : "Stable / Alert"}</button>
+                        <button type="button" onClick={() => setFeatures((p) => ({ ...p, hemodynamic_unstable: true, pulse_absent: false }))} className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${features.hemodynamic_unstable && !features.pulse_absent ? (isLight ? "bg-rose-100 border-rose-500 text-[#881337]" : "bg-rose-500/30 border-rose-400 text-rose-100") : isLight ? "bg-white/85 border-slate-300 text-slate-700" : "bg-slate-800/70 border-slate-700 text-slate-400"}`}>{isAr ? "غير مستقر (صدمة)" : "Unstable (Shock)"}</button>
+                        <button type="button" onClick={() => setFeatures((p) => ({ ...p, hemodynamic_unstable: true, pulse_absent: true }))} className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${features.pulse_absent ? (isLight ? "bg-red-100 border-red-600 text-red-900" : "bg-red-600/35 border-red-400 text-red-100") : isLight ? "bg-white/85 border-slate-300 text-slate-700" : "bg-slate-800/70 border-slate-700 text-slate-400"}`}>{isAr ? "بدون نبض (توقف قلب)" : "Pulseless (Arrest)"}</button>
                       </div>
                     </div>
                   </div>
                 )}
                 {/* CARD 2: Symptoms */}
                 {step === 2 && (
-                  <div className="space-y-2.5">
-                    <h2 className="text-base font-black flex items-center gap-2">
-                      <HeartPulse className="w-5 h-5 text-teal-400" />
-                      <span>{isAr ? "2. هل المريض يعاني من أعراض حالياً؟" : "2. Does the patient have current symptoms?"}</span>
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSymptomChoice("chest_pain");
-                        setFeatures((p) => ({ ...p, chest_pain_or_shock: true, asymptomatic_nocturnal: false, syncope_or_family_scd: false, pleuritic_or_dehydration_or_bleed: false }));
-                        advanceFrom(2);
-                      }}
-                      className={btnOptionCls(symptomChoice === "chest_pain")}
-                    >
-                      <span className="font-bold text-sm">{isAr ? "ألم صدري حاد / ضيق نفس شديد / صدمة دورانية" : "Acute Chest Pain / Severe Dyspnea / Shock"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSymptomChoice("syncope");
-                        setFeatures((p) => ({ ...p, chest_pain_or_shock: false, asymptomatic_nocturnal: false, syncope_or_family_scd: true, pleuritic_or_dehydration_or_bleed: false }));
-                        advanceFrom(2);
-                      }}
-                      className={btnOptionCls(symptomChoice === "syncope")}
-                    >
-                      <span className="font-bold text-sm">{isAr ? "دوخة شديدة / إغماء / خفقان" : "Dizziness / Syncope / Palpitations"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSymptomChoice("secondary_trigger");
-                        setFeatures((p) => ({ ...p, chest_pain_or_shock: false, asymptomatic_nocturnal: false, syncope_or_family_scd: false, pleuritic_or_dehydration_or_bleed: true }));
-                        advanceFrom(2);
-                      }}
-                      className={btnOptionCls(symptomChoice === "secondary_trigger")}
-                    >
-                      <span className="font-bold text-sm">{isAr ? "ألم جنبي مع النفس / جفاف شديد / نزيف / عدوى" : "Pleuritic Pain / Dehydration / Bleeding / Infection"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSymptomChoice("asymptomatic");
-                        setFeatures((p) => ({ ...p, chest_pain_or_shock: false, asymptomatic_nocturnal: true, syncope_or_family_scd: false, pleuritic_or_dehydration_or_bleed: false }));
-                        advanceFrom(2);
-                      }}
-                      className={btnOptionCls(symptomChoice === "asymptomatic")}
-                    >
-                      <span className="font-bold text-sm">{isAr ? "بدون أعراض (فحص روتيني أو حدث أثناء النوم)" : "Asymptomatic (Routine Check or Nocturnal)"}</span>
-                    </button>
+                  <div className="space-y-2">
+                    <h2 className="text-base font-black flex items-center gap-2"><HeartPulse className="w-5 h-5 text-teal-400" /><span>{isAr ? "2. هل المريض يعاني من أعراض حالياً؟" : "2. Does the patient have current symptoms?"}</span></h2>
+                    {([
+                      { id: "chest_pain", ar: "ألم صدري حاد / ضيق نفس شديد / صدمة دورانية", en: "Acute Chest Pain / Severe Dyspnea / Shock", patch: { chest_pain_or_shock: true, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
+                      { id: "pain_free", ar: "ألم صدري حديث واختفى الآن (فترة راحة — اشتباه Wellens)", en: "Recent Chest Pain — Now Pain-Free (Wellens Window)", patch: { chest_pain_or_shock: true, pain_free_window: true, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
+                      { id: "syncope", ar: "دوخة شديدة / إغماء (Syncope)", en: "Severe Dizziness / Syncope", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: true, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
+                      { id: "palpitations", ar: "خفقان / تسارع ضربات القلب (Palpitations)", en: "Palpitations / Racing Heartbeat", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: true, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
+                      { id: "secondary_trigger", ar: "ألم جنبي مع النفس / جفاف شديد / نزيف / عدوى", en: "Pleuritic Pain / Dehydration / Bleeding / Infection", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: true, asymptomatic_nocturnal: false } },
+                      { id: "asymptomatic", ar: "بدون أعراض (فحص روتيني أو حدث أثناء النوم)", en: "Asymptomatic (Routine Check or Nocturnal)", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: true } },
+                    ] as const).map((opt) => (
+                      <button key={opt.id} type="button" onClick={() => { setSymptomChoice(opt.id); setFeatures((p) => ({ ...p, ...opt.patch })); advanceFrom(2); }} className={btnOptionCls(symptomChoice === opt.id)}>
+                        <span className="font-bold text-sm">{isAr ? opt.ar : opt.en}</span>
+                      </button>
+                    ))}
                   </div>
                 )}
                 {/* CARD 3: Competitive Athlete */}

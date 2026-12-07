@@ -1111,7 +1111,26 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const rightPrec = new Set(["V1", "V2", "V3"]);
   const nonRightDep = (f.st_depression_leads || []).filter((l) => !rightPrec.has(l.toUpperCase()));
   const hasRbbbSecondaryOnly = activeCodeSet.has("RBBB") && nonRightDep.length < 2;
+  const hasSpecificBrady =
+    activeCodeSet.has("SINUS_BRADYCARDIA") ||
+    activeCodeSet.has("MARKED_BRADYCARDIA") ||
+    activeCodeSet.has("JUNCTIONAL_RHYTHM") ||
+    activeCodeSet.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
+    activeCodeSet.has("HIGH_GRADE_AV_BLOCK") ||
+    activeCodeSet.has("COMPLETE_HEART_BLOCK") ||
+    activeCodeSet.has("THIRD_DEGREE_COMPLETE_AV_BLOCK");
+  const hasSpecificTachy =
+    activeCodeSet.has("SINUS_TACHYCARDIA") ||
+    activeCodeSet.has("SVT_NARROW") ||
+    activeCodeSet.has("SVT_TACHYCARDIA") ||
+    activeCodeSet.has("ATRIAL_FIBRILLATION") ||
+    activeCodeSet.has("ATRIAL_FLUTTER") ||
+    activeCodeSet.has("VT_MONOMORPHIC") ||
+    activeCodeSet.has("VENTRICULAR_TACHYCARDIA") ||
+    activeCodeSet.has("PRE_EXCITED_AFIB");
   const filteredAbnormalActive = abnormalActive.filter((x) => {
+    if (x.code === "BRADYCARDIA" && hasSpecificBrady) return false;
+    if (x.code === "TACHYCARDIA_UNSPECIFIED" && hasSpecificTachy) return false;
     if (x.code === "NSTEMI_ISCHEMIA" && x.source === "rules" && !aiCalledNstemi && (hasSecondaryStConfounder || hasRbbbSecondaryOnly)) {
       if (!postSuppressed.some((s) => s.code === "NSTEMI_ISCHEMIA")) {
         postSuppressed.push({

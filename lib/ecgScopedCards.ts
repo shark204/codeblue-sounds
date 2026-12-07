@@ -554,5 +554,12 @@ export function collectStandaloneCardWarnings(cards: WizardFeatures, activeCodes
       });
     }
   }
+  if (!cards.chest_pain_or_shock && !hasIschemia && hasAny("LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN", "DEXTROCARDIA_LEAD_REVERSAL")) {
+    out.push({
+      code: "ECG_ST_UNINTERPRETABLE_BASELINE",
+      text_en: "Baseline ST-T segments are unreliable for standard ischemia assessment (LBBB / Paced / WPW / Lead Reversal) — apply Sgarbossa criteria or compare with a prior ECG if clinically indicated.",
+      text_ar: "شريحة ST-T غير صالحة لتقييم الإقفار التقليدي (LBBB / منظم قلب / WPW / انعكاس أقطاب) — طبّق معايير Sgarbossa أو قارن بتخطيط سابق عند اللزوم.",
+    });
+  }
   return out;
 }

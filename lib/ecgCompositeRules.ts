@@ -247,9 +247,9 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
     );
   }
 
-  // 8. Ectopy vs Unclassified LONG_QT_OR_ECTOPY — NEVER subtractively claim Bigeminy; require actual QT for ectopy separation
-  if (has("LONG_QT", "LONG_QT_OR_ECTOPY")) {
-    if (inp.qtMs !== null && inp.qtMs < 450) {
+  // 8. Ectopy vs Unclassified LONG_QT_OR_ECTOPY — NEVER trigger from rules LONG_QT (only raw LONG_QT_OR_ECTOPY with missing QT)
+  if (has("LONG_QT_OR_ECTOPY") && !has("LONG_QT", "LONG_QT_CRITICAL")) {
+    if (false && inp.qtMs !== null && inp.qtMs < 450) {
       out.push(
         fromLib(
           "PVC_BIGEMINY",
