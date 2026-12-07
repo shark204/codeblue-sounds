@@ -1093,6 +1093,37 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   );
   const postSuppressed = [...suppressedFindings];
   let rankedActive = activeMerged;
+  // Suppress rules-only NSTEMI_ISCHEMIA when ST-T changes are expected secondary repolarization (LBBB, Paced, WPW, RBBB V1-V3) or superseded by STEMI
+  const aiCalledNstemi = aiPreds.some((p) => p && p.code === "NSTEMI_ISCHEMIA");
+  const activeCodeSet = new Set(abnormalActive.map((x) => x.code));
+  const hasSecondaryStConfounder =
+    activeCodeSet.has("PACEMAKER_RHYTHM") ||
+    activeCodeSet.has("PACED_RHYTHM") ||
+    activeCodeSet.has("LBBB") ||
+    activeCodeSet.has("WPW_PATTERN") ||
+    activeCodeSet.has("PRE_EXCITED_AFIB") ||
+    activeCodeSet.has("STEMI") ||
+    activeCodeSet.has("ANTERIOR_SEPTAL_MI") ||
+    activeCodeSet.has("INFERIOR_POSTERIOR_MI") ||
+    activeCodeSet.has("LATERAL_MI") ||
+    activeCodeSet.has("POSTERIOR_STEMI") ||
+    activeCodeSet.has("LMCA_OCCLUSION");
+  const rightPrec = new Set(["V1", "V2", "V3"]);
+  const nonRightDep = (f.st_depression_leads || []).filter((l) => !rightPrec.has(l.toUpperCase()));
+  const hasRbbbSecondaryOnly = activeCodeSet.has("RBBB") && nonRightDep.length < 2;
+  const filteredAbnormalActive = abnormalActive.filter((x) => {
+    if (x.code === "NSTEMI_ISCHEMIA" && x.source === "rules" && !aiCalledNstemi && (hasSecondaryStConfounder || hasRbbbSecondaryOnly)) {
+      if (!postSuppressed.some((s) => s.code === "NSTEMI_ISCHEMIA")) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Secondary ST-T repolarization change expected with LBBB / Paced Rhythm / WPW / RBBB (or superseded by STEMI) — not primary NSTEMI",
+          suppressedReasonAr: "تغيّرات ST-T ثانوية متوقّعة مع LBBB أو منظم ضربات القلب أو WPW أو RBBB (أو مغطّاة بـ STEMI) وليست NSTEMI أولي",
+        });
+      }
+      return false;
+    }
+    return true;
+  });
   if (abnormalActive.length > 0) {
     for (const x of activeMerged) {
       if (x.code === "NORMAL_SINUS_RHYTHM" || x.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS") {
@@ -1105,7 +1136,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
         }
       }
     }
-    rankedActive = abnormalActive;
+    rankedActive = filteredAbnormalActive;
   }
   rankedActive = [...rankedActive].sort((a, b) => {
     const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);

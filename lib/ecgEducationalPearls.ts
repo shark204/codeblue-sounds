@@ -358,6 +358,24 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
     ],
   },
 
+  SHORT_QT: {
+    code: "SHORT_QT",
+    title_ar: "قِصَر فترة QT (Short QT / QTc)",
+    title_en: "Short QT / QTc Interval",
+    explanation_ar: "قِصَر فترة إعادة استقطاب البطينين (QTc ≤ 340 ms) قد يرتبط بارتفاع الكالسيوم أو تأثير الديجوكسين أو متلازمة قِصَر QT الخلقية.",
+    explanation_en: "Shortened ventricular repolarization (QTc ≤ 340 ms) associated with hypercalcemia, digoxin effect, hyperkalemia, or congenital Short QT Syndrome.",
+    simple_ar: "المسافة من بداية QRS إلى نهاية موجة T قصيرة بشكل ملحوظ عن الطبيعي.",
+    simple_en: "The span from QRS onset to the end of the T wave is unusually short.",
+    key_criteria_ar: [
+      "QTc ≤ 340 ms مع تحقق يدوي من نهاية موجة T في II وV5",
+      "افحص الكالسيوم والديجوكسين والتاريخ العائلي للإغماء أو الموت المفاجئ",
+    ],
+    key_criteria_en: [
+      "QTc ≤ 340 ms — verify T-wave end manually in leads II and V5",
+      "Check serum Ca2+, digoxin level, and history of syncope or family SCD",
+    ],
+  },
+
   LONG_QT: {
     code: "LONG_QT",
     title_ar: "تطاول فترة QT (Prolonged QT / QTc)",
@@ -615,7 +633,8 @@ export function getEducationalPearl(
   if (low.includes("lbbb")) return PEARLS.LBBB;
   if (low.includes("lvh") || low.includes("rvh") || low.includes("hypertrophy")) return PEARLS.LVH;
   if (low.includes("wpw") || low.includes("pre-excitation")) return PEARLS.WPW_PATTERN;
-  if (low.includes("qt")) return PEARLS.LONG_QT;
+  if (low.includes("short qt") || low.includes("short_qt")) return PEARLS.SHORT_QT;
+  if (low.includes("qt") && !low.includes("short")) return PEARLS.LONG_QT;
   if (low.includes("brugada")) return PEARLS.BRUGADA_TYPE_1;
   if (low.includes("hyperkalemia")) return PEARLS.HYPERKALEMIA;
   if (low.includes("pericarditis")) return PEARLS.ACUTE_PERICARDITIS;

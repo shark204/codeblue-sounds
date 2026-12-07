@@ -686,7 +686,12 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
       } else if (hasAntV2V3Twi) {
         findings.push(makeFinding("WELLENS_SYNDROME", [`Suspected Wellens pattern: anterior precordial T-wave inversion (${tInvAnt.join(", ")}) — requires clinical correlation & serial troponins`]));
       } else if (stEv.length === 0 && !hcmFlag && !findings.some((f) => ["LMCA_OCCLUSION", "POSTERIOR_STEMI"].includes(f.code))) {
-        const tInv = ecg.t_wave_inversion_leads || [];
+        const rawTInv = ecg.t_wave_inversion_leads || [];
+        const isJuvenile =
+          (typeof ecg.age === "number" && ecg.age < 25) ||
+          ecg.age_band === "age_paed" ||
+          ecg.age_band === "age_adolescent";
+        const tInv = isJuvenile ? rawTInv.filter((l) => l !== "V1" && l !== "V2") : rawTInv;
         if (depLeads.length >= 2 || tInv.length >= 2) {
           findings.push(
             makeFinding("NSTEMI_ISCHEMIA", [
