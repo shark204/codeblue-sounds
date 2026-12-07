@@ -733,6 +733,7 @@ def fastapi_app():
                 rois.append(("BOTTOM_STRIP", int(W * 0.06), int(H * 0.78), int(W * 0.96), int(H * 0.96), float(speed_rhythm)))
 
             hr_estimates, qrs_estimates, px_mm_list, details = [], [], [], []
+            ectopy_detected: Optional[str] = None
             for rname, x1, y1, x2, y2, spd in rois[:3]:
                 patch_bgr = img_bgr[y1:y2, x1:x2]
                 px_per_mm = _estimate_local_px_per_mm(patch_bgr, full_img_w=W)
@@ -800,19 +801,52 @@ def fastapi_app():
                 hr_estimates.append(hr_val)
                 px_mm_list.append(px_per_mm)
 
-                # Local QRS duration in mm -> ms via QRS_mm * (1000 / speed)
+                # Local QRS duration & polarity per beat (also feeds 1D PVC/PAC/Bigeminy detector)
                 qrs_mms = []
+                beat_qrs_px = []
+                beat_pol = []
                 half_w = max(4, int(round(3.5 * px_per_mm)))
                 for pk in peaks:
                     w0, w1 = max(0, int(pk) - half_w), min(len(energy), int(pk) + half_w)
                     seg_e = energy[w0:w1]
+                    seg_s = sig[w0:w1]
                     pk_e = float(np.max(seg_e))
+                    b_w = 0.0
                     if pk_e > 0.5:
                         above = np.where(seg_e >= pk_e * 0.45)[0]
                         if len(above) >= 2:
-                            q_mm = float(above[-1] - above[0] + 1) / px_per_mm
+                            b_w = float(above[-1] - above[0] + 1)
+                            q_mm = b_w / px_per_mm
                             if 1.0 <= q_mm <= 6.5:
                                 qrs_mms.append(q_mm)
+                    beat_qrs_px.append(b_w)
+                    beat_pol.append(float(np.max(seg_s) + np.min(seg_s)) if len(seg_s) > 0 else 0.0)
+
+                # 1D Rhythm-strip Ectopy Detector (PVC / PVC_BIGEMINY / PAC) on bottom rhythm strip (>= 7 beats)
+                if rname in ("BOTTOM_STRIP", "II_RHYTHM") and len(peaks) >= 7 and len(rrs_px) >= 6:
+                    rr_cv = float(np.std(rrs_px) / max(1.0, float(np.mean(rrs_px))))
+                    med_w = float(np.median([x for x in beat_qrs_px if x > 0])) if any(x > 0 for x in beat_qrs_px) else 0.0
+                    med_p = float(np.median(beat_pol)) if beat_pol else 0.0
+                    n_pvc, n_pac, alt_pairs = 0, 0, 0
+                    for ri in range(len(rrs_px) - 1):
+                        r_pre = float(rrs_px[ri])
+                        r_post = float(rrs_px[ri + 1])
+                        if r_pre < 0.78 * med_rr_px and r_post > 1.15 * med_rr_px and (1.60 * med_rr_px <= r_pre + r_post <= 2.35 * med_rr_px):
+                            b_idx = ri + 1
+                            is_wide = med_w > 0 and beat_qrs_px[b_idx] >= 1.32 * med_w
+                            is_opp = abs(med_p) > 2.0 and (beat_pol[b_idx] * med_p < 0) and (abs(beat_pol[b_idx]) >= 0.45 * abs(med_p))
+                            if is_wide or is_opp:
+                                n_pvc += 1
+                                if ri >= 2 and float(rrs_px[ri - 2]) < 0.82 * med_rr_px and float(rrs_px[ri - 1]) > 1.12 * med_rr_px:
+                                    alt_pairs += 1
+                            elif r_pre < 0.75 * med_rr_px and rr_cv < 0.22:
+                                n_pac += 1
+                    if n_pvc >= 3 and alt_pairs >= 2:
+                        ectopy_detected = "PVC_BIGEMINY"
+                    elif n_pvc >= 1 and rr_cv < 0.28:
+                        ectopy_detected = "PVC_VENTRICULAR_ECTOPY"
+                    elif n_pac >= 1 and rr_cv < 0.20:
+                        ectopy_detected = "PAC_ATRIAL_ECTOPY"
                 # On 12.5 mm/s strips (1mm = 80ms), pixel width cannot resolve QRS duration reliably -> skip grid QRS
                 qrs_ms_val = float(np.median(qrs_mms)) * (1000.0 / eff_spd) if (qrs_mms and eff_spd >= 20.0) else None
                 if qrs_ms_val is not None and 55.0 <= qrs_ms_val <= 200.0:
@@ -836,6 +870,7 @@ def fastapi_app():
                 "qrs_ms": int(round(float(np.median(qrs_estimates)))) if qrs_estimates else None,
                 "px_per_mm_median": round(float(np.median(px_mm_list)), 3),
                 "leads_measured": details[:4],
+                "ectopy_type": ectopy_detected,
             }
         except Exception as _ge:
             logger.warning(f"Grid HR/QRS measurement skipped: {_ge}")
@@ -1915,6 +1950,25 @@ def fastapi_app():
             ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "SINUS_BRADYCARDIA"]
         if eff_qtc is not None and eff_qtc <= 455:
             ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "LONG_QT_OR_ECTOPY"]
+        ect_type = grid_measurements.get("ectopy_type") if isinstance(grid_measurements, dict) else None
+        ect_blockers = {"ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "PACEMAKER_RHYTHM", "HIGH_GRADE_AV_BLOCK"}
+        if ect_type and not any(d.get("raw_class") in ect_blockers for d in ai_diagnoses):
+            ect_labels = {
+                "PVC_BIGEMINY": "Ventricular Bigeminy (Alternating PVCs)",
+                "PVC_VENTRICULAR_ECTOPY": "Premature Ventricular Contractions (PVCs)",
+                "PAC_ATRIAL_ECTOPY": "Premature Atrial Contractions (PACs)",
+            }
+            if not any(d.get("code") == ect_type for d in ai_diagnoses):
+                ai_diagnoses.append({
+                    "label": ect_labels.get(ect_type, ect_type),
+                    "raw_class": ect_type,
+                    "code": ect_type,
+                    "prob": 0.72,
+                    "raw_prob": 0.72,
+                    "threshold_used": 0.50,
+                    "uncertainty_std": 0.08,
+                    "uncertainty": 0.20,
+                })
 
         # Reversal alert strictly from dedicated detector (NEVER from extreme axis, which is a real VT/RVH finding)
         eff_axis = ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (ai_intervals.get("axis_deg") if ai_intervals else None)

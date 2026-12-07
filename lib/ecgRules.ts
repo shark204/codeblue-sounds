@@ -444,7 +444,10 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
     findings.push(makeFinding("LBBB", [qrsText, "Broad notched R in I/aVL/V5-V6 & deep QS in V1"]));
   }
   const hasLafb = Boolean(ecg.lafb) || (axisDeg != null && axisDeg >= axisCfg.lafb_min && axisDeg <= axisCfg.lafb_max);
-  const hasLpfb = Boolean(ecg.lpfb);
+  const hasLpfb = Boolean(ecg.lpfb) || (axisDeg != null && axisDeg >= 100 && axisDeg <= 180 && (qrsMs == null || qrsMs < 120));
+  if (hasLpfb && !hasRbbb && !ecg.s1q3t3 && !ecg.rv_strain_twi_v1_v4) {
+    findings.push(makeFinding("FASCICULAR_BLOCK", [`LPFB pattern: Right Axis Deviation (${axisDeg ?? ">100"} deg) with narrow QRS`]));
+  }
   if (hasRbbb && (hasLafb || hasLpfb)) {
     const fName = hasLafb ? "LAFB" : "LPFB";
     findings.push(
