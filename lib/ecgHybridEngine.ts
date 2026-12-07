@@ -501,10 +501,12 @@ export function matchCases(f: WizardFeatures, k = 3): MatchedCaseResult[] {
 /**
  * Conditional 1-tap pitfall checks that surface dynamically based on selected ECG pattern.
  */
-function buildConditionalChecks(f: WizardFeatures, ruleCodes: Set<string>): ConditionalPitfallCheck[] {
+function buildConditionalChecks(f: WizardFeatures, activePrimaryCodes: Set<string>): ConditionalPitfallCheck[] {
   const checks: ConditionalPitfallCheck[] = [];
+  const hasClinicianSt = f.st_provenance !== "pixel_estimate" && f.st_elevation_leads.length > 0;
+  const hasPrimaryStemi = ["STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_STEMI"].some((c) => activePrimaryCodes.has(c));
 
-  if ((f.st_elevation_leads.length > 0 || ruleCodes.has("STEMI")) && !f.dka_ckd_or_high_k) {
+  if ((hasClinicianSt || hasPrimaryStemi) && !f.dka_ckd_or_high_k) {
     checks.push({
       id: "chk_hyperk",
       flagKey: "dka_ckd_or_high_k",
@@ -517,10 +519,9 @@ function buildConditionalChecks(f: WizardFeatures, ruleCodes: Set<string>): Cond
   }
 
   if (
-    (f.rhythm_class === "pauses" ||
-      ruleCodes.has("COMPLETE_HEART_BLOCK") ||
-      ruleCodes.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
-      ruleCodes.has("PAUSES_POSSIBLE_AV_BLOCK")) &&
+    (activePrimaryCodes.has("COMPLETE_HEART_BLOCK") ||
+      activePrimaryCodes.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
+      activePrimaryCodes.has("PAUSES_POSSIBLE_AV_BLOCK")) &&
     !(f.is_competitive_athlete && f.asymptomatic_nocturnal)
   ) {
     checks.push({
@@ -561,7 +562,13 @@ function buildConditionalChecks(f: WizardFeatures, ruleCodes: Set<string>): Cond
     });
   }
 
-  if (f.t_wave_inversion_leads.length >= 2 && !f.is_competitive_athlete && !f.chest_pain_or_shock) {
+  if (
+    f.st_provenance !== "pixel_estimate" &&
+    f.t_wave_inversion_leads.length >= 2 &&
+    (activePrimaryCodes.has("NSTEMI_ISCHEMIA") || activePrimaryCodes.has("LVH_STRAIN") || activePrimaryCodes.has("WELLENS_SYNDROME")) &&
+    !f.is_competitive_athlete &&
+    !f.chest_pain_or_shock
+  ) {
     checks.push({
       id: "chk_hcm_athlete",
       flagKey: "is_competitive_athlete",
@@ -1049,29 +1056,71 @@ export function runHybridEcgDiagnosis(f: WizardFeatures): HybridDiagnosisResult 
     }
   }
 
-  const conditionalChecks = buildConditionalChecks(f, ruleCodes);
-  const finalFindings = mergeCompositeFindings(gatedFindings, { confirmedCodes: gatedFindings.filter((x) => !x.isDemoted && x.code !== "INSUFFICIENT_DATA").map((x) => x.code), hrBpm: rulesResult.measurements.hr_bpm, prMs: rulesResult.measurements.pr_ms, qrsMs: rulesResult.measurements.qrs_ms, qtMs: rulesResult.measurements.qt_ms, axisDeg: rulesResult.measurements.axis_deg, spo2Low: f.spo2_status === "low", pleuriticOrDyspnea: Boolean(f.pleuritic_or_dehydration_or_bleed), sodiumBlockerOrTca: Boolean(f.fever_or_cocaine_or_sodium_blocker), syncopeOrScd: Boolean(f.syncope_or_family_scd), leadReversalDetected: Boolean(f.lead_reversal_alert), wideQrsSuspected: f.qrs_width_class === "wide", measurementSource: (f.measurement_provenance?.qt_ms?.source === "device_ocr" || f.measurement_provenance?.pr_ms?.source === "device_ocr") ? "device_ocr" : null });
-  const topActive = finalFindings.find((x) => !x.isDemoted) ?? finalFindings[0];
+  const mergedFindings = mergeCompositeFindings(gatedFindings, { confirmedCodes: gatedFindings.filter((x) => !x.isDemoted && x.code !== "INSUFFICIENT_DATA").map((x) => x.code), hrBpm: rulesResult.measurements.hr_bpm, prMs: rulesResult.measurements.pr_ms, qrsMs: rulesResult.measurements.qrs_ms, qtMs: rulesResult.measurements.qt_ms, axisDeg: rulesResult.measurements.axis_deg, spo2Low: f.spo2_status === "low", pleuriticOrDyspnea: Boolean(f.pleuritic_or_dehydration_or_bleed), sodiumBlockerOrTca: Boolean(f.fever_or_cocaine_or_sodium_blocker), syncopeOrScd: Boolean(f.syncope_or_family_scd), leadReversalDetected: Boolean(f.lead_reversal_alert), wideQrsSuspected: f.qrs_width_class === "wide", measurementSource: (f.measurement_provenance?.qt_ms?.source === "device_ocr" || f.measurement_provenance?.pr_ms?.source === "device_ocr") ? "device_ocr" : null });
+
+  // Defect 4: One single ranking — suppress NORMAL_SINUS_RHYTHM whenever ANY confirmed abnormal finding exists
+  // (including post-composite additions like DEXTROCARDIA_LEAD_REVERSAL), then sort active findings by urgency descending
+  // so headline (active[0]) and badge (finalUrgency) ALWAYS agree.
+  const urgRank: Record<UrgencyLevel, number> = { CRITICAL: 4, URGENT: 3, ABNORMAL: 2, NORMAL: 1 };
+  const activeMerged = mergedFindings.filter((x) => !x.isDemoted);
+  const demotedMerged = mergedFindings.filter((x) => x.isDemoted);
+  const abnormalActive = activeMerged.filter(
+    (x) =>
+      x.code !== "NORMAL_SINUS_RHYTHM" &&
+      x.code !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS" &&
+      x.code !== "INSUFFICIENT_DATA"
+  );
+  const postSuppressed = [...suppressedFindings];
+  let rankedActive = activeMerged;
+  if (abnormalActive.length > 0) {
+    for (const x of activeMerged) {
+      if (x.code === "NORMAL_SINUS_RHYTHM" || x.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS") {
+        if (!postSuppressed.some((s) => s.code === x.code)) {
+          postSuppressed.push({
+            ...x,
+            suppressedReasonEn: "Set aside because a higher-priority confirmed finding is present",
+            suppressedReasonAr: "مُستبعد لوجود تشخيص مؤكد أعلى أولوية",
+          });
+        }
+      }
+    }
+    rankedActive = abnormalActive;
+  }
+  rankedActive = [...rankedActive].sort((a, b) => {
+    const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
+    if (uDiff !== 0) return uDiff;
+    return (b.rankScore ?? 0) - (a.rankScore ?? 0);
+  });
+  const finalFindings = [...rankedActive, ...demotedMerged];
+  const topActive = rankedActive[0] ?? finalFindings[0];
+  const computedFinalUrgency: UrgencyLevel = topActive ? topActive.urgency : "NORMAL";
+
+  // Defect 5: Conditional pitfall checks strictly read the finalized primary findings
+  const activePrimaryCodes = new Set(rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code));
+  const conditionalChecks = buildConditionalChecks(f, activePrimaryCodes);
+
+  // Defect 1 (T13): Explicit on-screen statement when STEMI is detected without per-lead ST amplitude measurements
+  const hasStemiPrimary = ["STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_STEMI"].some((c) => activePrimaryCodes.has(c));
+  const hasMeasuredSt = (f.st_elevation_mm && Object.keys(f.st_elevation_mm).length > 0) || f.st_elevation_leads.length > 0;
+  const finalStPrompt =
+    hasStemiPrimary && !hasMeasuredSt
+      ? {
+          en: "Per-lead ST amplitudes were not automatically measurable from this image — verify ST elevation per lead manually.",
+          ar: "لم يتم قياس سعة ارتفاع ST لكل ليد آلياً من هذه الصورة — يرجى التحقق من ارتفاع ST يدوياً في كل ليد.",
+        }
+      : stEstimatePrompt;
+
   const sourceConflict = detectPixelRuleVsAiConflict(
     pixelRuleFindings,
     aiPreds.filter((p) => p && typeof p.prob === "number" && p.code).map((p) => ({ code: String(p.code), label: p.label, prob: p.prob }))
-  );
-  const urgRank: Record<UrgencyLevel, number> = { CRITICAL: 4, URGENT: 3, ABNORMAL: 2, NORMAL: 1 };
-  const allUrg: UrgencyLevel[] = [
-    rulesResult.overall_urgency,
-    ...finalFindings.filter((x) => !x.isDemoted && x.code !== "INSUFFICIENT_DATA").map((x) => x.urgency),
-  ];
-  const computedFinalUrgency = allUrg.reduce<UrgencyLevel>(
-    (best, cur) => ((urgRank[cur] ?? 0) > (urgRank[best] ?? 0) ? cur : best),
-    topActive?.urgency || rulesResult.overall_urgency
   );
   return {
     rulesResult,
     finalUrgency: computedFinalUrgency,
     primaryFindings: finalFindings,
     unverifiedSignals,
-    suppressedFindings,
-    stEstimatePrompt,
+    suppressedFindings: postSuppressed,
+    stEstimatePrompt: finalStPrompt,
     contextAdjustments: adjustments,
     conditionalChecks,
     matchedCases,

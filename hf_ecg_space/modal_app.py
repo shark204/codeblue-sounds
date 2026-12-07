@@ -529,11 +529,12 @@ def fastapi_app():
         focus = f"Single-Lead Rhythm Strip ({len(peaks)} QRS complexes, {'Irregular' if rr_cv >= 0.17 else 'Regular'}, {'Wide QRS' if qrs_wide else 'Narrow QRS'})"
         return {
             "ok": True, "engine": "single-lead-1d-strip-analyzer", "layout_mode": "single_lead",
-            "bypass_clinical_cards": True, "elapsed_sec": round(time.time() - t0, 2),
+            "invalid_ecg_image": True, "invalid_reason": "single_lead_strip_not_12_lead",
+            "bypass_clinical_cards": True, "educational_only": True, "elapsed_sec": round(time.time() - t0, 2),
             "detected_speed_mm_s": ocr_info["speed_mm_s"], "detected_gain_mm_mv": ocr_info["gain_mm_mv"],
-            "low_confidence": False,
+            "low_confidence": True,
             "measurements": {"hr_bpm": est_hr, "pr_ms": ocr_info["pr_ms"], "qrs_ms": 140 if qrs_wide else 90, "qt_ms": ocr_info["qt_ms"], "qtc_ms": ocr_info["qtc_ms"], "axis_deg": None},
-            "ai_diagnoses": diagnoses, "gradcam_data_url": gradcam_url, "gradcam_focus_region": focus,
+            "ai_diagnoses": [], "gradcam_data_url": gradcam_url, "gradcam_focus_region": focus,
             "lead_reversal_prob": 0.0, "lead_reversal_alert": False, "ai_intervals": None,
         }
 
@@ -931,11 +932,12 @@ def fastapi_app():
         } for p, c in passed[:3]]
         return {
             "ok": True, "engine": "single-lead-deep-v1", "layout_mode": "single_lead",
+            "invalid_ecg_image": True, "invalid_reason": "single_lead_strip_not_12_lead",
             "bypass_clinical_cards": True, "educational_only": True, "elapsed_sec": round(time.time() - t0, 2),
             "detected_speed_mm_s": ocr_info["speed_mm_s"], "detected_gain_mm_mv": ocr_info["gain_mm_mv"],
-            "low_confidence": passed[0][0] < 0.35,
+            "low_confidence": True,
             "measurements": {"hr_bpm": ocr_info["hr_bpm"], "pr_ms": ocr_info["pr_ms"], "qrs_ms": ocr_info["qrs_ms"], "qt_ms": ocr_info["qt_ms"], "qtc_ms": ocr_info["qtc_ms"], "axis_deg": None},
-            "ai_diagnoses": ai_dx, "gradcam_data_url": gradcam_url,
+            "ai_diagnoses": [], "gradcam_data_url": gradcam_url,
             "gradcam_focus_region": "Single-Lead Rhythm Strip (Educational Observations Only — Full 12-Lead Required)",
             "lead_reversal_prob": 0.0, "lead_reversal_alert": False, "ai_intervals": None,
         }
@@ -1053,6 +1055,17 @@ def fastapi_app():
         eff_hr = ocr_info.get("hr_bpm") or (ai_intervals.get("hr_bpm") if ai_intervals else None)
         if eff_hr is not None and eff_hr >= 62:
             ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "SINUS_BRADYCARDIA"]
+
+        # Defect 3: Suppress false lead-reversal alerts on high-confidence normal sinus tracings with normal frontal axis,
+        # while allowing genuine reversal (e.g. E279 at ~0.49 with non-high NSR or abnormal axis) to alert cleanly.
+        nsr_prob = max((d["prob"] for d in ai_diagnoses if d.get("raw_class") == "NORMAL_SINUS_RHYTHM"), default=0.0)
+        eff_axis = ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (ai_intervals.get("axis_deg") if ai_intervals else None)
+        axis_is_normal = eff_axis is None or (-30 <= eff_axis <= 100)
+        if nsr_prob >= 0.62 and axis_is_normal:
+            lead_reversal_alert_final = False
+        else:
+            lead_reversal_alert_final = bool(lead_rev_alert) or (lead_rev_prob >= 0.45 and (nsr_prob < 0.55 or not axis_is_normal))
+        lead_rev_alert = lead_reversal_alert_final
 
         return {
             "ok": True,
