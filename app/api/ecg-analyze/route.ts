@@ -61,14 +61,15 @@ function hasValidMagicBytes(buf: Uint8Array): boolean {
 }
 
 /** Parse optional clinical cards from FormData (`cards` JSON object, JSON array, or comma-separated tokens). */
-function parseCardsFromForm(raw: FormDataEntryValue | null): Partial<WizardFeatures> {
-  if (!raw || typeof raw !== "string" || !raw.trim()) return {};
+function parseCardsFromForm(raw: FormDataEntryValue | null): { cards: Partial<WizardFeatures>; ignored: string[] } {
+  if (!raw || typeof raw !== "string" || !raw.trim()) return { cards: {}, ignored: [] };
   const trimmed = raw.trim();
   const out: Partial<WizardFeatures> = {};
+  const ignored: string[] = [];
 
   const applyToken = (tok: string) => {
     const t = tok.trim().toLowerCase().replace(/[\s-]+/g, "_");
-    if (!t) return;
+    if (!t || t === "asymptomatic" || t === "none" || t === "routine") return;
     if (["chest_pain", "acute_chest_pain", "chest_pain_or_shock", "angina"].includes(t)) out.chest_pain_or_shock = true;
     else if (["hypotension", "shock", "low_bp", "bp_low"].includes(t)) { out.bp_status = "low"; out.hemodynamic_unstable = true; }
     else if (["unstable", "hemodynamic_unstable"].includes(t)) out.hemodynamic_unstable = true;
@@ -82,28 +83,43 @@ function parseCardsFromForm(raw: FormDataEntryValue | null): Partial<WizardFeatu
     else if (["drugs", "cocaine", "sodium_blocker", "fever_or_cocaine_or_sodium_blocker"].includes(t)) out.fever_or_cocaine_or_sodium_blocker = true;
     else if (["hypoxia", "low_spo2", "spo2_low"].includes(t)) out.spo2_status = "low";
     else if (["hyperglycemia", "dka", "high_glucose", "glucose_high"].includes(t)) out.glucose_status = "high";
+    else if (["pulse", "pulseless", "no_pulse", "pulse_absent"].includes(t)) out.pulse_absent = true;
+    else if (["palpitations", "palpitation"].includes(t)) out.palpitations = true;
+    else if (["pain_free", "pain_free_window"].includes(t)) out.pain_free_window = true;
+    else if (t === "male" || t === "m") out.sex = "male";
+    else if (t === "female" || t === "f") out.sex = "female";
+    else ignored.push(tok.trim());
   };
 
   try {
     const parsed = JSON.parse(trimmed);
     if (Array.isArray(parsed)) {
       for (const item of parsed) if (typeof item === "string") applyToken(item);
-      return out;
+      return { cards: out, ignored };
     }
     if (parsed && typeof parsed === "object") {
       for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-        if (k in INITIAL_WIZARD_FEATURES) {
+        if (k === "age" && typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 120) {
+          out.age = Math.round(v);
+        } else if (k === "sex" && typeof v === "string") {
+          const sv = v.trim().toLowerCase();
+          if (sv === "male" || sv === "m") out.sex = "male";
+          else if (sv === "female" || sv === "f") out.sex = "female";
+          else ignored.push(`${k}:${v}`);
+        } else if (k in INITIAL_WIZARD_FEATURES) {
           (out as Record<string, unknown>)[k] = v;
         } else if (v === true) {
           applyToken(k);
+        } else if (v !== false && v !== null && v !== undefined) {
+          ignored.push(k);
         }
       }
-      return out;
+      return { cards: out, ignored };
     }
   } catch {
     for (const part of trimmed.split(",")) applyToken(part);
   }
-  return out;
+  return { cards: out, ignored };
 }
 
 function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: Partial<WizardFeatures>, cardMode: CardMode) {
@@ -135,8 +151,11 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     ? (modalData.ai_diagnoses as { label: string; code: string | null; prob: number; uncertainty?: number }[])
     : [];
 
+  const demo = (modalData.demographics || {}) as { age?: number | null; sex?: "male" | "female" | null };
   const features: WizardFeatures = {
     ...INITIAL_WIZARD_FEATURES,
+    age: cards.age ?? demo.age ?? null,
+    sex: cards.sex ?? demo.sex ?? null,
     ...cards,
     paper_speed_mm_s: modalData.detected_speed_mm_s === 50 ? 50 : 25,
     gain_mm_mv: modalData.detected_gain_mm_mv === 5 ? 5 : 10,
@@ -382,7 +401,7 @@ export async function POST(req: NextRequest) {
     const layoutHintRaw = form.get("layout_hint");
     const layoutHint = typeof layoutHintRaw === "string" && layoutHintRaw ? layoutHintRaw : null;
     const cardMode: CardMode = req.nextUrl.searchParams.get("cards") === "legacy" ? "legacy" : "scoped";
-    const cardsParsed = parseCardsFromForm(form.get("cards"));
+    const { cards: cardsParsed, ignored: ignoredCardTokens } = parseCardsFromForm(form.get("cards"));
 
     const { resp, attempts } = await callModalWithRetry(fileBuf, fileName, declaredType, layoutHint);
     const elapsedMs = Date.now() - startedAt;
@@ -412,6 +431,7 @@ export async function POST(req: NextRequest) {
     if (quotaInfo) data.quota = quotaInfo;
     data.card_mode = cardMode;
     data.cards_received = cardsParsed;
+    data.ignored_card_tokens = ignoredCardTokens;
     const serverHybrid = buildServerHybridDiagnosis(data, cardsParsed, cardMode);
     if (serverHybrid) data.hybrid_diagnosis = serverHybrid;
 

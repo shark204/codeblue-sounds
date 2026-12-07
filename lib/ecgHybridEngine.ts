@@ -62,6 +62,11 @@ export interface WizardFeatures {
   // Step 6: Clinical Context Flags (1-tap chips)
   is_competitive_athlete: boolean;
   asymptomatic_nocturnal: boolean;
+  age?: number | null;
+  sex?: "male" | "female" | "" | null;
+  pulse_absent?: boolean;
+  palpitations?: boolean;
+  pain_free_window?: boolean;
   chest_pain_or_shock: boolean;
   fever_or_cocaine_or_sodium_blocker: boolean;
   dka_ckd_or_high_k: boolean;
@@ -124,6 +129,11 @@ export const INITIAL_WIZARD_FEATURES: WizardFeatures = {
   polymorphic_vt: false,
   is_competitive_athlete: false,
   asymptomatic_nocturnal: false,
+  age: null,
+  sex: null,
+  pulse_absent: false,
+  palpitations: false,
+  pain_free_window: false,
   chest_pain_or_shock: false,
   fever_or_cocaine_or_sodium_blocker: false,
   dka_ckd_or_high_k: false,
@@ -267,6 +277,8 @@ export function buildEcgInputFromWizard(f: WizardFeatures): ECGInput {
     pr_ms: pr,
     qrs_ms: qrs,
     qt_ms: qt,
+    age: f.age ?? undefined,
+    sex: f.sex ?? undefined,
     axis_deg: f.axis_deg ?? undefined,
     rhythm_class: f.rhythm_class ?? undefined,
     rr_pattern: f.rhythm_class ?? undefined,

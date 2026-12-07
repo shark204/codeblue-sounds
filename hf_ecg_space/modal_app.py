@@ -1339,6 +1339,23 @@ def fastapi_app():
             ocr_status = "partial"
         else:
             ocr_status = "unreadable"
+        # Extract printed Age & Sex from header OCR (e.g. 'AGE/SEX -18/M', 'Age:48', '55 yr F')
+        out["age"] = None
+        out["sex"] = None
+        m_agesex = re.search(r"AGE\s*/\s*SEX[^\d]{0,12}(\d{1,3})\s*/\s*([MF])\b", joined, re.I)
+        if m_agesex:
+            av = int(m_agesex.group(1))
+            if 0 < av <= 120:
+                out["age"] = av
+            out["sex"] = "male" if m_agesex.group(2).upper() == "M" else "female"
+        else:
+            m_age = re.search(r"\bAGE\s*[:=]?\s*(\d{1,3})\b", joined, re.I)
+            if m_age and 0 < int(m_age.group(1)) <= 120:
+                out["age"] = int(m_age.group(1))
+            m_sex = re.search(r"\bSEX\s*[:=]?\s*(MALE|FEMALE|[MF])\b", joined, re.I)
+            if m_sex:
+                sv = m_sex.group(1).upper()
+                out["sex"] = "male" if sv.startswith("M") else "female"
         out["header_ocr_seen"] = header_seen
         out["header_script"] = header_script
         out["header_ocr_status"] = ocr_status
@@ -1869,6 +1886,14 @@ def fastapi_app():
             "interval_disagreement_flags": interval_disagreement_flags,
             "header_ocr_seen": bool(ocr_info.get("header_ocr_seen", False)),
             "header_ocr_unreadable": bool(ocr_info.get("header_ocr_unreadable", False)),
+            "demographics": {
+                "age": ocr_info.get("age"),
+                "sex": ocr_info.get("sex"),
+                "sources": {
+                    "age": "printed_header" if ocr_info.get("age") is not None else None,
+                    "sex": "printed_header" if ocr_info.get("sex") is not None else None,
+                },
+            },
             "header_script": ocr_info.get("header_script", "none"),
             "header_ocr_status": ocr_info.get("header_ocr_status", "none"),
             "ocr_raw_preview": ocr_info.get("ocr_raw_preview", ""),

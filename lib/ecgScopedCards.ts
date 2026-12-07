@@ -307,9 +307,9 @@ function evaluateCardRule(code: string, c: WizardFeatures): CardRuleResult | nul
       }
       return null;
 
-    // 21: WELLENS_SYNDROME + chest pain
+    // 21: WELLENS_SYNDROME + chest pain / pain-free window
     case "WELLENS_SYNDROME":
-      if (hasChestPain(c)) {
+      if (hasChestPain(c) || Boolean(c.pain_free_window)) {
         return {
           warningEn: "Do NOT perform a stress test (critical proximal LAD risk); admit for urgent angiography.",
           warningAr: "ممنوع stress test؛ تنويم وعرض عاجل للقسطرة.",
@@ -350,7 +350,7 @@ function evaluateCardRule(code: string, c: WizardFeatures): CardRuleResult | nul
 
     // 24: WPW_PATTERN + syncope / palpitations
     case "WPW_PATTERN":
-      if (hasSyncope(c)) {
+      if (hasSyncope(c) || Boolean(c.palpitations)) {
         return {
           warningEn: "Strictly avoid AV nodal blockers (adenosine, diltiazem, verapamil, digoxin) if AFib develops.",
           warningAr: "ممنوع AV nodal blockers لو دخل AFib.",
@@ -379,10 +379,10 @@ function evaluateCardRule(code: string, c: WizardFeatures): CardRuleResult | nul
       }
       return null;
 
-    // 30 & 57: VT + unstable/pulseless check
+    // 30 & 57: VT + pulse / unstable check
     case "VENTRICULAR_TACHYCARDIA":
     case "VT_MONOMORPHIC":
-      if (hasUnstable(c) || hasSyncope(c)) {
+      if (Boolean(c.pulse_absent) || hasUnstable(c) || hasSyncope(c)) {
         return {
           warningEn: "Verify pulse immediately: if pulseless, defibrillate now; if unstable with pulse, synchronized cardioversion.",
           warningAr: "لو النبض غائب = defib فوراً؛ لو غير مستقر بنبض = كارديوفيرجن.",
