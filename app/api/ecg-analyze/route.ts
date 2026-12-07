@@ -166,10 +166,12 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
       ? effAge < 13 ? "age_paed" : effAge <= 17 ? "age_adolescent" : effAge <= 39 ? "age_18_39" : effAge <= 64 ? "age_40_64" : "age_65_plus"
       : demo.age_band ?? null);
   const effSex: WizardFeatures["sex"] = cards.sex ?? demo.sex ?? "unknown";
-  // Never compute cross-source Bazett (printed_header HR + model_fallback QT) inside rules
-  const qtFromHeader = typeof ocr.qt_ms === "number" && Number.isFinite(ocr.qt_ms);
-  const hrFromHeader = typeof ocr.hr_bpm === "number" && Number.isFinite(ocr.hr_bpm);
-  const safeQtMs = qtFromHeader ? (ocr.qt_ms as number) : (!hrFromHeader ? pickNum("qt_ms") : null);
+  // Strict same-source QT/HR rule: NEVER mix printed_header OR grid HR with model_fallback QT in Bazett!
+  const effSources = (eff.sources || {}) as Record<string, string | null | undefined>;
+  const hrSource = effSources.hr_bpm ?? (typeof ocr.hr_bpm === "number" ? "printed_header" : "model_fallback");
+  const qtSource = effSources.qt_ms ?? (typeof ocr.qt_ms === "number" ? "printed_header" : "model_fallback");
+  const sameSourceQtHr = hrSource === qtSource && qtSource !== null;
+  const safeQtMs = sameSourceQtHr ? pickNum("qt_ms") : null;
   const features: WizardFeatures = {
     ...INITIAL_WIZARD_FEATURES,
     age: effAge,
@@ -188,7 +190,7 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
       hr_bpm: pickProv("hr_bpm"),
       pr_ms: pickProv("pr_ms"),
       qrs_ms: pickProv("qrs_ms"),
-      qt_ms: pickProv("qt_ms"),
+      qt_ms: safeQtMs !== null ? pickProv("qt_ms") : undefined,
       axis_deg: pickProv("axis_deg"),
     },
     ai_predictions: aiList,
@@ -198,9 +200,23 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
 
   try {
     const res = runHybridEcgDiagnosis(features, { cardMode });
+    const rm = res.rulesResult.measurements;
+    const isPaed = effBand === "age_paed" || (effAge != null && effAge < 13);
+    const isAdol = effBand === "age_adolescent" || (effAge != null && effAge >= 13 && effAge <= 17);
+    const upperUsed = isPaed ? 460 : (effSex === "male" ? (isAdol ? 455 : 450) : 460);
     return {
       cardMode: res.cardMode ?? cardMode,
       finalUrgency: res.finalUrgency,
+      rules_qtc: {
+        primary_ms: rm.qtc_primary_ms ?? null,
+        formula: rm.qtc_primary_formula ?? null,
+        wide_qrs_adjusted: Boolean(rm.qrs_ms != null && rm.qrs_ms >= 120 && rm.qt_ms != null),
+        qt_ms_in: rm.qt_ms ?? null,
+        hr_bpm_in: rm.hr_bpm ?? null,
+        qrs_ms_in: rm.qrs_ms ?? null,
+        qt_hr_same_source: sameSourceQtHr,
+        threshold_upper_ms: upperUsed,
+      },
       primaryFindings: res.primaryFindings.map((f) => ({
         code: f.code,
         urgency: f.urgency,
