@@ -943,7 +943,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const normalAiCodes = new Set(["NORMAL_SINUS_RHYTHM"]);
 
   for (const pred of aiPreds) {
-    const minAiProb = pred?.code === "LVH" ? 0.084 : FUSION_CONSTANTS.MIN_AI_PROB;
+    const minAiProb = pred?.code === "LVH" ? 0.18 : FUSION_CONSTANTS.MIN_AI_PROB;
     if (!pred || typeof pred.prob !== "number" || pred.prob < minAiProb) continue;
     const code = pred.code || `AI_${pred.label.replace(/[^A-Z0-9]+/gi, "_").toUpperCase()}`;
     const pct = Math.round(pred.prob * 100);
@@ -1134,6 +1134,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     if (x.code === "BRADYCARDIA" && hasSpecificBrady) return false;
     if (x.code === "TACHYCARDIA_UNSPECIFIED" && hasSpecificTachy) return false;
     if (x.code === "LONG_QT" && activeCodeSet.has("LONG_QT_CRITICAL")) return false;
+    if (x.code === "WELLENS_SYNDROME" && x.source === "rules" && (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN"))) return false;
+    if (x.code === "DEXTROCARDIA_LEAD_REVERSAL" && (activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM"))) return false;
     if (x.code === "NSTEMI_ISCHEMIA" && x.source === "rules" && !aiCalledNstemi && (hasSecondaryStConfounder || hasRbbbSecondaryOnly)) {
       if (!postSuppressed.some((s) => s.code === "NSTEMI_ISCHEMIA")) {
         postSuppressed.push({

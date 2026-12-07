@@ -596,7 +596,7 @@ export function collectStandaloneCardWarnings(cards: WizardFeatures, activeCodes
       text_ar: "DKA أو اضطراب شوارد مع تغيّرات ST-T — افحص البوتاسيوم وغازات الدم والكيتونات فوراً لاستبعاد محاكاة الجلطة أو الاكتئاب الأيضي لـ ST.",
     });
   }
-  if (!cards.chest_pain_or_shock && !hasIschemia && hasAny("LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN", "RBBB", "DEXTROCARDIA_LEAD_REVERSAL")) {
+  if (!cards.chest_pain_or_shock && hasAny("LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN", "RBBB", "DEXTROCARDIA_LEAD_REVERSAL")) {
     out.push({
       code: "ECG_ST_UNINTERPRETABLE_BASELINE",
       text_en: "Baseline ST-T segments are unreliable for standard ischemia assessment (LBBB / Paced / WPW / RBBB / Lead Reversal) — apply Sgarbossa criteria or compare with a prior ECG if clinically indicated.",

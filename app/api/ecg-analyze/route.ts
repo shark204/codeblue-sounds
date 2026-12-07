@@ -491,6 +491,12 @@ export async function POST(req: NextRequest) {
         data.st_measurable = false;
         data.st_uninterpretable_reason = stUninterpHit.code;
       }
+    } else if (data.invalid_ecg_image) {
+      data.standaloneWarnings = [{
+        code: "INVALID_OR_UNREADABLE_ECG",
+        text_en: "Image is not a readable 12-lead ECG — cannot evaluate intervals or ST segments.",
+        text_ar: "الصورة ليست تخطيط ECG مقروءاً — لا يمكن تقييم الفترات أو شريحة ST.",
+      }];
     }
 
     console.info(
