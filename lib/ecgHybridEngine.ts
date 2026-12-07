@@ -45,7 +45,7 @@ export interface WizardFeatures {
   // Step 4: ST Segment & J-Point
   st_elevation_leads: string[];
   st_elevation_mm?: Record<string, number>;
-  st_provenance?: "pixel_estimate" | "clinician";
+  st_provenance?: "pixel_estimate" | "ai_model" | "clinician";
   st_depression_leads: string[];
   st_morphology_concave: boolean;
   pr_depression: boolean;
@@ -1098,14 +1098,13 @@ export function runHybridEcgDiagnosis(f: WizardFeatures): HybridDiagnosisResult 
   const activePrimaryCodes = new Set(rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code));
   const conditionalChecks = buildConditionalChecks(f, activePrimaryCodes);
 
-  // Defect 1 (T13): Explicit on-screen statement when STEMI is detected without per-lead ST amplitude measurements
-  const hasStemiPrimary = Array.from(activePrimaryCodes).some((c) => c.includes("STEMI") || c.endsWith("_MI"));
+  // Defect 3 (Round 5): Explicit first-class "ST not measurable" state whenever per-lead ST map is empty on a 12-lead
   const hasMeasuredSt = (f.st_elevation_mm && Object.keys(f.st_elevation_mm).length > 0) || f.st_elevation_leads.length > 0;
   const finalStPrompt =
-    hasStemiPrimary && !hasMeasuredSt
+    !hasMeasuredSt
       ? {
-          en: "Per-lead ST amplitudes were not automatically measurable from this image — verify ST elevation per lead manually.",
-          ar: "لم يتم قياس سعة ارتفاع ST لكل ليد آلياً من هذه الصورة — يرجى التحقق من ارتفاع ST يدوياً في كل ليد.",
+          en: "Per-lead ST amplitudes were not automatically measurable from this image — verify ST segments per lead manually.",
+          ar: "لم يتم قياس سعة ST لكل ليد آلياً من هذه الصورة — يرجى التحقق من قطعة ST يدوياً في كل ليد.",
         }
       : stEstimatePrompt;
 

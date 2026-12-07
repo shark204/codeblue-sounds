@@ -217,6 +217,7 @@ export function EcgDiagnosticStudio() {
             setFeatures((prev) => ({
               ...prev, paper_speed_mm_s: fused ? fused.detected_speed_mm_s : detSpeed, gain_mm_mv: fused ? fused.detected_gain_mm_mv : detGain,
               hr_bpm: pickIv("hr_bpm", fm.hr_bpm, prev.hr_bpm), pr_ms: pickIv("pr_ms", fm.pr_ms, prev.pr_ms), qrs_ms: pickIv("qrs_ms", fm.qrs_ms, prev.qrs_ms), qt_ms: pickIv("qt_ms", fm.qt_ms, prev.qt_ms), axis_deg: pickIv("axis_deg", fm.axis_deg, prev.axis_deg),
+              ...(!isSingle && j.st_measurable && j.st_elevation_mm && Object.keys(j.st_elevation_mm).length > 0 ? { st_elevation_mm: j.st_elevation_mm as Record<string, number>, st_elevation_leads: Object.keys(j.st_elevation_mm), st_provenance: "ai_model" as const } : {}),
               measurement_provenance: { hr_bpm: pickProv("hr_bpm", fm.hr_bpm), pr_ms: pickProv("pr_ms", fm.pr_ms), qrs_ms: pickProv("qrs_ms", fm.qrs_ms), qt_ms: pickProv("qt_ms", fm.qt_ms), axis_deg: pickProv("axis_deg", fm.axis_deg) },
               ai_predictions: finalAi, lead_reversal_alert: fused ? fused.lead_reversal_alert : lrAlert, lead_reversal_prob: fused ? (fused.lead_reversal_prob ?? lrProb) : lrProb,
             }));
