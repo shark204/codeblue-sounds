@@ -664,14 +664,18 @@ def fastapi_app():
                 ii_res = abs(n_ii - ii_calc)
                 scale_ref = max(abs(n_i), abs(n_ii), abs(n_iii), 6.0)
                 ii_ok = (ii_res / scale_ref) <= 0.35
-                avr_ok = True
+                avr_ok = False
+                avr_res = None
                 if isinstance(out.get("aVR"), dict):
                     avr_calc = -(n_i + n_ii) / 2.0
                     avr_res = abs(float(out["aVR"]["net_px"]) - avr_calc)
-                    avr_ok = (avr_res / max(scale_ref, abs(float(out["aVR"]["net_px"])), 6.0)) <= 0.45
+                    avr_ok = (avr_res / max(scale_ref, abs(float(out["aVR"]["net_px"])), 6.0)) <= 0.40
                 out["einthoven_valid"] = bool(ii_ok and avr_ok)
                 out["einthoven_residual_px"] = round(ii_res, 2)
+                out["einthoven_avr_residual_px"] = round(avr_res, 2) if avr_res is not None else None
                 out["reliable"] = bool(ii_ok and avr_ok)
+                if not out["einthoven_valid"]:
+                    out["axis_from_limb_px"] = None
             else:
                 out["einthoven_valid"] = False
                 out["reliable"] = False
@@ -809,9 +813,12 @@ def fastapi_app():
                             q_mm = float(above[-1] - above[0] + 1) / px_per_mm
                             if 1.0 <= q_mm <= 6.5:
                                 qrs_mms.append(q_mm)
-                qrs_ms_val = float(np.median(qrs_mms)) * (1000.0 / eff_spd) if qrs_mms else None
-                if qrs_ms_val is not None:
+                # On 12.5 mm/s strips (1mm = 80ms), pixel width cannot resolve QRS duration reliably -> skip grid QRS
+                qrs_ms_val = float(np.median(qrs_mms)) * (1000.0 / eff_spd) if (qrs_mms and eff_spd >= 20.0) else None
+                if qrs_ms_val is not None and 55.0 <= qrs_ms_val <= 200.0:
                     qrs_estimates.append(qrs_ms_val)
+                else:
+                    qrs_ms_val = None
                 details.append({
                     "lead": rname,
                     "speed_mm_s": eff_spd,
@@ -1173,7 +1180,7 @@ def fastapi_app():
                 # Scan Top 32% (GE/Philips/Schiller), Right 38% (Kenz Cardico vertical table), Bottom 22% (footer), Left 28%
                 crops = [
                     pil_img.crop((0, 0, w, max(80, int(h * 0.32)))),
-                    pil_img.crop((max(0, int(w * 0.62)), 0, w, max(80, int(h * 0.45)))),
+                    pil_img.crop((max(0, int(w * 0.42)), 0, w, max(80, int(h * 0.45)))),
                     pil_img.crop((0, max(0, int(h * 0.78)), w, h)),
                     pil_img.crop((0, 0, max(80, int(w * 0.28)), h)),
                 ]
@@ -1776,8 +1783,11 @@ def fastapi_app():
         if grid_qrs is not None and mod_qrs is not None and abs(grid_qrs - mod_qrs) / max(1.0, float(grid_qrs)) > 0.10:
             interval_disagreement_flags.append(f"qrs_grid({grid_qrs})_vs_model({mod_qrs})_gt_10pct")
         eff_hr = ocr_info.get("hr_bpm") or grid_hr or mod_hr
+        eff_qtc = ocr_info.get("qtc_ms") if ocr_info.get("qtc_ms") is not None else (ai_intervals.get("qtc_ms") if ai_intervals else None)
         if eff_hr is not None and eff_hr >= 62:
             ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "SINUS_BRADYCARDIA"]
+        if eff_qtc is not None and eff_qtc <= 455:
+            ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "LONG_QT_OR_ECTOPY"]
 
         # Reversal alert strictly from dedicated detector (NEVER from extreme axis, which is a real VT/RVH finding)
         eff_axis = ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (ai_intervals.get("axis_deg") if ai_intervals else None)
