@@ -169,10 +169,14 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
   const effSex: WizardFeatures["sex"] = cards.sex ?? demo.sex ?? "unknown";
   // Strict same-source QT/HR rule: NEVER mix printed_header OR grid HR with model_fallback QT in Bazett!
   const effSources = (eff.sources || {}) as Record<string, string | null | undefined>;
-  const hrSource = isCjkHeader ? null : (effSources.hr_bpm ?? (typeof ocr.hr_bpm === "number" ? "printed_header" : "model_fallback"));
-  const qtSource = isCjkHeader ? null : (effSources.qt_ms ?? (typeof ocr.qt_ms === "number" ? "printed_header" : "model_fallback"));
-  const sameSourceQtHr = !isCjkHeader && hrSource === qtSource && qtSource !== null;
-  const safeQtMs = sameSourceQtHr ? pickNum("qt_ms") : null;
+  const hasPrintedQtHr = !isCjkHeader && typeof ocr.qt_ms === "number" && Number.isFinite(ocr.qt_ms) && typeof ocr.hr_bpm === "number" && Number.isFinite(ocr.hr_bpm);
+  const hasAiQtHr = typeof aiIv.qt_ms === "number" && Number.isFinite(aiIv.qt_ms) && typeof aiIv.hr_bpm === "number" && Number.isFinite(aiIv.hr_bpm);
+  const sameSourceQtHr = hasPrintedQtHr || hasAiQtHr;
+  const safeQtMs = hasPrintedQtHr ? (ocr.qt_ms as number) : (hasAiQtHr ? (aiIv.qt_ms as number) : null);
+  const qtcHrMs = hasPrintedQtHr ? (ocr.hr_bpm as number) : (hasAiQtHr ? (aiIv.hr_bpm as number) : null);
+  const qtcQrsMs = hasPrintedQtHr
+    ? (typeof ocr.qrs_ms === "number" && Number.isFinite(ocr.qrs_ms) ? ocr.qrs_ms : pickNum("qrs_ms"))
+    : (hasAiQtHr && typeof aiIv.qrs_ms === "number" && Number.isFinite(aiIv.qrs_ms) ? aiIv.qrs_ms : null);
   const features: WizardFeatures = {
     ...INITIAL_WIZARD_FEATURES,
     age: effAge,
@@ -185,6 +189,8 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     pr_ms: pickNum("pr_ms"),
     qrs_ms: pickNum("qrs_ms"),
     qt_ms: safeQtMs,
+    qtc_hr_bpm: qtcHrMs,
+    qtc_qrs_ms: qtcQrsMs,
     axis_deg: pickNum("axis_deg"),
     st_measurable: typeof modalData.st_measurable === "boolean" ? modalData.st_measurable : undefined,
     ...(hasStModel ? { st_elevation_mm: stMap, st_elevation_leads: Object.keys(stMap), st_depression_leads: stDep, t_wave_inversion_leads: twi, st_provenance: "ai_model" as const } : {}),
@@ -212,10 +218,10 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
       rules_qtc: {
         primary_ms: rm.qtc_primary_ms ?? null,
         formula: rm.qtc_primary_formula ?? null,
-        wide_qrs_adjusted: Boolean(rm.qrs_ms != null && rm.qrs_ms >= 120 && rm.qt_ms != null),
+        wide_qrs_adjusted: Boolean((qtcQrsMs ?? rm.qrs_ms) != null && (qtcQrsMs ?? rm.qrs_ms)! >= 120 && rm.qt_ms != null),
         qt_ms_in: rm.qt_ms ?? null,
-        hr_bpm_in: rm.hr_bpm ?? null,
-        qrs_ms_in: rm.qrs_ms ?? null,
+        hr_bpm_in: qtcHrMs ?? rm.hr_bpm ?? null,
+        qrs_ms_in: qtcQrsMs ?? rm.qrs_ms ?? null,
         qt_hr_same_source: sameSourceQtHr,
         threshold_upper_ms: upperUsed,
       },

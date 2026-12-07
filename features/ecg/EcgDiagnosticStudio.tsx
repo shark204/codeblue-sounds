@@ -199,7 +199,7 @@ export function EcgDiagnosticStudio() {
             const nextHr = bm.hr_bpm ?? aiIv.hr_bpm ?? fallbackM.hr_bpm ?? null;
             const nextPr = bm.pr_ms ?? aiIv.pr_ms ?? (isSingle ? (fallbackM.pr_ms ?? null) : null);
             const nextQrs = bm.qrs_ms ?? aiIv.qrs_ms ?? (isSingle ? (fallbackM.qrs_ms ?? null) : null);
-            const nextQt = bm.qt_ms ?? (bm.hr_bpm != null ? null : (aiIv.qt_ms ?? fallbackM.qt_ms ?? null));
+            const nextQt = bm.qt_ms ?? aiIv.qt_ms ?? fallbackM.qt_ms ?? null;
             const nextAx = bm.axis_deg ?? aiIv.axis_deg ?? null;
             const curKey = imageId || activeImage?.id || "img-0";
             const imgSrcTag: PerImageAnalysis["measurements"]["source"] = (bm.hr_bpm != null || bm.pr_ms != null || bm.qrs_ms != null || bm.qt_ms != null) ? "device_ocr" : (aiIv.hr_bpm != null || aiIv.qrs_ms != null) ? "ai_regressor" : (fallbackM.hr_bpm != null ? "auto_waveform" : null);
@@ -220,7 +220,7 @@ export function EcgDiagnosticStudio() {
             const jDemo = (j.demographics || {}) as { age?: number | null; age_band?: WizardFeatures["age_band"]; sex?: "male" | "female" | "unknown" | null };
             setFeatures((prev) => ({
               ...prev, age: prev.age ?? jDemo.age ?? null, age_band: prev.age_band ?? jDemo.age_band ?? null, sex: (prev.sex && prev.sex !== "unknown") ? prev.sex : (jDemo.sex ?? prev.sex ?? "unknown"), paper_speed_mm_s: fused ? fused.detected_speed_mm_s : detSpeed, gain_mm_mv: fused ? fused.detected_gain_mm_mv : detGain,
-              hr_bpm: pickIv("hr_bpm", fm.hr_bpm, prev.hr_bpm), pr_ms: pickIv("pr_ms", fm.pr_ms, prev.pr_ms), qrs_ms: pickIv("qrs_ms", fm.qrs_ms, prev.qrs_ms), qt_ms: pickIv("qt_ms", fm.qt_ms, prev.qt_ms), axis_deg: pickIv("axis_deg", fm.axis_deg, prev.axis_deg),
+              hr_bpm: pickIv("hr_bpm", fm.hr_bpm, prev.hr_bpm), pr_ms: pickIv("pr_ms", fm.pr_ms, prev.pr_ms), qrs_ms: pickIv("qrs_ms", fm.qrs_ms, prev.qrs_ms), qt_ms: pickIv("qt_ms", fm.qt_ms, prev.qt_ms), qtc_hr_bpm: (bm.qt_ms == null && aiIv.qt_ms != null && aiIv.hr_bpm != null) ? aiIv.hr_bpm : null, qtc_qrs_ms: (bm.qt_ms == null && aiIv.qt_ms != null && aiIv.qrs_ms != null) ? aiIv.qrs_ms : null, axis_deg: pickIv("axis_deg", fm.axis_deg, prev.axis_deg),
               ...(!isSingle && j.st_measurable ? { ...(j.st_elevation_mm && Object.keys(j.st_elevation_mm).length > 0 ? { st_elevation_mm: j.st_elevation_mm as Record<string, number>, st_elevation_leads: Object.keys(j.st_elevation_mm), st_provenance: "ai_model" as const } : {}), ...(Array.isArray(j.st_depression_leads) && j.st_depression_leads.length > 0 ? { st_depression_leads: j.st_depression_leads as string[], st_provenance: "ai_model" as const } : {}), ...(Array.isArray(j.t_wave_inversion_leads) && j.t_wave_inversion_leads.length > 0 ? { t_wave_inversion_leads: j.t_wave_inversion_leads as string[], st_provenance: "ai_model" as const } : {}) } : {}),
               measurement_provenance: { hr_bpm: pickProv("hr_bpm", fm.hr_bpm), pr_ms: pickProv("pr_ms", fm.pr_ms), qrs_ms: pickProv("qrs_ms", fm.qrs_ms), qt_ms: pickProv("qt_ms", fm.qt_ms), axis_deg: pickProv("axis_deg", fm.axis_deg) },
               ai_predictions: finalAi, lead_reversal_alert: fused ? fused.lead_reversal_alert : lrAlert, lead_reversal_prob: fused ? (fused.lead_reversal_prob ?? lrProb) : lrProb,

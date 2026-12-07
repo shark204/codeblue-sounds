@@ -34,6 +34,8 @@ export interface ECGInput {
   pr_ms?: number | null;
   qrs_ms?: number | null;
   qt_ms?: number | null;
+  qtc_hr_bpm?: number | null;
+  qtc_qrs_ms?: number | null;
   axis_deg?: number | null;
   rhythm_regular?: boolean;
   rr_pattern?: RrPatternInput;
@@ -383,7 +385,10 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
   const qrsMs = ecg.qrs_ms ?? null;
   const qtMs = ecg.qt_ms ?? null;
   const axisDeg = ecg.axis_deg ?? null;
-  const qtc = computeQTc(qtMs, rrMs, hr, qrsMs);
+  const qtcHr = (typeof ecg.qtc_hr_bpm === "number" && ecg.qtc_hr_bpm > 20) ? ecg.qtc_hr_bpm : hr;
+  const qtcRr = (qtcHr != null && qtcHr > 0) ? Math.round(60000 / qtcHr) : rrMs;
+  const qtcQrs = (typeof ecg.qtc_qrs_ms === "number" && ecg.qtc_qrs_ms > 0) ? ecg.qtc_qrs_ms : qrsMs;
+  const qtc = computeQTc(qtMs, qtcRr, qtcHr, qtcQrs);
   const axisLabel = classifyAxis(axisDeg);
   const isPaced = Boolean(ecg.pacing_spikes);
   const findings: ECGFinding[] = [];

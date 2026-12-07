@@ -89,6 +89,8 @@ export interface WizardFeatures {
   pr_ms: number | null;
   qrs_ms: number | null;
   qt_ms: number | null;
+  qtc_hr_bpm?: number | null;
+  qtc_qrs_ms?: number | null;
   axis_deg: number | null;
   paper_speed_mm_s: 25 | 50;
   gain_mm_mv: 10 | 5;
@@ -280,6 +282,8 @@ export function buildEcgInputFromWizard(f: WizardFeatures): ECGInput {
     pr_ms: pr,
     qrs_ms: qrs,
     qt_ms: qt,
+    qtc_hr_bpm: f.qtc_hr_bpm ?? undefined,
+    qtc_qrs_ms: f.qtc_qrs_ms ?? undefined,
     age: f.age ?? undefined,
     age_band: f.age_band ?? undefined,
     sex: f.sex ?? undefined,
