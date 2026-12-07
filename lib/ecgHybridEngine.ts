@@ -47,6 +47,7 @@ export interface WizardFeatures {
   st_elevation_leads: string[];
   st_elevation_mm?: Record<string, number>;
   st_provenance?: "pixel_estimate" | "ai_model" | "clinician";
+  st_measurable?: boolean;
   st_depression_leads: string[];
   st_morphology_concave: boolean;
   pr_depression: boolean;
@@ -942,7 +943,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const normalAiCodes = new Set(["NORMAL_SINUS_RHYTHM"]);
 
   for (const pred of aiPreds) {
-    if (!pred || typeof pred.prob !== "number" || pred.prob < FUSION_CONSTANTS.MIN_AI_PROB) continue;
+    const minAiProb = pred?.code === "LVH" ? 0.084 : FUSION_CONSTANTS.MIN_AI_PROB;
+    if (!pred || typeof pred.prob !== "number" || pred.prob < minAiProb) continue;
     const code = pred.code || `AI_${pred.label.replace(/[^A-Z0-9]+/gi, "_").toUpperCase()}`;
     const pct = Math.round(pred.prob * 100);
     const urg: UrgencyLevel = criticalAiCodes.has(code)
@@ -1131,6 +1133,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const filteredAbnormalActive = abnormalActive.filter((x) => {
     if (x.code === "BRADYCARDIA" && hasSpecificBrady) return false;
     if (x.code === "TACHYCARDIA_UNSPECIFIED" && hasSpecificTachy) return false;
+    if (x.code === "LONG_QT" && activeCodeSet.has("LONG_QT_CRITICAL")) return false;
     if (x.code === "NSTEMI_ISCHEMIA" && x.source === "rules" && !aiCalledNstemi && (hasSecondaryStConfounder || hasRbbbSecondaryOnly)) {
       if (!postSuppressed.some((s) => s.code === "NSTEMI_ISCHEMIA")) {
         postSuppressed.push({
@@ -1175,6 +1178,28 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       f,
       rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code)
     );
+  }
+  // Batch A #1: Unmeasurable ST / missing core signal MUST NOT clear as NORMAL_SINUS_RHYTHM
+  if (f.st_measurable === false && rankedActive.length > 0 && rankedActive.every((x) => x.code === "NORMAL_SINUS_RHYTHM" || x.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS")) {
+    rankedActive = [{
+      ...rankedActive[0]!,
+      code: "INSUFFICIENT_DATA",
+      urgency: "ABNORMAL",
+      priority: URGENCY_PRIORITY.ABNORMAL,
+      urgency_label_en: URGENCY_LABELS.ABNORMAL.en,
+      urgency_label_ar: URGENCY_LABELS.ABNORMAL.ar,
+      name_en: "Insufficient ECG Data (ST/Intervals Not Measurable — Verify Manually)",
+      name_ar: "بيانات تخطيط غير كافية (تعذّر قياس شريحة ST — يلزم المراجعة اليدوية)",
+      explanation_en: "Per-lead ST segments could not be reliably measured from this image; cannot clear as Normal Sinus Rhythm without manual verification.",
+      explanation_ar: "تعذّر قياس شريحة ST بدقة من هذه الصورة؛ لا يمكن اعتماد التخطيط كطبيعي بدون مراجعة يدوية.",
+    }];
+    if (!scopedStandaloneWarnings.some((w) => w.code === "ECG_ST_NOT_MEASURABLE_CANNOT_CLEAR_NORMAL")) {
+      scopedStandaloneWarnings.push({
+        code: "ECG_ST_NOT_MEASURABLE_CANNOT_CLEAR_NORMAL",
+        text_en: "ST segments were not measurable from this tracing — normal verdict blocked; verify ECG manually.",
+        text_ar: "تعذّر قياس شريحة ST في هذا التخطيط — تم منع الحكم الطبيعي؛ راجع التخطيط يدوياً.",
+      });
+    }
   }
   const finalFindings = [...rankedActive, ...demotedMerged];
   const topActive = rankedActive[0] ?? finalFindings[0];

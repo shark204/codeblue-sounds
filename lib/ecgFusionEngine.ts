@@ -502,7 +502,7 @@ export function fuseHybridFindings(
     const hasConfirmedAi = verifiedGroup.some(
       (c) =>
         c.source === "ai_model" &&
-        c.strength * c.availability >= FUSION_CONSTANTS.CERTAINTY_MIN_AI_EFF &&
+        c.strength * c.availability >= (c.code === "LVH" ? 0.07 : FUSION_CONSTANTS.CERTAINTY_MIN_AI_EFF) &&
         c.availability >= FUSION_CONSTANTS.CERTAINTY_MIN_AI_AVAIL
     );
     const isConfirmed =

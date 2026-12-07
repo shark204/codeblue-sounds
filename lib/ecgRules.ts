@@ -878,6 +878,7 @@ export const ECG_UNITS = criteria.units_and_calibration;
  */
 export function getPrimaryQtcDisplay(meas?: {
   hr_bpm?: number | null;
+  qrs_ms?: number | null;
   qt_ms?: number | null;
   qtc_primary_ms?: number | null;
   qtc_primary_formula?: string | null;
@@ -889,7 +890,10 @@ export function getPrimaryQtcDisplay(meas?: {
   const useFrid =
     meas.qtc_primary_formula === "fridericia" ||
     (meas.qtc_primary_formula == null && meas.hr_bpm != null && (meas.hr_bpm > 100 || meas.hr_bpm < 50));
-  const label = useFrid ? "QTc (Frid)" : "QTc (Baz)";
+  const wideQrsAdj = meas.qrs_ms != null && meas.qrs_ms >= 120 && meas.qt_ms != null;
+  const label = wideQrsAdj
+    ? (useFrid ? "QTc (Frid, QRS-adj)" : "QTc (Baz, QRS-adj)")
+    : (useFrid ? "QTc (Frid)" : "QTc (Baz)");
   let val: number | null =
     meas.qtc_primary_ms ??
     (useFrid ? meas.qtc_fridericia_ms : meas.qtc_bazett_ms) ??
