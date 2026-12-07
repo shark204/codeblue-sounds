@@ -91,6 +91,8 @@ export interface WizardFeatures {
   qt_ms: number | null;
   qtc_hr_bpm?: number | null;
   qtc_qrs_ms?: number | null;
+  qtc_source?: "printed_header" | "ai_intervals" | "manual" | null;
+  qtc_ai_unreliable?: boolean;
   axis_deg: number | null;
   paper_speed_mm_s: 25 | 50;
   gain_mm_mv: 10 | 5;
@@ -284,6 +286,8 @@ export function buildEcgInputFromWizard(f: WizardFeatures): ECGInput {
     qt_ms: qt,
     qtc_hr_bpm: f.qtc_hr_bpm ?? undefined,
     qtc_qrs_ms: f.qtc_qrs_ms ?? undefined,
+    qtc_source: f.qtc_source ?? undefined,
+    qtc_ai_unreliable: f.qtc_ai_unreliable ?? undefined,
     age: f.age ?? undefined,
     age_band: f.age_band ?? undefined,
     sex: f.sex ?? undefined,

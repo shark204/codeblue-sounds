@@ -171,7 +171,11 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
   const effSources = (eff.sources || {}) as Record<string, string | null | undefined>;
   const hasPrintedQtHr = !isCjkHeader && typeof ocr.qt_ms === "number" && Number.isFinite(ocr.qt_ms) && typeof ocr.hr_bpm === "number" && Number.isFinite(ocr.hr_bpm);
   const hasAiQtHr = typeof aiIv.qt_ms === "number" && Number.isFinite(aiIv.qt_ms) && typeof aiIv.hr_bpm === "number" && Number.isFinite(aiIv.hr_bpm);
-  const sameSourceQtHr = hasPrintedQtHr || hasAiQtHr;
+  const qtcSource: "printed_header" | "ai_intervals" | null = hasPrintedQtHr ? "printed_header" : (hasAiQtHr ? "ai_intervals" : null);
+  const sameSourceQtHr = qtcSource !== null;
+  const hdrHrForCheck = typeof ocr.hr_bpm === "number" && Number.isFinite(ocr.hr_bpm) ? ocr.hr_bpm : null;
+  const aiHrMismatch = qtcSource === "ai_intervals" && hdrHrForCheck != null && qtcHrMs != null && Math.abs(qtcHrMs - hdrHrForCheck) > 15;
+  const aiWideQrsSuppressed = qtcSource === "ai_intervals" && qtcQrsMs != null && qtcQrsMs >= 120;
   const safeQtMs = hasPrintedQtHr ? (ocr.qt_ms as number) : (hasAiQtHr ? (aiIv.qt_ms as number) : null);
   const qtcHrMs = hasPrintedQtHr ? (ocr.hr_bpm as number) : (hasAiQtHr ? (aiIv.hr_bpm as number) : null);
   const qtcQrsMs = hasPrintedQtHr
@@ -191,6 +195,8 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     qt_ms: safeQtMs,
     qtc_hr_bpm: qtcHrMs,
     qtc_qrs_ms: qtcQrsMs,
+    qtc_source: qtcSource,
+    qtc_ai_unreliable: aiHrMismatch || aiWideQrsSuppressed,
     axis_deg: pickNum("axis_deg"),
     st_measurable: typeof modalData.st_measurable === "boolean" ? modalData.st_measurable : undefined,
     ...(hasStModel ? { st_elevation_mm: stMap, st_elevation_leads: Object.keys(stMap), st_depression_leads: stDep, t_wave_inversion_leads: twi, st_provenance: "ai_model" as const } : {}),
@@ -222,8 +228,10 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
         qt_ms_in: rm.qt_ms ?? null,
         hr_bpm_in: qtcHrMs ?? rm.hr_bpm ?? null,
         qrs_ms_in: qtcQrsMs ?? rm.qrs_ms ?? null,
+        source: qtcSource,
+        ai_alert_suppressed: Boolean(aiHrMismatch || aiWideQrsSuppressed),
         qt_hr_same_source: sameSourceQtHr,
-        threshold_upper_ms: upperUsed,
+        threshold_upper_ms: qtcSource === "ai_intervals" ? Math.max(upperUsed, 480) : upperUsed,
       },
       primaryFindings: res.primaryFindings.map((f) => ({
         code: f.code,

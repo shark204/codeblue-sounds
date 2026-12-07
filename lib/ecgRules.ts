@@ -36,6 +36,8 @@ export interface ECGInput {
   qt_ms?: number | null;
   qtc_hr_bpm?: number | null;
   qtc_qrs_ms?: number | null;
+  qtc_source?: "printed_header" | "ai_intervals" | "manual" | null;
+  qtc_ai_unreliable?: boolean;
   axis_deg?: number | null;
   rhythm_regular?: boolean;
   rr_pattern?: RrPatternInput;
@@ -721,11 +723,30 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
       : sexNorm === "male"
         ? (isAdolescent ? 455 : Math.max(450, qtCfg.normal_upper_male_ms))
         : Math.max(460, qtCfg.normal_upper_female_ms);
-    if (qtc.primary >= qtCfg.critical_torsades_risk_ms) {
-      findings.push(makeFinding("LONG_QT_CRITICAL", [`QTc (${qtc.formula}) = ${qtc.primary} ms (>= ${qtCfg.critical_torsades_risk_ms} ms CRITICAL threshold)`]));
+    const isAiQtc = ecg.qtc_source === "ai_intervals";
+    const aiWideQrsBlock = isAiQtc && qtcQrs != null && qtcQrs >= 120;
+    const suppressAiQtAlert = isAiQtc && (aiWideQrsBlock || Boolean(ecg.qtc_ai_unreliable));
+    const effUpper = isAiQtc ? Math.max(upper, 480) : upper;
+    if (suppressAiQtAlert) {
+      // Guards #1 & #2: QTc is computed & reported, but wide-QRS (>=120ms) or HR mismatch (>15 bpm vs header) suppresses AI LONG_QT alert
+    } else if (qtc.primary >= qtCfg.critical_torsades_risk_ms) {
+      if (isAiQtc) {
+        findings.push(makeFinding("LONG_QT", [`Estimated QTc (${qtc.formula}, AI intervals) = ${qtc.primary} ms (>= ${qtCfg.critical_torsades_risk_ms} ms — verify manually; AI estimate alone does not trigger CRITICAL)`]));
+      } else {
+        findings.push(makeFinding("LONG_QT_CRITICAL", [`QTc (${qtc.formula}) = ${qtc.primary} ms (>= ${qtCfg.critical_torsades_risk_ms} ms CRITICAL threshold)`]));
+      }
     } else if (qtc.primary >= 480) {
-      findings.push(makeFinding("LONG_QT", [`QTc (${qtc.formula}) = ${qtc.primary} ms (>= 480 ms URGENT threshold; CRITICAL >= ${qtCfg.critical_torsades_risk_ms} ms)`]));
-    } else if (qtc.primary > upper) {
+      if (isAiQtc) {
+        const aiMildQt = makeFinding("LONG_QT", [`Estimated QTc (${qtc.formula}, AI intervals) = ${qtc.primary} ms (>= 480 ms AI threshold — verify manually)`]);
+        aiMildQt.urgency = "ABNORMAL";
+        aiMildQt.priority = 2;
+        aiMildQt.urgency_label_en = "ABNORMAL";
+        aiMildQt.urgency_label_ar = "غير طبيعي";
+        findings.push(aiMildQt);
+      } else {
+        findings.push(makeFinding("LONG_QT", [`QTc (${qtc.formula}) = ${qtc.primary} ms (>= 480 ms URGENT threshold; CRITICAL >= ${qtCfg.critical_torsades_risk_ms} ms)`]));
+      }
+    } else if (qtc.primary > effUpper) {
       const mildQt = makeFinding("LONG_QT", [`QTc (${qtc.formula}) = ${qtc.primary} ms (mild prolongation > ${upper} ms; URGENT >= 480 ms, CRITICAL >= ${qtCfg.critical_torsades_risk_ms} ms)`]);
       mildQt.urgency = "ABNORMAL";
       mildQt.priority = 2;
