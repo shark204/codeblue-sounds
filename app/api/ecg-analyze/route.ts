@@ -174,16 +174,16 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
   const qtcSource: "printed_header" | "ai_intervals" | null = hasPrintedQtHr ? "printed_header" : (hasAiQtHr ? "ai_intervals" : null);
   const sameSourceQtHr = qtcSource !== null;
   const hdrHrForCheck = typeof ocr.hr_bpm === "number" && Number.isFinite(ocr.hr_bpm) ? ocr.hr_bpm : null;
+  const qtcHrMs = hasPrintedQtHr ? (ocr.hr_bpm as number) : (hasAiQtHr ? (aiIv.hr_bpm as number) : null);
+  const qtcQrsMs = hasPrintedQtHr
+    ? (typeof ocr.qrs_ms === "number" && Number.isFinite(ocr.qrs_ms) ? ocr.qrs_ms : pickNum("qrs_ms"))
+    : (hasAiQtHr && typeof aiIv.qrs_ms === "number" && Number.isFinite(aiIv.qrs_ms) ? aiIv.qrs_ms : null);
   const aiHrMismatch = qtcSource === "ai_intervals" && hdrHrForCheck != null && qtcHrMs != null && Math.abs(qtcHrMs - hdrHrForCheck) > 15;
   const aiWideQrsSuppressed = qtcSource === "ai_intervals" && qtcQrsMs != null && qtcQrsMs >= 120;
   const aiSuppressedReason = aiWideQrsSuppressed
     ? `QRS ${Math.round(qtcQrsMs!)} ms >= 120`
     : (aiHrMismatch ? `HR diff ${Math.round(Math.abs(qtcHrMs! - hdrHrForCheck!))} bpm vs header` : null);
   const safeQtMs = hasPrintedQtHr ? (ocr.qt_ms as number) : (hasAiQtHr ? (aiIv.qt_ms as number) : null);
-  const qtcHrMs = hasPrintedQtHr ? (ocr.hr_bpm as number) : (hasAiQtHr ? (aiIv.hr_bpm as number) : null);
-  const qtcQrsMs = hasPrintedQtHr
-    ? (typeof ocr.qrs_ms === "number" && Number.isFinite(ocr.qrs_ms) ? ocr.qrs_ms : pickNum("qrs_ms"))
-    : (hasAiQtHr && typeof aiIv.qrs_ms === "number" && Number.isFinite(aiIv.qrs_ms) ? aiIv.qrs_ms : null);
   const features: WizardFeatures = {
     ...INITIAL_WIZARD_FEATURES,
     age: effAge,
