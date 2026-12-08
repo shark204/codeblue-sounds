@@ -753,7 +753,7 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
       mildQt.urgency_label_en = "ABNORMAL";
       mildQt.urgency_label_ar = "غير طبيعي";
       findings.push(mildQt);
-    } else if (qtc.primary <= qtCfg.short_qt_max_ms && (qrsMs === null || qrsMs < 120) && (qtMs === null || qtMs < 360) && (qtcHr == null || qtcHr <= 150)) {
+    } else if (qtc.primary <= qtCfg.short_qt_max_ms && (qrsMs === null || qrsMs < 120) && (qtMs === null || qtMs < 360) && qtcHr != null && qtcHr <= 150) {
       findings.push(makeFinding("SHORT_QT", [`QTc (${qtc.formula}) = ${qtc.primary} ms (<= ${qtCfg.short_qt_max_ms} ms)`]));
     }
   }

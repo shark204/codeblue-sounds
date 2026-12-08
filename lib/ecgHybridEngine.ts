@@ -955,6 +955,17 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     const isInfMi = pred?.code === "STEMI" && /inferior|posterior/i.test(pred?.label || "");
     const minAiProb = pred?.code === "LVH" ? 0.18 : (isInfMi ? 0.22 : FUSION_CONSTANTS.MIN_AI_PROB);
     if (!pred || typeof pred.prob !== "number" || pred.prob < minAiProb) continue;
+    // SHORT_QT from the visual model is fail-closed: at HR > 150 a short QTc is rate-related, and with
+    // no known HR the claim cannot be checked at all. Never assert it without a known HR <= 150.
+    if (pred.code === "SHORT_QT") {
+      const hrForShortQt =
+        typeof f.qtc_hr_bpm === "number" && f.qtc_hr_bpm > 20
+          ? f.qtc_hr_bpm
+          : typeof f.hr_bpm === "number" && f.hr_bpm > 0
+            ? f.hr_bpm
+            : null;
+      if (hrForShortQt == null || hrForShortQt > 150) continue;
+    }
     const code = pred.code || `AI_${pred.label.replace(/[^A-Z0-9]+/gi, "_").toUpperCase()}`;
     const pct = Math.round(pred.prob * 100);
     const urg: UrgencyLevel = criticalAiCodes.has(code)
