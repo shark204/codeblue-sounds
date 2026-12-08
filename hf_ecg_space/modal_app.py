@@ -57,12 +57,14 @@ except Exception:  # older Modal SDK: ship the file with add_local_file instead
     pass
 
 
+image = image.add_local_python_source("onnx_v2_engine")
+
 @app.function(
     image=image,
-    cpu=8.0,
+    cpu=4.0,
     memory=4096,
     timeout=90,
-    scaledown_window=300,
+    scaledown_window=120,
     volumes={"/vol": vol},
 )
 @modal.asgi_app()
@@ -99,6 +101,13 @@ def fastapi_app():
     logger = logging.getLogger("codeblue-densenet-v2")
     torch.set_num_threads(4)
     DEVICE = torch.device("cpu")
+    try:
+        from onnx_v2_engine import CodeBlueOnnxV2Engine
+        V2_ENGINE = CodeBlueOnnxV2Engine("/vol/models_v2", threads=4)
+        logger.info("Loaded CodeBlueOnnxV2Engine from /vol/models_v2")
+    except Exception as _e:
+        logger.warning(f"V2 ONNX engine unavailable: {_e}")
+        V2_ENGINE = None
 
     api = FastAPI(title="Code Blue ECG DenseNet121 v2 API", version="7.0.0")
     api.add_middleware(
@@ -1993,6 +2002,7 @@ def fastapi_app():
             "lead_reversal_detector": MODEL_REV_V3 is not None,
             "interval_regressor": MODEL_INT is not None,
             "resolution": f"{IMG_H}x{IMG_W}",
+            "v2_onnx_ready": V2_ENGINE is not None,
         }
 
     def analyze_single_lead_deep(img_bgr: np.ndarray, t0: float, ocr_info: Dict[str, Any]) -> Dict[str, Any]:
@@ -2472,6 +2482,7 @@ def fastapi_app():
             "t_wave_inversion_leads": t_wave_inversion_leads if t_wave_inversion_leads else [],
             "st_lead_confidence": st_lead_confidence if st_lead_confidence else None,
             "st_measurable": bool(st_measurable),
+            "v2_onnx": (V2_ENGINE.predict_image(img_bgr, img_bgr[int(img_bgr.shape[0]*0.72):, :]) if V2_ENGINE is not None else None),
             "waveform": waveform_metrics if waveform_metrics else None,
         }
 
