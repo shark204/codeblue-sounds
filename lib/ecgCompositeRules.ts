@@ -35,6 +35,10 @@ export interface CompositeRuleInput {
   leadReversalDetected: boolean;
   wideQrsSuspected?: boolean;
   measurementSource?: "device_ocr" | "auto_waveform" | "manual" | null;
+  /** Authoritative server-side QTc provenance; wins over measurementSource for QTc-based rules. */
+  qtcSource?: "printed_header" | "ai_intervals" | "manual" | null;
+  /** The HR the QTc was actually computed from (AI intervals HR when the header printed none). */
+  qtcHrBpm?: number | null;
 }
 
 const CDS_TAG_EN = " [For education & clinical decision support — requires treating physician review & sign-off before action.]";
@@ -173,8 +177,20 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
   }
 
   // 4. SHORT_QT (Strictly QTc < 340 ms AND verified from Machine Header OCR or Manual input — never raw QT at high HR!)
-  const qtcEst = inp.qtMs !== null && inp.hrBpm !== null && inp.hrBpm > 25 ? Math.round(inp.qtMs / Math.cbrt(60 / inp.hrBpm)) : inp.qtMs;
-  if ((src === "device_ocr" || src === "manual") && qtcEst !== null && qtcEst >= 240 && qtcEst < 340) {
+  // Fail-closed: the authoritative QTc source wins over the raw measurement provenance (a QTc derived from
+  // AI intervals is not a machine-header reading), and a short QTc above 150 bpm is rate-related, so the rule
+  // needs a known HR <= 150 before it may claim SHORT_QT.
+  const headerOrManualQt =
+    inp.qtcSource != null
+      ? inp.qtcSource === "printed_header" || inp.qtcSource === "manual"
+      : src === "device_ocr" || src === "manual";
+  const shortQtHr =
+    typeof inp.qtcHrBpm === "number" && inp.qtcHrBpm > 20 ? inp.qtcHrBpm : inp.hrBpm;
+  const qtcEst = inp.qtMs !== null && shortQtHr !== null && shortQtHr > 25 ? Math.round(inp.qtMs / Math.cbrt(60 / shortQtHr)) : inp.qtMs;
+  // QTc is not valid across a wide QRS (BBB / pre-excitation), so a wide-QRS trace cannot claim SHORT_QT.
+  // Same guard the ecgRules QT branch already carries (qrsMs < 120).
+  const narrowQrs = inp.qrsMs === null || inp.qrsMs < 120;
+  if (headerOrManualQt && narrowQrs && qtcEst !== null && qtcEst >= 240 && qtcEst < 340 && typeof shortQtHr === "number" && Number.isFinite(shortQtHr) && shortQtHr > 20 && shortQtHr <= 150) {
     out.push(
       fromLib(
         "SHORT_QT",

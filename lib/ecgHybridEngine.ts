@@ -957,16 +957,18 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     if (!pred || typeof pred.prob !== "number" || pred.prob < minAiProb) continue;
     // SHORT_QT from the visual model is fail-closed: at HR > 150 a short QTc is rate-related, and with
     // no known HR the claim cannot be checked at all. Never assert it without a known HR <= 150.
-    if (pred.code === "SHORT_QT") {
+    // Normalised code first: the model may return the class in `label` only, in which case the code below
+    // becomes AI_SHORT_QT and a guard keyed on pred.code alone would miss it.
+    const code = pred.code || `AI_${(pred.label || "").replace(/[^A-Z0-9]+/gi, "_").toUpperCase()}`;
+    if (code === "SHORT_QT" || code === "AI_SHORT_QT") {
       const hrForShortQt =
-        typeof f.qtc_hr_bpm === "number" && f.qtc_hr_bpm > 20
+        typeof f.qtc_hr_bpm === "number" && Number.isFinite(f.qtc_hr_bpm) && f.qtc_hr_bpm > 20
           ? f.qtc_hr_bpm
-          : typeof f.hr_bpm === "number" && f.hr_bpm > 0
+          : typeof f.hr_bpm === "number" && Number.isFinite(f.hr_bpm) && f.hr_bpm > 20
             ? f.hr_bpm
             : null;
       if (hrForShortQt == null || hrForShortQt > 150) continue;
     }
-    const code = pred.code || `AI_${pred.label.replace(/[^A-Z0-9]+/gi, "_").toUpperCase()}`;
     const pct = Math.round(pred.prob * 100);
     const urg: UrgencyLevel = criticalAiCodes.has(code)
       ? "CRITICAL"
@@ -1100,7 +1102,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     }
   }
 
-  const mergedFindings = mergeCompositeFindings(gatedFindings, { confirmedCodes: gatedFindings.filter((x) => !x.isDemoted && x.code !== "INSUFFICIENT_DATA").map((x) => x.code), hrBpm: rulesResult.measurements.hr_bpm, prMs: rulesResult.measurements.pr_ms, qrsMs: rulesResult.measurements.qrs_ms, qtMs: rulesResult.measurements.qt_ms, axisDeg: rulesResult.measurements.axis_deg, spo2Low: f.spo2_status === "low", pleuriticOrDyspnea: Boolean(f.pleuritic_or_dehydration_or_bleed), sodiumBlockerOrTca: Boolean(f.fever_or_cocaine_or_sodium_blocker), syncopeOrScd: Boolean(f.syncope_or_family_scd), leadReversalDetected: Boolean(f.lead_reversal_alert), wideQrsSuspected: f.qrs_width_class === "wide", measurementSource: (f.measurement_provenance?.qt_ms?.source === "device_ocr" || f.measurement_provenance?.pr_ms?.source === "device_ocr") ? "device_ocr" : null });
+  const mergedFindings = mergeCompositeFindings(gatedFindings, { confirmedCodes: gatedFindings.filter((x) => !x.isDemoted && x.code !== "INSUFFICIENT_DATA").map((x) => x.code), hrBpm: rulesResult.measurements.hr_bpm, prMs: rulesResult.measurements.pr_ms, qrsMs: rulesResult.measurements.qrs_ms, qtMs: rulesResult.measurements.qt_ms, axisDeg: rulesResult.measurements.axis_deg, spo2Low: f.spo2_status === "low", pleuriticOrDyspnea: Boolean(f.pleuritic_or_dehydration_or_bleed), sodiumBlockerOrTca: Boolean(f.fever_or_cocaine_or_sodium_blocker), syncopeOrScd: Boolean(f.syncope_or_family_scd), leadReversalDetected: Boolean(f.lead_reversal_alert), wideQrsSuspected: f.qrs_width_class === "wide", measurementSource: (f.measurement_provenance?.qt_ms?.source === "device_ocr" || f.measurement_provenance?.pr_ms?.source === "device_ocr") ? "device_ocr" : null, qtcSource: f.qtc_source ?? null, qtcHrBpm: typeof f.qtc_hr_bpm === "number" ? f.qtc_hr_bpm : null });
 
   // Defect 4: One single ranking — suppress NORMAL_SINUS_RHYTHM whenever ANY confirmed abnormal finding exists
   // (including post-composite additions like DEXTROCARDIA_LEAD_REVERSAL), then sort active findings by urgency descending

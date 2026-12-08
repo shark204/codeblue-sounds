@@ -170,8 +170,11 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
   const effSex: WizardFeatures["sex"] = cards.sex ?? demo.sex ?? "unknown";
   // Strict same-source QT/HR rule: NEVER mix printed_header OR grid HR with model_fallback QT in Bazett!
   const effSources = (eff.sources || {}) as Record<string, string | null | undefined>;
-  const hasPrintedQtHr = !isCjkHeader && typeof ocr.qt_ms === "number" && Number.isFinite(ocr.qt_ms) && typeof ocr.hr_bpm === "number" && Number.isFinite(ocr.hr_bpm);
-  const hasAiQtHr = typeof aiIv.qt_ms === "number" && Number.isFinite(aiIv.qt_ms) && typeof aiIv.hr_bpm === "number" && Number.isFinite(aiIv.hr_bpm);
+  // A QTc HR must be a real, usable rate: finite and above the physiological floor. 0, negatives and NaN
+  // are not "known" HRs — Number.isFinite(0) is true, so finiteness alone is not enough.
+  const validQtcHr = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 20;
+  const hasPrintedQtHr = !isCjkHeader && typeof ocr.qt_ms === "number" && Number.isFinite(ocr.qt_ms) && validQtcHr(ocr.hr_bpm);
+  const hasAiQtHr = typeof aiIv.qt_ms === "number" && Number.isFinite(aiIv.qt_ms) && validQtcHr(aiIv.hr_bpm);
   const qtcSource: "printed_header" | "ai_intervals" | null = hasPrintedQtHr ? "printed_header" : (hasAiQtHr ? "ai_intervals" : null);
   const sameSourceQtHr = qtcSource !== null;
   const hdrHrForCheck = typeof ocr.hr_bpm === "number" && Number.isFinite(ocr.hr_bpm) ? ocr.hr_bpm : null;
@@ -197,7 +200,7 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     pr_ms: pickNum("pr_ms"),
     qrs_ms: pickNum("qrs_ms"),
     qt_ms: safeQtMs,
-    qtc_hr_bpm: qtcHrMs ?? (typeof aiIv.hr_bpm === "number" && Number.isFinite(aiIv.hr_bpm) ? aiIv.hr_bpm : null),
+    qtc_hr_bpm: qtcHrMs ?? (validQtcHr(aiIv.hr_bpm) ? aiIv.hr_bpm : null),
     qtc_qrs_ms: qtcQrsMs,
     qtc_source: qtcSource,
     qtc_ai_unreliable: aiHrMismatch || aiWideQrsSuppressed,
