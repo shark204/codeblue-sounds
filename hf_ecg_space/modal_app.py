@@ -1433,6 +1433,33 @@ def fastapi_app():
         except Exception:
             return 0.01, False
 
+    def _find_ecg_paper_bbox(small_bgr: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
+        """The printed ECG sheet inside a phone photo: the largest bright, compact region of the frame.
+
+        A photo of a sheet lying on a table is mostly table. Every ink statistic in this gate is about the
+        sheet, so the sheet is located first and the checks run inside it. Without that, the table's own dark
+        and blocky areas were counted as ink and the sheet was rejected as a QR-like image, which is what
+        happened to every mobile photo of a print.
+        """
+        b, g, r = cv2.split(small_bgr.astype(np.float32))
+        luma = 0.55 * r + 0.35 * g + 0.10 * b
+        thr, _ = cv2.threshold(luma.astype(np.uint8), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        bright = (luma > max(float(thr), 120.0)).astype(np.uint8)
+        bright = cv2.morphologyEx(bright, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+        n, _, stats, _ = cv2.connectedComponentsWithStats(bright, 8)
+        if n <= 1:
+            return None
+        idx = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+        x, y, w, h, area = (int(stats[idx, i]) for i in range(5))
+        hf, wf = small_bgr.shape[:2]
+        if area < 0.12 * hf * wf:
+            return None
+        if area / float(max(1, w * h)) < 0.45:
+            return None
+        if w < 0.30 * wf or h < 0.30 * hf:
+            return None
+        return (x, y, w, h)
+
     def validate_ecg_image(img_bgr: np.ndarray) -> Tuple[bool, Optional[str], str]:
         """Fast (<15ms) physics-based OOD Gate + Grid-Aware Single-Lead vs 12-Lead Detector."""
         if img_bgr is None or img_bgr.size == 0:
@@ -1443,6 +1470,14 @@ def fastapi_app():
         if (float(w) / float(max(1, h))) > 12.0 or (float(h) / float(max(1, w))) > 6.0:
             return False, "extreme_aspect_ratio", "12_lead"
         small = cv2.resize(img_bgr, (512, 340), interpolation=cv2.INTER_AREA)
+        # The sheet first: a phone photo is mostly table, and the sheet is what the rest of this gate measures.
+        paper_bbox = _find_ecg_paper_bbox(small)
+        paper_cropped = False
+        if paper_bbox is not None:
+            px, py, pw, ph = paper_bbox
+            if pw * ph < 0.92 * 512 * 340:
+                small = cv2.resize(small[py:py + ph, px:px + pw], (512, 340), interpolation=cv2.INTER_AREA)
+                paper_cropped = True
         b, g, r = cv2.split(small.astype(np.float32))
         pink = np.clip((r - np.minimum(g, b)) - 12.0, 0.0, 255.0)
         luma = 0.55 * r + 0.35 * g + 0.10 * b
@@ -1503,6 +1538,22 @@ def fastapi_app():
             col_has_ink = float(np.mean(np.max(gentle_ink, axis=0) > 0))
             if col_has_ink < 0.55:
                 return False, "non_ecg_no_continuous_waveform", "12_lead"
+            # A printed ECG is one continuous path: nearly every column carries the trace, and the path moves
+            # between neighbouring columns. A page of text, a UI screenshot, a QR block and a photo of a table
+            # each fail one of the two, and they were exactly what this gate let through while rejecting the
+            # real prints.
+            tr_mask = (bin_ink[valid_y, 20:492] > 0)
+            tr_cols = tr_mask.any(axis=0)
+            tr_col_frac = float(np.mean(tr_cols))
+            tr_jump = 0.0
+            if int(np.sum(tr_cols)) >= 40:
+                tr_rows = np.arange(tr_mask.shape[0], dtype=np.float32)[:, None]
+                tr_cnt = tr_mask.sum(axis=0)[tr_cols].astype(np.float32)
+                tr_cent = (tr_mask[:, tr_cols] * tr_rows).sum(axis=0) / np.maximum(tr_cnt, 1.0)
+                if tr_cent.size > 1:
+                    tr_jump = float(np.median(np.abs(np.diff(tr_cent))))
+            if tr_col_frac < 0.90 or tr_jump < 2.0:
+                return False, "non_ecg_no_trace_path", "12_lead"
         row_trace = np.mean(bin_ink, axis=1) * valid_y.astype(np.float32)
         row_smooth = np.convolve(row_trace, np.ones(9, dtype=np.float32) / 9.0, mode="same")
         ys = np.where(valid_y)[0]
