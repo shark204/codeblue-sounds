@@ -680,12 +680,45 @@ def measure_rhythm_strip(rows, px_per_mm, speed_mm_s):
     return out
 
 
+P_WAVE_FS = 250
+P_WAVE_SAMPLES = 2500
+
+
+def leads_matrix_250hz(leads_mm, fs, target_fs=P_WAVE_FS, n=P_WAVE_SAMPLES):
+    """The 12 x 2500 array (in mV) the P-wave model expects, built from the digitised leads.
+
+    The leads arrive at the print's own sampling rate (px_per_mm x paper speed, about 150 Hz here) and at
+    whatever length their column gave us. The model was trained on ten seconds at 250 Hz, so the trace is
+    resampled in time and the tail is held at the last value rather than zero-filled: a step down to zero
+    looks like a baseline shift to a model that reads P waves off the baseline. Leads that were not
+    digitised stay flat, in their canonical position, so the channel order the model was trained on holds.
+    """
+    if not leads_mm or not fs or float(fs) <= 0:
+        return None
+    names = [k for k in _LEAD_ORDER if k in leads_mm and np.asarray(leads_mm[k]).size >= 16]
+    if not names:
+        return None
+    n_common = min(int(np.asarray(leads_mm[k]).size) for k in names)
+    t_src = np.arange(n_common, dtype=np.float64) / float(fs)
+    t_dst = np.arange(int(n), dtype=np.float64) / float(target_fs)
+    mat = np.zeros((len(_LEAD_ORDER), int(n)), dtype=np.float32)
+    for i, name in enumerate(_LEAD_ORDER):
+        if name not in names:
+            continue
+        sig = np.asarray(leads_mm[name], dtype=np.float64)[:n_common] * 0.1  # mm -> mV
+        res = np.interp(t_dst, t_src, sig)
+        res[t_dst > t_src[-1]] = sig[-1]
+        mat[i] = res.astype(np.float32)
+    return mat
+
+
 def measure_leads_from_ink(
     lead_patches: Dict[str, np.ndarray],
     px_per_mm: float,
     speed_mm_s: float,
     qrs_ms: Optional[float] = None,
     strip: Optional[Dict[str, object]] = None,
+    with_matrix: bool = False,
 ) -> Dict[str, object]:
     """Ink patches -> per-lead traces -> the full measurement block.
 
@@ -756,6 +789,11 @@ def measure_leads_from_ink(
         for k in ("n_beats", "rr_cv", "max_rr_ratio", "ectopy_pattern", "premature_fraction"):
             if strip.get(k) is not None:
                 out[k] = strip[k]
+    if with_matrix:
+        # For the P-wave model. Popped by the caller so the raw array never reaches the JSON response.
+        mat = leads_matrix_250hz(leads_mm, fs)
+        if mat is not None:
+            out["leads_250hz"] = mat
     # Can the rules trust the two beat-relationship findings from this strip? Same shape as st_quality.
     out["arrhythmia_quality"] = arrhythmia_quality(
         leads_mm, lead_peaks, fs, out.get("av_block"), out.get("ectopy_pattern"), out.get("n_beats"),

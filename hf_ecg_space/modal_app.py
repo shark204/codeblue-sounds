@@ -108,10 +108,10 @@ def fastapi_app():
     except Exception as _e:
         logger.warning(f"V2 ONNX engine unavailable: {_e}")
         V2_ENGINE = None
-    def _run_v2_safe(_im):
+    def _run_v2_safe(_im, rhythm_mode: str = "auto"):
         if V2_ENGINE is None or _im is None: return None
         try:
-            return V2_ENGINE.predict_image(_im, _im[int(_im.shape[0]*0.72):, :])
+            return V2_ENGINE.predict_image(_im, _im[int(_im.shape[0]*0.72):, :], rhythm_mode=rhythm_mode)
         except Exception as _ve:
             logger.warning(f'V2_ENGINE inference error: {_ve}')
             return {'error': str(_ve)}
@@ -1245,9 +1245,20 @@ def fastapi_app():
                 for _, v in sorted(rows_by_y.items(), key=lambda kv: kv[0])
             ]
             strip = measure_rhythm_strip(strip_rows, ppm_med, float(speed_mm_s or 25.0)) if strip_rows else {}
-            out = measure_leads_from_ink(patches, ppm_med, float(speed_mm_s or 25.0), qrs_ms, strip=strip or None)
+            out = measure_leads_from_ink(patches, ppm_med, float(speed_mm_s or 25.0), qrs_ms, strip=strip or None,
+                                         with_matrix=True)
             if out:
                 out["source"] = "pixel_waveform"
+                # The P-wave model has been loaded since the engine was written and never called, because the
+                # path that produces a 250 Hz twelve-lead matrix did not exist. It does now: the digitised leads
+                # are resampled to 12 x 2500 at 250 Hz and handed to it. The output is additive and guarded, so a
+                # failure costs the P-wave block and nothing else.
+                _mat = out.pop("leads_250hz", None)
+                if _mat is not None and V2_ENGINE is not None:
+                    try:
+                        out["pwave"] = V2_ENGINE.analyze_pwave(_mat, fs=250)
+                    except Exception as _pwe:
+                        logger.warning(f"P-wave model skipped: {_pwe}")
             # Quality of the trace-derived ST path, per record. Three checks, none of them a tuned number:
             # the limb ST levels must satisfy the same Einthoven identity the QRS gate uses (ST_II = ST_I +
             # ST_III and ST_aVR = -(ST_I + ST_II)/2 hold at any instant, because the limb leads are linear
@@ -2179,7 +2190,8 @@ def fastapi_app():
         }
 
     @api.post("/analyze-ecg")
-    async def analyze_ecg(file: UploadFile = File(...), layout_hint: str = Form("auto")):
+    async def analyze_ecg(file: UploadFile = File(...), layout_hint: str = Form("auto"),
+                          rhythm_mode: str = Form("auto")):
         t0 = time.time()
         raw = await file.read()
         fname = (file.filename or "").lower()
@@ -2501,7 +2513,7 @@ def fastapi_app():
             "t_wave_inversion_leads": t_wave_inversion_leads if t_wave_inversion_leads else [],
             "st_lead_confidence": st_lead_confidence if st_lead_confidence else None,
             "st_measurable": bool(st_measurable),
-            "v2_onnx": _run_v2_safe(img_bgr),
+            "v2_onnx": _run_v2_safe(img_bgr, rhythm_mode),
             "waveform": waveform_metrics if waveform_metrics else None,
         }
 

@@ -1,4 +1,4 @@
-import os, json
+import os, json, hashlib
 import numpy as np
 import cv2
 import onnxruntime as ort
@@ -24,6 +24,19 @@ def _sigmoid(x: np.ndarray) -> np.ndarray:
 
 class CodeBlueOnnxV2Engine:
     def __init__(self, models_dir: str = "/vol/models_v2", threads: int = 4):
+        self.models_dir = models_dir
+        # A build identity the response can carry. The model files are baked into the image, so their sizes
+        # plus the container's build id are enough to tell one deployed build from another; without it a
+        # difference between two runs cannot be attributed to the build or to the input.
+        h = hashlib.sha256()
+        for _name in ("codeblue_ecg_v2_main_fp32.onnx", "codeblue_ecg_v2_rhythm_fp32.onnx", "pwave_fp32.onnx"):
+            try:
+                _st = os.stat(os.path.join(models_dir, _name))
+                h.update(f"{_name}:{_st.st_size}".encode())
+            except OSError:
+                h.update(f"{_name}:missing".encode())
+        h.update(os.environ.get("MODAL_BUILD_ID", "local").encode())
+        self.build_sha = h.hexdigest()[:12]
         with open(os.path.join(models_dir, "codeblue_ecg_v2_fold10_report.json")) as f:
             self.main_meta = json.load(f)
         with open(os.path.join(models_dir, "rhythm_val_test_report.json")) as f:
@@ -35,14 +48,23 @@ class CodeBlueOnnxV2Engine:
         self.main_thr   = self.main_meta["thresholds"]
         self.rhy_heads  = list(self.rhy_meta["thresholds"].keys())
 
-    def predict_image(self, img_bgr: np.ndarray, rhythm_crop_bgr=None) -> dict:
+    def predict_image(self, img_bgr: np.ndarray, rhythm_crop_bgr=None, rhythm_mode: str = "auto") -> dict:
         x_main = _prep_image(img_bgr, self.main_meta["img_h"], self.main_meta["img_w"])
         lg, st_mm, t_mv = self.main_sess.run(None, {"image": x_main})
         p_main = _sigmoid(lg[0])
         probs = {h: round(float(p_main[i]), 4) for i, h in enumerate(self.main_heads)}
 
         rhythm_ran = False
-        if rhythm_crop_bgr is not None and any(0.15 <= probs.get(h, 0.0) <= 0.85 for h in RHYTHM_CHECK_HEADS):
+        # auto  : the shipped gate, any rhythm head inside 0.15-0.85
+        # always: run the branch on every image, to measure what the gate is costing
+        # off   : never run it, the baseline the other two are compared against
+        if rhythm_mode == "off" or rhythm_crop_bgr is None:
+            _run_rhythm = False
+        elif rhythm_mode == "always":
+            _run_rhythm = True
+        else:
+            _run_rhythm = any(0.15 <= probs.get(h, 0.0) <= 0.85 for h in RHYTHM_CHECK_HEADS)
+        if _run_rhythm:
             x_r = _prep_image(rhythm_crop_bgr, 192, 1536)
             p_r = _sigmoid(self.rhy_sess.run(None, {"image": x_r})[0][0])
             for i, h in enumerate(self.rhy_heads):
@@ -56,6 +78,8 @@ class CodeBlueOnnxV2Engine:
             "st_j60_mm": {ld: round(float(st_mm[0][i]), 3) for i, ld in enumerate(LEADS)},
             "t_amp_mv": {ld: round(float(t_mv[0][i]), 3) for i, ld in enumerate(LEADS)},
             "rhythm_branch_ran": rhythm_ran,
+            "rhythm_mode": rhythm_mode,
+            "build_sha": self.build_sha,
         }
 
     def analyze_pwave(self, trace_12x2500: np.ndarray, fs: int = 250) -> dict:
