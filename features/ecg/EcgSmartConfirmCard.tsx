@@ -88,7 +88,7 @@ export function getSmartConfirmGroup(aiDiagnoses?: AiDxItem[]): ConfirmGroup | n
     qualifying.push({
       titleAr: "تأكيد سريري سريع (اشتباه نقص تروية / تغيرات موجة T)",
       titleEn: "Quick Pre-Diagnosis Check (Ischemia / T-Wave Changes)",
-      subtitleAr: "يساعد في كشف Wellens وDe Winter وارتفاع البوتاسيوم:",
+      subtitleAr: "يساعد في كشف Wellens وDe Winter وـ Hyperkalemia:",
       subtitleEn: "Helps separate Wellens, De Winter, and Hyperkalemia:",
       options: [
         {

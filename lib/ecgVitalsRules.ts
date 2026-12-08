@@ -72,7 +72,7 @@ export function evaluateVitalsContext(
       title_en: "Suspected Septic Shock (Fever + Hypotension/Instability)",
       title_ar: "اشتباه صدمة إنتانية (حمى + هبوط ضغط / عدم استقرار)",
       reason_en: "Fever with hypotension/instability strongly indicates septic shock driving secondary tachycardia, AFib, or demand ischemia.",
-      reason_ar: "اجتماع الحمى مع هبوط الضغط أو عدم الاستقرار يرجّح بقوة صدمة إنتانية تسبب تسارع القلب أو الرجفان الأذيني الثانوي.",
+      reason_ar: "اجتماع الحمى مع هبوط الضغط أو عدم الاستقرار يرجّح بقوة صدمة إنتانية تسبب Tachycardia أو الرجفان الأذيني الثانوي.",
       action_en: "Start immediate sepsis bundle (IV crystalloids, blood cultures, broad-spectrum antibiotics, vasopressors); avoid aggressive rate control.",
       action_ar: "ابدأ بروتوكول الصدمة الإنتانية فوراً (سوائل وريدية، مزارع دم، مضاد حيوي واسع المدى، رافعات ضغط) وتجنب خفض النبض العنيف.",
     });
@@ -83,9 +83,9 @@ export function evaluateVitalsContext(
       code: "MASSIVE_PE_OR_OBSTRUCTIVE_SHOCK",
       urgency: "CRITICAL",
       title_en: "Suspected Massive Pulmonary Embolism / Obstructive Shock (Hypoxia + Hypotension)",
-      title_ar: "اشتباه جلطة رئوية جسيمة أو صدمة انسدادية (نقص أكسجين + هبوط ضغط)",
+      title_ar: "اشتباه Massive Pulmonary Embolism أو صدمة انسدادية (نقص أكسجين + هبوط ضغط)",
       reason_en: "Simultaneous hypoxemia and hypotension is a red flag for massive PE, tension pneumothorax, or cardiac tamponade.",
-      reason_ar: "تزامن نقص الأكسجين مع هبوط الضغط علامة خطر كبرى لجلطة رئوية جسيمة أو استرواح صدري ضاغط أو اندحاس قلبي.",
+      reason_ar: "تزامن نقص الأكسجين مع هبوط الضغط علامة خطر كبرى لـ Massive Pulmonary Embolism أو استرواح صدري ضاغط أو Cardiac Tamponade.",
       action_en: "High-flow O2, immediate bedside POCUS (RV strain/effusion/lung sliding), and urgent systemic thrombolysis or thrombectomy evaluation.",
       action_ar: "أكسجين عالي التدفق + سونار قلب/صدر فوري (POCUS) لتقييم البطين الأيمن والتامور، وتقييم عاجل لمذيب الجلطة.",
     });
@@ -135,7 +135,7 @@ export function evaluateVitalsContext(
         title_en: "Hemodynamically Unstable Bradycardia / AV Block",
         title_ar: "بطء قلب أو إحصار غير مستقر دورياً (مع هبوط ضغط / صدمة)",
         reason_en: "Symptomatic or hypotensive bradycardia/AV block requires immediate chronotropic therapy or pacing.",
-        reason_ar: "بطء القلب أو إحصار التوصيل المصحوب بهبوط ضغط أو عدم استقرار يتطلب تدخلاً فورياً لرفع النبض.",
+        reason_ar: "Bradycardia أو إحصار التوصيل المصحوب بهبوط ضغط أو عدم استقرار يتطلب تدخلاً فورياً لرفع النبض.",
         action_en: "Give IV Atropine 1 mg (if nodal) and prepare immediate transcutaneous pacing (especially for high-grade/CHB) or dopamine/epinephrine infusion.",
         action_ar: "أعطِ أتروبين 1 مجم وريدياً وجهّز منظم ضربات خارجي فوري (Transcutaneous Pacing) خاصة في الإحصار عالي الدرجة/الكامل.",
       });
@@ -193,7 +193,7 @@ export function evaluateVitalsContext(
         title_en: "Suspected Cardiac Tamponade (Hypotension + Low Voltage/Pericarditis)",
         title_ar: "اشتباه اندحاس قلبي حاد (هبوط ضغط + انخفاض جهد / التهاب تامور)",
         reason_en: "Low BP with low QRS voltage or pericarditis pattern strongly suggests pericardial effusion with tamponade physiology.",
-        reason_ar: "هبوط الضغط مع انخفاض جهد QRS أو التهاب التامور يرجّح بشدة وجود انصباب تاموري ضاغط (Tamponade).",
+        reason_ar: "هبوط الضغط مع انخفاض جهد QRS أو Pericarditis يرجّح بشدة وجود انصباب تاموري ضاغط (Tamponade).",
         action_en: "Perform immediate bedside echo (POCUS) and prepare urgent pericardiocentesis; give IV fluids as a bridge.",
         action_ar: "اعمل إيكو طوارئ فوري (POCUS) وجهّز لبزل التامور العاجل مع سوائل وريدية كجسر مؤقت.",
       });
@@ -251,7 +251,7 @@ export function evaluateVitalsContext(
         title_en: "Hypertension + Bradycardia — Check Cushing's Reflex (High ICP) or Nodal Agents",
         title_ar: "ارتفاع ضغط مع بطء قلب — افحص ارتفاع ضغط المخ (Cushing) أو أدوية الضغط",
         reason_en: "Hypertension paired with bradycardia is a classic warning for raised intracranial pressure (Cushing's triad) or beta-blocker/alpha-agonist effect.",
-        reason_ar: "اجتماع ارتفاع الضغط مع بطء القلب علامة تحذير لارتفاع ضغط الجمجمة (منعكس كوشينج) أو تأثير حاصرات بيتا.",
+        reason_ar: "اجتماع ارتفاع الضغط مع Bradycardia علامة تحذير لارتفاع ضغط الجمجمة (منعكس كوشينج) أو تأثير حاصرات بيتا.",
         action_en: "Perform immediate neurological exam (GCS, pupils) and review antihypertensive/nodal-blocking medications.",
         action_ar: "اعمل فحصاً عصبياً فورياً (درجة الوعي وحدقة العين) وراجع أدوية الضغط والقلب.",
       });
@@ -296,7 +296,7 @@ export function evaluateVitalsContext(
         title_en: "Hypoxia with Acute Ischemia / Dyspnea — Suspect Cardiogenic Pulmonary Edema",
         title_ar: "نقص أكسجين مع إقفار/ضيق نفس — اشتباه وذمة رئوية قلبية حادة",
         reason_en: "Hypoxemia during acute ischemia suggests acute LV failure / pulmonary edema worsening myocardial oxygen supply.",
-        reason_ar: "نقص الأكسجين مع الإقفار الحاد يرجّح فشلاً حاداً بالبطين الأيسر ووذمة رئوية تزيد نقص التروية.",
+        reason_ar: "نقص الأكسجين مع الإقفار الحاد يرجّح فشلاً حاداً بالبطين الأيسر ووذمة رئوية تزيد Ischemia.",
         action_en: "Give O2 / NIV (CPAP/BiPAP), sit patient upright, check lung ultrasound/CXR, and consider diuretics/nitrates if BP permits.",
         action_ar: "أعطِ أكسجين أو تنفساً غير تداخلي (CPAP/BiPAP) واجلس المريض مع تقييم السوائل ومدرات البول حسب الضغط.",
       });
@@ -330,7 +330,7 @@ export function evaluateVitalsContext(
         reason_en: "Fever impairs mutant SCN5A sodium channels, unmasking Type 1 Brugada and triggering polymorphic VT/VF.",
         reason_ar: "الحمى تثبّط قنوات الصوديوم وتظهر نمط بروجدا وقد تثير رجفاناً بطينياً خطيراً.",
         action_en: "Give aggressive antipyretics immediately (acetaminophen/cooling), place on telemetry, and avoid sodium-channel blockers.",
-        action_ar: "اخفض الحرارة بقوة وفوراً مع مراقبة مستمرة وتجنب أدوية حاصرات قنوات الصوديوم.",
+        action_ar: "اخفض الحرارة بقوة وفوراً مع مراقبة مستمرة وتجنب أدوية Sodium-Channel Blockers.",
       });
     }
     if (hasAfibOrFlutter || hasTachy) {
@@ -354,7 +354,7 @@ export function evaluateVitalsContext(
         title_en: "Suspected Acute Infectious Pericarditis / Myopericarditis",
         title_ar: "اشتباه التهاب تامور حاد أو التهاب عضلة القلب (Pericarditis / Myocarditis)",
         reason_en: "Fever paired with diffuse ST elevation or PR depression strongly points to acute infectious/viral pericarditis or myopericarditis.",
-        reason_ar: "الحمى مع ارتفاع ST المنتشر أو انخفاض PR ترجّح التهاب التامور أو عضلة القلب الفيروسي/البكتيري.",
+        reason_ar: "الحمى مع ارتفاع ST المنتشر أو انخفاض PR ترجّح Pericarditis أو عضلة القلب الفيروسي/البكتيري.",
         action_en: "Check troponin, CRP/ESR, and bedside echo for pericardial effusion; consider NSAID + colchicine if pure pericarditis.",
         action_ar: "اطلب تروبونين و CRP وإيكو للتأكد من عدم وجود انصباب تاموري أو إصابة لعضلة القلب.",
       });
@@ -365,7 +365,7 @@ export function evaluateVitalsContext(
         code: "FEVER_NEW_AV_BLOCK_ENDOCARDITIS",
         urgency: "URGENT",
         title_en: "Fever + AV Block — Rule Out Infective Endocarditis (Root Abscess) / Myocarditis / Lyme",
-        title_ar: "حمى مع إحصار أذيني بطيني — استبعد التهاب شغاف القلب أو عضلة القلب",
+        title_ar: "حمى مع Atrioventricular Block (AV Block) — استبعد التهاب شغاف القلب أو عضلة القلب",
         reason_en: "New AV conduction block in a febrile patient is a high-risk sign for perivalvular abscess in infective endocarditis, myocarditis, or Lyme carditis.",
         reason_ar: "ظهور إحصار AV مع حمى علامة مهمة لاحتمال خراج صمامي في التهاب الشغاف أو التهاب عضلة القلب.",
         action_en: "Obtain blood cultures, urgent echocardiography, telemetry monitoring, and infectious disease/cardiology consult.",
@@ -395,7 +395,7 @@ export function evaluateVitalsContext(
         : "Hypothermia (<35°C) — High Risk of Osborn Waves, Bradycardia & VF",
       title_ar: hasBrady || hasLongQt || f.osborn_j_waves
         ? "تغيرات تخطيط القلب بسبب انخفاض الحرارة الشديد (Hypothermia)"
-        : "انخفاض حرارة الجسم (<35°م) — خطر بطء قلب وموجات Osborn ورجفان بطيني",
+        : "انخفاض حرارة الجسم (<35°م) — خطر بطء قلب وموجات Osborn وـ Ventricular Fibrillation (VF)",
       reason_en: "Core hypothermia (<35°C) slows conduction, prolongs PR/QRS/QT, produces Osborn J-waves, and makes the myocardium highly irritable to VF.",
       reason_ar: "انخفاض الحرارة (<35°م) يبطئ التوصيل ويطيل الفواصل ويظهر موجات Osborn ويجعل عضلة القلب شديدة التهيج للرجفان البطيني.",
       action_en: "Initiate active core rewarming and gentle handling; avoid unnecessary pacing or repeated shocks until core temp rises >30°C.",
@@ -456,7 +456,7 @@ export function evaluateVitalsContext(
         ? "Hypoglycemia-Induced Arrhythmia / QT Prolongation / Demand Ischemia"
         : "Acute Hypoglycemia — Immediate Glucose Correction Required",
       title_ar: hasLongQt || hasTachy || hasIschemia
-        ? "هبوط سكر حاد مسبّب لاضطراب النظم / إطالة QT / إقفار ثانوي"
+        ? "هبوط سكر حاد مسبّب لاضطراب النظم / Prolonged QTc (Long QT) / إقفار ثانوي"
         : "هبوط سكر حاد بالدم — يتطلب تصحيحاً فورياً بالجلوكوز",
       reason_en: "Acute hypoglycemia triggers massive catecholamine release and intracellular K+ shift, causing tachycardia, ST-T shifts, and dangerous QT prolongation.",
       reason_ar: "هبوط السكر الحاد يطلق أدرينالين كثيفاً ويدخل البوتاسيوم للخلايا مما يسبب تسارعاً وتغيرات ST-T وإطالة QT خطيرة.",
@@ -579,7 +579,7 @@ export function evaluateVitalsContext(
         reason_en: "Syncope with Brugada pattern carries high risk of polymorphic VT/VF and sudden cardiac death.",
         reason_ar: "اجتماع الإغماء مع نمط بروغادا يحمل خطراً عالياً لحدوث تسارع بطيني خبيث وموت قلبي مفاجئ.",
         action_en: "Immediate continuous cardiac monitoring, emergent EP consultation (ICD evaluation), treat fever aggressively, avoid sodium-channel blockers.",
-        action_ar: "مراقبة قلبية فورية، استشارة كهرباء قلب عاجلة لتقييم جهاز ICD، خفض أي حرارة فوراً، وتجنب حاصرات قنوات الصوديوم.",
+        action_ar: "مراقبة قلبية فورية، استشارة كهرباء قلب عاجلة لتقييم جهاز ICD، خفض أي حرارة فوراً، وتجنب Sodium-Channel Blockers.",
       });
     } else if (hasLongQtCrit) {
       // Rule 2: Syncope + Long QT Critical (QTc >= 500) -> CRITICAL
@@ -589,7 +589,7 @@ export function evaluateVitalsContext(
         title_en: "Syncope with Critical QTc Prolongation (Imminent Torsades Risk)",
         title_ar: "إغماء مع تطاول حرج في QTc (خطر تورساد وشيك)",
         reason_en: "Syncope with QTc >= 500ms suggests self-terminating Torsades de Pointes.",
-        reason_ar: "الإغماء مع تطاول QTc >= 500ms يرجّح نوبات تورساد دي بوانت عابرة قابلة للتكرار.",
+        reason_ar: "الإغماء مع Prolonged QTc (Long QT) >= 500ms يرجّح نوبات تورساد دي بوانت عابرة قابلة للتكرار.",
         action_en: "Immediate IV Magnesium Sulfate 2g, correct K+ (>4.0) and Mg2+, stop all QT-prolonging drugs, continuous telemetry.",
         action_ar: "أعطِ مغنيسيوم وريدي 2 جم فوراً، صحح البوتاسيوم والمغنيسيوم، أوقف جميع الأدوية المطيلة للـ QT، مع مراقبة مستمرة.",
       });
@@ -623,7 +623,7 @@ export function evaluateVitalsContext(
         code: "SYNCOPE_VT_CRITICAL",
         urgency: "CRITICAL",
         title_en: "Arrhythmogenic Syncope with Ventricular Tachycardia / Torsades",
-        title_ar: "إغماء اضطرابي مع تسارع بطيني / تورساد",
+        title_ar: "إغماء اضطرابي مع Ventricular Tachycardia (VT) / تورساد",
         reason_en: "Ventricular tachyarrhythmia presenting with syncope carries imminent risk of cardiac arrest.",
         reason_ar: "التسارع البطيني المصحوب بإغماء يحمل خطراً وشيكاً لتوقف القلب.",
         action_en: "Defibrillator pads on immediately; synchronized cardioversion if unstable, urgent antiarrhythmic/electrolyte/EP management.",
@@ -637,7 +637,7 @@ export function evaluateVitalsContext(
         title_en: "Symptomatic Severe Bradycardia with Syncope (HR < 40 bpm)",
         title_ar: "بطء قلب شديد عرضي مع إغماء (النبض < 40)",
         reason_en: "Measured HR < 40 bpm with syncope indicates cerebral hypoperfusion from severe bradyarrhythmia.",
-        reason_ar: "النبض المقاس < 40 مع إغماء يعني نقص تروية دماغية بسبب بطء قلب شديد.",
+        reason_ar: "النبض المقاس < 40 مع إغماء يعني نقص تروية دماغية بسبب Marked Bradycardia.",
         action_en: "Follow ACLS symptomatic bradycardia protocol (IV Atropine 1mg, transcutaneous pacing standby, check K+/drugs/ischemia).",
         action_ar: "اتبع بروتوكول بطء القلب العرضي (أتروبين 1 مجم وريدياً، تجهيز منظم خارجي، فحص البوتاسيوم والأدوية والإقفار).",
       });
@@ -681,7 +681,7 @@ export function evaluateVitalsContext(
         title_en: "Unexplained Syncope with Normal / Benign ECG — Urgent Risk Stratification",
         title_ar: "إغماء غير مفسّر مع تخطيط طبيعي / تغيرات حميدة — تقييم عاجل",
         reason_en: "A normal or benign-variant ECG reduces immediate arrhythmic risk but does not exclude occult structural heart disease, PE, or intermittent arrhythmia.",
-        reason_ar: "التخطيط الطبيعي أو التغيرات الحميدة تقلل خطر الاضطراب الفوري لكنها لا تستبعد مرضاً بنيوياً خفياً أو جلطة رئوية أو اضطراب نظم متقطع.",
+        reason_ar: "التخطيط الطبيعي أو التغيرات الحميدة تقلل خطر الاضطراب الفوري لكنها لا تستبعد مرضاً بنيوياً خفياً أو Pulmonary Embolism (PE) أو اضطراب نظم متقطع.",
         action_en: "Perform Canadian Syncope Risk Score, orthostatic vitals, targeted history (exertional/prodrome/family SCD), and observation/telemetry as indicated.",
         action_ar: "طبّق مقياس خطورة الإغماء الكندي، قس الضغط الوضعي، استكمل القصة المرضية بدقة، وراقب المريض حسب الخطورة.",
       });

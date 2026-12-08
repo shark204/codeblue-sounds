@@ -622,7 +622,7 @@ export function filterConfirmedDiagnoses(fused: FusedECGFinding[]): {
         return false;
       }
       if (hasSpecificBrady && (f.code === "BRADYCARDIA" || f.code === "MARKED_BRADYCARDIA")) {
-        suppressedFindings.push({ ...f, suppressedReasonEn: "Superseded by specific bradyarrhythmia/AV block diagnosis", suppressedReasonAr: "مشمول ضمن تشخيص بطء القلب/الإحصار المحدد" });
+        suppressedFindings.push({ ...f, suppressedReasonEn: "Superseded by specific bradyarrhythmia/AV block diagnosis", suppressedReasonAr: "مشمول ضمن تشخيص Bradycardia/الإحصار المحدد" });
         return false;
       }
       return true;
@@ -651,7 +651,7 @@ export function filterConfirmedDiagnoses(fused: FusedECGFinding[]): {
     urgency_label_en: "VERIFY MANUALLY",
     urgency_label_ar: "يتطلب مراجعة يدوية",
     name_en: "Insufficient Certainty — Manual ECG Verification Required",
-    name_ar: "عدم كفاية التيقن التشخيصي — يتطلب مراجعة التخطيط يدوياً",
+    name_ar: "Insufficient Certainty, Manual ECG Verification Required",
     evidence: [],
     explanation_en:
       "No diagnosis met strict clinical certainty criteria (the Clinical Fine-Tuned Model was below the certainty threshold and automatic pixel estimates carry wide measurement uncertainty). Review the 12-lead tracing directly or enter confirmed header intervals/vitals to unlock verified diagnoses.",

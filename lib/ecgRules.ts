@@ -189,7 +189,7 @@ const EXTRA_KB: Record<
   EARLY_REPOLARIZATION: {
     urgency: "ABNORMAL",
     name_en: "Early repolarization pattern (diffuse ST elevation without reciprocal change)",
-    name_ar: "نمط إعادة استقطاب مبكر (ارتفاع ST منتشر بدون انعكاس)",
+    name_ar: "Early Repolarization (ER)",
     explanation_en: "Widespread ST elevation without reciprocal ST depression is the classic STEMI/pericarditis mimic. Correlate with symptoms and compare with an old ECG; some patterns carry arrhythmic risk, so do not assume it is always benign.",
     explanation_ar: "ارتفاع ST منتشر بدون هبوط انعكاسي هو أشهر مقلّد للجلطة وللتهاب التامور. اربطه بالأعراض وقارنه بتخطيط قديم، وبعض الأنماط مرتبطة بخطر اضطراب نظم فلا تفترض أنه حميد دائماً.",
     immediate_action_en: "Correlate clinically; serial ECGs if symptomatic; keep a baseline copy.",
@@ -198,7 +198,7 @@ const EXTRA_KB: Record<
   HCM_PATTERN: {
     urgency: "URGENT",
     name_en: "LVH voltage with deep inferolateral T-wave inversion (HCM pattern)",
-    name_ar: "جهد LVH مع انقلاب عميق في موجات T السفلية الجانبية (نمط HCM)",
+    name_ar: "Hypertrophic Cardiomyopathy Pattern (HCM Pattern)",
     explanation_en: "This combination suggests hypertrophic cardiomyopathy; ischemia and other cardiomyopathies are in the differential. A normal initial echo does not exclude it.",
     explanation_ar: "هذا الاجتماع يوحي باعتلال العضلة الضخامي، ومن التشخيصات التفريقية الإقفار واعتلالات العضلة الأخرى. وطبيعية الإيكو الأول لا تستبعده.",
     immediate_action_en: "Cardiac MRI, exercise testing and ambulatory monitoring; specialist follow-up.",
@@ -207,7 +207,7 @@ const EXTRA_KB: Record<
   INSUFFICIENT_DATA: {
     urgency: "ABNORMAL",
     name_en: "Insufficient data for a reliable interpretation",
-    name_ar: "بيانات غير كافية لقراءة موثوقة",
+    name_ar: "Insufficient Data for a Reliable Interpretation",
     explanation_en: "Too few measurements could be obtained from this tracing to support any diagnosis. This is NOT a normal result.",
     explanation_ar: "لم يمكن استخراج قياسات كافية من هذا التخطيط لدعم أي تشخيص. هذه ليست نتيجة طبيعية.",
     immediate_action_en: "Use a clearer/full-length tracing, or enter the measurements manually.",
@@ -216,7 +216,7 @@ const EXTRA_KB: Record<
   NO_ABNORMALITY_IN_ASSESSED_PARAMETERS: {
     urgency: "NORMAL",
     name_en: "No abnormality in the parameters that could be assessed",
-    name_ar: "لا توجد شذوذات في العناصر التي أمكن تقييمها",
+    name_ar: "No Abnormality in the Parameters That Could Be Assessed",
     explanation_en: "Only the listed parameters were evaluated; everything else was not assessed. This does not exclude ST/T, axis, QT or morphology abnormalities.",
     explanation_ar: "تم تقييم العناصر المذكورة فقط، وباقي العناصر لم تُقيَّم. هذا لا يستبعد شذوذات ST/T أو المحور أو QT أو شكل QRS.",
     immediate_action_en: "Interpret clinically; review the full 12-lead tracing.",
@@ -225,7 +225,7 @@ const EXTRA_KB: Record<
   IRREGULAR_RHYTHM_UNSPECIFIED: {
     urgency: "ABNORMAL",
     name_en: "Irregularly irregular rhythm (mechanism not established)",
-    name_ar: "إيقاع غير منتظم بشكل عشوائي (الآلية غير محددة)",
+    name_ar: "Irregularly Irregular Rhythm, Mechanism Not Established",
     explanation_en: "RR intervals vary without a repeating pattern. Atrial fibrillation is the usual cause, but P waves were not assessed with enough certainty to confirm it (also consider MAT, flutter with variable block, frequent ectopy).",
     explanation_ar: "فواصل RR تتغير دون نمط متكرر. الرجفان الأذيني هو السبب الأشيع، لكن لم يتم تقييم موجات P بدرجة تكفي للتأكيد (فكّر أيضاً في MAT أو flutter بتوصيل متغير أو ectopics متكررة).",
     immediate_action_en: "Confirm on a full 12-lead/rhythm strip: look for P waves and flutter waves.",
@@ -234,16 +234,16 @@ const EXTRA_KB: Record<
   PAUSES_POSSIBLE_AV_BLOCK: {
     urgency: "ABNORMAL",
     name_en: "Regular rhythm with intermittent pauses (possible dropped beats)",
-    name_ar: "إيقاع منتظم مع توقفات متقطعة (احتمال سقوط نبضات)",
+    name_ar: "Intermittent Pauses, Possible Dropped Beats",
     explanation_en: "Pauses of about twice the basic RR were found. This pattern fits 2nd-degree AV block, blocked premature atrial beats or sinus pauses, but the PR trend before the pauses was not conclusive.",
-    explanation_ar: "تم رصد توقفات بحوالي ضعف الـ RR الأساسي. النمط يتماشى مع إحصار أذيني بطيني من الدرجة الثانية أو نبضات أذينية مبكرة محجوبة أو توقف جيبي، لكن اتجاه PR قبل التوقفات لم يكن حاسماً.",
+    explanation_ar: "تم رصد توقفات بحوالي ضعف الـ RR الأساسي. النمط يتماشى مع Atrioventricular Block (AV Block) من الدرجة الثانية أو نبضات أذينية مبكرة محجوبة أو توقف جيبي، لكن اتجاه PR قبل التوقفات لم يكن حاسماً.",
     immediate_action_en: "Check the PR behaviour before/after each pause (Wenckebach vs constant PR).",
     immediate_action_ar: "افحص سلوك PR قبل وبعد كل توقف (Wenckebach مقابل PR ثابت).",
   },
   BRADYCARDIA: {
     urgency: "ABNORMAL",
     name_en: "Bradycardia (rhythm origin not determined)",
-    name_ar: "بطء القلب (مصدر الإيقاع غير محدد)",
+    name_ar: "Bradycardia, Rhythm Origin Not Determined",
     explanation_en: "Ventricular rate below the normal range. Sinus origin, AV block or escape rhythm cannot be distinguished from the measurements available.",
     explanation_ar: "المعدل البطيني أقل من الطبيعي. لا يمكن التفريق بين منشأ جيبي أو إحصار أو إيقاع هروب من القياسات المتاحة.",
     immediate_action_en: "Assess P-QRS relationship, symptoms and medications.",
@@ -252,7 +252,7 @@ const EXTRA_KB: Record<
   MARKED_BRADYCARDIA: {
     urgency: "URGENT",
     name_en: "Marked bradycardia (rhythm origin not determined)",
-    name_ar: "بطء قلب شديد (مصدر الإيقاع غير محدد)",
+    name_ar: "Marked Bradycardia, Rhythm Origin Not Determined",
     explanation_en: "Ventricular rate below 40 bpm. High-grade/complete AV block, 2:1 block, escape rhythm and severe sinus bradycardia are all possible and cannot be separated from the measurements available.",
     explanation_ar: "المعدل البطيني أقل من 40. احتمالات: إحصار عالي الدرجة/كامل، إحصار 2:1، إيقاع هروب، أو بطء جيبي شديد، ولا يمكن التفريق بينها من القياسات المتاحة.",
     immediate_action_en: "Check haemodynamics now; look for AV dissociation / non-conducted P waves.",
@@ -261,7 +261,7 @@ const EXTRA_KB: Record<
   TACHYCARDIA_UNSPECIFIED: {
     urgency: "ABNORMAL",
     name_en: "Tachycardia (mechanism not established)",
-    name_ar: "تسارع القلب (الآلية غير محددة)",
+    name_ar: "Tachycardia, Mechanism Not Established",
     explanation_en: "Rate above the normal range without enough evidence to name the rhythm (sinus tachycardia, SVT, flutter with 2:1 block and others remain possible).",
     explanation_ar: "المعدل أعلى من الطبيعي دون دليل كافٍ لتسمية الإيقاع (تسارع جيبي، SVT، flutter بتوصيل 2:1 وغيرها محتملة).",
     immediate_action_en: "Identify P waves/atrial activity on a full tracing; treat according to stability.",

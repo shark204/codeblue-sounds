@@ -69,11 +69,11 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     inv_en:
       "Obtain Right-Sided ECG (V4R) immediately to rule out RV infarction BEFORE nitrates, plus Posterior leads (V7–V9) if V1–V3 ST depression is present. Draw stat Troponin, CBC, BMP, coagulation.",
     inv_ar:
-      "اعمل أقطاباً يمنى (V4R) فوراً لاستبعاد احتشاء البطين الأيمن قبل النيترات، وأقطاباً خلفية (V7–V9) إذا وُجد انخفاض ST في V1–V3، مع تروبونين وشوارد وسيولة.",
+      "اعمل أقطاباً يمنى (V4R) فوراً لاستبعاد Right Ventricular Myocardial Infarction (RV MI) قبل النيترات، وأقطاباً خلفية (V7–V9) إذا وُجد انخفاض ST في V1–V3، مع تروبونين وشوارد وسيولة.",
     ttt_en:
       "Activate Cath Lab immediately (Primary PCI). Give Aspirin + P2Y12 + Heparin. AVOID nitrates/morphine if RV MI or BP is low — give cautious IV crystalloid boluses instead. Keep Atropine/pacing pads ready.",
     ttt_ar:
-      "تفعيل القسطرة فوراً مع أسبرين + P2Y12 + هيبارين. تجنّب النيترات والمورفين تماماً مع احتشاء البطين الأيمن أو هبوط الضغط وأعطِ محاليل وريدية بحذر، وجهّز الأتروبين والمنظم الخارجي.",
+      "تفعيل القسطرة فوراً مع أسبرين + P2Y12 + هيبارين. تجنّب النيترات والمورفين تماماً مع Right Ventricular Myocardial Infarction (RV MI) أو هبوط الضغط وأعطِ محاليل وريدية بحذر، وجهّز الأتروبين والمنظم الخارجي.",
   }),
 
   LATERAL_MI: mk({
@@ -112,7 +112,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
 
   ATRIAL_FIBRILLATION: mk({
     title_en: "Atrial Fibrillation (AFib)",
-    title_ar: "رجفان أذيني (Atrial Fibrillation)",
+    title_ar: "Atrial Fibrillation (AF)",
     explanation_en:
       "Irregularly irregular rhythm with absent discrete P waves and fibrillatory baseline waves. Always distinguish primary AFib from secondary AFib (sepsis, PE, bleed, hypovolemia, ACS), where treating the trigger comes first.",
     explanation_ar:
@@ -129,7 +129,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
 
   ATRIAL_FLUTTER: mk({
     title_en: "Atrial Flutter",
-    title_ar: "رفرفة أذينية (Atrial Flutter)",
+    title_ar: "Atrial Flutter (AFL)",
     explanation_en:
       "Macro-reentrant atrial circuit (~300 bpm) producing regular 'sawtooth' flutter waves (best in II, III, aVF, V1) with fixed (often 2:1 at ~150 bpm) or variable AV conduction.",
     explanation_ar:
@@ -184,7 +184,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     explanation_en:
       "Constant PR prolongation >200 ms with 1:1 AV conduction. When combined with RBBB + LAFB, clinicians often call it 'trifascicular block', though per the 2009 AHA/ACCF/HRS statement this usually reflects bifascicular block plus AV-node/His delay rather than true anatomical trifascicular block.",
     explanation_ar:
-      "استطالة ثابتة في PR >200 مللي ثانية مع توصيل 1:1. عند اجتماعه مع RBBB وLAFB يُشتبه بـ «إحصار ثلاثي الحزم»، لكن توصيات AHA/ACCF/HRS (2009) توضح أنه غالباً إحصار ثنائي الحزم مع تأخر في العقدة الأذينية البطينية أو حزمة هيس ولا يُثبت الإحصار الثلاثي الحقيقي إلا بتسجيل حزمة هيس.",
+      "استطالة ثابتة في PR >200 مللي ثانية مع توصيل 1:1. عند اجتماعه مع RBBB وLAFB يُشتبه بـ «Trifascicular Block (TFB)»، لكن توصيات AHA/ACCF/HRS (2009) توضح أنه غالباً Bifascicular Block (BFB) مع تأخر في العقدة الأذينية البطينية أو حزمة هيس ولا يُثبت الإحصار الثلاثي الحقيقي إلا بتسجيل حزمة هيس.",
     inv_en:
       "Compare with prior ECGs, check QRS width/axis for co-existing RBBB + LAFB, review AV-nodal blockers, and check BMP (K+/Mg2+), Lyme/endocarditis workup if febrile.",
     inv_ar:
@@ -192,7 +192,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     ttt_en:
       "Isolated 1st-degree AVB is benign and needs no pacing; adjust offending AV-nodal blockers if PR >300 ms. If paired with bifascicular block or syncope, monitor on telemetry and refer to Cardiology/EP.",
     ttt_ar:
-      "الإحصار المعزول حميد ولا يحتاج منظماً؛ راجع/خفّض الأدوية المثبطة إذا تجاوز PR 300 مللي ثانية. مع إحصار ثنائي الحزم أو إغماء: مراقبة وتحويل لقسم كهرباء القلب.",
+      "الإحصار المعزول حميد ولا يحتاج منظماً؛ راجع/خفّض الأدوية المثبطة إذا تجاوز PR 300 مللي ثانية. مع Bifascicular Block (BFB) أو إغماء: مراقبة وتحويل لقسم كهرباء القلب.",
   }),
 
   HIGH_GRADE_AV_BLOCK: mk({
@@ -252,7 +252,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     explanation_en:
       "LAFB: marked left axis deviation (−45° to −90°), qR in I/aVL, rS in II/III/aVF. LPFB: right axis deviation (>+90°) after excluding RVH/PE. Combined with RBBB it forms Bifascicular Block.",
     explanation_ar:
-      "LAFB: انحراف محور أيسر شديد (−45° إلى −90°) مع qR في I/aVL وrS في II/III/aVF. LPFB: انحراف محور أيمن (>+90°) بعد استبعاد تضخم البطين الأيمن/الجلطة الرئوية. مع RBBB يشكّل إحصاراً ثنائي الحزم.",
+      "LAFB: انحراف محور أيسر شديد (−45° إلى −90°) مع qR في I/aVL وrS في II/III/aVF. LPFB: انحراف محور أيمن (>+90°) بعد استبعاد Right Ventricular Hypertrophy (RVH)/الجلطة الرئوية. مع RBBB يشكّل إحصاراً ثنائي الحزم.",
     inv_en:
       "Screen specifically for co-existing RBBB and PR prolongation (bifascicular / 'trifascicular' pattern), compare with prior ECG, and check Echo if structural heart disease suspected.",
     inv_ar:
@@ -260,7 +260,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     ttt_en:
       "Isolated chronic LAFB needs no treatment. If combined with RBBB + syncope/presyncope, admit for telemetry and Cardiology/EP pacing evaluation.",
     ttt_ar:
-      "LAFB المزمن المعزول لا يحتاج علاجاً. أما مع RBBB وإغماء فيلزم حجز بالمراقبة وتقييم قلب لتركيب منظم ضربات.",
+      "LAFB المزمن المعزول لا يحتاج علاجاً. أما مع RBBB وإغماء فيلزم حجز بالمراقبة وتقييم قلب لتركيب Pacemaker.",
   }),
 
   LVH_STRAIN: mk({
@@ -354,7 +354,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     explanation_en:
       "RBBB + LAFB/LPFB + 1st-Degree AV Block (PR >200 ms). Often called 'trifascicular block', though per the 2009 AHA/ACCF/HRS statement this usually reflects bifascicular block plus AV-node or common His-bundle delay rather than true anatomical trifascicular block (which requires His-bundle recording).",
     explanation_ar:
-      "اجتماع RBBB مع LAFB/LPFB وإحصار أذيني بطيني درجة أولى (PR >200 مللي ثانية). يُسمى أحياناً «إحصار ثلاثي الحزم»، لكن وفق بيان AHA/ACCF/HRS (2009) هو غالباً إحصار ثنائي الحزم مع تأخر في العقدة الأذينية البطينية أو حزمة هيس ولا يُثبت الإحصار الثلاثي الحقيقي إلا بدراسة حزمة هيس.",
+      "اجتماع RBBB مع LAFB/LPFB وإحصار أذيني بطيني درجة أولى (PR >200 مللي ثانية). يُسمى أحياناً «Trifascicular Block (TFB)»، لكن وفق بيان AHA/ACCF/HRS (2009) هو غالباً Bifascicular Block (BFB) مع تأخر في العقدة الأذينية البطينية أو حزمة هيس ولا يُثبت الإحصار الثلاثي الحقيقي إلا بدراسة حزمة هيس.",
     inv_en:
       "Compare with prior ECGs, check BMP (K+/Mg2+), hs-Troponin if ischemic symptoms, Echo for structural disease, and Holter/EP study if syncope or presyncope is present.",
     inv_ar:
@@ -362,7 +362,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     ttt_en:
       "Asymptomatic: avoid AV-nodal blockers when possible and arrange outpatient Cardiology follow-up. With syncope, presyncope, or alternating BBB: admit on telemetry with transcutaneous pads ready for urgent pacemaker evaluation.",
     ttt_ar:
-      "بدون أعراض: تجنّب مثبطات العقدة الأذينية البطينية قدر الإمكان ومتابعة قلب. مع إغماء أو دوخة شديدة: حجز بالمراقبة وتقييم عاجل لتركيب منظم ضربات.",
+      "بدون أعراض: تجنّب مثبطات العقدة الأذينية البطينية قدر الإمكان ومتابعة قلب. مع إغماء أو دوخة شديدة: حجز بالمراقبة وتقييم عاجل لتركيب Pacemaker.",
   }),
 
   WELLENS_SYNDROME: mk({
@@ -419,7 +419,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     explanation_en:
       "Irregularly irregular, very rapid (>200 bpm) wide-complex tachycardia with beat-to-beat QRS morphology variation ('FBI' — Fast, Broad, Irregular) from rapid anterograde accessory pathway conduction (LITFL Top 150, CC BY-NC-SA 4.0).",
     explanation_ar:
-      "تسارع بطيني عريض غير منتظم تماماً وسريع جداً (>200 نبضة/د) بتغير شكل QRS من نبضة لأخرى — خطر تحول فوري لرجفان بطيني.",
+      "تسارع بطيني عريض غير منتظم تماماً وسريع جداً (>200 نبضة/د) بتغير شكل QRS من نبضة لأخرى — خطر تحول فوري لـ Ventricular Fibrillation (VF).",
     inv_en: "Do NOT delay cardioversion if unstable. Stat BMP (K+/Mg2+), post-conversion 12-lead ECG (confirm delta waves), and urgent EP consult.",
     inv_ar: "لا تؤخر الصدمة إذا كان المريض غير مستقر. شوارد عاجلة، تخطيط بعد الاستقرار لإثبات موجة دلتا، واستشارة كهرباء قلب عاجلة.",
     ttt_en: "Unstable: immediate synchronized DC cardioversion. Stable: IV Procainamide or Ibutilide. STRICTLY AVOID Adenosine, Verapamil, Diltiazem, Digoxin, and Amiodarone (risk of VF).",
@@ -439,7 +439,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
   }),
   TCA_SODIUM_BLOCKADE: mk({
     title_en: "Sodium-Channel Blockade / TCA Toxicity Pattern",
-    title_ar: "تسمم حاصرات قنوات الصوديوم / مضادات الاكتئاب ثلاثية الحلقات (TCA)",
+    title_ar: "تسمم Sodium-Channel Blockers / مضادات الاكتئاب ثلاثية الحلقات (TCA)",
     explanation_en:
       "Sinus tachycardia + QRS widening >100 ms (seizure risk) / >160 ms (VT risk) + terminal R-wave >3 mm or R/S >0.7 in aVR + right axis deviation (LITFL Top 150, CC BY-NC-SA 4.0).",
     explanation_ar:
@@ -459,7 +459,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     inv_en: "CRP/ESR, hs-Troponin (exclude myopericarditis), CBC, Chest X-ray, and bedside Echocardiography (check for effusion/tamponade).",
     inv_ar: "CRP/ESR، تروبونين عالي الحساسية (لاستبعاد التهاب عضلة القلب)، صورة دم، أشعة صدر، وإيكو لاستبعاد الانصباب التأموري.",
     ttt_en: "High-dose NSAID (Ibuprofen/Aspirin) + Colchicine (3 months) + PPI; restrict strenuous exercise; urgent pericardiocentesis if tamponade develops.",
-    ttt_ar: "مضادات التهاب بجرعة عالية (أيبوبروفين/أسبرين) + كولشيسين 3 شهور + مثبط مضخة بروتون؛ بزل تأموري عاجل لو وجد اندحاس قلبي.",
+    ttt_ar: "مضادات التهاب بجرعة عالية (أيبوبروفين/أسبرين) + كولشيسين 3 شهور + مثبط مضخة بروتون؛ بزل تأموري عاجل لو وجد Cardiac Tamponade.",
   }),
   PULMONARY_EMBOLISM_S1Q3T3: mk({
     title_en: "Suspected PE — Evaluate Wells / D-dimer / CTPA",
@@ -539,7 +539,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     title_en: "Suspected Cardiac Tamponade (Low Voltage + Alternans / Tachycardia)",
     title_ar: "اشتباه اندحاس قلبي (فولتية منخفضة + تناوب كهربائي)",
     explanation_en: "Low limb-lead QRS voltage paired with electrical alternans (beat-to-beat QRS amplitude swing) or sinus tachycardia strongly raises suspicion for large pericardial effusion with tamponade physiology.",
-    explanation_ar: "انخفاض فولتية QRS في أقطاب الأطراف مع التناوب الكهربائي أو التسارع الجيبي يرجّح بشدة وجود انصباب تاموري كبير مع اندحاس قلبي.",
+    explanation_ar: "انخفاض فولتية QRS في أقطاب الأطراف مع التناوب الكهربائي أو التسارع الجيبي يرجّح بشدة وجود انصباب تاموري كبير مع Cardiac Tamponade.",
     inv_en: "Immediate bedside POCUS / Echocardiogram to assess pericardial effusion, RA/RV diastolic collapse, and IVC plethora; check BP and pulsus paradoxus.",
     inv_ar: "إيكو طارئ بجانب السرير فوراً لتقييم الانصباب التاموري وانخماص الأذين/البطين الأيمن، مع قياس الضغط والنبض المتناقض.",
     ttt_en: "Urgent pericardiocentesis if hemodynamically unstable; give cautious IV fluid bolus as a bridge and avoid positive-pressure intubation until effusion is drained if possible.",
@@ -617,7 +617,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
   }),
   MAT: mk({
     title_en: "Multifocal Atrial Tachycardia (MAT)",
-    title_ar: "تسارع أذيني متعدد البؤر (MAT)",
+    title_ar: "Multifocal Atrial Tachycardia (MAT)",
     explanation_en: "Irregular tachycardia (>100 bpm) with >=3 distinct P-wave morphologies and varying PR intervals, classically associated with severe COPD/hypoxia or hypomagnesemia.",
     explanation_ar: "تسارع غير منتظم (> 100 نبضة/د) مع وجود 3 أشكال مختلفة أو أكثر لموجة P واختلاف فترات PR، يرتبط غالباً بمرض السدة الرئوية ونقص الأكسجة.",
     inv_en: "Check SpO2/ABG, Chest X-ray, serum K+/Mg2+, and assess for COPD exacerbation, pneumonia, or heart failure.",
@@ -667,7 +667,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
   }),
   PULMONARY_EMBOLISM: mk({
     title_en: "Suspected Pulmonary Embolism / Acute RV Strain",
-    title_ar: "اشتباه جلطة رئوية حادة / إجهاد البطين الأيمن",
+    title_ar: "اشتباه Acute Pulmonary Embolism (PE) / إجهاد البطين الأيمن",
     explanation_en: "Sinus tachycardia paired with S1Q3T3 pattern or simultaneous T-wave inversions in V1–V4 and inferior leads reflects acute right ventricular pressure overload.",
     explanation_ar: "تسارع جيبي مع نمط S1Q3T3 أو انقلاب متزامن لموجات T في V1–V4 والأقطاب السفلية يعكس إجهاداً حاداً على البطين الأيمن.",
     inv_en: "Calculate Wells/PERC score, check SpO2, D-dimer (low/mod risk) or urgent CTPA (high risk), Troponin/BNP, and bedside Echo for RV dilation.",
@@ -677,7 +677,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
   }),
   RVH: mk({
     title_en: "Right Ventricular Hypertrophy (RVH)",
-    title_ar: "تضخم البطين الأيمن (RVH)",
+    title_ar: "Right Ventricular Hypertrophy (RVH)",
     explanation_en: "Dominant R wave in V1 (R/S >1 or R >=7 mm) combined with right axis deviation (>+90°), often with right precordial ST-T strain.",
     explanation_ar: "موجة R مسيطرة في V1 مع انحراف المحور لليمين (> +90°)، وغالباً يصاحبها تغيرات إجهاد في الأقطاب الصدرية اليمنى.",
     inv_en: "Transthoracic Echocardiogram to evaluate RV wall thickness, pulmonary artery pressure, and congenital/valvular disease; rule out posterior MI or RBBB.",
@@ -699,7 +699,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     title_en: "Sgarbossa / Modified Smith Positive (Acute MI in LBBB / Paced)",
     title_ar: "معايير Sgarbossa إيجابية (احتشاء حاد مع LBBB أو منظم)",
     explanation_en: "Concordant ST elevation >=1 mm, concordant ST depression >=1 mm in V1–V3, or excessively discordant ST elevation (|ST/S| >=0.25) indicates acute coronary occlusion despite LBBB or ventricular pacing.",
-    explanation_ar: "ارتفاع ST متوافق >= 1 مم أو انخفاض متوافق في V1–V3 أو ارتفاع غير متوافق مفرط (|ST/S| >= 0.25) يؤكد احتشاءً حاداً رغم وجود LBBB أو منظم ضربات.",
+    explanation_ar: "ارتفاع ST متوافق >= 1 مم أو انخفاض متوافق في V1–V3 أو ارتفاع غير متوافق مفرط (|ST/S| >= 0.25) يؤكد احتشاءً حاداً رغم وجود LBBB أو Pacemaker.",
     inv_en: "Compare with prior ECG if immediately available without delaying reperfusion; stat Troponin and labs.",
     inv_ar: "قارن بتخطيط قديم إن توفر فوراً دون تأخير القسطرة مع سحب تروبونين.",
     ttt_en: "Activate Cath Lab immediately as a STEMI equivalent (Aspirin + P2Y12 + IV Heparin).",
@@ -707,7 +707,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
   }),
   TCA_TOXICITY: mk({
     title_en: "Tricyclic Antidepressant / Sodium-Channel Blocker Toxicity",
-    title_ar: "تسمم مضادات الاكتئاب ثلاثية الحلقات / حاصرات قنوات الصوديوم",
+    title_ar: "تسمم Tricyclic Antidepressants (TCA) / Sodium-Channel Blockers",
     explanation_en: "QRS widening (>=100 ms) with a tall terminal R wave in aVR (>=3 mm or R/S >0.7) and sinus tachycardia signals severe sodium-channel blockade with high seizure/VT risk.",
     explanation_ar: "اتساع QRS (>= 100 مللي ثانية) مع موجة R نهائية طويلة في aVR (>= 3 مم) وتسارع جيبي يدل على تسمم خطير بقنوات الصوديوم مع خطر تشنجات واضطرابات بطينية.",
     inv_en: "Serial ECGs every 10–15 min, VBG/ABG (pH), BMP, toxicology history, and continuous telemetry.",

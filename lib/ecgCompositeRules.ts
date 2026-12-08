@@ -105,7 +105,7 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
           "CRITICAL",
           "primary_override",
           "Pre-Excited Atrial Fibrillation (Irregular Rapid Wide-QRS + WPW)",
-          "رجفان أذيني مع تنبيه مبكر (تسارع غير منتظم عريض QRS مع WPW)",
+          "Atrial Fibrillation (AF) مع تنبيه مبكر (تسارع غير منتظم عريض QRS مع WPW)",
           {
             replaces: ["ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "WPW_PATTERN", "WPW_PREEXCITATION"],
             extraExpEn: `Triggered by AFib + WPW + rapid rate (${inp.hrBpm} bpm) + wide QRS${qrsSrc}.`,
@@ -120,7 +120,7 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
           "URGENT",
           "co_existing",
           "AFib + WPW History/Signal — Verify Irregular Wide-Complex Tachycardia",
-          "رجفان أذيني مع إشارة WPW — تحقق من وجود تسارع غير منتظم بمركب QRS عريض",
+          "Atrial Fibrillation (AF) مع إشارة WPW — تحقق من وجود تسارع غير منتظم بمركب QRS عريض",
           {
             extraExpEn:
               "Co-occurrence of AFib and WPW alone does not prove pre-excited AFib (patients with prior WPW may have ordinary narrow-QRS AFib). Confirm rapid irregular wide-complex QRS with delta waves manually before avoiding AV-nodal agents.",
@@ -141,7 +141,7 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
         "CRITICAL",
         "primary_override",
         `Suspected TCA / Sodium-Channel Blockade${qrsWideFromHdr ? " (Machine Header QRS)" : ""}`,
-        `اشتباه تسمم حاصرات قنوات الصوديوم / TCA${qrsWideFromHdr ? " (قراءة الجهاز للـ QRS)" : ""}`,
+        `اشتباه تسمم Sodium-Channel Blockers / TCA${qrsWideFromHdr ? " (قراءة الجهاز للـ QRS)" : ""}`,
         {
           extraExpEn: qrsWideFromHdr ? `QRS ${inp.qrsMs} ms${hdrTag(src, false)}.` : undefined,
           extraExpAr: qrsWideFromHdr ? `عرض QRS = ${inp.qrsMs} ms${hdrTag(src, true)}.` : undefined,
@@ -216,7 +216,7 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
         // "primary_override", so the old "primary" tier buried this one at the bottom.
         "primary_override",
         "Suspected Pre-Excited AFib / Wide-Complex Tachycardia (Rule Out VT / WPW)",
-        "اشتباه رجفان أذيني مع WPW أو تسارع بطيني عريض (استبعد VT / FBI)",
+        "اشتباه Atrial Fibrillation (AF) مع WPW أو تسارع بطيني عريض (استبعد VT / FBI)",
         {
           extraExpEn: `Extreme tachycardia (HR ~${Math.round(inp.hrBpm!)} bpm) with ${inp.qrsMs && inp.qrsMs >= 115 ? `wide/borderline QRS (${Math.round(inp.qrsMs)} ms)` : ""}${inp.prMs && inp.prMs < 110 ? ` short PR (${Math.round(inp.prMs)} ms)` : ""}. Discordant ST shifts during rapid wide tachycardia frequently mimic STEMI — evaluate rhythm first and AVOID AV-nodal blockers if irregular.`,
           extraExpAr: `تسارع شديد (~${Math.round(inp.hrBpm!)} نبضة/دقيقة) مع ${inp.qrsMs && inp.qrsMs >= 115 ? `QRS عريض/حدي (${Math.round(inp.qrsMs)} ms)` : ""}${inp.prMs && inp.prMs < 110 ? ` وPR قصير (${Math.round(inp.prMs)} ms)` : ""}. تغيرات ST الثانوية أثناء التسارع العريض تحاكي STEMI — قيّم النظم أولاً وتجنّب حاصرات عقدة AV إذا كان غير منتظم.`,
@@ -279,7 +279,7 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
       out.push({
         code: "UNCLASSIFIED_QT_ECTOPY",
         name_en: "Unclassified Long-QT / Ectopy Signal (Missing QT — Verify Manually)",
-        name_ar: "غير محدد: إشارة تطاول QT أو نبضات هاجرة (بدون قراءة QT — يلزم التحقق اليدوي)",
+        name_ar: "Unclassified Long QT / Ectopy Signal",
         urgency: "MODERATE",
         tier: "co_existing",
         explanation_en:

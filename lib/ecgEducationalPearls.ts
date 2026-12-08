@@ -82,7 +82,7 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
     title_en: "Myocardial Ischemia / NSTEMI, Wellens & De Winter",
     explanation_ar: "انخفاض أفقي أو هابط في قطعة ST (نقص تروية تحت الشغاف) أو انعكاس عميق متماثل/ثنائي الطور لموجة T في V2–V3 (نمط Wellens) يشير لتضيّق حرج في الشريان التاجي.",
     explanation_en: "Horizontal/downsloping ST depression (subendocardial ischemia) or deep symmetric/biphasic precordial T-wave inversions (Wellens) pointing to critical coronary stenosis.",
-    simple_ar: "انخفاض قطعة ST تحت الخط الأساسي أو انقلاب واضح لموجة T — يدل على نقص تروية أو تغيّر في إعادة الاستقطاب.",
+    simple_ar: "انخفاض قطعة ST تحت الخط الأساسي أو انقلاب واضح لموجة T — يدل على Ischemia أو تغيّر في إعادة الاستقطاب.",
     simple_en: "ST-segment depression below baseline or deep T-wave inversion suggesting myocardial ischemia or repolarization strain.",
     key_criteria_ar: [
       "نقص تروية تحت الشغاف: انخفاض ST أفقي/هابط ≥ 0.5 mm في اتجاهين متجاورين",
@@ -98,7 +98,7 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
 
   ATRIAL_FIBRILLATION: {
     code: "ATRIAL_FIBRILLATION",
-    title_ar: "رجفان أذيني (Atrial Fibrillation)",
+    title_ar: "Atrial Fibrillation (AF)",
     title_en: "Atrial Fibrillation (AFib)",
     explanation_ar: "نشاط كهربائي أذيني فوضوي يلغي الانقباض الأذيني المنتظم فتغيب موجات P وتظهر تموّجات عشوائية (f-waves) مع استجابة بطينية غير منتظمة إطلاقاً (Irregularly Irregular).",
     explanation_en: "Chaotic atrial electrical activity eliminating discrete P waves in favor of fibrillatory (f) waves with an irregularly irregular ventricular response.",
@@ -118,7 +118,7 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
 
   ATRIAL_FLUTTER: {
     code: "ATRIAL_FLUTTER",
-    title_ar: "رفرفة أذينية (Atrial Flutter)",
+    title_ar: "Atrial Flutter (AFL)",
     title_en: "Atrial Flutter (Sawtooth Pattern)",
     explanation_ar: "دائرة إعادة دخول كبيرة في الأذين الأيمن تولّد موجات منتظمة تشبه أسنان المنشار (Sawtooth F-waves) بمعدل ~300/دقيقة وتوصيل بطيني بنسبة 2:1 أو 3:1 أو متغير.",
     explanation_en: "Macro-reentrant atrial circuit generating regular sawtooth F-waves (~300 bpm) conducted with fixed (2:1, 3:1) or variable AV block.",
@@ -192,12 +192,12 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
     code: "VF_OR_POLYMORPHIC_VT",
     title_ar: "رجفان بطيني / تورساد دي بوانت (VF / Torsades de Pointes)",
     title_en: "Ventricular Fibrillation / Torsades de Pointes",
-    explanation_ar: "اضطراب بطيني فوضوي قاتل بدون مركبات QRS منتظمة (VF)، أو تسرع بطيني متعدد الأشكال يلتف محوره حول الخط الأساسي (Torsades) على خلفية تطاول QT.",
+    explanation_ar: "اضطراب بطيني فوضوي قاتل بدون مركبات QRS منتظمة (VF)، أو تسرع بطيني متعدد الأشكال يلتف محوره حول الخط الأساسي (Torsades) على خلفية Prolonged QTc (Long QT).",
     explanation_en: "Chaotic lethal ventricular activity without organized QRS (VF) or twisting-axis polymorphic VT (Torsades) associated with prolonged QT.",
     simple_ar: "موجات فوضوية غير منتظمة تماماً بدون ضربات واضحة (رجفان بطيني) أو موجات تتسع وتضيق بالتبادل حول الخط الأساسي (تورساد).",
     simple_en: "Completely chaotic undulating waves without clear beats (VF) or twisting spindle-shaped waves (Torsades).",
     key_criteria_ar: [
-      "Torsades de Pointes: تغير مغزلي في سعة ومحور الموجات مع تطاول QT",
+      "Torsades de Pointes: تغير مغزلي في سعة ومحور الموجات مع Prolonged QTc (Long QT)",
       "Fine / Coarse VF: تموّجات بطينية فوضوية بدون مركبات QRS",
     ],
     key_criteria_en: [
@@ -244,7 +244,7 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
 
   HIGH_GRADE_OR_2_TO_1_AV_BLOCK: {
     code: "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
-    title_ar: "إحصار أذيني بطيني — الدرجة الثانية والثالثة (Mobitz I/II & Complete HB)",
+    title_ar: "Atrioventricular Block (AV Block) — الدرجة الثانية والثالثة (Mobitz I/II & Complete HB)",
     title_en: "2nd-Degree (Mobitz I/II, 2:1) & 3rd-Degree Complete AV Block",
     explanation_ar: "فشل متقطع في وصول بعض الإشارات الأذينية للبطين (Mobitz I بتطاول تدريجي في PR، أو Mobitz II بـ PR ثابت)، أو انقطاع توصيل كامل (الدرجة الثالثة) مع انفصال تام بين الأذين والبطين.",
     explanation_en: "Intermittent AV conduction block (Mobitz I progressive PR prolongation; Mobitz II fixed PR) or complete AV dissociation (3rd-degree) with an independent escape rhythm.",
@@ -396,7 +396,7 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
 
   BRUGADA_TYPE_1: {
     code: "BRUGADA_TYPE_1",
-    title_ar: "نمط بروجادا من النوع الأول (Brugada Type 1)",
+    title_ar: "Brugada Pattern من النوع الأول (Brugada Type 1)",
     title_en: "Brugada Type 1 Pattern",
     explanation_ar: "ارتفاع مقوّس محدب (Coved-type STE ≥ 2 mm) في V1–V2 ينحدر مباشرةً إلى موجة T سالبة، يرتبط باضطراب قنوات الصوديوم.",
     explanation_en: "Coved-type ST-segment elevation ≥ 2 mm in right precordial leads V1–V2 descending into an inverted T wave.",
@@ -416,7 +416,7 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
     code: "HYPERKALEMIA",
     title_ar: "فرط البوتاسيوم (Hyperkalemia)",
     title_en: "Hyperkalemia ECG Progression",
-    explanation_ar: "يتدرج تأثير ارتفاع البوتاسيوم من موجات T عالية مدببة ضيقة القاعدة، ثم تسطح/اختفاء موجة P وتطاول PR، ثم اتساع QRS حتى نمط Sine-Wave.",
+    explanation_ar: "يتدرج تأثير Hyperkalemia من موجات T عالية مدببة ضيقة القاعدة، ثم تسطح/اختفاء موجة P وتطاول PR، ثم اتساع QRS حتى نمط Sine-Wave.",
     explanation_en: "Progressive ECG changes: tall narrow peaked T waves → flattened/absent P waves & PR lengthening → QRS widening → sine-wave.",
     simple_ar: "موجات T عالية ومدببة كالخيمة، ومع الشدة تتسطح موجة P ويتسع مركب QRS.",
     simple_en: "Tall, narrow, tented T waves; severe cases flatten P waves and widen the QRS.",
@@ -432,7 +432,7 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
 
   ACUTE_PERICARDITIS: {
     code: "ACUTE_PERICARDITIS",
-    title_ar: "التهاب التامور الحاد (Acute Pericarditis)",
+    title_ar: "Acute Pericarditis",
     title_en: "Acute Pericarditis",
     explanation_ar: "ارتفاع مقعّر منتشر في قطعة ST عبر عدة أقاليم تشريحية مع انخفاض قطعة PR (وارتفاع PR في aVR)، دون تغيرات مقابلة (No reciprocal STD).",
     explanation_en: "Diffuse concave ST elevation across multiple territories with PR depression (PR elevation in aVR) and no reciprocal ST depression.",
@@ -493,7 +493,7 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
     simple_ar: "اتساع ملحوظ في مركب QRS مع تسرع نبض وموجة R نهائية بارزة في aVR.",
     simple_en: "Widened QRS with sinus tachycardia and prominent terminal R wave in aVR.",
     key_criteria_ar: [
-      "اتساع QRS > 100 ms مع تسرع جيبي وتطاول QTc",
+      "اتساع QRS > 100 ms مع تسرع جيبي وـ Prolonged QTc (Long QT)",
       "موجة R نهائية في aVR ≥ 3 mm أو نسبة R/S في aVR > 0.7",
     ],
     key_criteria_en: [
@@ -503,7 +503,7 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
   },
   MOBITZ_TYPE_1_WENCKEBACH: {
     code: "MOBITZ_TYPE_1_WENCKEBACH",
-    title_ar: "إحصار أذيني بطيني من الدرجة الثانية — Mobitz I (Wenckebach)",
+    title_ar: "Atrioventricular Block (AV Block) من الدرجة الثانية — Mobitz I (Wenckebach)",
     title_en: "Second-Degree AV Block — Mobitz Type I (Wenckebach)",
     explanation_ar: "تطول مسافة PR تدريجياً من نبضة لأخرى حتى تسقط موجة QRS (موجة P بلا QRS)، ثم تعود المسافة قصيرة وتبدأ الدورة مجدداً (Grouped Beating).",
     explanation_en: "Progressive PR interval prolongation beat-to-beat until a non-conducted P wave drops its QRS, followed by a reset to a shorter PR (grouped beating).",
@@ -514,7 +514,7 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
   },
   MOBITZ_TYPE_2_AV_BLOCK: {
     code: "MOBITZ_TYPE_2_AV_BLOCK",
-    title_ar: "إحصار أذيني بطيني من الدرجة الثانية — Mobitz Type II",
+    title_ar: "Atrioventricular Block (AV Block) من الدرجة الثانية — Mobitz Type II",
     title_en: "Second-Degree AV Block — Mobitz Type II",
     explanation_ar: "ثبات مسافة PR في كل النبضات الموصّلة مع سقوط مفاجئ لموجة QRS (2:1 أو 3:2 أو 4:3)؛ يشير لإحصار تحت العقدة AV وخطورة التطور لإحصار كامل.",
     explanation_en: "Constant PR interval in all conducted beats with sudden intermittent dropped QRS complexes (e.g., 3:2, 4:3, 2:1); infranodal disease with high risk of progression to complete heart block.",
@@ -729,7 +729,7 @@ export function explainExtractedIntervals(m?: ExtractedMeasurementsInput | null)
         qtc >= 500
           ? "تطاول حرج في QTc (≥ 500 ms) — تأخر ملحوظ في إعادة الاستقطاب البطيني يرفع خطر Torsades de Pointes."
           : qtc >= 460
-            ? "تطاول متوسط في QTc — يُراجع مع الشوارد (K+, Mg2+, Ca2+) والأدوية المسببة لتطاول QT."
+            ? "تطاول متوسط في QTc — يُراجع مع الشوارد (K+, Mg2+, Ca2+) والأدوية المسببة لـ Prolonged QTc (Long QT)."
             : "فترة إعادة الاستقطاب المصححة (QTc) ضمن الحدود الطبيعية.",
       note_en:
         qtc >= 500
@@ -746,7 +746,7 @@ export function explainExtractedIntervals(m?: ExtractedMeasurementsInput | null)
       value: `${ax}°`,
       note_ar:
         ax < -30
-          ? "انحراف المحور لليسار (LAD) — يُرى في إحصار الحزمة الأمامية اليسرى (LAFB) أو تضخم البطين الأيسر أو الاحتشاء السفلي."
+          ? "انحراف المحور لليسار (LAD) — يُرى في إحصار الحزمة الأمامية اليسرى (LAFB) أو Left Ventricular Hypertrophy (LVH) أو الاحتشاء السفلي."
           : ax > 90
             ? "انحراف المحور لليمين (RAD) — يُرى في تضخم/إجهاد البطين الأيمن أو الانصمام الرئوي أو إحصار الحزمة الخلفية اليسرى."
             : "محور كهربائي طبيعي في المستوى الجبهي (−30° إلى +90°).",

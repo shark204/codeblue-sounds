@@ -564,7 +564,7 @@ function buildConditionalChecks(f: WizardFeatures, activePrimaryCodes: Set<strin
       flagKey: "asymptomatic_nocturnal",
       question_ar: "فحص فخ سريري: هل حدث التوقف أثناء النوم بدون أعراض في رياضي محترف (تمرين شاق يومياً)؟",
       question_en: "Pitfall Check: Did pauses occur asymptomatically during sleep in a competitive athlete?",
-      why_ar: "الإحصار العصبى الليلي الحميد لدى الرياضيين المحترفين قد يبدو كـ Complete Heart Block ولا يحتاج منظم ضربات.",
+      why_ar: "الإحصار العصبى الليلي الحميد لدى الرياضيين المحترفين قد يبدو كـ Complete Heart Block ولا يحتاج Pacemaker.",
       why_en: "Benign nocturnal vagal AV block in competitive athletes mimics CHB and does NOT need a pacemaker.",
       severity: "warning",
     });
@@ -666,7 +666,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       reason_ar:
         "حدوث الإحصار أو التوقف أثناء النوم بدون أعراض أو إغماء في رياضي محترف يعكس ارتفاع نشاط العصب الحائر وليس مرضاً عضوياً في التوصيل.",
       action_en: "Reassure; confirm normal conduction during wakefulness/exercise. Permanent pacemaker is NOT indicated.",
-      action_ar: "طمأنة المريض والتأكد من انتظام التوصيل أثناء اليقظة والمجهود؛ لا حاجة لتركيب منظم ضربات قلب.",
+      action_ar: "طمأنة المريض والتأكد من انتظام التوصيل أثناء اليقظة والمجهود؛ لا حاجة لتركيب Pacemaker.",
       demotesCodes: ["COMPLETE_HEART_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "HIGH_GRADE_AV_BLOCK"],
       referenceCaseId: "v2_case_2_2",
     });
@@ -682,7 +682,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       code: "BRUGADA_PATTERN_DRUG_INDUCED",
       urgency: "URGENT",
       title_en: "Acquired / Drug- or Fever-Induced Type 1 Brugada Pattern",
-      title_ar: "نمط بروجادا من النوع الأول مُحفَّز بالأدوية أو الكوكايين أو الحمى",
+      title_ar: "Brugada Pattern من النوع الأول مُحفَّز بالأدوية أو الكوكايين أو الحمى",
       reason_en:
         "Type 1 coved ST elevation in V1–V2 occurred with a reversible trigger (fever, cocaine, or sodium-channel blocker) rather than purely baseline congenital Brugada.",
       reason_ar:
@@ -797,7 +797,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       code: "PACEMAKER_DEMAND_INHIBITION",
       urgency: "NORMAL",
       title_en: "Normal Pacemaker Demand Inhibition (Not Malfunction)",
-      title_ar: "تثبيط طبيعي لمنظم ضربات القلب عند الطلب (وليس عطلاً)",
+      title_ar: "تثبيط طبيعي لـ Pacemaker Rhythm عند الطلب (وليس عطلاً)",
       reason_en:
         "Absence of pacing spikes when the patient's intrinsic heart rate exceeds the programmed lower rate limit represents normal demand sensing.",
       reason_ar:
@@ -1054,7 +1054,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     hasPixelStRaw && !aiCorroboratesIschemiaNow
       ? {
           en: "ST values from image estimate — verify ST segments manually before diagnosing ischemia.",
-          ar: "قيم ST تقديرية من الصورة — يرجى التحقق من قطعة ST يدوياً قبل تشخيص نقص التروية.",
+          ar: "قيم ST تقديرية من الصورة — يرجى التحقق من قطعة ST يدوياً قبل تشخيص Ischemia.",
         }
       : null;
 
@@ -1187,7 +1187,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
         postSuppressed.push({
           ...x,
           suppressedReasonEn: "Secondary ST-T repolarization change expected with LBBB / Paced Rhythm / WPW / RBBB (or superseded by STEMI) — not primary NSTEMI",
-          suppressedReasonAr: "تغيّرات ST-T ثانوية متوقّعة مع LBBB أو منظم ضربات القلب أو WPW أو RBBB (أو مغطّاة بـ STEMI) وليست NSTEMI أولي",
+          suppressedReasonAr: "تغيّرات ST-T ثانوية متوقّعة مع LBBB أو Pacemaker Rhythm أو WPW أو RBBB (أو مغطّاة بـ STEMI) وليست NSTEMI أولي",
         });
       }
       return false;
@@ -1248,7 +1248,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       urgency_label_en: URGENCY_LABELS.ABNORMAL.en,
       urgency_label_ar: URGENCY_LABELS.ABNORMAL.ar,
       name_en: "Insufficient ECG Data (ST/Intervals Not Measurable — Verify Manually)",
-      name_ar: "بيانات تخطيط غير كافية (تعذّر قياس شريحة ST — يلزم المراجعة اليدوية)",
+      name_ar: "Insufficient ECG Data, ST Segment and Intervals Not Measurable",
       explanation_en: "Per-lead ST segments could not be reliably measured from this image; cannot clear as Normal Sinus Rhythm without manual verification.",
       explanation_ar: "تعذّر قياس شريحة ST بدقة من هذه الصورة؛ لا يمكن اعتماد التخطيط كطبيعي بدون مراجعة يدوية.",
     }];
