@@ -374,11 +374,12 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       return;
     }
     let alive = true;
-    supabase
-      .from("subscriptions")
-      .select("status, expires_at")
-      .eq("user_id", user.id)
-      .maybeSingle()
+    // Supabase query builders are PromiseLike, so `.catch` does not exist on the chain.
+    // Wrapping in a real Promise keeps the same single query execution and the same
+    // swallowed errors as before.
+    Promise.resolve(
+      supabase.from("subscriptions").select("status, expires_at").eq("user_id", user.id).maybeSingle()
+    )
       .then(({ data }) => {
         if (!alive || !data) return;
         const valid =
