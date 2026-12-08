@@ -231,6 +231,12 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     const isPaed = effBand === "age_paed" || (effAge != null && effAge < 13);
     const isAdol = effBand === "age_adolescent" || (effAge != null && effAge >= 13 && effAge <= 17);
     const upperUsed = isPaed ? 460 : (effSex === "male" ? (isAdol ? 455 : 450) : 460);
+    // The HR the UI shows comes from the engine's effective_measurements, while the HR the QTc
+    // rules use comes from the qtcSource branch above. When they disagree the displayed QTc was
+    // computed from a different rate than the one on screen, so expose both and flag it.
+    const hrBpmDisplay = typeof eff.hr_bpm === "number" && Number.isFinite(eff.hr_bpm as number) ? (eff.hr_bpm as number) : null;
+    const hrBpmRule = qtcHrMs ?? rm.hr_bpm ?? null;
+    const hrSourceMismatch = hrBpmDisplay != null && hrBpmRule != null && Math.abs(hrBpmDisplay - hrBpmRule) > 1;
     return {
       cardMode: res.cardMode ?? cardMode,
       finalUrgency: res.finalUrgency,
@@ -241,11 +247,13 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
         wide_qrs_adjusted: Boolean((qtcQrsMs ?? rm.qrs_ms) != null && (qtcQrsMs ?? rm.qrs_ms)! >= 120 && rm.qt_ms != null),
         qt_ms_in: rm.qt_ms ?? null,
         hr_bpm_in: qtcHrMs ?? rm.hr_bpm ?? null,
+        hr_bpm_display: hrBpmDisplay,
+        hr_source_mismatch: hrSourceMismatch,
         qrs_ms_in: qtcQrsMs ?? rm.qrs_ms ?? null,
         source: qtcSource,
         ai_alert_suppressed: Boolean(aiHrMismatch || aiWideQrsSuppressed),
         ai_alert_suppressed_reason: aiSuppressedReason,
-        qt_hr_same_source: sameSourceQtHr,
+        qt_hr_same_source: sameSourceQtHr && !hrSourceMismatch,
         threshold_upper_ms: qtcSource === "ai_intervals" ? Math.max(upperUsed, 480) : upperUsed,
       },
       primaryFindings: res.primaryFindings.map((f) => ({
