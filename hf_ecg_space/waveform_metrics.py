@@ -364,7 +364,7 @@ def _grade_agrees_across_lead_subsets(leads_mm, fs, names, full_grade):
         return None
 
 
-def arrhythmia_quality(leads_mm, lead_peaks, fs, av_block, ectopy_pattern, n_beats):
+def arrhythmia_quality(leads_mm, lead_peaks, fs, av_block, ectopy_pattern, n_beats, strip=None):
     """Can the AV-block grade, the RR pause and the ectopy pattern be trusted, or must the rules abstain?
 
     Three independent verdicts, because the three feed different limbs of the rules:
@@ -389,6 +389,13 @@ def arrhythmia_quality(leads_mm, lead_peaks, fs, av_block, ectopy_pattern, n_bea
         "ectopy_abstain_reason": None,
     }
     names = [k for k in _LEAD_ORDER if k in leads_mm and np.asarray(leads_mm[k]).size > 0]
+    strip = strip or {}
+    if strip and not strip.get("strip_reliable"):
+        q["strip_rejected"] = strip.get("rows_consistent")
+        strip = {}
+    if strip.get("n_beats"):
+        q["n_beats"] = int(strip["n_beats"])
+        q["strip_used"] = True
     if not names or not fs or fs <= 0:
         q["av_abstain_reason"] = q["rr_pause_abstain_reason"] = q["ectopy_abstain_reason"] = "no_leads_digitised"
         return q
@@ -439,6 +446,9 @@ def arrhythmia_quality(leads_mm, lead_peaks, fs, av_block, ectopy_pattern, n_bea
         if med > 0 and 1.75 <= float(rr.max()) / med <= 2.25:
             inband += 1
     q["pause_leads"] = inband
+    if strip.get("pause_rows") is not None:
+        inband = int(strip["pause_rows"])
+        q["pause_rows"] = inband
     pause_reason = None
     if (q["n_beats"] or 0) < ARRHYTHMIA_MIN_BEATS:
         pause_reason = "too_few_beats"
@@ -456,7 +466,12 @@ def arrhythmia_quality(leads_mm, lead_peaks, fs, av_block, ectopy_pattern, n_bea
         agree = sum(1 for p in pats if p == ectopy_pattern)
         q["ectopy_leads_agree"] = agree
         split_ok = None
-        if rr_by_lead:
+        if strip.get("ectopy_rows_agree") is not None:
+            agree = int(strip["ectopy_rows_agree"])
+            q["ectopy_rows_agree"] = agree
+            split_ok = strip.get("ectopy_split_agrees")
+            q["ectopy_split_agrees"] = split_ok
+        elif rr_by_lead:
             best = max(rr_by_lead.values(), key=lambda v: v.size)
             mid = best.size // 2
             first = ectopy_from_rr([float(x) for x in best[:mid]])["pattern"] if mid >= 3 else None
@@ -474,11 +489,118 @@ def arrhythmia_quality(leads_mm, lead_peaks, fs, av_block, ectopy_pattern, n_bea
     return q
 
 
+def measure_rhythm_strip(rows, px_per_mm, speed_mm_s):
+    """Stitch the print's rows into full-width rhythm strips.
+
+    A 12-lead print draws its leads as rows of columns: one lead covers only one column of time, so a single
+    lead box carries two seconds of rhythm. A row, walked left to right, covers the whole print, and every R
+    peak in it is a real beat of the same heart, whatever lead the column happens to show. Peaks are detected
+    inside each column (so a column's own baseline cannot fool the detector at the seam) and then placed on
+    the strip's time axis, which is what turns 4-6 beats into the whole ten seconds.
+    """
+    if not rows or not px_per_mm or float(px_per_mm) <= 0 or not speed_mm_s or float(speed_mm_s) <= 0:
+        return {}
+    fs = float(px_per_mm) * float(speed_mm_s)
+    per_row = []
+    for row in rows:
+        # The time axis is the print's own x axis, not the sum of the box widths: the columns are separated by
+        # gaps, and adding widths instead of x positions would compress the strip and shorten every RR.
+        row_x0 = min(float(it[2]) for it in row) if row else 0.0
+        peaks = []
+        segments = []
+        sigs = []
+        rr_within: List[float] = []
+        for item in row:
+            lead, patch = item[0], item[1]
+            x_left = float(item[2]) if len(item) > 2 else row_x0
+            width = int(np.asarray(patch).shape[1]) if patch is not None and np.asarray(patch).ndim == 2 else 0
+            sig = trace_from_ink_patch(patch) if width else None
+            if sig is not None:
+                pk = detect_r_peaks(sig, fs)
+                t0 = (x_left - row_x0) / fs
+                peaks.extend([t0 + float(p) / fs for p in pk])
+                segments.append([str(lead), int(pk.size), round(t0, 2)])
+                # Intervals are measured INSIDE a column only. The print leaves a gap of blank paper between
+                # its columns, so the time between the last beat of one column and the first of the next is
+                # not an RR interval: counting it manufactures a pause and inflates the RR variability.
+                if pk.size >= 2:
+                    rr_col = np.diff(np.asarray(pk, dtype=np.float64)) / fs
+                    rr_col = rr_col[(rr_col > 0.25) & (rr_col < 2.5)]
+                    rr_within.extend([float(v) for v in rr_col])
+                sigs.append(np.asarray(sig, dtype=np.float64) / float(px_per_mm))
+        offset = max((seg[2] for seg in segments), default=0.0)
+        peaks.sort()
+        rr = np.asarray(rr_within, dtype=np.float64) if rr_within else np.asarray([])
+        per_row.append({
+            "leads": [str(it[0]) for it in row],
+            "n_beats": len(peaks),
+            "rr": [float(v) for v in rr],
+            "intervals_within_columns": int(rr.size),
+            "segments": segments,
+            "duration_s": round(offset + float(np.asarray(row[-1][1]).shape[1]) / fs, 2) if row else 0.0,
+            "signal": np.concatenate(sigs) if sigs else None,
+        })
+    if not per_row:
+        return {}
+    # Each column covers the same span of time, so the same heart must show about the same number of beats in
+    # each. A column that finds twice as many as its neighbours is reading T waves as R peaks on that lead, and
+    # the RR series built from it is noise.
+    for r in per_row:
+        counts = [int(seg[1]) for seg in r["segments"]]
+        med_c = float(np.median(counts)) if counts else 0.0
+        r["column_beats"] = counts
+        r["columns_consistent"] = bool(counts) and med_c >= 1 and max(counts) <= 1.6 * med_c and min(counts) >= 0.5 * med_c
+    consistent = [r for r in per_row if r.get("columns_consistent")]
+    # Prefer a row whose columns agree with each other; among those, the one with the most intervals.
+    best = max(consistent or per_row, key=lambda r: len(r["rr"]))
+    rr = np.asarray(best["rr"], dtype=np.float64)
+    out = {
+        "rows": len(per_row),
+        "lead_rows": [r["leads"] for r in per_row],
+        "beats_per_row": [r["n_beats"] for r in per_row],
+        "beats_per_column": [r["segments"] for r in per_row],
+        "duration_s": best.get("duration_s"),
+        "n_beats": int(best["n_beats"]),
+        "rows_consistent": len(consistent),
+        "column_beats": best.get("column_beats"),
+        "strip_reliable": bool(len(consistent) >= 2 and int(best["n_beats"]) >= ARRHYTHMIA_MIN_BEATS),
+    }
+    if rr.size < 3:
+        out["note"] = "too few intervals across the strip"
+        return out
+    med = float(np.median(rr))
+    out["rr_series"] = [round(float(v), 3) for v in rr]
+    out["rr_cv"] = round(float(rr.std() / rr.mean()), 3) if rr.mean() > 0 else None
+    out["max_rr_ratio"] = round(float(rr.max() / med), 3) if med > 0 else None
+    # A pause has to show up in the rows that did not produce it: all three rows cover the same ten seconds.
+    out["pause_rows"] = sum(
+        1 for r in per_row
+        if r["rr"] and float(np.median(r["rr"])) > 0
+        and 1.75 <= max(r["rr"]) / float(np.median(r["rr"])) <= 2.25
+    )
+    ect = ectopy_from_rr([float(v) for v in rr])
+    out["ectopy_pattern"] = ect["pattern"]
+    out["premature_fraction"] = ect["premature_fraction"]
+    out["ectopy_rows_agree"] = sum(
+        1 for r in per_row
+        if r["rr"] and ectopy_from_rr([float(v) for v in r["rr"]])["pattern"] == ect["pattern"]
+    )
+    mid = rr.size // 2
+    first = ectopy_from_rr([float(v) for v in rr[:mid]])["pattern"] if mid >= 3 else None
+    second = ectopy_from_rr([float(v) for v in rr[mid:]])["pattern"] if rr.size - mid >= 3 else None
+    out["ectopy_split_agrees"] = bool(ect["pattern"] and first == ect["pattern"] and second == ect["pattern"])
+    for r in per_row:
+        r.pop("signal", None)
+        r.pop("rr", None)
+    return out
+
+
 def measure_leads_from_ink(
     lead_patches: Dict[str, np.ndarray],
     px_per_mm: float,
     speed_mm_s: float,
     qrs_ms: Optional[float] = None,
+    strip: Optional[Dict[str, object]] = None,
 ) -> Dict[str, object]:
     """Ink patches -> per-lead traces -> the full measurement block.
 
@@ -540,9 +662,19 @@ def measure_leads_from_ink(
             }
     except Exception as _ave:  # pragma: no cover - deployment guard
         logging.getLogger(__name__).warning(f"AV block measurement skipped: {_ave}")
+    # The full-width rhythm strip, when the caller could build one, is the rhythm source: it covers the whole
+    # print instead of one column. The single-window values stay next to it so the difference is visible.
+    if strip:
+        out["rhythm_strip"] = strip
+        out["single_window"] = {k: out.get(k) for k in
+                                ("n_beats", "rr_cv", "max_rr_ratio", "ectopy_pattern", "premature_fraction")}
+        for k in ("n_beats", "rr_cv", "max_rr_ratio", "ectopy_pattern", "premature_fraction"):
+            if strip.get(k) is not None:
+                out[k] = strip[k]
     # Can the rules trust the two beat-relationship findings from this strip? Same shape as st_quality.
     out["arrhythmia_quality"] = arrhythmia_quality(
-        leads_mm, lead_peaks, fs, out.get("av_block"), out.get("ectopy_pattern"), out.get("n_beats")
+        leads_mm, lead_peaks, fs, out.get("av_block"), out.get("ectopy_pattern"), out.get("n_beats"),
+        strip=strip,
     )
     out["rhythm_lead"] = best_lead
     out["px_per_mm"] = round(float(px_per_mm), 3)

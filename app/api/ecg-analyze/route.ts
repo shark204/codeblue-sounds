@@ -293,7 +293,11 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     v1_r_to_s_ratio: wfNum(wfRaw.v1_r_to_s_ratio),
     tall_r_v1_v2: (wfNum(wfR.V1) ?? 0) >= 7 || (wfNum(wfR.V2) ?? 0) >= 7 || undefined,
     rr_cv: wfNum(wfRaw.rr_cv),
-    max_rr_ratio: wfPauseAllowed ? wfNum(wfRaw.max_rr_ratio) : null,
+    // A pause on its own is not a blocked beat: on these prints the longest RR is a 1.75-2.25x outlier as
+    // often as it is a dropped QRS. The RR limb therefore needs the pause to reproduce across the rows AND a
+    // measurable P-to-QRS relationship to explain it, which is what av_reliable means. Without both, a printed
+    // second-degree block would be an alarming claim resting on one long interval.
+    max_rr_ratio: wfPauseAllowed && wfAvAllowed ? wfNum(wfRaw.max_rr_ratio) : null,
     n_beats: wfNum(wfRaw.n_beats),
     ectopy_pattern: wfEctopyAllowed
       ? ((wfRaw.ectopy_pattern as "bigeminy" | "trigeminy" | "frequent" | null | undefined) ?? null)

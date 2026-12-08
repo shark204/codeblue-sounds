@@ -78,11 +78,12 @@ def fastapi_app():
     from fastapi.middleware.cors import CORSMiddleware
 
     try:
-        from waveform_metrics import measure_leads_from_ink
+        from waveform_metrics import measure_leads_from_ink, measure_rhythm_strip
 
         _WF_AVAILABLE = True
     except Exception as _wfe:  # pragma: no cover - deployment guard
         _WF_AVAILABLE = False
+        measure_rhythm_strip = None  # type: ignore
         logging.getLogger("codeblue-densenet-v2").warning(f"waveform_metrics unavailable: {_wfe}")
 
     try:
@@ -1192,7 +1193,31 @@ def fastapi_app():
             if not patches:
                 return {}
             ppm_med = float(np.median(ppms)) if ppms else 10.0
-            out = measure_leads_from_ink(patches, ppm_med, float(speed_mm_s or 25.0), qrs_ms)
+            # The print lays its leads out as rows of columns, so one lead box holds about two seconds of
+            # rhythm. Group the boxes into rows and hand each row to the strip measurer, which detects the
+            # beats inside each column and places them on one time axis for the whole width.
+            row_groups: List[Dict[str, object]] = []
+            for lead, box in ocr_anchors.items():
+                if str(lead) not in patches:
+                    continue
+                bx = [int(v) for v in box]
+                row_groups.append({"yc": (bx[1] + bx[3]) / 2.0, "x1": bx[0], "lead": str(lead), "patch": patches[str(lead)]})
+            rows_by_y: Dict[float, List[Dict[str, object]]] = {}
+            for item in sorted(row_groups, key=lambda it: it["yc"]):
+                key = None
+                for k in rows_by_y:
+                    if abs(float(k) - float(item["yc"])) <= 100.0:
+                        key = k
+                        break
+                if key is None:
+                    key = float(item["yc"])
+                rows_by_y.setdefault(key, []).append(item)
+            strip_rows = [
+                [(it["lead"], it["patch"], it["x1"]) for it in sorted(v, key=lambda it: it["x1"])]
+                for _, v in sorted(rows_by_y.items(), key=lambda kv: kv[0])
+            ]
+            strip = measure_rhythm_strip(strip_rows, ppm_med, float(speed_mm_s or 25.0)) if strip_rows else {}
+            out = measure_leads_from_ink(patches, ppm_med, float(speed_mm_s or 25.0), qrs_ms, strip=strip or None)
             if out:
                 out["source"] = "pixel_waveform"
             # Quality of the trace-derived ST path, per record. Three checks, none of them a tuned number:
