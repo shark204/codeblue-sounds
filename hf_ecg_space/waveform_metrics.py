@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Sequence
 
+import logging
+
 import numpy as np
 
 DEFAULT_QRS_MS = 90.0
@@ -302,6 +304,38 @@ def measure_leads_from_ink(
             best_lead = str(name)
     if not leads_mm or best_lead is None:
         return {}
+    # AV conduction: P waves, PR interval, P:QRS ratio and AV dissociation, measured across every lead
+    # that was digitised. Second- and third-degree block are decided by the P-to-QRS relationship, which
+    # the printed PR cannot separate. Guarded, so a detector failure never costs the other measurements.
+    try:
+        from av_block_detector import analyze_av_multilead, grade_av_block
+
+        names = [str(k) for k in leads_mm.keys()]
+        n_common = min(int(np.asarray(leads_mm[k]).size) for k in names)
+        if len(names) >= 2 and n_common >= int(0.5 * fs):
+            sig_mv = np.stack([np.asarray(leads_mm[k], dtype=np.float64)[:n_common] * 0.1 for k in names], axis=1)
+            av = grade_av_block(analyze_av_multilead(sig_mv, fs, names))
+            out["av_block"] = {
+                "measurable": bool(av.get("measurable")),
+                "p_present": av.get("p_present"),
+                "p_rate_bpm": av.get("p_rate_bpm"),
+                "qrs_rate_bpm": av.get("qrs_rate_bpm"),
+                "p_qrs_ratio": av.get("p_qrs_ratio"),
+                "pr_median_ms": av.get("pr_median_ms"),
+                "pr_sd_ms": av.get("pr_sd_ms"),
+                "pp_s": av.get("pp_s"),
+                "train_f1": av.get("train_f1"),
+                "phase_spread": av.get("phase_spread"),
+                "av_dissociation": av.get("av_dissociation"),
+                "grade": av.get("grade"),
+                "confidence": av.get("confidence"),
+                "note": av.get("note"),
+                "rate_lead": av.get("rate_lead"),
+                "pr_lead": av.get("pr_lead"),
+                "n_leads_usable": av.get("n_leads_usable"),
+            }
+    except Exception as _ave:  # pragma: no cover - deployment guard
+        logging.getLogger(__name__).warning(f"AV block measurement skipped: {_ave}")
     out = measure_waveform(leads_mm, lead_peaks[best_lead], fs, qrs_ms, lead_peaks=lead_peaks)
     out["rhythm_lead"] = best_lead
     out["px_per_mm"] = round(float(px_per_mm), 3)

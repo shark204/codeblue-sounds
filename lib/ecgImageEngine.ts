@@ -3,6 +3,7 @@
 import rawRefIndex from "@/ecg_engine/ecg_reference_index.json";
 import { ECGInput, ECGInterpretationResult, ECGQuality, interpretECG } from "@/lib/ecgRules";
 import { measureWaveform, stLeadLists, type LeadTrace, type WaveformMetrics } from "@/lib/ecgWaveformMetrics";
+import { analyzeAvMultilead, gradeAvBlock, type AvBlockMetrics } from "@/lib/ecgAvBlock";
 import * as S from "@/lib/ecgSignal";
 
 interface RefSig {
@@ -63,6 +64,25 @@ export interface ExtractedMorphology {
   n_beats: number;
   ectopy_pattern: "bigeminy" | "trigeminy" | "frequent" | null;
   premature_beats_wide: boolean | null;
+  /** AV conduction measured from the leads: P rate, P:QRS ratio, PR interval and AV dissociation. */
+  av_block: {
+    measurable: boolean;
+    p_rate_bpm: number | null;
+    qrs_rate_bpm: number | null;
+    p_qrs_ratio: number | null;
+    pr_median_ms: number | null;
+    pr_sd_ms: number | null;
+    pp_s: number | null;
+    train_f1: number | null;
+    phase_spread: number | null;
+    av_dissociation: boolean | null;
+    grade: "1AVB" | "2AVB" | "3AVB" | null;
+    confidence: number;
+    note: string;
+    rate_lead: string | null;
+    pr_lead: string | null;
+    n_leads_usable: number;
+  } | null;
 }
 
 export interface LocalECGAnalysisResult {
@@ -761,6 +781,19 @@ export async function analyzeEcgImageLocally(dataUrl: string, opts: AnalyzeOptio
   // the premature-beat pattern. Measured here rather than inside the rules so the browser and the server
   // report the same numbers (hf_ecg_space/waveform_metrics.py is the server mirror).
   const wf: WaveformMetrics = measureWaveform(leadSegs, { peaks, fs, qrsMs: plaus.qrsMs }, plaus.qrsMs);
+  // AV conduction from the same lead traces: P waves, the PR interval, the P:QRS ratio and AV
+  // dissociation. Second- and third-degree block are decided by that relationship, never by the printed
+  // PR (a second-degree record on the scorecard measured PR 210 ms while a first-degree record measured
+  // 230 ms). Traces are in millimetres; the detector works in millivolts.
+  let av: AvBlockMetrics | null = null;
+  if (leadSegs.length >= 2) {
+    const nCommon = Math.min(...leadSegs.map((l) => l.sigMm.length));
+    if (nCommon >= Math.round(0.5 * fs)) {
+      const matrix: number[][] = [];
+      for (let i = 0; i < nCommon; i++) matrix.push(leadSegs.map((l) => (l.sigMm[i] ?? 0) * 0.1));
+      av = gradeAvBlock(analyzeAvMultilead(matrix, fs, leadSegs.map((l) => l.lead)));
+    }
+  }
   const stJ60 = wf.stJ60Mm;
   const stJ60ForRules: Record<string, number> = {};
   for (const [lead, v] of Object.entries(stJ60)) if (Math.abs(v) >= 0.5) stJ60ForRules[lead] = v;
@@ -813,6 +846,10 @@ export async function analyzeEcgImageLocally(dataUrl: string, opts: AnalyzeOptio
     n_beats: wf.nBeats,
     ectopy_pattern: wf.ectopyPattern,
     premature_beats_wide: wf.prematureBeatsWide ?? undefined,
+    p_qrs_ratio: av?.pQrsRatio ?? undefined,
+    atrial_rate_bpm: av?.pRateBpm ?? undefined,
+    av_dissociation: av?.avDissociation === true ? true : undefined,
+    nonconducted_p_waves: (av?.pQrsRatio ?? 0) >= 1.25 ? true : undefined,
     t_wave_inversion_leads: twiLeads.length ? twiLeads : undefined,
     peaked_t_waves: peakedT || undefined,
     max_t_wave_amplitude_mm: maxT,
@@ -894,6 +931,26 @@ export async function analyzeEcgImageLocally(dataUrl: string, opts: AnalyzeOptio
       n_beats: wf.nBeats,
       ectopy_pattern: wf.ectopyPattern,
       premature_beats_wide: wf.prematureBeatsWide,
+      av_block: av
+        ? {
+            measurable: av.measurable,
+            p_rate_bpm: av.pRateBpm,
+            qrs_rate_bpm: av.qrsRateBpm,
+            p_qrs_ratio: av.pQrsRatio,
+            pr_median_ms: av.prMedianMs,
+            pr_sd_ms: av.prSdMs,
+            pp_s: av.ppS,
+            train_f1: av.trainF1,
+            phase_spread: av.phaseSpread,
+            av_dissociation: av.avDissociation,
+            grade: av.grade,
+            confidence: av.confidence,
+            note: av.note,
+            rate_lead: av.rateLead ?? null,
+            pr_lead: av.prLead ?? null,
+            n_leads_usable: av.nLeadsUsable ?? 0,
+          }
+        : null,
     },
     interpretation,
     quality,

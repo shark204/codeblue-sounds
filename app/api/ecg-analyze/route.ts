@@ -192,6 +192,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   const wfR = (wfRaw.r_mm && typeof wfRaw.r_mm === "object" ? wfRaw.r_mm : {}) as Record<string, number>;
   const wfS = (wfRaw.s_mm && typeof wfRaw.s_mm === "object" ? wfRaw.s_mm : {}) as Record<string, number>;
   const hasWaveform = Object.keys(wfSt).length > 0 || wfNum(wfRaw.rr_cv) != null;
+  const wfAv = (wfRaw.av_block && typeof wfRaw.av_block === "object" ? wfRaw.av_block : {}) as Record<string, unknown>;
+  const wfAvNum = (k: string): number | null => wfNum(wfAv[k]);
   // One signed map, and the two lead lists derived from its sign. Listing every key as an elevation is
   // what turns ST depression into an infarct.
   const stSigned: Record<string, number> = { ...stMap, ...wfSt };
@@ -281,6 +283,12 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     max_rr_ratio: wfNum(wfRaw.max_rr_ratio),
     n_beats: wfNum(wfRaw.n_beats),
     ectopy_pattern: (wfRaw.ectopy_pattern as "bigeminy" | "trigeminy" | "frequent" | null | undefined) ?? null,
+    // AV conduction measured from the digitised leads: the P:QRS ratio and AV dissociation are what the
+    // second- and third-degree rules read. The printed PR cannot separate the grades.
+    p_qrs_ratio: wfAvNum("p_qrs_ratio"),
+    atrial_rate_bpm: wfAvNum("p_rate_bpm"),
+    av_dissociation: wfAv.av_dissociation === true,
+    nonconducted_p_waves: (wfAvNum("p_qrs_ratio") ?? 0) >= 1.25,
     premature_beats_wide: typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
     measurement_provenance: {
       hr_bpm: pickProv("hr_bpm"),

@@ -44,6 +44,13 @@ try:
 except Exception:  # older Modal SDK: ship the file with add_local_file instead
     pass
 
+# The AV-block detector is a second pure-numpy module, imported by waveform_metrics when it measures the
+# digitised leads. Same rule: it has to travel with the app.
+try:
+    image = image.add_local_python_source("av_block_detector")
+except Exception:  # older Modal SDK: ship the file with add_local_file instead
+    pass
+
 
 @app.function(
     image=image,
