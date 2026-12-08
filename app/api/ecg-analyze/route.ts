@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin, verifyBearerUser } from "@/lib/supabaseAdmin";
 import { INITIAL_WIZARD_FEATURES, type WizardFeatures, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import type { CardMode } from "@/lib/ecgScopedCards";
-import type { MeasurementProvenanceMap } from "@/lib/ecgMeasurementUncertainty";
+import { makeProvenanced, PIXEL_ESTIMATOR_P95, type MeasurementProvenanceMap } from "@/lib/ecgMeasurementUncertainty";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -144,9 +144,14 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     const vAi = aiIv[k];
     return typeof vAi === "number" && Number.isFinite(vAi) ? vAi : null;
   };
-  const pickProv = (k: string): { source: "device_ocr" | "pixel_estimate" } | undefined => {
-    if (typeof ocr[k] === "number" && Number.isFinite(ocr[k] as number)) return { source: "device_ocr" };
-    if (pickNum(k) !== null) return { source: "pixel_estimate" };
+  type ProvKey = keyof typeof PIXEL_ESTIMATOR_P95;
+  const pickProv = (k: ProvKey, overrideVal?: number | null) => {
+    const vOcr = ocr[k];
+    if (typeof vOcr === "number" && Number.isFinite(vOcr) && (overrideVal === undefined || overrideVal === vOcr)) {
+      return makeProvenanced(vOcr, "device_ocr", k);
+    }
+    const val = overrideVal !== undefined ? overrideVal : pickNum(k);
+    if (typeof val === "number" && Number.isFinite(val)) return makeProvenanced(val, "pixel_estimate", k);
     return undefined;
   };
 
@@ -208,16 +213,13 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     axis_deg: pickNum("axis_deg"),
     st_measurable: typeof modalData.st_measurable === "boolean" ? modalData.st_measurable : undefined,
     ...(hasStModel ? { st_elevation_mm: stMap, st_elevation_leads: Object.keys(stMap), st_depression_leads: stDep, t_wave_inversion_leads: twi, st_provenance: "ai_model" as const } : {}),
-    // Type-only: this map has only ever carried `.source` (the engines read nothing else from
-    // it — ecgHybridEngine evaluateRuleWithProvenance / measurementSource, ecgFusionEngine).
-    // Filling value/error_ms here would switch on the uncertainty gate and change results.
     measurement_provenance: {
       hr_bpm: pickProv("hr_bpm"),
       pr_ms: pickProv("pr_ms"),
       qrs_ms: pickProv("qrs_ms"),
-      qt_ms: safeQtMs !== null ? pickProv("qt_ms") : undefined,
+      qt_ms: safeQtMs !== null ? pickProv("qt_ms", safeQtMs) : undefined,
       axis_deg: pickProv("axis_deg"),
-    } as unknown as Partial<MeasurementProvenanceMap>,
+    } satisfies Partial<MeasurementProvenanceMap>,
     ai_predictions: aiList,
     lead_reversal_alert: Boolean(modalData.lead_reversal_alert),
     lead_reversal_prob: typeof modalData.lead_reversal_prob === "number" ? modalData.lead_reversal_prob : 0,
@@ -232,6 +234,7 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     return {
       cardMode: res.cardMode ?? cardMode,
       finalUrgency: res.finalUrgency,
+      measurement_provenance: features.measurement_provenance,
       rules_qtc: {
         primary_ms: rm.qtc_primary_ms ?? null,
         formula: rm.qtc_primary_formula ?? null,
@@ -511,6 +514,7 @@ export async function POST(req: NextRequest) {
     const serverHybrid = buildServerHybridDiagnosis(data, cardsParsed, cardMode);
     if (serverHybrid) {
       data.hybrid_diagnosis = serverHybrid;
+      data.measurement_provenance = serverHybrid.measurement_provenance;
       const stUninterpCodes = new Set(["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN", "RBBB", "DEXTROCARDIA_LEAD_REVERSAL"]);
       const stUninterpHit = serverHybrid.primaryFindings?.find((f) => stUninterpCodes.has(f.code));
       if (stUninterpHit) {
