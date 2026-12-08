@@ -213,10 +213,68 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   const stLists = stLeadLists(stSigned);
   const stDep = Array.isArray(modalData.st_depression_leads) ? (modalData.st_depression_leads as string[]) : [];
   const twi = Array.isArray(modalData.t_wave_inversion_leads) ? (modalData.t_wave_inversion_leads as string[]) : [];
-  const hasStModel = Boolean(modalData.st_measurable) && (Object.keys(stMap).length > 0 || stDep.length > 0 || twi.length > 0);
+  // --- V2_ONNX_MERGE ---
+  const v2 = modalData.v2_onnx && typeof modalData.v2_onnx === "object"
+    ? (modalData.v2_onnx as {
+        probs_v2?: Record<string, number>;
+        fired_v2?: string[];
+        st_j60_mm?: Record<string, number>;
+        t_amp_mv?: Record<string, number>;
+      })
+    : null;
+
+  if (v2?.st_j60_mm && modalData.st_measurable !== false && Object.keys(stMap).length === 0 && stDep.length === 0) {
+    for (const [ld, val] of Object.entries(v2.st_j60_mm)) {
+      if (typeof val !== "number" || !Number.isFinite(val)) continue;
+      const steFloor = (ld === "V2" || ld === "V3") ? 2.0 : 1.0;
+      if (ld !== "aVR" && val >= steFloor) stMap[ld] = Number(val.toFixed(2));
+      if (ld !== "aVR" && val <= -0.8) stDep.push(ld);
+    }
+  }
+  if (v2?.t_amp_mv && modalData.st_measurable !== false && twi.length === 0) {
+    for (const [ld, val] of Object.entries(v2.t_amp_mv)) {
+      if (typeof val !== "number" || !Number.isFinite(val)) continue;
+      if (ld !== "aVR" && ld !== "V1" && ld !== "III" && val <= -0.15) twi.push(ld);
+    }
+  }
+  const hasStModel = (modalData.st_measurable !== false) && (Object.keys(stMap).length > 0 || stDep.length > 0 || twi.length > 0);
   const aiList = Array.isArray(modalData.ai_diagnoses)
     ? (modalData.ai_diagnoses as { label: string; code: string | null; prob: number; uncertainty?: number }[])
     : [];
+
+  if (v2?.probs_v2 && Array.isArray(v2.fired_v2)) {
+    const firedSet = new Set(v2.fired_v2);
+    const p2 = v2.probs_v2;
+    const V2_HEAD_MAP: Record<string, { code: string; label: string }> = {
+      y_LVH: { code: "LVH", label: "Left Ventricular Hypertrophy (LVH)" },
+      y_RVH: { code: "RVH", label: "Right Ventricular Hypertrophy (RVH)" },
+      y_PVC: { code: "VENTRICULAR_ECTOPY", label: "Premature Ventricular Contractions (PVCs)" },
+      y_PAC: { code: "ATRIAL_ECTOPY", label: "Premature Atrial Contractions (PACs)" },
+      y_BIGU: { code: "PVC_BIGEMINY", label: "Ventricular Bigeminy (Alternating PVCs)" },
+      y_CRBBB: { code: "RBBB", label: "Right Bundle Branch Block (RBBB)" },
+      y_IRBBB: { code: "RBBB", label: "Incomplete Right Bundle Branch Block (IRBBB)" },
+      y_CLBBB: { code: "LBBB", label: "Left Bundle Branch Block (LBBB)" },
+      y_ILBBB: { code: "LBBB", label: "Incomplete Left Bundle Branch Block (ILBBB)" },
+      y_LAFB: { code: "LAFB", label: "Left Anterior Fascicular Block (LAFB)" },
+      y_LPFB: { code: "LPFB", label: "Left Posterior Fascicular Block (LPFB)" },
+      y_PACE: { code: "PACEMAKER_RHYTHM", label: "Pacemaker Rhythm" },
+      y_WPW: { code: "WPW_PATTERN", label: "WPW Pre-excitation" },
+      y_AFIB: { code: "ATRIAL_FIBRILLATION", label: "Atrial Fibrillation" },
+      y_AFLT: { code: "ATRIAL_FLUTTER", label: "Atrial Flutter" },
+    };
+    for (const [head, info] of Object.entries(V2_HEAD_MAP)) {
+      if (!firedSet.has(head)) continue;
+      if (head === "y_BIGU" && (p2.y_PVC ?? 0) < 0.30) continue; // حارس BIGU
+      if (head === "y_LPFB" && firedSet.has("y_RVH")) continue;  // حارس LPFB
+      const prob = Number((p2[head] ?? 0).toFixed(4));
+      const existing = aiList.find((d) => d.code === info.code);
+      if (existing) {
+        if (prob > existing.prob) existing.prob = prob;
+      } else {
+        aiList.push({ label: info.label, code: info.code, prob, uncertainty: 0.08 });
+      }
+    }
+  }
 
   const demo = (modalData.demographics || {}) as { age?: number | null; age_band?: WizardFeatures["age_band"]; sex?: "male" | "female" | "unknown" | null };
   const effAge = cards.age ?? demo.age ?? null;
