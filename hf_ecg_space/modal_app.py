@@ -62,7 +62,7 @@ image = image.add_local_python_source("onnx_v2_engine")
 @app.function(
     image=image,
     cpu=4.0,
-    memory=4096,
+    memory=8192,
     timeout=90,
     scaledown_window=120,
     volumes={"/vol": vol},
@@ -108,6 +108,25 @@ def fastapi_app():
     except Exception as _e:
         logger.warning(f"V2 ONNX engine unavailable: {_e}")
         V2_ENGINE = None
+    def _run_v2_safe(_im):
+        if V2_ENGINE is None or _im is None: return None
+        try:
+            return V2_ENGINE.predict_image(_im, _im[int(_im.shape[0]*0.72):, :])
+        except Exception as _ve:
+            logger.warning(f'V2_ENGINE inference error: {_ve}')
+            return {'error': str(_ve)}
+
+    from fastapi.encoders import ENCODERS_BY_TYPE
+    def _enc_np_arr(v):
+        if np.issubdtype(v.dtype, np.floating):
+            return np.where(np.isfinite(v), v, None).tolist()
+        return v.tolist()
+    ENCODERS_BY_TYPE[np.ndarray] = _enc_np_arr
+    for _ft in (np.floating, np.float16, np.float32, np.float64):
+        ENCODERS_BY_TYPE[_ft] = lambda v: float(v) if np.isfinite(v) else None
+    for _it in (np.integer, np.int8, np.int16, np.int32, np.int64, np.uint8, np.uint16):
+        ENCODERS_BY_TYPE[_it] = int
+    ENCODERS_BY_TYPE[np.bool_] = bool
 
     api = FastAPI(title="Code Blue ECG DenseNet121 v2 API", version="7.0.0")
     api.add_middleware(
@@ -2482,7 +2501,7 @@ def fastapi_app():
             "t_wave_inversion_leads": t_wave_inversion_leads if t_wave_inversion_leads else [],
             "st_lead_confidence": st_lead_confidence if st_lead_confidence else None,
             "st_measurable": bool(st_measurable),
-            "v2_onnx": (V2_ENGINE.predict_image(img_bgr, img_bgr[int(img_bgr.shape[0]*0.72):, :]) if V2_ENGINE is not None else None),
+            "v2_onnx": _run_v2_safe(img_bgr),
             "waveform": waveform_metrics if waveform_metrics else None,
         }
 
