@@ -39,8 +39,6 @@ interface Props {
   leadReversalProb?: number;
   /** Server-side QTc provenance: "ai_intervals" means the header had no printed QT/HR. */
   qtcSource?: "printed_header" | "ai_intervals" | "manual" | null;
-  aiQtcSuppressed?: boolean;
-  aiQtcSuppressedReason?: string | null;
 }
 
 export function EcgResultsPanel({
@@ -57,8 +55,6 @@ export function EcgResultsPanel({
   leadReversalAlert = false,
   leadReversalProb = 0,
   qtcSource = null,
-  aiQtcSuppressed = false,
-  aiQtcSuppressedReason = null,
 }: Props) {
   const [exportingSlide, setExportingSlide] = useState(false);
   // Expandable inline Inv/TTT drawer for each Co-Existing Confirmed Diagnosis inside the main panel
@@ -621,10 +617,11 @@ export function EcgResultsPanel({
             </div>
           ))}
         </div>
-        {qtcSource === "ai_intervals" && (
+        {qtcSource === "ai_intervals" && measurementSource !== "manual" && (
           <p className="text-[11px] px-2 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-400/30 text-cyan-200 font-semibold">
-            ℹ️ QTc from AI estimate — header QT not printed
-            {aiQtcSuppressed && aiQtcSuppressedReason ? ` · AI Long-QT alert suppressed (${aiQtcSuppressedReason})` : ""}
+            {isAr
+              ? "ℹ️ قيمة QTc مقدّرة من الموديل المُدرَّب — الهيدر المطبوع مفيهوش QT"
+              : "ℹ️ QTc from the Fine-Tuned Model estimate — header QT not printed"}
           </p>
         )}
         {result.standaloneWarnings?.filter((w) => w.code === "AI_QTC_ALERT_SUPPRESSED").map((w) => (
