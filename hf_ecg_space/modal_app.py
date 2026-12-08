@@ -1195,6 +1195,7 @@ def fastapi_app():
         ocr_anchors: Optional[Dict[str, Tuple[int, int, int, int]]],
         speed_mm_s: float = 25.0,
         qrs_ms: Optional[float] = None,
+        prefer_bottom_strip: bool = False,
     ) -> Dict[str, Any]:
         """Per-lead ST at J+60, chest voltages, the RR series and the premature-beat pattern.
 
@@ -1260,7 +1261,7 @@ def fastapi_app():
             # the labelled 03134 and added a false positive on 00449), so it is a fallback, not the default. The
             # stitched grid stays the source whenever it is reliable; the strip is used only when it is not.
             grid_ok = bool((strip_grid or {}).get("strip_reliable"))
-            if strip_bottom.get("strip_reliable") and not grid_ok:
+            if strip_bottom.get("strip_reliable") and (prefer_bottom_strip or not grid_ok):
                 strip = strip_bottom
                 strip["used_as"] = "fallback_grid_unreliable"
                 rhythm_source = "bottom_strip_fallback"

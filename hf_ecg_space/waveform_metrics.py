@@ -721,6 +721,41 @@ def leads_matrix_250hz(leads_mm, fs, target_fs=P_WAVE_FS, n=P_WAVE_SAMPLES, lead
     return mat
 
 
+def _otsu_split(patch_ink, floor=18.0):
+    """The ink cut that separates the trace from the paper grid, computed from this page's own pixels.
+
+    A fixed fraction of the dark percentile moved with how much of the page was trace: on pages whose grid
+    lines print darker it let the grid through and no blank row existed anywhere on the page, so the strip
+    could never be separated. The grey values on these prints form two clear groups, grid around 40-60 and
+    trace above 120 (on the inverted scale), and Otsu finds the cut between them without being told where it is.
+    """
+    vals = patch_ink[patch_ink > floor]
+    if vals.size < 64:
+        return floor
+    hist, _ = np.histogram(vals, bins=256, range=(0.0, 255.0))
+    total = float(hist.sum())
+    sum_all = float((np.arange(256) * hist).sum())
+    w_b = 0.0
+    sum_b = 0.0
+    best = -1.0
+    cut = floor
+    for t in range(256):
+        w_b += float(hist[t])
+        if w_b == 0.0:
+            continue
+        w_f = total - w_b
+        if w_f <= 0.0:
+            break
+        sum_b += float(t) * float(hist[t])
+        m_b = sum_b / w_b
+        m_f = (sum_all - sum_b) / w_f
+        var = w_b * w_f * (m_b - m_f) ** 2
+        if var > best:
+            best = var
+            cut = float(t)
+    return max(float(floor), cut)
+
+
 BOTTOM_STRIP_MIN_HEIGHT_PX = 24
 BOTTOM_STRIP_MIN_COVERAGE = 0.85   # of the print's width, the trace has to be there
 BOTTOM_STRIP_MIN_WIDTH_FRAC = 0.60  # of the image width, so a fragment is not mistaken for the strip
@@ -760,7 +795,7 @@ def measure_bottom_strip(patch_ink, px_per_mm, speed_mm_s, image_width_px=None):
     # the grid also holds printed labels, and on some layouts the last box already reaches into the strip. The
     # page is split where the ink stops, and the lowest band that is one full-width trace is the strip. Printed
     # text lines and footers fail the width or the height test, so they cannot win.
-    thr_band = max(18.0, float(np.percentile(patch, 98.5)) * 0.38)
+    thr_band = _otsu_split(patch)
     ink = patch > thr_band
     rowc = ink.sum(axis=1)
     blank = rowc <= 0
