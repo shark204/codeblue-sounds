@@ -200,7 +200,7 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     pr_ms: pickNum("pr_ms"),
     qrs_ms: pickNum("qrs_ms"),
     qt_ms: safeQtMs,
-    qtc_hr_bpm: qtcHrMs ?? (validQtcHr(aiIv.hr_bpm) ? aiIv.hr_bpm : null),
+    qtc_hr_bpm: qtcHrMs,
     qtc_qrs_ms: qtcQrsMs,
     qtc_source: qtcSource,
     qtc_ai_unreliable: aiHrMismatch || aiWideQrsSuppressed,
