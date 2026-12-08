@@ -26,6 +26,13 @@ import {
   filterConfirmedDiagnoses,
   fuseHybridFindings,
 } from "@/lib/ecgFusionEngine";
+/**
+ * The visual model's "normal" class can arrive without a rule-code mapping (`code: null`), in which case
+ * the AI stream names it AI_NORMAL_SINUS_RHYTHM / AI_NO_ABNORMALITY_*. That is the same conclusion as the
+ * rules' NORMAL_SINUS_RHYTHM, so it has to rank and filter as a normal finding, never as an abnormality.
+ */
+const isAiDerivedNormalCode = (code: string) => /^AI_(NORMAL|NO_ABNORMALITY)/.test(code);
+
 export interface WizardFeatures {
   // Step 1: Rate & Rhythm
   rhythm_class: "regular" | "irregularly_irregular" | "pauses" | null;
@@ -974,7 +981,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       ? "CRITICAL"
       : urgentAiCodes.has(code)
         ? "URGENT"
-        : normalAiCodes.has(code)
+        : normalAiCodes.has(code) || isAiDerivedNormalCode(code)
           ? "NORMAL"
           : "ABNORMAL";
     const urgMeta = URGENCY_LABELS[urg];
@@ -1104,19 +1111,35 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
 
   const mergedFindings = mergeCompositeFindings(gatedFindings, { confirmedCodes: gatedFindings.filter((x) => !x.isDemoted && x.code !== "INSUFFICIENT_DATA").map((x) => x.code), hrBpm: rulesResult.measurements.hr_bpm, prMs: rulesResult.measurements.pr_ms, qrsMs: rulesResult.measurements.qrs_ms, qtMs: rulesResult.measurements.qt_ms, axisDeg: rulesResult.measurements.axis_deg, spo2Low: f.spo2_status === "low", pleuriticOrDyspnea: Boolean(f.pleuritic_or_dehydration_or_bleed), sodiumBlockerOrTca: Boolean(f.fever_or_cocaine_or_sodium_blocker), syncopeOrScd: Boolean(f.syncope_or_family_scd), leadReversalDetected: Boolean(f.lead_reversal_alert), wideQrsSuspected: f.qrs_width_class === "wide", measurementSource: (f.measurement_provenance?.qt_ms?.source === "device_ocr" || f.measurement_provenance?.pr_ms?.source === "device_ocr") ? "device_ocr" : null, qtcSource: f.qtc_source ?? null, qtcHrBpm: typeof f.qtc_hr_bpm === "number" ? f.qtc_hr_bpm : null });
 
+  // Duplicate normal finding: a visual-model "normal" class that carries no rule-code mapping arrives
+  // as AI_NORMAL_SINUS_RHYTHM. It is the same conclusion as the rules' NORMAL_SINUS_RHYTHM /
+  // NO_ABNORMALITY_IN_ASSESSED_PARAMETERS, so when a canonical normal finding is present the AI copy is
+  // dropped instead of being listed as a separate diagnosis while the canonical one is set aside.
+  const isAiDerivedNormal = isAiDerivedNormalCode;
+  const isCanonicalNormal = (code: string) =>
+    code === "NORMAL_SINUS_RHYTHM" || code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS";
+  const hasCanonicalNormal = mergedFindings.some((x) => isCanonicalNormal(x.code));
+  const rankedSource = hasCanonicalNormal ? mergedFindings.filter((x) => !isAiDerivedNormal(x.code)) : mergedFindings;
+  // When the canonical normal finding was already set aside upstream and only the AI copy is on screen,
+  // keep the normal conclusion visible once: it stays in the diagnosis list and leaves the set-aside list.
+  const aiNormalIsDisplayed = !hasCanonicalNormal && rankedSource.some((x) => !x.isDemoted && isAiDerivedNormal(x.code));
+
   // Defect 4: One single ranking — suppress NORMAL_SINUS_RHYTHM whenever ANY confirmed abnormal finding exists
   // (including post-composite additions like DEXTROCARDIA_LEAD_REVERSAL), then sort active findings by urgency descending
   // so headline (active[0]) and badge (finalUrgency) ALWAYS agree.
   const urgRank: Record<UrgencyLevel, number> = { CRITICAL: 4, URGENT: 3, ABNORMAL: 2, NORMAL: 1 };
-  const activeMerged = mergedFindings.filter((x) => !x.isDemoted);
-  const demotedMerged = mergedFindings.filter((x) => x.isDemoted);
+  const activeMerged = rankedSource.filter((x) => !x.isDemoted);
+  const demotedMerged = rankedSource.filter((x) => x.isDemoted);
   const abnormalActive = activeMerged.filter(
     (x) =>
       x.code !== "NORMAL_SINUS_RHYTHM" &&
       x.code !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS" &&
-      x.code !== "INSUFFICIENT_DATA"
+      x.code !== "INSUFFICIENT_DATA" &&
+      !isAiDerivedNormal(x.code)
   );
-  const postSuppressed = [...suppressedFindings];
+  const postSuppressed = aiNormalIsDisplayed
+    ? suppressedFindings.filter((x) => !isCanonicalNormal(x.code))
+    : [...suppressedFindings];
   let rankedActive = activeMerged;
   // Suppress rules-only NSTEMI_ISCHEMIA when ST-T changes are expected secondary repolarization (LBBB, Paced, WPW, RBBB V1-V3) or superseded by STEMI
   const aiCalledNstemi = aiPreds.some((p) => p && p.code === "NSTEMI_ISCHEMIA");

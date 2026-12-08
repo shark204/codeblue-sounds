@@ -41,6 +41,45 @@ interface Props {
   qtcSource?: "printed_header" | "ai_intervals" | "manual" | null;
 }
 
+/** Short, localized labels for the four engine urgency levels (display only — engine order untouched). */
+const URGENCY_LEVELS: { key: string; en: string; ar: string }[] = [
+  { key: "NORMAL", en: "Normal", ar: "طبيعي" },
+  { key: "ABNORMAL", en: "Abnormal", ar: "غير طبيعي" },
+  { key: "URGENT", en: "Urgent", ar: "عاجل" },
+  { key: "CRITICAL", en: "Critical", ar: "حرج" },
+];
+
+const urgencyShortLabel = (u: string, isAr: boolean) => {
+  const hit = URGENCY_LEVELS.find((l) => l.key === u);
+  if (!hit) return u;
+  return isAr ? hit.ar : hit.en;
+};
+
+const urgencyBadgeCls = (u: string, isLight: boolean) => {
+  if (u === "CRITICAL") return isLight ? "bg-red-100 border-red-500 text-red-900" : "bg-red-500/25 border-red-400/70 text-red-50";
+  if (u === "URGENT") return isLight ? "bg-amber-100 border-amber-500 text-amber-900" : "bg-amber-500/25 border-amber-400/70 text-amber-50";
+  if (u === "NORMAL") return isLight ? "bg-teal-100 border-teal-500 text-teal-900" : "bg-teal-500/25 border-teal-400/70 text-teal-50";
+  return isLight ? "bg-sky-100 border-sky-500 text-sky-900" : "bg-sky-500/25 border-sky-400/70 text-sky-50";
+};
+
+/** Grad-CAM focus regions arrive as fixed English strings from the analysis backend. */
+const FOCUS_REGION_AR: Record<string, string> = {
+  "Left Zone — Limb Leads (I, II, III / aVR–aVF)": "المنطقة اليسرى — أقطاب الأطراف (I, II, III / aVR–aVF)",
+  "Center-Left Zone — Limb / Augmented Leads": "المنطقة الوسطى اليسرى — أقطاب الأطراف والمعززة",
+  "Center-Right Zone — Precordial Leads (V1–V4)": "المنطقة الوسطى اليمنى — الأقطاب الصدرية (V1–V4)",
+  "Right Zone — Precordial Leads (V4–V6)": "المنطقة اليمنى — الأقطاب الصدرية (V4–V6)",
+  "Lower-Right Zone (V6 / Rhythm Strip)": "المنطقة السفلية اليمنى (V6 / شريط الإيقاع)",
+  "Lower-Left Zone (Inferior Leads / Rhythm Strip)": "المنطقة السفلية اليسرى (الأقطاب السفلية / شريط الإيقاع)",
+  "Rhythm Strip (Bottom Lead II) — RR regularity & P-wave zone": "شريط الإيقاع (ليد II بالأسفل) — انتظام R-R ومنطقة موجة P",
+  "Limb Leads (I, II, III)": "أقطاب الأطراف (I, II, III)",
+  "Augmented Limb Leads (aVR, aVL, aVF)": "أقطاب الأطراف المعززة (aVR, aVL, aVF)",
+  "Anterior / Septal Precordial Leads (V1–V3)": "الأقطاب الصدرية الأمامية والحاجزية (V1–V3)",
+  "Lateral Precordial Leads (V4–V6)": "الأقطاب الصدرية الجانبية (V4–V6)",
+  "Single-Lead Rhythm Strip (Educational Observations Only — Full 12-Lead Required)": "شريط إيقاع بليد واحد (ملاحظات تعليمية فقط — يلزم تخطيط 12 ليد كامل)",
+};
+
+const focusRegionLabel = (region: string, isAr: boolean) => (isAr ? FOCUS_REGION_AR[region] ?? region : region);
+
 export function EcgResultsPanel({
   result,
   isAr,
@@ -290,16 +329,56 @@ export function EcgResultsPanel({
               )}
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                  <span className="text-[10px] font-mono font-black uppercase tracking-wider px-2 py-0.5 rounded bg-black/30 whitespace-nowrap">
-                    {result.finalUrgency}
+                  <span
+                    className={`inline-flex items-baseline gap-1 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded border whitespace-nowrap ${urgencyBadgeCls(result.finalUrgency, isLight)}`}
+                  >
+                    <span className="font-mono">{result.finalUrgency}</span>
+                    <span className="font-bold normal-case tracking-normal">· {urgencyShortLabel(result.finalUrgency, isAr)}</span>
                   </span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white/15 whitespace-nowrap">
                     {sourceLabel(primary.source)}
                   </span>
                   {!isInsufficient && renderEvidenceMeter(primary)}
                 </div>
-                <div dir="ltr" className="font-black text-base sm:text-lg leading-snug mt-1.5 break-words text-start">
-                  {formatDxTitle(primary.code, primary.name_en)}
+                {isAr && primary.name_ar ? (
+                  <>
+                    <div dir="rtl" className="font-black text-base sm:text-lg leading-snug mt-1.5 break-words text-start">
+                      {primary.name_ar}
+                    </div>
+                    <div dir="ltr" className="text-[10.5px] font-semibold opacity-75 mt-0.5 break-words text-start">
+                      {formatDxTitle(primary.code, primary.name_en)}
+                    </div>
+                  </>
+                ) : (
+                  <div dir="ltr" className="font-black text-base sm:text-lg leading-snug mt-1.5 break-words text-start">
+                    {formatDxTitle(primary.code, primary.name_en)}
+                  </div>
+                )}
+                {/* Explicit severity ranking so the level is readable, not just a raw code */}
+                <div
+                  className="flex flex-wrap items-center gap-1 mt-1.5"
+                  role="list"
+                  aria-label={isAr ? "ترتيب درجة الخطورة" : "Urgency ranking"}
+                >
+                  {URGENCY_LEVELS.map((lv) => {
+                    const active = lv.key === result.finalUrgency;
+                    return (
+                      <span
+                        key={lv.key}
+                        role="listitem"
+                        aria-current={active ? "true" : undefined}
+                        className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border whitespace-nowrap ${
+                          active
+                            ? urgencyBadgeCls(lv.key, isLight)
+                            : isLight
+                              ? "border-slate-300/80 text-slate-500 bg-white/55"
+                              : "border-white/15 text-slate-400 bg-black/20"
+                        }`}
+                      >
+                        {isAr ? lv.ar : lv.en}
+                      </span>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -459,8 +538,16 @@ export function EcgResultsPanel({
                           <span className="w-5 h-5 rounded-md bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
                             {isOpen ? <Minus className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
                           </span>
-                          <span dir="ltr" className="font-extrabold text-xs sm:text-[13px] leading-snug break-words text-start">
-                            {formatDxTitle(dx.code, dx.name_en)}
+                          <span
+                            className={`shrink-0 text-[9.5px] font-black px-1.5 py-0.5 rounded border whitespace-nowrap ${urgencyBadgeCls(dx.urgency, isLight)}`}
+                          >
+                            {urgencyShortLabel(dx.urgency, isAr)}
+                          </span>
+                          <span
+                            dir={isAr && dx.name_ar ? "rtl" : "ltr"}
+                            className="font-extrabold text-xs sm:text-[13px] leading-snug break-words text-start"
+                          >
+                            {isAr && dx.name_ar ? dx.name_ar : formatDxTitle(dx.code, dx.name_en)}
                           </span>
                         </div>
                       </button>
@@ -520,7 +607,9 @@ export function EcgResultsPanel({
           <ul className="mt-2 space-y-1.5 list-disc ps-4 text-[11.5px]">
             {result.suppressedFindings.map((sf, idx) => (
               <li key={`${sf.code}-${idx}`}>
-                <span dir="ltr" className="font-bold">{formatDxTitle(sf.code, sf.name_en)}</span>
+                <span dir={isAr && sf.name_ar ? "rtl" : "ltr"} className="font-bold">
+                  {isAr && sf.name_ar ? sf.name_ar : formatDxTitle(sf.code, sf.name_en)}
+                </span>
                 {" — "}
                 <span className="opacity-80">{isAr ? sf.suppressedReasonAr : sf.suppressedReasonEn}</span>
               </li>
@@ -766,7 +855,7 @@ export function EcgGradCamPanel({
         )}
         {gradcamFocusRegion && (
           <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-rose-500/20 text-rose-200 border border-rose-400/35">
-            {gradcamFocusRegion}
+            {focusRegionLabel(gradcamFocusRegion, isAr)}
           </span>
         )}
       </div>
@@ -782,7 +871,7 @@ export function EcgGradCamPanel({
       {gradcamFocusRegion && (
         <p className={`text-[11px] leading-snug ${isLight ? "text-slate-600" : "text-slate-300"}`}>
           <strong className="text-rose-300">{isAr ? "الجزء المُركّز عليه: " : "Focused Segment: "}</strong>
-          {gradcamFocusRegion}
+          {focusRegionLabel(gradcamFocusRegion, isAr)}
         </p>
       )}
 

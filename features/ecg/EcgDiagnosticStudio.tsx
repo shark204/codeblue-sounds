@@ -3,7 +3,7 @@ import { postEcgAnalyze, formatUtcResetCountdown } from "@/lib/ecgApiClient";
 import { useAppAuth } from "@/components/AuthGate";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
-  ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, HeartPulse, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, ZoomIn, ZoomOut, Crop, Columns2, X } from "lucide-react";
+  ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, FileText, HeartPulse, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, ZoomIn, ZoomOut, Crop, Columns2, X } from "lucide-react";
 import { INITIAL_WIZARD_FEATURES, WizardFeatures, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
 import { EcgResultsPanel, EcgGradCamPanel } from "@/features/ecg/EcgDiagnosisView";
@@ -20,7 +20,31 @@ interface UploadedImage {
   id: string;
   name: string;
   dataUrl: string;
+  /** PDFs are analysed by the engine (it renders page 1), but they cannot be shown in an <img> preview. */
+  kind: "image" | "pdf";
 }
+
+const SUPPORTED_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+
+/** What the uploader will do with a file: analyse an image, analyse a PDF page, or refuse it. */
+const uploadKindOf = (file: File): "image" | "pdf" | "unsupported" => {
+  const type = (file.type || "").toLowerCase();
+  const name = (file.name || "").toLowerCase();
+  if (type === "application/pdf" || name.endsWith(".pdf")) return "pdf";
+  if (SUPPORTED_IMAGE_TYPES.has(type)) return "image";
+  if (!type && /\.(jpe?g|png|webp)$/.test(name)) return "image";
+  return "unsupported";
+};
+
+const unsupportedUploadMessage = (fileName: string, isAr: boolean) =>
+  isAr
+    ? `⚠️ الملف "${fileName}" نوعه غير مدعوم. المسموح: صورة JPG أو PNG أو WebP، أو ملف PDF. صور الآيفون بصيغة HEIC لازم تتحوّل لـ JPG الأول (الإعدادات > الكاميرا > الصيغ > الأكثر توافقاً، أو شاركها كـ JPG).`
+    : `⚠️ "${fileName}" is not a supported upload. Use a JPG, PNG or WebP image, or a PDF. iPhone HEIC photos must be converted to JPG first (Settings > Camera > Formats > Most Compatible, or share as JPG).`;
+
+const pdfNotEcgMessage = (isAr: boolean) =>
+  isAr
+    ? "⚠️ الملف المرفوع مستند PDF مش صورة ECG مقروءة. النظام بيحوّل أول صفحة من المستند لصورة للتحليل، فلو المستند مش تخطيط ECG ارفع صورة أو سكرين شوت للتخطيط نفسه (JPG / PNG / WebP)."
+    : "⚠️ That PDF is a document, not a readable ECG. Only the first page is rendered for analysis, so if it is not an ECG tracing, upload an image or a screenshot of the ECG itself (JPG / PNG / WebP).";
 const MEDICAL_CONTEXT_CHIPS: { key: keyof WizardFeatures; labelAr: string; labelEn: string }[] = [
   { key: "dka_ckd_or_high_k", labelAr: "فشل كلوي / غيبوبة سكر (DKA) / اشتباه ارتفاع بوتاسيوم", labelEn: "CKD / DKA / Suspected High K+" },
   { key: "fever_or_cocaine_or_sodium_blocker", labelAr: "حمى شديدة / كوكايين / دواء حاصر لقنوات الصوديوم", labelEn: "High Fever / Cocaine / Na+ Blocker" },
@@ -135,7 +159,17 @@ export function EcgDiagnosticStudio() {
   }, [images.length, showResults]);
   const [features, setFeatures] = useState<WizardFeatures>(INITIAL_WIZARD_FEATURES); const featuresRef = useRef<WizardFeatures>(INITIAL_WIZARD_FEATURES); featuresRef.current = features;
   const [symptomChoice, setSymptomChoice] = useState<"chest_pain" | "pain_free" | "syncope" | "palpitations" | "secondary_trigger" | "asymptomatic" | null>(null);
-  const runImageExtraction = async (dataUrl: string, rawFile?: File, layoutOverride?: "12_lead" | "single_lead", imageId?: string, reqSeq?: number) => {
+  /** Drops an upload whose analysis failed, so no broken or stale preview is left behind. */
+  const dropImage = (id: string | null | undefined) => {
+    if (!id) return;
+    delete perImgRef.current[id];
+    setImages((prev) => {
+      const next = prev.filter((im) => im.id !== id);
+      setActiveImgIdx((cur) => Math.max(0, Math.min(cur, next.length - 1)));
+      return next;
+    });
+  };
+  const runImageExtraction = async (dataUrl: string, rawFile?: File, layoutOverride?: "12_lead" | "single_lead", imageId?: string, reqSeq?: number, kind: "image" | "pdf" = "image") => {
     const mySeq = reqSeq ?? ++uploadSeqRef.current;
     setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setLayoutMode("12_lead");
     try {
@@ -150,7 +184,9 @@ export function EcgDiagnosticStudio() {
         if (!apiRes.ok) {
           if (apiRes.err.quotaExceeded) { setImgAnalysis(`⚠️ ${apiRes.err.message} (${formatUtcResetCountdown(isAr)})`); setFeatures((prev) => ({ ...prev, ai_predictions: [], lead_reversal_alert: false })); openPricingModal(); return; }
           if (apiRes.err.authRequired || apiRes.err.rateLimited || apiRes.err.status === 413 || apiRes.err.status === 415) {
-            setImgAnalysis(`⚠️ ${apiRes.err.message}`); setFeatures((prev) => ({ ...prev, ai_predictions: [], lead_reversal_alert: false })); return;
+            setImgAnalysis(`⚠️ ${apiRes.err.message}`); setFeatures((prev) => ({ ...prev, ai_predictions: [], lead_reversal_alert: false }));
+            if (apiRes.err.status === 413 || apiRes.err.status === 415) dropImage(imageId);
+            return;
           }
           throw new Error(apiRes.err.message);
         }
@@ -161,8 +197,15 @@ export function EcgDiagnosticStudio() {
             const detGain: 10 | 5 = j.detected_gain_mm_mv === 5 ? 5 : 10;
             const isSingleEarly = j.layout_mode === "single_lead";
             if (!isSingleEarly && (j.invalid_ecg_image || (j.low_confidence && (!Array.isArray(j.ai_diagnoses) || j.ai_diagnoses.length === 0)))) {
-              setImgAnalysis(isAr ? "⚠️ الصورة لا تبدو تخطيط ECG واضحاً (ورقة فارغة أو ضوضاء أو طمس شديد) — أعد التصوير بوضوح." : "⚠️ Image does not appear to be a readable ECG (blank, noisy, or too blurry) — please retake clearly.");
+              setImgAnalysis(
+                kind === "pdf"
+                  ? pdfNotEcgMessage(isAr)
+                  : isAr
+                    ? "⚠️ الصورة لا تبدو تخطيط ECG واضحاً (ورقة فارغة أو ضوضاء أو طمس شديد) — أعد التصوير بوضوح."
+                    : "⚠️ Image does not appear to be a readable ECG (blank, noisy, or too blurry) — please retake clearly."
+              );
               setFeatures(INITIAL_WIZARD_FEATURES); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false);
+              dropImage(imageId);
               return;
             }
             const aiList: { label: string; code: string | null; prob: number; uncertainty?: number }[] = Array.isArray(j.ai_diagnoses)
@@ -291,8 +334,15 @@ export function EcgDiagnosticStudio() {
   };
   const addFiles = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    const valid = Array.from(fileList).filter((f) => f.type.startsWith("image/") || f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"));
-    if (valid.length === 0) return;
+    const picked = Array.from(fileList);
+    const rejected = picked.filter((f) => uploadKindOf(f) === "unsupported");
+    const valid = picked.filter((f) => uploadKindOf(f) !== "unsupported");
+    if (valid.length === 0) {
+      // Never swallow an unsupported file silently: say what is accepted and send nothing.
+      setImgAnalysis(unsupportedUploadMessage(rejected[0]?.name || "", isAr));
+      return;
+    }
+    if (rejected.length > 0) setPasteHint(unsupportedUploadMessage(rejected.map((f) => f.name).join(", "), isAr));
     // FIX B + FIX 4: Reset prior case state and stamp monotonic request ID so the last upload always wins
     const batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; const keepPre = images.length === 0 ? featuresRef.current : null; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(keepPre ? { age: keepPre.age, age_band: keepPre.age_band, sex: keepPre.sex, bp_status: keepPre.bp_status, glucose_status: keepPre.glucose_status, spo2_status: keepPre.spo2_status, temp_status: keepPre.temp_status, symptom_onset: keepPre.symptom_onset, chest_pain_or_shock: keepPre.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: keepPre.pleuritic_or_dehydration_or_bleed, palpitations: keepPre.palpitations, pulse_absent: keepPre.pulse_absent, pain_free_window: keepPre.pain_free_window, hemodynamic_unstable: keepPre.hemodynamic_unstable, dka_ckd_or_high_k: keepPre.dka_ckd_or_high_k, fever_or_cocaine_or_sodium_blocker: keepPre.fever_or_cocaine_or_sodium_blocker, has_pacemaker: keepPre.has_pacemaker, tremor_or_nebulizer_or_loose_lead: keepPre.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: keepPre.syncope_or_family_scd, post_emotional_stress: keepPre.post_emotional_stress, is_competitive_athlete: keepPre.is_competitive_athlete, asymptomatic_nocturnal: keepPre.asymptomatic_nocturnal } : {}), ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false); setSmartConfirmOpen(false); setSymptomChoice(null); setStep(1); setImages([]);
     valid.slice(0, selectedLayout === "single_lead" ? 1 : 10).forEach((file) => {
@@ -300,8 +350,9 @@ export function EcgDiagnosticStudio() {
       reader.onload = () => { if (batchSeq !== uploadSeqRef.current) return;
         const dataUrl = String(reader.result || "");
         const newId = `${Date.now()}-${Math.random()}`;
-        setImages((prev) => { const next = [...prev, { id: newId, name: file.name, dataUrl }]; setActiveImgIdx(next.length - 1); return next; });
-        void runImageExtraction(dataUrl, file, undefined, newId, batchSeq);
+        const kind: "image" | "pdf" = uploadKindOf(file) === "pdf" ? "pdf" : "image";
+        setImages((prev) => { const next = [...prev, { id: newId, name: file.name, dataUrl, kind }]; setActiveImgIdx(next.length - 1); return next; });
+        void runImageExtraction(dataUrl, file, undefined, newId, batchSeq, kind);
       };
       reader.readAsDataURL(file);
     });
@@ -448,7 +499,7 @@ export function EcgDiagnosticStudio() {
                   <Layers className="w-4 h-4 text-cyan-400" />
                   <span>{isAr ? "صورة تخطيط القلب" : "ECG Image"}</span>
                 </div>
-                {activeImage && (
+                {activeImage && activeImage.kind !== "pdf" && (
                   <div className="flex items-center gap-1">
                     <button type="button" onClick={() => setZoom((z) => Math.max(1, Number((z - 0.5).toFixed(1))))} className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 cursor-pointer">
                       <ZoomOut className="w-3.5 h-3.5" />
@@ -464,18 +515,30 @@ export function EcgDiagnosticStudio() {
                 )}
               </div>
               <div className={`grid grid-cols-2 gap-1 p-0.5 rounded-xl border text-[11px] font-bold ${isLight ? "bg-slate-100 border-slate-200" : "bg-black/30 border-white/10"}`}>
-                <button type="button" onClick={() => { setSelectedLayout("12_lead"); if (activeImage && selectedLayout !== "12_lead") { setShowResults(false); void runImageExtraction(activeImage.dataUrl, undefined, "12_lead"); } }} className={`py-1.5 px-2 rounded-lg transition cursor-pointer ${selectedLayout === "12_lead" ? (isLight ? "bg-rose-700 text-white shadow-sm" : "bg-[#4a1226]/90 text-rose-100 border border-rose-400/40") : (isLight ? "text-slate-600 hover:text-slate-900" : "text-slate-400 hover:text-slate-200")}`}>{isAr ? "12-Lead / مجموعات ليدز" : "12-Lead / Grouped Leads"}</button>
-                <button type="button" onClick={() => { setSelectedLayout("single_lead"); if (activeImage && selectedLayout !== "single_lead") { void runImageExtraction(activeImage.dataUrl, undefined, "single_lead"); } }} className={`py-1.5 px-2 rounded-lg transition cursor-pointer ${selectedLayout === "single_lead" ? (isLight ? "bg-cyan-700 text-white shadow-sm" : "bg-cyan-950/90 text-cyan-100 border border-cyan-400/40") : (isLight ? "text-slate-600 hover:text-slate-900" : "text-slate-400 hover:text-slate-200")}`}>{isAr ? "ليد واحد (تعليمي)" : "Single-Lead (Study)"}</button>
+                <button type="button" onClick={() => { setSelectedLayout("12_lead"); if (activeImage && selectedLayout !== "12_lead") { setShowResults(false); void runImageExtraction(activeImage.dataUrl, undefined, "12_lead", activeImage.id, undefined, activeImage.kind); } }} className={`py-1.5 px-2 rounded-lg transition cursor-pointer ${selectedLayout === "12_lead" ? (isLight ? "bg-rose-700 text-white shadow-sm" : "bg-[#4a1226]/90 text-rose-100 border border-rose-400/40") : (isLight ? "text-slate-600 hover:text-slate-900" : "text-slate-400 hover:text-slate-200")}`}>{isAr ? "12-Lead / مجموعات ليدز" : "12-Lead / Grouped Leads"}</button>
+                <button type="button" onClick={() => { setSelectedLayout("single_lead"); if (activeImage && selectedLayout !== "single_lead") { void runImageExtraction(activeImage.dataUrl, undefined, "single_lead", activeImage.id, undefined, activeImage.kind); } }} className={`py-1.5 px-2 rounded-lg transition cursor-pointer ${selectedLayout === "single_lead" ? (isLight ? "bg-cyan-700 text-white shadow-sm" : "bg-cyan-950/90 text-cyan-100 border border-cyan-400/40") : (isLight ? "text-slate-600 hover:text-slate-900" : "text-slate-400 hover:text-slate-200")}`}>{isAr ? "ليد واحد (تعليمي)" : "Single-Lead (Study)"}</button>
               </div>
               {activeImage ? (
                 <div className="space-y-2">
                   <div className="relative w-full overflow-auto rounded-xl border border-slate-700/70 bg-black/60">
-                    <img
-                      src={activeImage.dataUrl}
-                      alt={activeImage.name}
-                      style={{ transform: `scale(${zoom})`, transformOrigin: "top left", filter: highContrast ? "contrast(1.45) saturate(1.2)" : undefined }}
-                      className="w-full h-auto transition-transform duration-150"
-                    />
+                    {activeImage.kind === "pdf" ? (
+                      <div className="flex flex-col items-center justify-center gap-2 px-4 py-8 text-center">
+                        <FileText className="w-8 h-8 text-rose-300 shrink-0" />
+                        <div dir="ltr" className="text-xs font-bold text-slate-100 break-all">{activeImage.name}</div>
+                        <div className="text-[11px] leading-snug text-slate-300">
+                          {isAr
+                            ? "ملف PDF — الصفحة الأولى تُحوّل لصورة للتحليل (ملف المستند نفسه مش بيتعرض هنا)."
+                            : "PDF file — the first page is rendered for analysis (the document itself is not previewed here)."}
+                        </div>
+                      </div>
+                    ) : (
+                      <img
+                        src={activeImage.dataUrl}
+                        alt={activeImage.name}
+                        style={{ transform: `scale(${zoom})`, transformOrigin: "top left", filter: highContrast ? "contrast(1.45) saturate(1.2)" : undefined }}
+                        className="w-full h-auto transition-transform duration-150"
+                      />
+                    )}
                   </div>
                   <div className="flex items-center gap-2 overflow-x-auto pb-1">
                     {images.map((img, idx) => (
@@ -484,10 +547,16 @@ export function EcgDiagnosticStudio() {
                         className={`relative shrink-0 rounded-lg border overflow-hidden cursor-pointer ${idx === activeImgIdx ? "border-rose-400 ring-1 ring-rose-400" : "border-slate-700"}`}
                         onClick={() => {
                           setActiveImgIdx(idx);
-                          void runImageExtraction(img.dataUrl);
+                          void runImageExtraction(img.dataUrl, undefined, undefined, img.id, undefined, img.kind);
                         }}
                       >
-                        <img src={img.dataUrl} alt={img.name} className="w-12 h-9 object-cover" />
+                        {img.kind === "pdf" ? (
+                          <div className="w-12 h-9 flex items-center justify-center bg-slate-900/80 text-rose-300">
+                            <FileText className="w-4 h-4" />
+                          </div>
+                        ) : (
+                          <img src={img.dataUrl} alt={img.name} className="w-12 h-9 object-cover" />
+                        )}
                         <button type="button" onClick={(e) => { e.stopPropagation(); removeImage(idx); }} className="absolute top-0.5 end-0.5 p-0.5 rounded bg-black/70 text-rose-300 hover:text-rose-100">
                           <Trash2 className="w-2.5 h-2.5" />
                         </button>
@@ -527,7 +596,7 @@ export function EcgDiagnosticStudio() {
                   <span>{isAr ? "جاري قراءة الصورة..." : "Reading image..."}</span>
                 </div>
               )}
-              {activeImage && !analyzingImg && typeof imgAnalysis === "string" && (<div className="rounded-xl bg-amber-500/15 border border-amber-400/45 px-3 py-2 text-xs font-bold text-amber-200">{imgAnalysis}</div>)}
+              {!analyzingImg && typeof imgAnalysis === "string" && (<div className="rounded-xl bg-amber-500/15 border border-amber-400/45 px-3 py-2 text-xs font-bold text-amber-200">{imgAnalysis}</div>)}
               {activeImage && !analyzingImg && (remoteAnalysis || (imgAnalysis && typeof imgAnalysis !== "string")) && (
                 <div className="rounded-xl bg-emerald-500/12 border border-emerald-400/35 px-3 py-2 text-xs font-bold text-emerald-300 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -556,7 +625,14 @@ export function EcgDiagnosticStudio() {
                 isAr={isAr} isLight={isLight} cardCls={cardCls} gradcamUrl={gradcamUrl} gradcamFocusRegion={gradcamFocusRegion}
                 primaryCode={hybridResult?.primaryFindings?.[0]?.code ?? features.ai_predictions?.[0]?.code ?? null}
                 primaryLabel={hybridResult?.primaryFindings?.[0]?.name_en ?? features.ai_predictions?.[0]?.label ?? null}
-                extractedFindings={[...(hybridResult?.primaryFindings ?? []).map((f) => ({ code: f.code, label: f.name_en })), ...(features.ai_predictions ?? []).filter((a) => a.prob >= 0.3).map((a) => ({ code: a.code, label: a.label }))]} measurements={hybridResult?.rulesResult?.measurements ?? { hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }}
+                extractedFindings={[...(hybridResult?.primaryFindings ?? []).map((f) => ({ code: f.code, label: f.name_en })), ...(features.ai_predictions ?? []).filter((a) => a.prob >= 0.3).map((a) => ({ code: a.code, label: a.label }))]} measurements={{
+                  hr_bpm: hybridResult?.rulesResult?.measurements.hr_bpm ?? features.hr_bpm,
+                  pr_ms: hybridResult?.rulesResult?.measurements.pr_ms ?? features.pr_ms,
+                  qrs_ms: hybridResult?.rulesResult?.measurements.qrs_ms ?? features.qrs_ms,
+                  qt_ms: hybridResult?.rulesResult?.measurements.qt_ms ?? features.qt_ms,
+                  qtc_ms: hybridResult?.rulesResult?.measurements.qtc_primary_ms ?? null,
+                  axis_deg: hybridResult?.rulesResult?.measurements.axis_deg ?? features.axis_deg,
+                }}
               />
             ))}
             {/* Auto-Filled Printed Header Numbers (hidden on Diagnosis Results & Single-Lead) */}
@@ -926,7 +1002,7 @@ export function EcgDiagnosticStudio() {
             ) : layoutMode === "single_lead" ? (
               <EcgSingleLeadCard predictions={remoteAnalysis?.ai_diagnoses ?? features.ai_predictions ?? []} measurements={{ hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }} focusRegion={gradcamFocusRegion} isAr={isAr} isLight={isLight} cardCls={cardCls} onNewCase={resetAll} />
             ) : (
-              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => setShowResults(false)} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} ecgImageDataUrl={activeImage?.dataUrl ?? null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} />
+              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => setShowResults(false)} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} />
             )}
           </div>
         </div>

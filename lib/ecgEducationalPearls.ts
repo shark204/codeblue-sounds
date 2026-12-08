@@ -215,8 +215,8 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
     simple_ar: "نبض قلب بطيء ومنتظم (< 60/دقيقة، أي أكثر من 5 مربعات كبيرة بين الضربات).",
     simple_en: "Slow, regular heartbeat (< 60 bpm, more than 5 large boxes between R waves).",
     key_criteria_ar: [
-      "Sinus Bradycardia: منتظم، HR < 60 bpm، موجة P جيبية و PR طبيعي",
-      "Junctional Rhythm: معدل 40–60 bpm مع QRS ضيق وغياب أو انقلاب P",
+      "بطء جيبي: نظم منتظم، معدل النبض أقل من 60/دقيقة، موجة P جيبية وفترة PR طبيعية",
+      "نظم وصلي: معدل 40–60/دقيقة مع مركب QRS ضيق وغياب موجة P أو انقلابها",
     ],
     key_criteria_en: [
       "Sinus Bradycardia: regular HR < 60 bpm with normal P and PR (120–200 ms)",
@@ -703,6 +703,21 @@ export function explainExtractedIntervals(m?: ExtractedMeasurementsInput | null)
         qrs >= 120
           ? "Wide QRS (≥ 120 ms) — reflects delayed intraventricular conduction (RBBB/LBBB), ventricular origin, hyperkalemia, or Na-channel blockade."
           : "Normal narrow QRS (< 120 ms) — confirms intact His-Purkinje conduction.",
+    });
+  }
+  if (typeof m.qt_ms === "number" && Number.isFinite(m.qt_ms)) {
+    const qt = Math.round(m.qt_ms);
+    notes.push({
+      label: "QT",
+      value: `${qt} ms`,
+      note_ar:
+        qt < 340
+          ? "فترة QT الخام قصيرة (< 340 ms) — تُراجع مع QTc والمعدل والشوارد والأدوية، وقصر QT الحقيقي نادر ويحتاج تأكيداً."
+          : "فترة QT الخام تقيس إعادة الاستقطاب البطيني من بداية QRS حتى نهاية موجة T، وتتغيّر مع معدل النبض (تطول مع البطء وتقصر مع التسارع)، لذلك تُقرأ دائماً مع QTc المصحّح وليس وحدها.",
+      note_en:
+        qt < 340
+          ? "Short raw QT (< 340 ms) — correlate with QTc, rate, electrolytes and drugs; true short QT is rare and needs confirmation."
+          : "Raw QT measures ventricular repolarization from QRS onset to the end of the T wave and varies with heart rate (longer when slow, shorter when fast), so it is always read together with the corrected QTc, never on its own.",
     });
   }
   if (typeof m.qtc_ms === "number" && Number.isFinite(m.qtc_ms)) {
