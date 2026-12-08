@@ -237,6 +237,11 @@
       "max_qrs_ms": 119,
       "avnrt_short_rp_max_ms": 100
     },
+    "psvt": {
+      "min_rate_bpm": 140,
+      "max_qrs_ms": 119,
+      "max_rr_cv": 0.06
+    },
     "wct_vt_criteria": {
       "min_rate_bpm": 100,
       "min_qrs_ms": 120,
@@ -645,7 +650,7 @@
     "LVH": {
       "urgency": "ABNORMAL",
       "name_en": "Left Ventricular Hypertrophy (LVH)",
-      "name_ar": "Left Ventricular Hypertrophy (LVH)",
+      "name_ar": "تضخم البطين الأيسر (Left Ventricular Hypertrophy, LVH)",
       "explanation_ar": "تحقق معيار Sokolow-Lyon (S_V1 + R_V5/V6 >= 35 مم) أو معيار Cornell (>28 مم للرجال، >20 مم للنساء) أو R في aVL >= 11 مم، وغالباً يصاحبه نمط إجهاد (Strain) في الليدات الجانبية.",
       "explanation_en": "Meets Sokolow-Lyon (SV1 + RV5/V6 >=35 mm), Cornell (>28 mm men, >20 mm women), or R aVL >=11 mm criteria, optionally with secondary repolarization (strain) pattern.",
       "immediate_action_ar": "تقييم ضغط الدم واستبعاد تضيق الصمام الأورطي أو اعتلال عضلة القلب الضخامي (HCM) عبر الإيكو.",
@@ -654,7 +659,7 @@
     "RVH": {
       "urgency": "ABNORMAL",
       "name_en": "Right Ventricular Hypertrophy (RVH)",
-      "name_ar": "Right Ventricular Hypertrophy (RVH)",
+      "name_ar": "تضخم البطين الأيمن (Right Ventricular Hypertrophy, RVH)",
       "explanation_ar": "موجة R طويلة في V1 (نسبة R/S > 1 أو R >= 7 مم) مع انحراف المحور لليمين (>= +110°) وإجهاد البطين الأيمن في V1-V3.",
       "explanation_en": "Dominant R wave in V1 (R/S >1 or R >=7 mm) with right axis deviation and right precordial T-wave inversions.",
       "immediate_action_ar": "تقييم ارتفاع ضغط الشريان الرئوي أو أمراض الرئة المزمنة أو العيوب الخلقية بالإيكو.",

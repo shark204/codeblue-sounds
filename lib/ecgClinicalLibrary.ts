@@ -265,7 +265,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
 
   LVH_STRAIN: mk({
     title_en: "Left Ventricular Hypertrophy (LVH) with Strain",
-    title_ar: "تضخم البطين الأيسر مع إجهاد (LVH with Strain)",
+    title_ar: "تضخم البطين الأيسر مع إجهاد (Left Ventricular Hypertrophy with Strain, LVH)",
     explanation_en:
       "High QRS voltage (Sokolow-Lyon/Cornell) with asymmetric downsloping ST depression and T-wave inversion in lateral leads (I, aVL, V5–V6). In competitive athletes, raises strong suspicion for HCM.",
     explanation_ar:
@@ -298,8 +298,8 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
   }),
 
   PVC_BIGEMINY: mk({
-    title_en: "Ventricular Ectopy (Non-Specific — Verify Rhythm Strip)",
-    title_ar: "نبضات هاجرة بطينية محتملة (Ectopy غير محدد النمط — راجع الشريط)",
+    title_en: "Ventricular Bigeminy (Premature Ventricular Complexes in Bigeminy)",
+    title_ar: "نبضات بطينية مبكرة متبادلة (Ventricular Bigeminy, PVC Bigeminy)",
     explanation_en:
       "Premature wide (>120 ms) bizarre QRS without preceding P waves and discordant ST-T, followed by a compensatory pause. Alternating normal beats and PVCs defines bigeminy.",
     explanation_ar:
@@ -677,7 +677,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
   }),
   RVH: mk({
     title_en: "Right Ventricular Hypertrophy (RVH)",
-    title_ar: "Right Ventricular Hypertrophy (RVH)",
+    title_ar: "تضخم البطين الأيمن (Right Ventricular Hypertrophy, RVH)",
     explanation_en: "Dominant R wave in V1 (R/S >1 or R >=7 mm) combined with right axis deviation (>+90°), often with right precordial ST-T strain.",
     explanation_ar: "موجة R مسيطرة في V1 مع انحراف المحور لليمين (> +90°)، وغالباً يصاحبها تغيرات إجهاد في الأقطاب الصدرية اليمنى.",
     inv_en: "Transthoracic Echocardiogram to evaluate RV wall thickness, pulmonary artery pressure, and congenital/valvular disease; rule out posterior MI or RBBB.",
@@ -725,6 +725,86 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     ttt_en: "Start high-quality CPR immediately. Defibrillate immediately for VF/pVT (every 2 min) + Epinephrine 1 mg IV q3–5 min + Amiodarone for refractory VF; for Asystole, CPR + Epinephrine (no shock).",
     ttt_ar: "ابدأ الإنعاش القلبي الرئوي فوراً. صدمة كهربائية فورية للرجفان البطيني + أدرينالين 1 مجم كل 3–5 دقائق + أميودارون؛ وفي التوقف الكامل إنعاش وأدرينالين بدون صدمة.",
   }),
+  SECOND_DEGREE_AV_BLOCK: mk({
+    title_en: "Second-Degree AV Block (Non-Conducted P Waves)",
+    title_ar: "إحصار أذيني بطيني من الدرجة الثانية (Second-Degree Atrioventricular Block, 2AVB)",
+    explanation_en:
+      "At least one P wave is not followed by a QRS: some atrial impulses never reach the ventricles. The dropped beat is what separates this from first-degree block, where every P wave conducts. A PR that lengthens before the drop (Mobitz I) is usually nodal and benign; a constant PR with an abrupt drop (Mobitz II) or a fixed 2:1 pattern is infranodal and can progress to complete block.",
+    explanation_ar:
+      "موجة P واحدة على الأقل لا يتبعها QRS، أي أن بعض النبضات الأذينية لا تصل إلى البطينين. النبضة المحجوبة هي ما يفرّق هذا عن إحصار الدرجة الأولى (First-Degree AV Block) حيث تُوصَّل كل موجة P. استطالة PR قبل الحجب (Mobitz I) غالباً في العقدة الأذينية البطينية وحميدة، أما ثبات PR مع حجب مفاجئ (Mobitz II) أو نمط 2:1 ثابت فهو تحت العقدة وقد يتطور إلى إحصار تام.",
+    inv_en:
+      "Continuous telemetry and a rhythm strip documenting the P:QRS relationship; BMP (K+/Mg2+), digoxin level if applicable, hs-Troponin if ischemic, and a medication review for AV-nodal blockers.",
+    inv_ar:
+      "مراقبة تخطيط مستمرة وشريط إيقاع يوثّق علاقة P بـ QRS، مع شوارد (K+/Mg2+)، ومستوى ديجوكسين إن وُجد، وتروبونين عند الاشتباه بالإقفار، ومراجعة أدوية العقدة الأذينية البطينية.",
+    ttt_en:
+      "Treat reversible causes and stop offending AV-nodal drugs. Mobitz I without symptoms is observed; Mobitz II or 2:1 block needs transcutaneous pacing pads, atropine only while awaiting pacing, and an urgent cardiology consult for a permanent pacemaker.",
+    ttt_ar:
+      "عالج الأسباب القابلة للعكس وأوقف أدوية العقدة الأذينية البطينية. إحصار Mobitz I بدون أعراض يُراقب، أما Mobitz II أو إحصار 2:1 فيحتاج تجهيز منظم جلدي، والأتروبين مؤقتاً فقط لحين المنظم، واستشارة قلب عاجلة لتركيب منظم دائم.",
+  }),
+  PSVT: mk({
+    title_en: "Paroxysmal Supraventricular Tachycardia (PSVT)",
+    title_ar: "تسرع قلبي فوق بطيني انتيابي (Paroxysmal Supraventricular Tachycardia, PSVT)",
+    explanation_en:
+      "A re-entrant circuit that uses the AV node (AVNRT) or an accessory pathway (AVRT) starts and stops abruptly and drives the ventricles fast and strictly regular, usually 140-220 bpm with a narrow QRS. The P wave is buried in or just behind the QRS, so it is often invisible. Sinus tachycardia is the main look-alike: it is slower, varies with respiration and has a visible P before every QRS.",
+    explanation_ar:
+      "دائرة إعادة دخول تستخدم العقدة الأذينية البطينية (AVNRT) أو مساراً إضافياً (AVRT) تبدأ وتنتهي فجأة، فتدفع البطينين بسرعة منتظمة تماماً، عادة بين 140 و220 نبضة/دقيقة مع QRS ضيق. موجة P تكون مدفونة داخل QRS أو خلفه مباشرة فلا تُرى غالباً. تسرع القلب الجيبي هو أهم ما يشبهه: أبطأ، ويتغير مع التنفس، وله موجة P ظاهرة قبل كل QRS.",
+    inv_en:
+      "12-lead ECG during the episode (and a resting ECG after conversion for pre-excitation), TSH, electrolytes, hemoglobin; ambulatory monitoring if episodes are short and infrequent.",
+    inv_ar:
+      "تخطيط 12 قطباً أثناء النوبة (وتخطيط في الراحة بعد التحويل للبحث عن تنشيط مسبق)، وTSH والشوارد والهيموجلوبين، مع مراقبة متنقلة إذا كانت النوبات قصيرة ومتباعدة.",
+    ttt_en:
+      "Vagal maneuvers first; adenosine under supervision for a stable patient; synchronised cardioversion if unstable. Recurrent or disabling episodes: cardiology review for beta-blocker, calcium-channel blocker or ablation.",
+    ttt_ar:
+      "ابدأ بالمناورات المبهمية، ثم الأدينوزين تحت المراقبة للمريض المستقر، والتقويم الكهربائي المتزامن عند عدم الاستقرار. النوبات المتكررة أو المعيقة: إحالة قلبية لبحث حاصر بيتا أو حاصر قنوات الكالسيوم أو القسطرة العلاجية.",
+  }),
+  ATRIAL_ECTOPY: mk({
+    title_en: "Premature Atrial Complexes (PAC)",
+    title_ar: "نبضات أذينية مبكرة (Premature Atrial Complexes, PAC)",
+    explanation_en:
+      "An ectopic atrial focus fires early, giving a premature P wave with a narrow QRS that matches the conducted beats, usually followed by a non-compensatory pause. Isolated PACs are common and benign; frequent or multifocal PACs can trigger atrial fibrillation, especially with structural heart disease.",
+    explanation_ar:
+      "بؤرة أذينية هاجرة تنطلق مبكراً فتعطي موجة P مبكرة مع QRS ضيق مماثل للمركبات الموصّلة، ويعقبها عادة وقفة غير تعويضية. النبضات الأذينية المبكرة (Premature Atrial Complexes, PAC) المعزولة شائعة وحميدة، لكن تكررها أو تعدد بؤرها قد يطلق الرجفان الأذيني خاصة مع مرض قلبي عضوي.",
+    inv_en:
+      "Review triggers (caffeine, alcohol, infection, hypoxia, hypokalemia, hyperthyroidism, stimulants, bronchodilators); check TSH, electrolytes and hemoglobin; ambulatory monitoring if palpitations are frequent.",
+    inv_ar:
+      "راجع المحفزات (كافيين، كحول، عدوى، نقص أكسجين، نقص بوتاسيوم، فرط نشاط الغدة الدرقية، منبهات، موسعات شعب)، واطلب TSH والشوارد والهيموجلوبين، مع مراقبة متنقلة إذا تكرر الخفقان.",
+    ttt_en:
+      "Reassure when asymptomatic. Correct triggers and electrolytes; beta-blockers may reduce symptoms in frequent PACs. Anticoagulation is not indicated for PACs alone.",
+    ttt_ar:
+      "طمأنة المريض عند غياب الأعراض، وتصحيح المحفزات والشوارد، وقد تقلل حاصرات بيتا الأعراض مع التكرار. لا حاجة لمضادات التخثر لمجرد وجود نبضات أذينية مبكرة.",
+  }),
+  VENTRICULAR_ECTOPY: mk({
+    title_en: "Premature Ventricular Complexes (PVC)",
+    title_ar: "نبضات بطينية مبكرة (Premature Ventricular Complexes, PVC)",
+    explanation_en:
+      "An ectopic ventricular focus fires before the next sinus beat, producing a wide, bizarre QRS with discordant ST-T and a compensatory pause. Isolated PVCs are common; frequent, multifocal, exercise-induced or R-on-T PVCs carry more risk and need a longer rhythm strip.",
+    explanation_ar:
+      "بؤرة هاجرة في البطين تنطلق قبل النبضة الجيبية التالية فتعطي QRS عريضاً غريب الشكل مع تغيرات ST-T معاكسة ووقفة تعويضية. النبضات البطينية المبكرة (Premature Ventricular Complexes, PVC) المعزولة شائعة، أما تكررها أو تعدد بؤرها أو ظهورها مع المجهود أو قرب قمة موجة T فيرفع الخطورة ويحتاج شريط إيقاع أطول.",
+    inv_en:
+      "BMP (K+/Mg2+/Ca2+), hs-Troponin to exclude ischemia, TSH, digoxin level if applicable, and QTc measurement for R-on-T risk; Echo if PVCs are frequent or structural disease is suspected.",
+    inv_ar:
+      "شوارد (K+/Mg2+/Ca2+)، وتروبونين لاستبعاد الإقفار، وTSH، ومستوى ديجوكسين إن وُجد، وقياس QTc لتقييم خطر R-on-T، مع إيكو إذا تكررت النبضات أو اشتبه مرض عضوي.",
+    ttt_en:
+      "Replete K+ (>4.0 mEq/L) and Mg2+ (>2.0 mg/dL), stop stimulants, treat ischemia and hypoxia. Beta-blockers for symptomatic or frequent PVCs; avoid Class IC antiarrhythmics in structural heart disease.",
+    ttt_ar:
+      "عوّض البوتاسيوم (>4.0) والمغنيسيوم (>2.0)، وأوقف المنبهات، وعالج الإقفار ونقص الأكسجين. حاصرات بيتا عند الأعراض أو التكرار، وتجنّب مضادات النظم Class IC في مرض القلب العضوي.",
+  }),
+  INFERIOR_POSTEROLATERAL_MI: mk({
+    title_en: "Inferoposterolateral STEMI (Inferior, Posterior and Lateral Walls)",
+    title_ar: "احتشاء عضلة القلب الحاد السفلي الخلفي الجانبي (Inferoposterolateral Myocardial Infarction, IPLMI)",
+    explanation_en:
+      "ST elevation in II, III and aVF together with lateral leads, plus mirror ST depression in V1-V3, means a large occlusion covering the inferior, posterior and lateral walls, usually a dominant right coronary or circumflex artery. The posterior extension is read from the V1-V3 depression because no standard lead faces the posterior wall.",
+    explanation_ar:
+      "ارتفاع ST في II وIII وaVF مع الأقطاب الجانبية، وانخفاض عكسي في V1-V3، يعني انسداداً كبيراً يشمل الجدار السفلي والخلفي والجانبي، وغالباً شريان تاجي أيمن مسيطر أو شريان محيطي (LCx). يُقرأ الامتداد الخلفي من انخفاض ST في V1-V3 لأن الجدار الخلفي لا يقابله قطب مباشر في تخطيط 12-lead.",
+    inv_en:
+      "Do not delay reperfusion for labs. Record V4R before nitrates, draw stat hs-Troponin, CBC, BMP and coagulation, and arrange bedside Echo if a mechanical complication is suspected.",
+    inv_ar:
+      "لا تؤخر إعادة التروية بانتظار التحاليل. سجّل V4R قبل النيترات، واسحب تروبونين عاجل وصورة دم وشوارد وسيولة، ورتّب إيكو بجانب السرير عند الاشتباه بمضاعفة ميكانيكية.",
+    ttt_en:
+      "Activate the cath lab immediately (primary PCI). Aspirin + P2Y12 inhibitor + heparin, pacing pads on, and avoid nitrates when the right ventricle is involved or blood pressure is low.",
+    ttt_ar:
+      "فعّل معمل القسطرة فوراً (قسطرة أولية). أسبرين + مثبط P2Y12 + هيبارين، مع تجهيز أقطاب المنظم، وتجنّب النيترات عند امتداد البطين الأيمن أو هبوط الضغط.",
+  }),
 };
 
 export function lookupClinicalEntry(code: string, labelHint?: string): EcgClinicalEntry | null {
@@ -734,6 +814,7 @@ export function lookupClinicalEntry(code: string, labelHint?: string): EcgClinic
   // A fascicular name such as "Left anterior fascicular block" carries the words ANTERIOR and
   // POSTERIOR, so it must be tested before the territory matches, never through them.
   const fascicularName = hint.includes("FASCICULAR") || hint.includes("LAFB") || hint.includes("LPFB");
+  if (hint.includes("POSTEROLATERAL")) return ECG_CLINICAL_LIBRARY.INFERIOR_POSTEROLATERAL_MI;
   if (!fascicularName && (hint.includes("INFERIOR") || hint.includes("POSTERIOR"))) return ECG_CLINICAL_LIBRARY.INFERIOR_POSTERIOR_MI;
   if (hint.includes("LATERAL")) return ECG_CLINICAL_LIBRARY.LATERAL_MI;
   if (!fascicularName && (hint.includes("STEMI") || hint.includes("ANTERIOR") || hint.includes("DE_WINTER"))) return ECG_CLINICAL_LIBRARY.ANTERIOR_SEPTAL_MI;
@@ -742,6 +823,7 @@ export function lookupClinicalEntry(code: string, labelHint?: string): EcgClinic
   if (hint.includes("FLUTTER")) return ECG_CLINICAL_LIBRARY.ATRIAL_FLUTTER;
   if (hint.includes("SVT")) return ECG_CLINICAL_LIBRARY.SVT_TACHYCARDIA;
   if (hint.includes("BRADY")) return ECG_CLINICAL_LIBRARY.SINUS_BRADYCARDIA;
+  if (hint.includes("SECOND_DEGREE") || /(^|[^A-Z0-9])2AVB([^A-Z0-9]|$)/.test(hint)) return ECG_CLINICAL_LIBRARY.SECOND_DEGREE_AV_BLOCK;
   if (hint.includes("FIRST_DEGREE") || hint.includes("1ST")) return ECG_CLINICAL_LIBRARY.FIRST_DEGREE_AV_BLOCK;
   if (hint.includes("HIGH_GRADE") || hint.includes("COMPLETE_HEART") || hint.includes("MOBITZ")) return ECG_CLINICAL_LIBRARY.HIGH_GRADE_AV_BLOCK;
   if (hint.includes("RBBB")) return ECG_CLINICAL_LIBRARY.RBBB;
@@ -749,7 +831,10 @@ export function lookupClinicalEntry(code: string, labelHint?: string): EcgClinic
   if (hint.includes("FASCICULAR") || hint.includes("LAFB") || hint.includes("LPFB")) return ECG_CLINICAL_LIBRARY.FASCICULAR_BLOCK;
   if (hint.includes("LVH") || hint.includes("HYPERTROPHY")) return ECG_CLINICAL_LIBRARY.LVH_STRAIN;
   if (hint.includes("PACEMAKER") || hint.includes("PACED")) return ECG_CLINICAL_LIBRARY.PACEMAKER_RHYTHM;
-  if (hint.includes("PVC") || hint.includes("BIGEMINY")) return ECG_CLINICAL_LIBRARY.PVC_BIGEMINY;
+  if (hint.includes("PVC") || hint.includes("BIGEMINY") || hint.includes("VENTRICULAR_ECTOPY")) return ECG_CLINICAL_LIBRARY.PVC_BIGEMINY;
+  // "PAC" must not match PACEMAKER or PACED, which are handled above.
+  if (hint.includes("PSVT") || hint.includes("PAROXYSMAL_SUPRAVENTRICULAR")) return ECG_CLINICAL_LIBRARY.PSVT;
+  if (/(^|[^A-Z])PAC([^A-Z]|$)/.test(hint)) return ECG_CLINICAL_LIBRARY.ATRIAL_ECTOPY;
   if (hint.includes("SHORT_QT") || hint.includes("SHORT QT")) return ECG_CLINICAL_LIBRARY.SHORT_QT;
   if (hint.includes("LONG_QT") || hint.includes("PROLONGED_QT") || hint.includes("QT")) return ECG_CLINICAL_LIBRARY.LONG_QT;
   if (hint.includes("WELLENS")) return ECG_CLINICAL_LIBRARY.WELLENS_SYNDROME;

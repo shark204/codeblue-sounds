@@ -112,6 +112,28 @@ export interface WizardFeatures {
   rv_strain_twi_v1_v4?: boolean;
   lafb?: boolean;
   lpfb?: boolean;
+  /** P waves per QRS (2 = 2:1) measured on the rhythm strip — the evidence that separates 2nd/3rd-degree AV block from 1st degree. */
+  p_qrs_ratio?: number | null;
+  /** Atrial (P-wave) rate on the rhythm strip, when it differs from the ventricular rate. */
+  atrial_rate_bpm?: number | null;
+  nonconducted_p_waves?: boolean;
+  pr_constant_before_drop?: boolean;
+  /** Longest RR / median RR and RR coefficient of variation, when the rhythm strip was measured. */
+  max_rr_ratio?: number | null;
+  rr_cv?: number | null;
+  ectopy_pattern?: "bigeminy" | "trigeminy" | "frequent" | null;
+  premature_beats_wide?: boolean;
+  /** Per-lead QRS voltages in mm, when the tracing or the interval extractor supplies them. */
+  r_v1_mm?: number | null;
+  s_v1_mm?: number | null;
+  r_v5_mm?: number | null;
+  r_v6_mm?: number | null;
+  r_avl_mm?: number | null;
+  s_v3_mm?: number | null;
+  v1_r_to_s_ratio?: number | null;
+  /** Posterior-injury morphology: tall R or upright T in V1-V2/V1-V3 (mirror of the posterior wall). */
+  tall_r_v1_v2?: boolean;
+  upright_t_v1_v3?: boolean;
   ai_predictions?: { label: string; code: string | null; prob: number; uncertainty?: number }[]; lead_reversal_alert?: boolean; lead_reversal_prob?: number;
   measurement_provenance?: Partial<MeasurementProvenanceMap>;
 }
@@ -329,6 +351,23 @@ export function buildEcgInputFromWizard(f: WizardFeatures): ECGInput {
         ? true
         : undefined,
     lpfb: f.lpfb || undefined,
+    p_qrs_ratio: f.p_qrs_ratio ?? undefined,
+    atrial_rate_bpm: f.atrial_rate_bpm ?? undefined,
+    nonconducted_p_waves: f.nonconducted_p_waves || undefined,
+    pr_constant_before_drop: f.pr_constant_before_drop ?? undefined,
+    max_rr_ratio: f.max_rr_ratio ?? undefined,
+    rr_cv: f.rr_cv ?? undefined,
+    ectopy_pattern: f.ectopy_pattern ?? undefined,
+    premature_beats_wide: f.premature_beats_wide ?? undefined,
+    r_v1_mm: f.r_v1_mm ?? undefined,
+    s_v1_mm: f.s_v1_mm ?? undefined,
+    r_v5_mm: f.r_v5_mm ?? undefined,
+    r_v6_mm: f.r_v6_mm ?? undefined,
+    r_avl_mm: f.r_avl_mm ?? undefined,
+    s_v3_mm: f.s_v3_mm ?? undefined,
+    v1_r_to_s_ratio: f.v1_r_to_s_ratio ?? undefined,
+    tall_r_v1_v2: f.tall_r_v1_v2 || undefined,
+    upright_t_v1_v3: f.upright_t_v1_v3 || undefined,
     // FIX 1: Pixel-extractor ST/T-wave values MUST NOT trigger ischemia/STEMI rules on their own without AI or clinician corroboration
     ...(() => {
       const isPixelSt = f.st_provenance === "pixel_estimate";
@@ -362,6 +401,28 @@ export function buildEcgInputFromWizard(f: WizardFeatures): ECGInput {
     s1q3t3: f.s1q3t3 || undefined,
     rv_strain_twi_v1_v4: f.rv_strain_twi_v1_v4 || undefined,
   };
+}
+
+/**
+ * The visual model exposes one combined LVH_RVH class, so a right ventricular diagnosis had no code
+ * of its own and never reached the report. Split the class with the evidence the engine already
+ * holds: which ventricle carries the strain pattern, the V1 R/S relationship when it was measured,
+ * and the frontal axis. When none of that decides, the combined class is kept as it arrived.
+ */
+export function splitHypertrophyCode(f: WizardFeatures): "LVH" | "RVH" | "LVH_RVH" {
+  const axis = typeof f.axis_deg === "number" && Number.isFinite(f.axis_deg) ? f.axis_deg : null;
+  const twi = (f.t_wave_inversion_leads || []).map((l) => l.toUpperCase());
+  const rightStrain = twi.filter((l) => ["V1", "V2", "V3"].includes(l)).length >= 2;
+  const leftStrain = twi.filter((l) => ["I", "AVL", "V5", "V6"].includes(l)).length >= 2;
+  const dominantRv1 = (f.v1_r_to_s_ratio != null && f.v1_r_to_s_ratio > 1) || (f.r_v1_mm != null && f.r_v1_mm >= 7);
+  if (rightStrain && !leftStrain) return "RVH";
+  if (dominantRv1 && axis != null && axis >= 90) return "RVH";
+  if (leftStrain) return "LVH";
+  if (axis != null && axis >= 110) return "RVH";
+  // A known, non-rightward axis with no right-sided strain is left ventricular hypertrophy: it is
+  // the far more common pattern, and calling it right-sided would need evidence that is not here.
+  if (axis != null) return "LVH";
+  return "LVH_RVH";
 }
 
 /**
@@ -966,13 +1027,17 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
 
   for (const pred of aiPreds) {
     const isInfMi = pred?.code === "STEMI" && /inferior|posterior/i.test(pred?.label || "");
-    const minAiProb = pred?.code === "LVH" ? 0.18 : (isInfMi ? 0.22 : FUSION_CONSTANTS.MIN_AI_PROB);
+    const isHypertrophyClass = pred?.code === "LVH" || pred?.code === "LVH_RVH";
+    const minAiProb = isHypertrophyClass ? 0.18 : (isInfMi ? 0.22 : FUSION_CONSTANTS.MIN_AI_PROB);
     if (!pred || typeof pred.prob !== "number" || pred.prob < minAiProb) continue;
     // SHORT_QT from the visual model is fail-closed: at HR > 150 a short QTc is rate-related, and with
     // no known HR the claim cannot be checked at all. Never assert it without a known HR <= 150.
     // Normalised code first: the model may return the class in `label` only, in which case the code below
     // becomes AI_SHORT_QT and a guard keyed on pred.code alone would miss it.
-    const code = pred.code || `AI_${(pred.label || "").replace(/[^A-Z0-9]+/gi, "_").toUpperCase()}`;
+    const rawAiCode = pred.code || `AI_${(pred.label || "").replace(/[^A-Z0-9]+/gi, "_").toUpperCase()}`;
+    // The model's single combined hypertrophy class becomes LVH or RVH according to the axis and
+    // the strain territory, so a right ventricular diagnosis carries its own code and its own entry.
+    const code = rawAiCode === "LVH_RVH" ? splitHypertrophyCode(f) : rawAiCode;
     if (code === "SHORT_QT" || code === "AI_SHORT_QT") {
       const hrForShortQt =
         typeof f.qtc_hr_bpm === "number" && Number.isFinite(f.qtc_hr_bpm) && f.qtc_hr_bpm > 20

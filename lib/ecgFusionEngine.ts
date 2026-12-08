@@ -124,6 +124,8 @@ export const CANONICAL_HIERARCHY: Record<string, CanonicalNode> = {
   STEMI_INFERIOR: { parent: "STEMI", specificity: 3 },
   STEMI_LATERAL: { parent: "STEMI", specificity: 3 },
   STEMI_POSTERIOR: { parent: "STEMI", specificity: 3 },
+  POSTERIOR_STEMI: { parent: "STEMI", specificity: 3 },
+  INFERIOR_POSTEROLATERAL_MI: { parent: "STEMI", specificity: 3 },
   DE_WINTER_STEMI: { parent: "STEMI", specificity: 3 },
   CARDIOGENIC_SHOCK_RV_MI: { parent: "STEMI", specificity: 3 },
 
@@ -148,12 +150,20 @@ export const CANONICAL_HIERARCHY: Record<string, CanonicalNode> = {
   SVT_NARROW: { parent: "SVT", specificity: 3 },
   AVNRT: { parent: "SVT", specificity: 3 },
   AVRT: { parent: "SVT", specificity: 3 },
+  PSVT: { parent: "SVT", specificity: 4 },
+
+  // Second-Degree AV Block family — one parent, so a 2:1 pattern, a Mobitz I/II pattern and the
+  // generic "dropped beats" finding merge into a single row instead of competing as separate ones.
+  SECOND_DEGREE_AV_BLOCK: { parent: "SECOND_DEGREE_AVB", specificity: 1 },
+  MOBITZ_I_AV_BLOCK: { parent: "SECOND_DEGREE_AVB", specificity: 2 },
+  MOBITZ_II_AV_BLOCK: { parent: "SECOND_DEGREE_AVB", specificity: 3 },
+  HIGH_GRADE_OR_2_TO_1_AV_BLOCK: { parent: "SECOND_DEGREE_AVB", specificity: 3 },
 
   // High-Grade / Complete AV Block family
   HIGH_GRADE_AVB: { parent: "HIGH_GRADE_AVB", specificity: 1 },
   PAUSES_POSSIBLE_AV_BLOCK: { parent: "HIGH_GRADE_AVB", specificity: 1 },
   HIGH_GRADE_AV_BLOCK: { parent: "HIGH_GRADE_AVB", specificity: 2 },
-  HIGH_GRADE_OR_2_TO_1_AV_BLOCK: { parent: "HIGH_GRADE_AVB", specificity: 2 },
+  THIRD_DEGREE_AV_BLOCK: { parent: "HIGH_GRADE_AVB", specificity: 3 },
   MOBITZ_TYPE_2: { parent: "HIGH_GRADE_AVB", specificity: 3 },
   COMPLETE_HEART_BLOCK: { parent: "HIGH_GRADE_AVB", specificity: 3 },
 
@@ -175,12 +185,18 @@ export const CANONICAL_HIERARCHY: Record<string, CanonicalNode> = {
   LBBB: { parent: "LBBB", specificity: 2 },
   COMPLETE_LBBB: { parent: "LBBB", specificity: 3 },
 
-  // LVH / Hypertrophy family
+  // LVH / RVH families. RVH gets its own parent: a right ventricular diagnosis must never be
+  // reported under the left ventricular family, which is where the combined LVH_RVH class used to go.
   LVH: { parent: "LVH", specificity: 1 },
   LVH_VOLTAGE: { parent: "LVH", specificity: 2 },
-  LVH_RVH: { parent: "LVH", specificity: 2 },
   LVH_STRAIN: { parent: "LVH", specificity: 3 },
   HYPERTENSIVE_LVH_STRAIN: { parent: "LVH", specificity: 3 },
+  RVH: { parent: "RVH", specificity: 1 },
+  RVH_VOLTAGE: { parent: "RVH", specificity: 2 },
+  RVH_STRAIN: { parent: "RVH", specificity: 3 },
+  // The visual model's single combined hypertrophy class stays in the LVH family only while the
+  // axis and strain territory leave the ventricle undecided.
+  LVH_RVH: { parent: "LVH", specificity: 1 },
 
   // Long QT / Torsades family
   LONG_QT: { parent: "LONG_QT", specificity: 1 },
@@ -195,6 +211,7 @@ export const CANONICAL_HIERARCHY: Record<string, CanonicalNode> = {
   VENTRICULAR_FIBRILLATION: { parent: "VENTRICULAR_FIBRILLATION", specificity: 3 },
   PVC_BIGEMINY: { parent: "VENTRICULAR_ECTOPY", specificity: 2 },
   VENTRICULAR_ECTOPY: { parent: "VENTRICULAR_ECTOPY", specificity: 1 },
+  ATRIAL_ECTOPY: { parent: "ATRIAL_ECTOPY", specificity: 1 },
 
   // Brugada family
   BRUGADA_TYPE_1: { parent: "BRUGADA", specificity: 2 },
@@ -237,6 +254,7 @@ const RULE_REQUIRED_OCR_FIELDS: Record<string, HeaderFieldKey[]> = {
   ATRIAL_FIBRILLATION_RVR: ["hr_bpm"],
   SVT: ["hr_bpm", "qrs_ms"],
   SVT_NARROW: ["hr_bpm", "qrs_ms"],
+  PSVT: ["hr_bpm", "qrs_ms"],
   SVT_TACHYCARDIA: ["hr_bpm", "qrs_ms"],
   FIRST_DEGREE_AVB: ["pr_ms"],
   FIRST_DEGREE_AV_BLOCK: ["pr_ms"],
@@ -253,6 +271,11 @@ const RULE_REQUIRED_OCR_FIELDS: Record<string, HeaderFieldKey[]> = {
   EXTREME_AXIS_DEVIATION: ["axis_deg"],
   LAFB: ["axis_deg", "qrs_ms"],
   LPFB: ["axis_deg", "qrs_ms"],
+  RVH: ["axis_deg"],
+  SECOND_DEGREE_AV_BLOCK: ["pr_ms"],
+  MOBITZ_I_AV_BLOCK: ["pr_ms"],
+  MOBITZ_II_AV_BLOCK: ["pr_ms"],
+  HIGH_GRADE_OR_2_TO_1_AV_BLOCK: ["pr_ms"],
 };
 
 export function computeRuleAvailability(code: string, f: WizardFeatures): number {
@@ -381,6 +404,20 @@ export function fuseHybridFindings(
   candidates: FusionCandidate[],
   demotedCodes: Set<string>
 ): FusedECGFinding[] {
+  // LPFB specificity guard: left posterior fascicular block shifts the frontal axis rightward, which is
+  // the same territory as right ventricular hypertrophy, and RVH is the textbook exclusion for it. A
+  // model LPFB call therefore stands only while the model's own RVH call stays under the certainty gate.
+  // (Record 04713 is RVH/IRBBB with a rightward axis.) Atrial fibrillation is deliberately NOT part of
+  // this guard: LPFB is defined by axis and morphology alone (rS in I/aVL, qR in II/III/aVF, QRS < 120)
+  // and needs no sinus rhythm or P waves, so excluding AF would drop real LPFB. Record 02153 is LAFB
+  // with AFIB and must keep reporting its fascicular block.
+  const aiEff = (c: FusionCandidate) => c.strength * c.availability;
+  const aiClearsGate = (c: FusionCandidate) =>
+    c.source === "ai_model" && aiEff(c) >= FUSION_CONSTANTS.CERTAINTY_MIN_AI_EFF;
+  const lpfbCompetitors = candidates.some((c) => c.code === "RVH" && aiClearsGate(c));
+  const gatedCandidates = lpfbCompetitors
+    ? candidates.filter((c) => !(c.code === "LPFB" && c.source === "ai_model"))
+    : candidates;
   // Check demotion at both exact code and parent level
   const demotedParents = new Set<string>();
   for (const dc of demotedCodes) {
@@ -389,7 +426,7 @@ export function fuseHybridFindings(
 
   // Group candidates by Canonical Parent
   const groups = new Map<string, FusionCandidate[]>();
-  for (const cand of candidates) {
+  for (const cand of gatedCandidates) {
     const parent = getCanonicalNode(cand.code).parent;
     const list = groups.get(parent) ?? [];
     list.push(cand);
@@ -599,7 +636,7 @@ export function filterConfirmedDiagnoses(fused: FusedECGFinding[]): {
     // family already passed the Certainty Gate (guarantees zero TPR loss if the specific diagnosis fails).
     const confirmedCodes = new Set(confirmed.map((f) => f.code));
     const hasSpecificTachyOrAfib = [
-      "ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA",
+      "ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "PSVT",
       "VENTRICULAR_TACHYCARDIA", "TORSADES_DE_POINTES", "PRE_EXCITED_AFIB",
       "UNSTABLE_TACHYARRHYTHMIA", "DKA_SECONDARY_TACHYARRHYTHMIA", "SECONDARY_AFIB_RVR",
       "SECONDARY_AFIB_OR_TACHY_FEVER", "DKA_HYPERKALEMIA_PSEUDO_STEMI",

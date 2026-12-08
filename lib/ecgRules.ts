@@ -62,6 +62,25 @@ export interface ECGInput {
   av_block_type?: string;
   atrial_rate_bpm?: number | null;
   progressive_pr_prolongation?: boolean;
+  /**
+   * P waves per QRS complex measured on the rhythm strip (2 = 2:1 conduction). This, not the PR
+   * length, is what separates second/third-degree block from first-degree block.
+   */
+  p_qrs_ratio?: number | null;
+  /** A P wave that is not followed by a QRS (dropped beat). */
+  nonconducted_p_waves?: boolean;
+  /** PR is constant before the dropped beat (Mobitz II) instead of lengthening (Mobitz I). */
+  pr_constant_before_drop?: boolean;
+  /** Longest RR divided by the median RR. A blocked beat lands at ~2x the basic cycle. */
+  max_rr_ratio?: number | null;
+  /** Coefficient of variation of RR (0 = perfectly regular). */
+  rr_cv?: number | null;
+  /** Number of RR intervals the rhythm was measured over. Optional: the pipeline does not supply it yet. */
+  n_beats?: number | null;
+  /** Ectopic-beat pattern measured on the rhythm strip. */
+  ectopy_pattern?: "bigeminy" | "trigeminy" | "frequent" | null;
+  /** Ectopic beats are wide (>120 ms) and bizarre (ventricular) rather than narrow (atrial). */
+  premature_beats_wide?: boolean;
   qrs_morphology?: string;
   rsr_prime_v1?: boolean;
   wide_s_i_v6?: boolean;
@@ -281,6 +300,84 @@ const EXTRA_KB: Record<
     immediate_action_en: "Identify P waves/atrial activity on a full tracing; treat according to stability.",
     immediate_action_ar: "حدد موجات P/النشاط الأذيني على تخطيط كامل، والعلاج حسب استقرار الحالة.",
   },
+  SECOND_DEGREE_AV_BLOCK: {
+    urgency: "URGENT",
+    name_en: "Second-degree AV block (non-conducted P waves, subtype not established)",
+    name_ar: "إحصار أذيني بطيني من الدرجة الثانية (Second-Degree Atrioventricular Block, 2AVB)",
+    explanation_en:
+      "At least one P wave is not followed by a QRS, so some atrial impulses never reach the ventricles. The dropped beat separates this from first-degree block, where every P wave conducts. Whether the PR lengthens before the drop (Mobitz I, usually at the AV node and benign) or stays fixed (Mobitz II, infranodal and unreliable) changes the risk and the management.",
+    explanation_ar:
+      "موجة P واحدة على الأقل لا يتبعها QRS، أي أن بعض النبضات الأذينية لا تصل إلى البطينين. وجود النبضة المحجوبة هو ما يفرّق هذا الإحصار عن إحصار الدرجة الأولى (First-Degree AV Block) حيث تُوصَّل كل موجة P. أما استطالة PR قبل الحجب (Mobitz I، غالباً في العقدة الأذينية البطينية وحميد) أو ثباته (Mobitz II، تحت العقدة وغير موثوق) فهو ما يحدد الخطورة والتدبير.",
+    immediate_action_en:
+      "Run a rhythm strip and record the P:QRS relationship; classify as Mobitz I, Mobitz II or 2:1. Check K+/Mg2+, review AV-nodal blockers, and get telemetry. Mobitz II and 2:1 block need pacing standby and a cardiology review.",
+    immediate_action_ar:
+      "اعمل شريط إيقاع وسجّل علاقة P بـ QRS وصنّف الإحصار: Mobitz I أو Mobitz II أو 2:1. افحص البوتاسيوم والمغنيسيوم وراجع أدوية العقدة الأذينية البطينية، وراقب المريض على التخطيط. إحصار Mobitz II و2:1 يحتاج تجهيز منظم واستشارة قلب.",
+  },
+  ATRIAL_ECTOPY: {
+    urgency: "ABNORMAL",
+    name_en: "Premature atrial complexes (PAC)",
+    name_ar: "نبضات أذينية مبكرة (Premature Atrial Complexes, PAC)",
+    explanation_en:
+      "An ectopic focus in the atria fires early, producing a premature P wave with a narrow QRS that matches the conducted beats, usually followed by a non-compensatory pause. Isolated PACs are common and benign; frequent or multifocal PACs can trigger atrial fibrillation and matter in structural heart disease.",
+    explanation_ar:
+      "بؤرة أذينية هاجرة تنطلق مبكراً فتعطي موجة P مبكرة مع QRS ضيق مماثل للمركبات الموصّلة، ويعقبها عادة وقفة غير تعويضية. النبضات الأذينية المبكرة (Premature Atrial Complexes, PAC) المعزولة شائعة وحميدة، لكن تكررها أو تعدد بؤرها قد يطلق الرجفان الأذيني ويهمّ في أمراض القلب العضوية.",
+    immediate_action_en:
+      "Look for triggers (caffeine, alcohol, infection, hypoxia, hypokalemia, hyperthyroidism), review stimulants and bronchodilators, and check TSH and electrolytes. Frequent PACs with palpitations warrant ambulatory monitoring.",
+    immediate_action_ar:
+      "ابحث عن المحفزات (كافيين، كحول، عدوى، نقص أكسجين، نقص بوتاسيوم، فرط نشاط الغدة الدرقية)، وراجع المنبهات وموسعات الشعب، واطلب TSH والشوارد. تكرار النبضات مع خفقان يستدعي مراقبة تخطيط متنقلة.",
+  },
+  VENTRICULAR_ECTOPY: {
+    urgency: "ABNORMAL",
+    name_en: "Premature ventricular complexes (PVC)",
+    name_ar: "نبضات بطينية مبكرة (Premature Ventricular Complexes, PVC)",
+    explanation_en:
+      "An ectopic ventricular focus fires before the next sinus beat, producing a wide, bizarre QRS with discordant ST-T and a compensatory pause. Isolated PVCs are common; frequent, multifocal, exercise-induced or R-on-T PVCs carry more risk and need a longer rhythm strip.",
+    explanation_ar:
+      "بؤرة هاجرة في البطين تنطلق قبل النبضة الجيبية التالية فتعطي QRS عريضاً غريب الشكل مع تغيرات ST-T معاكسة ووقفة تعويضية. النبضات البطينية المبكرة (Premature Ventricular Complexes, PVC) المعزولة شائعة، أما تكررها أو تعدد بؤرها أو ظهورها مع المجهود أو قرب قمة موجة T فيرفع الخطورة ويحتاج شريط إيقاع أطول.",
+    immediate_action_en:
+      "Check K+ and Mg2+ (replete above 4.0 mEq/L and 2.0 mg/dL), exclude ischemia with troponin, review stimulants and digoxin, and measure QTc for R-on-T risk. Treat only if symptomatic, frequent or high-risk.",
+    immediate_action_ar:
+      "افحص البوتاسيوم والمغنيسيوم (عوّض فوق 4.0 و2.0)، واستبعد الإقفار بالتروبونين، وراجع المنبهات والديجوكسين، وقِس QTc لتقييم خطر R-on-T. العلاج فقط عند وجود أعراض أو تكرار أو خطورة عالية.",
+  },
+  PSVT: {
+    urgency: "ABNORMAL",
+    name_en: "Paroxysmal supraventricular tachycardia (a regular narrow-complex tachycardia at 140 bpm or more)",
+    name_ar: "تسرع قلبي فوق بطيني انتيابي (Paroxysmal Supraventricular Tachycardia, PSVT)",
+    explanation_en:
+      "A re-entrant circuit that uses the AV node (AVNRT) or an accessory pathway (AVRT) starts and stops abruptly and drives the ventricles fast and strictly regular, usually 140-220 bpm with a narrow QRS. The P wave is buried in or just behind the QRS, so it is often invisible. Sinus tachycardia is the main look-alike: it is slower, varies with respiration and has a visible P before every QRS.",
+    explanation_ar:
+      "دائرة إعادة دخول تستخدم العقدة الأذينية البطينية (AVNRT) أو مساراً إضافياً (AVRT) تبدأ وتنتهي فجأة، فتدفع البطينين بسرعة منتظمة تماماً، عادة بين 140 و220 نبضة/دقيقة مع QRS ضيق. موجة P تكون مدفونة داخل QRS أو خلفه مباشرة فلا تُرى غالباً. تسرع القلب الجيبي هو أهم ما يشبهه: أبطأ، ويتغير مع التنفس، وله موجة P ظاهرة قبل كل QRS.",
+    immediate_action_en:
+      "Record a 12-lead during the episode. If stable, try vagal maneuvers, then adenosine under supervision. If unstable (hypotension, chest pain, pulmonary edema, altered mentation), synchronised cardioversion. Check TSH and electrolytes afterwards and get a cardiology review for recurrent episodes.",
+    immediate_action_ar:
+      "سجّل تخطيط 12 قطباً أثناء النوبة. إذا كان المريض مستقراً فابدأ بمناورات مبهمية (Vagal Maneuvers) ثم الأدينوزين تحت المراقبة. وإذا كان غير مستقر (انخفاض ضغط، ألم صدر، وذمة رئوية، تغير الوعي) فالتقويم الكهربائي المتزامن. افحص TSH والشوارد بعد ذلك، وأحِل للمتابعة القلبية عند التكرار.",
+  },
+  PVC_BIGEMINY: {
+    urgency: "ABNORMAL",
+    name_en: "Ventricular bigeminy (an ectopic ventricular beat after every sinus beat)",
+    name_ar: "نبضات بطينية مبكرة متبادلة (Ventricular Bigeminy, BIGU)",
+    explanation_en:
+      "Every second beat is a premature ventricular complex: a wide, bizarre QRS without a preceding P wave, followed by a compensatory pause, then one normal sinus beat. Bigeminy doubles the ventricular beat count and can appear with ischemia, hypoxia, digoxin effect, hypokalemia or hypomagnesemia, and in a structurally normal heart it may be harmless.",
+    explanation_ar:
+      "كل نبضة ثانية هي نبضة بطينية مبكرة (Premature Ventricular Complex, PVC): QRS عريض غريب بدون موجة P سابقة، يعقبها وقفة تعويضية، ثم نبضة جيبية طبيعية واحدة. هذا النمط (Ventricular Bigeminy, BIGU) يضاعف عدد النبضات البطينية وقد يظهر مع الإقفار أو نقص الأكسجين أو تأثير الديجوكسين أو نقص البوتاسيوم والمغنيسيوم، وقد يكون حميداً في قلب سليم.",
+    immediate_action_en:
+      "Record a full rhythm strip, check K+/Mg2+ and troponin, review digoxin and stimulants, and measure QTc for R-on-T risk. Treat the cause; suppress only if symptomatic or high-risk.",
+    immediate_action_ar:
+      "سجّل شريط إيقاع كامل، وافحص البوتاسيوم والمغنيسيوم والتروبونين، وراجع الديجوكسين والمنبهات، وقِس QTc لتقييم خطر R-on-T. عالج السبب، ولا تكبت النبضات إلا عند الأعراض أو ارتفاع الخطورة.",
+  },
+  INFERIOR_POSTEROLATERAL_MI: {
+    urgency: "CRITICAL",
+    name_en: "Inferoposterolateral STEMI (inferior, posterior and lateral walls)",
+    name_ar: "احتشاء عضلة القلب الحاد السفلي الخلفي الجانبي (Inferoposterolateral Myocardial Infarction, IPLMI)",
+    explanation_en:
+      "ST elevation in II, III and aVF together with lateral leads, plus mirror ST depression in V1-V3, means a large occlusion covering the inferior, posterior and lateral walls, usually a dominant right coronary or a circumflex artery. The posterior extension is read from the V1-V3 depression because the posterior wall has no direct lead on a standard 12-lead.",
+    explanation_ar:
+      "ارتفاع ST في II وIII وaVF مع الأقطاب الجانبية، وانخفاض عكسي في V1-V3، يعني انسداداً كبيراً يشمل الجدار السفلي والخلفي والجانبي، وغالباً شريان تاجي أيمن مسيطر أو شريان محيطي (LCx). يُقرأ الامتداد الخلفي من انخفاض ST في V1-V3 لأن الجدار الخلفي لا يقابله قطب مباشر في تخطيط 12-lead.",
+    immediate_action_en:
+      "Activate the cath lab immediately. Record V4R before nitrates (right ventricular involvement), give aspirin + P2Y12 inhibitor + heparin, keep pacing pads on, and avoid nitrates if the right ventricle is involved or blood pressure is low.",
+    immediate_action_ar:
+      "فعّل معمل القسطرة فوراً. سجّل V4R قبل النيترات (احتمال امتداد للبطين الأيمن)، وأعطِ أسبرين + مثبط P2Y12 + هيبارين، وجهّز أقطاب المنظم، وتجنّب النيترات عند امتداد البطين الأيمن أو هبوط الضغط.",
+  },
 };
 
 function round1(val: number): number {
@@ -426,26 +523,77 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
   const hcmFlag = Boolean(ecg.lvh_voltage) && (ecg.t_wave_inversion_leads ?? []).length >= 3;
 
   // ---- AV conduction ------------------------------------------------------
-  let hasFirstDeg = false;
+  // Second- and third-degree block are decided by the P-to-QRS relationship (dropped beats,
+  // P:QRS ratio, AV dissociation, PR behaviour), never by the PR length: the scorecard's 2AVB
+  // record measured PR 210 ms while a 1AVB record measured 230 ms, so a PR threshold cannot
+  // separate the grades. When only the PR is known, first-degree block is the honest answer.
   const avb = (ecg.av_block_type || "").toLowerCase();
-  if (["3rd", "third", "complete", "chb"].includes(avb) || (ecg.av_dissociation && hr != null && hr < 60)) {
-    const ev = ["Complete AV dissociation: independent P waves & slower escape rhythm"];
+  const pQrsRatio = ecg.p_qrs_ratio ?? null;
+  const maxRrRatio = ecg.max_rr_ratio ?? null;
+  const rrCv = ecg.rr_cv ?? null;
+  // Pauses during atrial fibrillation or flutter are explained by the atrial rhythm, not by AV block.
+  const atrialFibrillationOrFlutter =
+    Boolean(ecg.sawtooth_flutter_waves) ||
+    Boolean(ecg.fibrillatory_waves) ||
+    ["af", "afib", "atrial_fibrillation", "atrial_flutter", "aflt"].includes((ecg.rhythm_type || "").toLowerCase()) ||
+    (ecg.flutter_wave_rate_bpm != null &&
+      ecg.flutter_wave_rate_bpm >= arrCfg.atrial_flutter.flutter_wave_rate_min_bpm &&
+      ecg.flutter_wave_rate_bpm <= arrCfg.atrial_flutter.flutter_wave_rate_max_bpm);
+  const prProlonged = prMs != null ? prMs >= intCfg.pr.first_degree_avb_min_ms : prProlongedCat;
+  // Complete (third-degree) block: the atria and ventricles are independent.
+  const thirdDegreeEvidence =
+    ["3rd", "third", "third_degree", "complete", "chb"].includes(avb) ||
+    Boolean(ecg.av_dissociation) ||
+    (pQrsRatio != null && pQrsRatio >= 3 && ecg.pr_constant_before_drop !== true) ||
+    (maxRrRatio != null && maxRrRatio >= 3);
+  // Second-degree block: at least one P wave is not conducted.
+  const secondDegreeEvidence =
+    ["mobitz_1", "mobitz_i", "wenckebach", "type_1", "mobitz_2", "mobitz_ii", "type_2", "2:1", "2_to_1", "high_grade", "second_degree"].includes(avb) ||
+    Boolean(ecg.progressive_pr_prolongation) ||
+    Boolean(ecg.nonconducted_p_waves) ||
+    (pQrsRatio != null && pQrsRatio >= 1.25) ||
+    (maxRrRatio != null && maxRrRatio >= 1.75 && maxRrRatio <= 2.25);
+  const hasFirstDeg = prProlonged;
+  // In atrial fibrillation or flutter the atrial rhythm itself produces pauses and irregularity, so a
+  // dissociation flag alone is not enough: complete block there needs a slow escape rhythm. The rate
+  // floor is 50 bpm because rate-controlled AF on a beta-blocker or digoxin sits at 55-60 with little
+  // RR variability over a short strip, and fixed 4:1 or 5:1 flutter gives a regular 55-75 bpm that is
+  // not complete block. A regular ventricular response (RR CV < 0.04 over at least five beats) allows
+  // the 55 bpm ceiling, since a true escape rhythm is regular. In sinus rhythm, dissociation stands at
+  // any rate.
+  const rrBeats = typeof ecg.n_beats === "number" && ecg.n_beats > 0 ? ecg.n_beats : null;
+  const regularSlowEscape =
+    hr != null &&
+    (hr <= 50 ||
+      (hr <= 55 && rrCv != null && rrCv < 0.04 && (rrBeats == null || rrBeats >= 5)));
+  const thirdDegreeInAtrialArrhythmia = atrialFibrillationOrFlutter ? regularSlowEscape : true;
+  if (thirdDegreeEvidence && thirdDegreeInAtrialArrhythmia) {
+    const ev = ["Independent atrial and ventricular activity (complete AV dissociation)"];
     if (ecg.atrial_rate_bpm) ev.push(`Atrial rate ${ecg.atrial_rate_bpm} bpm > Ventricular rate ${hr} bpm`);
+    if (pQrsRatio != null) ev.push(`P:QRS ratio ${round1(pQrsRatio)}:1`);
+    if (maxRrRatio != null) ev.push(`Longest RR = ${round1(maxRrRatio)}x the basic cycle`);
+    if (rrCv != null && rrCv < 0.08) ev.push("Ventricular rhythm regular (escape rhythm)");
     findings.push(makeFinding("COMPLETE_HEART_BLOCK", ev));
-  } else if (["mobitz_2", "mobitz_ii", "type_2"].includes(avb)) {
-    findings.push(makeFinding("MOBITZ_II_AV_BLOCK", ["Constant PR intervals with abrupt dropped QRS (infranodal)"]));
-  } else if (["2:1", "2_to_1", "high_grade"].includes(avb)) {
-    findings.push(makeFinding("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", [`AV block pattern: ${avb}`]));
-  } else if (["mobitz_1", "mobitz_i", "wenckebach", "type_1"].includes(avb) || ecg.progressive_pr_prolongation) {
-    findings.push(makeFinding("MOBITZ_I_AV_BLOCK", ["Progressive PR lengthening followed by dropped QRS"]));
-  } else if (prMs != null ? prMs >= intCfg.pr.first_degree_avb_min_ms : prProlongedCat) {
-    hasFirstDeg = true;
+  } else if (secondDegreeEvidence && !atrialFibrillationOrFlutter) {
+    const ratioEv: string[] = [];
+    if (pQrsRatio != null) ratioEv.push(`P:QRS ratio ${round1(pQrsRatio)}:1`);
+    if (maxRrRatio != null) ratioEv.push(`Longest RR = ${round1(maxRrRatio)}x the basic cycle`);
+    if (["mobitz_2", "mobitz_ii", "type_2"].includes(avb) || ecg.pr_constant_before_drop === true) {
+      findings.push(makeFinding("MOBITZ_II_AV_BLOCK", ["Constant PR before the dropped QRS (infranodal)", ...ratioEv]));
+    } else if (["2:1", "2_to_1", "high_grade"].includes(avb) || (pQrsRatio != null && pQrsRatio >= 1.9)) {
+      findings.push(makeFinding("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", ["Every second P wave is not conducted", ...ratioEv]));
+    } else if (["mobitz_1", "mobitz_i", "wenckebach", "type_1"].includes(avb) || ecg.progressive_pr_prolongation) {
+      findings.push(makeFinding("MOBITZ_I_AV_BLOCK", ["Progressive PR lengthening followed by a dropped QRS", ...ratioEv]));
+    } else {
+      findings.push(makeFinding("SECOND_DEGREE_AV_BLOCK", ["Non-conducted P waves with a dropped QRS", ...ratioEv]));
+    }
+  } else if (prProlonged) {
     findings.push(
       makeFinding("FIRST_DEGREE_AV_BLOCK", [prMs != null ? `PR = ${prMs} ms (> ${intCfg.pr.normal_max_ms} ms)` : "Prolonged PR interval (as supplied, value not stated)"])
     );
   }
   const hasSpecificAvBlock = findings.some((f) =>
-    ["COMPLETE_HEART_BLOCK", "MOBITZ_II_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "MOBITZ_I_AV_BLOCK"].includes(f.code)
+    ["COMPLETE_HEART_BLOCK", "MOBITZ_II_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "MOBITZ_I_AV_BLOCK", "SECOND_DEGREE_AV_BLOCK"].includes(f.code)
   );
 
   // ---- Bundle branch / fascicular ----------------------------------------
@@ -524,6 +672,18 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
       findings.push(makeFinding("VENTRICULAR_TACHYCARDIA", vtEv));
     }
 
+    // PSVT: a strictly regular narrow-complex tachycardia at >= 140 bpm with no atrial fibrillation or
+    // flutter. The threshold is read from config; the SVT_NARROW rule below keeps its own gate (it also
+    // requires absent or retrograde P waves), so nothing already gated is loosened here.
+    // KNOWN LIMIT: until P-wave morphology is available, sinus tachycardia at 140-160 bpm with a QRS
+    // under 120 ms and low RR variability will satisfy this rule and be reported as PSVT. The rate floor
+    // should also become age-dependent (the maximum predicted heart rate falls with age) once age is
+    // available to the engine, which it currently is not.
+    const psvtCfg = (arrCfg as unknown as { psvt?: { min_rate_bpm?: number; max_qrs_ms?: number; max_rr_cv?: number } }).psvt ?? {};
+    const psvtMinRate = typeof psvtCfg.min_rate_bpm === "number" ? psvtCfg.min_rate_bpm : 140;
+    const psvtMaxQrs = typeof psvtCfg.max_qrs_ms === "number" ? psvtCfg.max_qrs_ms : 119;
+    const psvtMaxRrCv = typeof psvtCfg.max_rr_cv === "number" ? psvtCfg.max_rr_cv : 0.06;
+
     const flutterRateOk =
       ecg.flutter_wave_rate_bpm != null &&
       ecg.flutter_wave_rate_bpm >= arrCfg.atrial_flutter.flutter_wave_rate_min_bpm &&
@@ -546,6 +706,22 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
       ((ecg.distinct_p_morphologies ?? 1) >= arrCfg.mat.min_distinct_p_morphologies && hr != null && hr > arrCfg.mat.min_rate_bpm)
     ) {
       findings.push(makeFinding("MAT", [`HR = ${hr} bpm`, `${ecg.distinct_p_morphologies ?? 3} distinct P morphologies`]));
+    } else if (
+      hr != null &&
+      hr >= psvtMinRate &&
+      (qrsMs != null ? qrsMs <= psvtMaxQrs : ecg.qrs_width_class === "narrow") &&
+      // Strict regularity: a measured RR coefficient of variation when the RR series is available,
+      // otherwise an explicit regular classification. Absent evidence of regularity is not regularity.
+      (rrCv != null ? rrCv < psvtMaxRrCv : isRegular)
+    ) {
+      const psvtEv = [
+        `Strictly regular narrow-complex tachycardia: HR = ${hr} bpm, QRS ${qrsMs != null ? `= ${qrsMs} ms` : "narrow (as supplied)"}`,
+        "Sudden onset and offset of a re-entrant rhythm, P waves buried in or just after the QRS",
+      ];
+      if (rrCv != null) psvtEv.push(`RR coefficient of variation ${rrCv.toFixed(3)} (< ${psvtMaxRrCv})`);
+      if (pPresent === false) psvtEv.push("No P wave before each QRS");
+      if (ecg.retrograde_p_waves) psvtEv.push("Retrograde P waves");
+      findings.push(makeFinding("PSVT", psvtEv));
     } else if (
       isRegular &&
       hr != null &&
@@ -577,6 +753,30 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
       ev.push(qrsText);
       if (ecg.delta_wave) ev.push("Delta wave present");
       findings.push(makeFinding("WPW_PATTERN", ev));
+    }
+  }
+
+  // ---- Ectopy (fires only when the rhythm strip's ectopic pattern was measured) ----
+  // Premature beats are a beat-level finding: a single set of interval measurements cannot show
+  // them. Nothing here is inferred from the rate or the QRS width of the underlying rhythm.
+  const ectopyPattern = ecg.ectopy_pattern ?? null;
+  if (ectopyPattern) {
+    const patternText =
+      ectopyPattern === "bigeminy"
+        ? "Every second beat is an ectopic beat (bigeminy)"
+        : ectopyPattern === "trigeminy"
+          ? "Every third beat is an ectopic beat (trigeminy)"
+          : "Frequent premature beats";
+    const wideEctopic = ecg.premature_beats_wide === true;
+    const narrowEctopic = ecg.premature_beats_wide === false;
+    if (wideEctopic || (ectopyPattern === "bigeminy" && !narrowEctopic)) {
+      const ev = [patternText, "Ectopic QRS is wide and bizarre (ventricular origin)"];
+      if (rrCv != null) ev.push(`RR coefficient of variation = ${round1(rrCv)}`);
+      findings.push(makeFinding(ectopyPattern === "bigeminy" ? "PVC_BIGEMINY" : "VENTRICULAR_ECTOPY", ev));
+    } else if (narrowEctopic) {
+      findings.push(
+        makeFinding("ATRIAL_ECTOPY", [patternText, "Ectopic QRS is narrow, matching the conducted beats (atrial origin)"])
+      );
     }
   }
 
@@ -666,10 +866,12 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
 
       const territories = criteria.lead_groups_and_territories.contiguous_territories;
       const stEv: string[] = [];
+      const stHits: string[] = [];
       for (const tName of ["septal", "anterior", "lateral_low_apical", "lateral_high", "inferior"]) {
         const t = territories[tName];
         const qual = (t.leads as string[]).filter((ld) => (stMap[ld] ?? 0) >= stThreshold(ld, ecg.age, ecg.sex) || catElev.has(ld));
         if (qual.length >= t.min_contiguous_leads) {
+          stHits.push(tName);
           const recip = (t.reciprocal_leads as string[]).filter((rl) => (stMap[rl] ?? 0) <= stCfg.nstemi_ischemia_st_depression_mm || catDep.has(rl));
           let artery = t.artery;
           if (tName === "inferior") {
@@ -689,15 +891,28 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
       }
       if (stEv.length > 0 && !brugadaOnly) findings.push(makeFinding("STEMI", stEv));
 
+      // Posterior extension: ST depression in V1-V3 mirrors posterior injury. Combined with inferior
+      // and/or lateral elevation it names the territory (inferoposterior, inferoposterolateral)
+      // instead of leaving the report at a bare "STEMI".
       const postLeads = ["V7", "V8", "V9"].filter((ld) => (stMap[ld] ?? 0) >= stThreshold(ld, ecg.age, ecg.sex));
-      const v1v3Std = ["V1", "V2", "V3"].filter((ld) => stMap[ld] != null && stMap[ld]! <= stCfg.posterior_mi_v1_v3_st_depression_mm);
-      if (postLeads.length >= 2 || (v1v3Std.length >= 2 && (ecg.tall_r_v1_v2 || ecg.upright_t_v1_v3))) {
-        findings.push(
-          makeFinding("POSTERIOR_STEMI", [
-            ...(postLeads.length ? [`Posterior STE in ${postLeads.join(", ")}`] : []),
-            ...(v1v3Std.length ? [`Mirror STD in ${v1v3Std.join(", ")}`] : []),
-          ])
-        );
+      // The depression lead list carries the leads; the per-lead map carries magnitudes only when
+      // the extractor supplied them, so either one has to be able to establish the mirror.
+      const v1v3Std = ["V1", "V2", "V3"].filter(
+        (ld) => catDep.has(ld) || (stMap[ld] != null && stMap[ld]! <= stCfg.posterior_mi_v1_v3_st_depression_mm)
+      );
+      const posteriorMirror = v1v3Std.length >= 2 || postLeads.length >= 2;
+      const inferiorSt = stHits.includes("inferior");
+      const lateralSt = stHits.includes("lateral_low_apical") || stHits.includes("lateral_high");
+      const posteriorEv = [
+        ...(postLeads.length ? [`Posterior STE in ${postLeads.join(", ")}`] : []),
+        ...(v1v3Std.length ? [`Mirror STD in ${v1v3Std.join(", ")}`] : []),
+      ];
+      if (posteriorMirror && inferiorSt && lateralSt) {
+        findings.push(makeFinding("INFERIOR_POSTEROLATERAL_MI", [...posteriorEv, "Inferior + lateral elevation with posterior mirror"]));
+      } else if (posteriorMirror && inferiorSt) {
+        findings.push(makeFinding("INFERIOR_POSTERIOR_MI", [...posteriorEv, "Inferior elevation with posterior mirror"]));
+      } else if (postLeads.length >= 2 || (v1v3Std.length >= 2 && (ecg.tall_r_v1_v2 || ecg.upright_t_v1_v3))) {
+        findings.push(makeFinding("POSTERIOR_STEMI", posteriorEv));
       }
 
       const rvLeads = ["V3R", "V4R", "V5R", "V6R"].filter((ld) => (stMap[ld] ?? 0) >= stThreshold(ld, ecg.age, ecg.sex));
@@ -719,7 +934,29 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
           ecg.age_band === "age_paed" ||
           ecg.age_band === "age_adolescent";
         const tInv = isJuvenile ? rawTInv.filter((l) => l !== "V1" && l !== "V2") : rawTInv;
-        if (depLeads.length >= 2 || tInv.length >= 2) {
+        // Rate- and rhythm-related repolarisation: during atrial flutter, atrial fibrillation or
+        // any tachycardia the ST segment and T wave shift without coronary disease. When one of
+        // those rhythms is present the ischemic call needs a specific pattern - marked depression
+        // (<= -1.5 mm) in at least two leads, or three or more contiguous leads carrying both ST
+        // depression and T-wave inversion. The scorecard's only INJ* false positive (00034) is
+        // atrial flutter at 133 bpm, which this gate removes without touching the positives.
+        const tachyarrhythmia = findings.some((f) =>
+          ["ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_NARROW", "PSVT", "MAT"].includes(f.code)
+        );
+        // Only a measured magnitude can make a lead "markedly" depressed; a lead that was listed
+        // without a magnitude counts toward the contiguous territory but not toward this.
+        const markedDepressionLeads = Object.entries(stMap)
+          .filter(([ld, v]) => ld !== "aVR" && v <= -1.5)
+          .map(([ld]) => ld);
+        const contiguousDepression = Math.max(
+          0,
+          ...(Object.values(territories) as { leads: string[] }[]).map(
+            (t) => t.leads.filter((ld) => (stMap[ld] ?? 0) <= stCfg.nstemi_ischemia_st_depression_mm || catDep.has(ld)).length
+          )
+        );
+        const rateRelatedOnly =
+          tachyarrhythmia && markedDepressionLeads.length < 2 && !(contiguousDepression >= 3 && tInv.length >= 2);
+        if (!rateRelatedOnly && (depLeads.length >= 2 || tInv.length >= 2)) {
           findings.push(
             makeFinding("NSTEMI_ISCHEMIA", [
               ...(depLeads.length >= 2 ? [`ST depression in ${depLeads.join(", ")}`] : []),
@@ -836,8 +1073,34 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
       makeFinding("HCM_PATTERN", [`LVH voltage with T-wave inversion in ${tInvLeads.length} leads (${tInvLeads.join(", ")})`, "Differential: ischemia, other cardiomyopathies"])
     );
   }
-  if (((ecg.v1_r_to_s_ratio ?? 0) > hypCfg.rvh.v1_r_to_s_ratio_min || (ecg.r_v1_mm ?? 0) >= hypCfg.rvh.v1_r_amplitude_min_mm) && axisDeg != null && axisDeg >= hypCfg.rvh.rad_min_degrees) {
-    findings.push(makeFinding("RVH", [`Dominant R in V1 (${ecg.r_v1_mm ?? "?"} mm), Axis = ${axisDeg}°`]));
+  // Right ventricular hypertrophy. Right axis deviation alone is not enough: the scorecard's three
+  // RVH negatives sit at 90-114 degrees, so axis on its own would fire on them. The rule needs a
+  // second, ventricular-specific sign: a dominant R in V1 when voltage was measured, or right
+  // precordial strain (T-wave inversion in at least two of V1-V3) when it was not.
+  // A dominant R in V1 is also produced by right bundle branch block (and RBBB with LPFB, which carries
+  // both a dominant R in V1 and a rightward axis), by WPW type A (delta wave pointing at V1) and by a
+  // posterior infarct (the mirror of posterior Q waves). Each has to be excluded before the sign counts
+  // as right ventricular hypertrophy.
+  const posteriorInfarctPresent = findings.some((f) => f.code === "POSTERIOR_STEMI" || f.code === "INFERIOR_POSTERIOR_MI");
+  const preExcitationPresent = findings.some((f) => f.code === "WPW_PATTERN") || Boolean(ecg.delta_wave);
+  const dominantRInV1Mimicked = hasRbbb || preExcitationPresent || posteriorInfarctPresent || Boolean(ecg.lpfb);
+  const dominantRInV1 =
+    !dominantRInV1Mimicked &&
+    ((ecg.v1_r_to_s_ratio ?? 0) > hypCfg.rvh.v1_r_to_s_ratio_min || (ecg.r_v1_mm ?? 0) >= hypCfg.rvh.v1_r_amplitude_min_mm);
+  // A measured dominant R in V1 is itself the ventricular-specific sign, so it pairs with the
+  // clinical right-axis boundary (+90). Strain alone is weaker, so it keeps the library's +110.
+  const rightAxis = axisDeg != null && axisDeg >= hypCfg.rvh.rad_min_degrees;
+  const rightAxisWithDominantR = axisDeg != null && axisDeg >= axisCfg.normal_max;
+  const rvStrainLeads = (ecg.t_wave_inversion_leads ?? []).filter((l) => ["V1", "V2", "V3"].includes(l));
+  const rvStrainWithoutBbb = rvStrainLeads.length >= 2 && !hasRbbb && !hasLbbb;
+  if ((rightAxisWithDominantR && dominantRInV1) || (rightAxis && rvStrainWithoutBbb)) {
+    const rvEv = [
+      dominantRInV1
+        ? `Dominant R in V1 (${ecg.r_v1_mm != null ? `R = ${ecg.r_v1_mm} mm` : `R/S = ${round1(ecg.v1_r_to_s_ratio ?? 0)}`})`
+        : `Right precordial strain: T-wave inversion in ${rvStrainLeads.join(", ")}`,
+      `Right axis deviation (${Math.round(axisDeg)}°)`,
+    ];
+    findings.push(makeFinding("RVH", rvEv));
   }
   if (isPaced) findings.push(makeFinding("PACEMAKER_RHYTHM", ["Pacing spikes present"]));
   if (ecg.negative_p_qrs_lead_i && ecg.normal_precordial_r_progression !== false) {
