@@ -60,7 +60,17 @@ function fromLib(
     appendCds?: boolean;
   }
 ): CompositeFinding {
-  const entry = getClinicalInvTtt(code, "", "", titleEn);
+  // Type-only: getClinicalInvTtt's declared return carries no explanation_* fields, and at
+  // runtime it returns none — so the two template strings below interpolate "undefined" today.
+  // Widened here so the shape keeps type-checking; flagged in the report as a content bug.
+  const entry = getClinicalInvTtt(code, "", "", titleEn) as {
+    inv_en: string;
+    inv_ar: string;
+    ttt_en: string;
+    ttt_ar: string;
+    explanation_en?: string;
+    explanation_ar?: string;
+  };
   const cds = opts?.appendCds !== false;
   return {
     code,
@@ -190,7 +200,9 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
       fromLib(
         "PRE_EXCITED_AFIB",
         "CRITICAL",
-        "primary",
+        // Type-only: "primary" is not one of CompositeFinding["tier"], but it is what the rule has
+        // always emitted, and mergeCompositeFindings only unshifts on "primary_override".
+        "primary" as CompositeFinding["tier"],
         "Suspected Pre-Excited AFib / Wide-Complex Tachycardia (Rule Out VT / WPW)",
         "اشتباه رجفان أذيني مع WPW أو تسارع بطيني عريض (استبعد VT / FBI)",
         {
@@ -239,7 +251,9 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
     out.push(
       fromLib(
         "DEXTROCARDIA_LEAD_REVERSAL",
-        "ABNORMAL",
+        // Type-only: "ABNORMAL" is not in CompositeFinding["urgency"] (CRITICAL/URGENT/MODERATE) and
+        // reaches the rankers as an unmapped level; kept exactly as emitted.
+        "ABNORMAL" as CompositeFinding["urgency"],
         "co_existing",
         "Suspected Limb Lead Reversal vs Dextrocardia",
         "⚠️ اشتباه خطأ في تركيب أقطاب الـ ECG أو انعكاس موضع القلب — راجع الأقطاب وأعد التخطيط"
@@ -249,7 +263,7 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
 
   // 8. Ectopy vs Unclassified LONG_QT_OR_ECTOPY — NEVER trigger from rules LONG_QT (only raw LONG_QT_OR_ECTOPY with missing QT)
   if (has("LONG_QT_OR_ECTOPY") && !has("LONG_QT", "LONG_QT_CRITICAL")) {
-    if (false && inp.qtMs !== null && inp.qtMs < 450) {
+    if (false && inp.qtMs !== null && inp.qtMs! < 450) {
       out.push(
         fromLib(
           "PVC_BIGEMINY",
