@@ -88,7 +88,7 @@ const OSCE_CASES: OsceCase[] = [
   },
   {
     id: "osce_chb",
-    rhythmId: "complete_heart_block",
+    rhythmId: "av_block_3",
     vignette_ar: "مريض 76 سنة حضر بإغماء مفاجئ وبطء شديد في النبض. استمع لمعدل النبض البطيء جداً.",
     vignette_en: "76yo patient presenting with syncope and severe bradycardia. Listen to the slow ventricular cadence.",
     bestSite: "mitral",
