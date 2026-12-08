@@ -148,6 +148,9 @@ export function EcgDiagnosticStudio() {
   // Holds either a full local analysis or a short user-facing message (quota, auth, image
   // quality). The renders below already tell them apart with `typeof imgAnalysis === "string"`.
   const [imgAnalysis, setImgAnalysis] = useState<LocalECGAnalysisResult | string | null>(null);
+  // Non-blocking quality note: the analyzer read the file but flagged its quality. It never replaces
+  // a diagnosis, it only sits next to it.
+  const [imageQualityNote, setImageQualityNote] = useState<string | null>(null);
   const [backendSource, setBackendSource] = useState<"modal-ai" | "local" | null>(null);
   const [remoteAnalysis, setRemoteAnalysis] = useState<RemoteAnalysisSummary | null>(null);
   // ONLY 3 Patient-Context Cards (Zero ECG-reading cards!)
@@ -201,7 +204,33 @@ export function EcgDiagnosticStudio() {
             const detSpeed: 25 | 50 = j.detected_speed_mm_s === 50 ? 50 : 25;
             const detGain: 10 | 5 = j.detected_gain_mm_mv === 5 ? 5 : 10;
             const isSingleEarly = j.layout_mode === "single_lead";
-            if (!isSingleEarly && (j.invalid_ecg_image || (j.low_confidence && (!Array.isArray(j.ai_diagnoses) || j.ai_diagnoses.length === 0)))) {
+            const aiList: { label: string; code: string | null; prob: number; uncertainty?: number }[] = Array.isArray(j.ai_diagnoses)
+              ? j.ai_diagnoses.map((d: { label: string; code: string | null; prob: number; uncertainty?: number; uncertainty_std?: number }) => ({
+                  ...d,
+                  uncertainty: typeof d.uncertainty === "number" ? d.uncertainty : typeof d.uncertainty_std === "number" ? Math.min(0.9, d.uncertainty_std * 2.5) : undefined,
+                }))
+              : [];
+            // A clarity flag is a quality signal, not a verdict on the file. `low_confidence` only says the
+            // classifier was unsure, and `invalid_ecg_image` is the backend's image gate; either can arrive on a
+            // response that still carries measurements and a rules diagnosis for the same upload. When the engine
+            // did read the tracing, the gate defers to it and the flag becomes a note instead of a retake prompt.
+            const hybridFindings: unknown[] = Array.isArray((j.hybrid_diagnosis as { primaryFindings?: unknown[] } | undefined)?.primaryFindings)
+              ? ((j.hybrid_diagnosis as { primaryFindings: unknown[] }).primaryFindings)
+              : [];
+            const readKeys = ["hr_bpm", "pr_ms", "qrs_ms", "qt_ms", "axis_deg"] as const;
+            const hasNumber = (src: unknown) => {
+              const o = (src || {}) as Record<string, unknown>;
+              return readKeys.some((k) => typeof o[k] === "number" && Number.isFinite(o[k] as number));
+            };
+            const engineReadTheFile =
+              aiList.length > 0 ||
+              hybridFindings.length > 0 ||
+              hasNumber(j.measurements) ||
+              hasNumber(j.effective_measurements) ||
+              hasNumber(j.ai_intervals) ||
+              hasNumber(j.grid_measurements);
+            const clarityFlagged = Boolean(j.invalid_ecg_image) || Boolean(j.low_confidence);
+            if (!isSingleEarly && clarityFlagged && !engineReadTheFile) {
               setImgAnalysis(
                 kind === "pdf"
                   ? pdfNotEcgMessage(isAr)
@@ -209,16 +238,18 @@ export function EcgDiagnosticStudio() {
                     ? "⚠️ الصورة لا تبدو تخطيط ECG واضحاً (ورقة فارغة أو ضوضاء أو طمس شديد) — أعد التصوير بوضوح."
                     : "⚠️ Image does not appear to be a readable ECG (blank, noisy, or too blurry) — please retake clearly."
               );
+              setImageQualityNote(null);
               setFeatures(INITIAL_WIZARD_FEATURES); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false);
               dropImage(imageId);
               return;
             }
-            const aiList: { label: string; code: string | null; prob: number; uncertainty?: number }[] = Array.isArray(j.ai_diagnoses)
-              ? j.ai_diagnoses.map((d: { label: string; code: string | null; prob: number; uncertainty?: number; uncertainty_std?: number }) => ({
-                  ...d,
-                  uncertainty: typeof d.uncertainty === "number" ? d.uncertainty : typeof d.uncertainty_std === "number" ? Math.min(0.9, d.uncertainty_std * 2.5) : undefined,
-                }))
-              : [];
+            setImageQualityNote(
+              !isSingleEarly && clarityFlagged
+                ? isAr
+                  ? "⚠️ جودة الصورة انتبه لها النظام، لكن التحليل قرأ التخطيط وأصدر تشخيصاً — راجع الأرقام والنتيجة."
+                  : "⚠️ Image quality was flagged, but the analysis read this tracing and produced a diagnosis — review the numbers and the result."
+                : null
+            );
             if (typeof j.gradcam_data_url === "string" && j.gradcam_data_url.startsWith("data:image/")) setGradcamUrl(j.gradcam_data_url);
             if (typeof j.gradcam_focus_region === "string") setGradcamFocusRegion(j.gradcam_focus_region);
             const isSingle = j.layout_mode === "single_lead"; setLayoutMode(isSingle ? "single_lead" : "12_lead"); if (isSingle) { setSmartConfirmOpen(false); setSymptomChoice(null); setShowResults(true); } setBackendSource("modal-ai");
@@ -351,7 +382,7 @@ export function EcgDiagnosticStudio() {
     }
     if (rejected.length > 0) setPasteHint(unsupportedUploadMessage(rejected.map((f) => f.name).join(", "), isAr));
     // FIX B + FIX 4: Reset prior case state and stamp monotonic request ID so the last upload always wins
-    const batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; const keepPre = images.length === 0 ? featuresRef.current : null; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(keepPre ? { age: keepPre.age, age_band: keepPre.age_band, sex: keepPre.sex, bp_status: keepPre.bp_status, glucose_status: keepPre.glucose_status, spo2_status: keepPre.spo2_status, temp_status: keepPre.temp_status, symptom_onset: keepPre.symptom_onset, chest_pain_or_shock: keepPre.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: keepPre.pleuritic_or_dehydration_or_bleed, palpitations: keepPre.palpitations, pulse_absent: keepPre.pulse_absent, pain_free_window: keepPre.pain_free_window, hemodynamic_unstable: keepPre.hemodynamic_unstable, dka_ckd_or_high_k: keepPre.dka_ckd_or_high_k, fever_or_cocaine_or_sodium_blocker: keepPre.fever_or_cocaine_or_sodium_blocker, has_pacemaker: keepPre.has_pacemaker, tremor_or_nebulizer_or_loose_lead: keepPre.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: keepPre.syncope_or_family_scd, post_emotional_stress: keepPre.post_emotional_stress, is_competitive_athlete: keepPre.is_competitive_athlete, asymptomatic_nocturnal: keepPre.asymptomatic_nocturnal } : {}), ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false); setSmartConfirmOpen(false); setSymptomChoice(null); setStep(1); setImages([]);
+    const batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; const keepPre = images.length === 0 ? featuresRef.current : null; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(keepPre ? { age: keepPre.age, age_band: keepPre.age_band, sex: keepPre.sex, bp_status: keepPre.bp_status, glucose_status: keepPre.glucose_status, spo2_status: keepPre.spo2_status, temp_status: keepPre.temp_status, symptom_onset: keepPre.symptom_onset, chest_pain_or_shock: keepPre.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: keepPre.pleuritic_or_dehydration_or_bleed, palpitations: keepPre.palpitations, pulse_absent: keepPre.pulse_absent, pain_free_window: keepPre.pain_free_window, hemodynamic_unstable: keepPre.hemodynamic_unstable, dka_ckd_or_high_k: keepPre.dka_ckd_or_high_k, fever_or_cocaine_or_sodium_blocker: keepPre.fever_or_cocaine_or_sodium_blocker, has_pacemaker: keepPre.has_pacemaker, tremor_or_nebulizer_or_loose_lead: keepPre.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: keepPre.syncope_or_family_scd, post_emotional_stress: keepPre.post_emotional_stress, is_competitive_athlete: keepPre.is_competitive_athlete, asymptomatic_nocturnal: keepPre.asymptomatic_nocturnal } : {}), ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setImageQualityNote(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false); setSmartConfirmOpen(false); setSymptomChoice(null); setStep(1); setImages([]);
     valid.slice(0, selectedLayout === "single_lead" ? 1 : 10).forEach((file) => {
       const reader = new FileReader();
       reader.onload = () => { if (batchSeq !== uploadSeqRef.current) return;
@@ -435,6 +466,7 @@ export function EcgDiagnosticStudio() {
     setSmartConfirmOpen(false); setAwaitingImage(false);
     setImages([]);
     setImgAnalysis(null);
+    setImageQualityNote(null);
     setRemoteAnalysis(null);
     setBackendSource(null);
     setGradcamUrl(null);
@@ -608,6 +640,12 @@ export function EcgDiagnosticStudio() {
                 </div>
               )}
               {!analyzingImg && typeof imgAnalysis === "string" && (<div className="rounded-xl bg-amber-500/15 border border-amber-400/45 px-3 py-2 text-xs font-bold text-amber-200">{imgAnalysis}</div>)}
+              {!analyzingImg && imageQualityNote && (
+                <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2 text-[11px] font-semibold text-amber-200/95 flex items-start gap-2">
+                  <span className="shrink-0">⚠️</span>
+                  <span>{imageQualityNote}</span>
+                </div>
+              )}
               {activeImage && !analyzingImg && (remoteAnalysis || (imgAnalysis && typeof imgAnalysis !== "string")) && (
                 <div className="rounded-xl bg-emerald-500/12 border border-emerald-400/35 px-3 py-2 text-xs font-bold text-emerald-300 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
