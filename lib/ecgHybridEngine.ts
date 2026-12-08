@@ -121,6 +121,8 @@ export interface WizardFeatures {
   /** Longest RR / median RR and RR coefficient of variation, when the rhythm strip was measured. */
   max_rr_ratio?: number | null;
   rr_cv?: number | null;
+  /** Beats the rhythm was measured over. Supplied by the waveform analyzer, not by the classifier. */
+  n_beats?: number | null;
   ectopy_pattern?: "bigeminy" | "trigeminy" | "frequent" | null;
   premature_beats_wide?: boolean;
   /** Per-lead QRS voltages in mm, when the tracing or the interval extractor supplies them. */
@@ -357,6 +359,7 @@ export function buildEcgInputFromWizard(f: WizardFeatures): ECGInput {
     pr_constant_before_drop: f.pr_constant_before_drop ?? undefined,
     max_rr_ratio: f.max_rr_ratio ?? undefined,
     rr_cv: f.rr_cv ?? undefined,
+    n_beats: f.n_beats ?? undefined,
     ectopy_pattern: f.ectopy_pattern ?? undefined,
     premature_beats_wide: f.premature_beats_wide ?? undefined,
     r_v1_mm: f.r_v1_mm ?? undefined,

@@ -2,6 +2,7 @@
 
 import rawRefIndex from "@/ecg_engine/ecg_reference_index.json";
 import { ECGInput, ECGInterpretationResult, ECGQuality, interpretECG } from "@/lib/ecgRules";
+import { measureWaveform, stLeadLists, type LeadTrace, type WaveformMetrics } from "@/lib/ecgWaveformMetrics";
 import * as S from "@/lib/ecgSignal";
 
 interface RefSig {
@@ -52,6 +53,16 @@ export interface ExtractedMorphology {
   qt_ms: number | null;
   sawtooth_flutter: boolean;
   deskew_deg: number;
+  /** Signed ST level at J+60 for every lead the scan could measure. */
+  st_j60_mm: Record<string, number>;
+  /** R and S amplitude in millimetres per lead, the Sokolow-Lyon and Cornell inputs. */
+  r_mm: Record<string, number>;
+  s_mm: Record<string, number>;
+  rr_cv: number | null;
+  max_rr_ratio: number | null;
+  n_beats: number;
+  ectopy_pattern: "bigeminy" | "trigeminy" | "frequent" | null;
+  premature_beats_wide: boolean | null;
 }
 
 export interface LocalECGAnalysisResult {
@@ -681,6 +692,7 @@ export async function analyzeEcgImageLocally(dataUrl: string, opts: AnalyzeOptio
   let maxT: number | null = null;
   let pacingLeadsCount = 0;
   let brugadaV1V2 = 0;
+  const leadSegs: LeadTrace[] = [];
 
   const primaryMorph = measureSegmentMorphology(sigMm, peaks, fs, gainScale, "II");
   if (primaryMorph.qtMs != null) qtCandidates.push(primaryMorph.qtMs);
@@ -697,6 +709,7 @@ export async function analyzeEcgImageLocally(dataUrl: string, opts: AnalyzeOptio
         const seg = rowSig.slice(colIdx * qWidth, (colIdx + 1) * qWidth);
         const segDet = detectRPeaks(seg, fs);
         if (segDet.peaks.length < 2) continue;
+        leadSegs.push({ lead: leadName, sigMm: seg, peaks: segDet.peaks, fs });
         const m = measureSegmentMorphology(seg, segDet.peaks, fs, gainScale, leadName);
         if (m.qtMs != null) qtCandidates.push(m.qtMs);
         if (m.hasPacingSpikes) pacingLeadsCount += 1;
@@ -718,6 +731,7 @@ export async function analyzeEcgImageLocally(dataUrl: string, opts: AnalyzeOptio
       }
     }
   } else {
+    leadSegs.push({ lead: "II", sigMm, peaks, fs });
     if (primaryMorph.stMm != null && primaryMorph.stMm >= 1.4) {
       stElevationMm["II"] = primaryMorph.stMm;
       stElevationLeads.push("II");
@@ -743,6 +757,18 @@ export async function analyzeEcgImageLocally(dataUrl: string, opts: AnalyzeOptio
   }
 
   const otherSte = stElevationLeads.filter((l) => l !== "V1" && l !== "V2");
+  // Waveform measurements the rule layer needs: per-lead ST at J+60, chest voltages, the RR series and
+  // the premature-beat pattern. Measured here rather than inside the rules so the browser and the server
+  // report the same numbers (hf_ecg_space/waveform_metrics.py is the server mirror).
+  const wf: WaveformMetrics = measureWaveform(leadSegs, { peaks, fs, qrsMs: plaus.qrsMs }, plaus.qrsMs);
+  const stJ60 = wf.stJ60Mm;
+  const stJ60ForRules: Record<string, number> = {};
+  for (const [lead, v] of Object.entries(stJ60)) if (Math.abs(v) >= 0.5) stJ60ForRules[lead] = v;
+  // The thresholded map above only ever holds elevations, so the signed map is what the ischemia and
+  // posterior rules read; the lead lists come from the sign, never from the keys of that map.
+  const signedStMap: Record<string, number> = { ...stElevationMm, ...stJ60ForRules };
+  const stJ60Lists = stLeadLists(signedStMap);
+  const stDepressionAll = Array.from(new Set([...stDepressionLeads, ...stJ60Lists.depressionLeads]));
   const brugadaPattern: "type_1" | null = !pacingSpikes && brugadaV1V2 >= 1 && otherSte.length === 0 ? "type_1" : null;
 
   const qtMeasured = timingTrusted && qtCandidates.length > 0 ? Math.round(S.median(qtCandidates)) : null;
@@ -770,7 +796,23 @@ export async function analyzeEcgImageLocally(dataUrl: string, opts: AnalyzeOptio
     qt_ms: qtMeasured,
     axis_deg: null,
     rr_pattern: rr.pattern,
-    st_elevation_mm: Object.keys(stElevationMm).length ? stElevationMm : undefined,
+    st_elevation_mm: Object.keys(signedStMap).length ? signedStMap : undefined,
+    st_elevation_leads: stJ60Lists.elevationLeads,
+    st_depression_leads: stDepressionAll.length ? stDepressionAll : undefined,
+    s_v1_mm: wf.sMm["V1"] ?? null,
+    r_v1_mm: wf.rMm["V1"] ?? null,
+    r_v5_mm: wf.rMm["V5"] ?? null,
+    r_v6_mm: wf.rMm["V6"] ?? null,
+    s_v3_mm: wf.sMm["V3"] ?? null,
+    r_avl_mm: wf.rMm["aVL"] ?? null,
+    v1_r_to_s_ratio: wf.v1RToSRatio,
+    // A tall R in V1-V2 is a measured voltage, so it is derived from the trace rather than asked for.
+    tall_r_v1_v2: (wf.rMm["V1"] ?? 0) >= 7 || (wf.rMm["V2"] ?? 0) >= 7 || undefined,
+    rr_cv: wf.rrCv,
+    max_rr_ratio: wf.maxRrRatio,
+    n_beats: wf.nBeats,
+    ectopy_pattern: wf.ectopyPattern,
+    premature_beats_wide: wf.prematureBeatsWide ?? undefined,
     t_wave_inversion_leads: twiLeads.length ? twiLeads : undefined,
     peaked_t_waves: peakedT || undefined,
     max_t_wave_amplitude_mm: maxT,
@@ -844,6 +886,14 @@ export async function analyzeEcgImageLocally(dataUrl: string, opts: AnalyzeOptio
       qt_ms: qtMeasured,
       sawtooth_flutter: sawtooth,
       deskew_deg: deskewDeg,
+      st_j60_mm: stJ60,
+      r_mm: wf.rMm,
+      s_mm: wf.sMm,
+      rr_cv: wf.rrCv,
+      max_rr_ratio: wf.maxRrRatio,
+      n_beats: wf.nBeats,
+      ectopy_pattern: wf.ectopyPattern,
+      premature_beats_wide: wf.prematureBeatsWide,
     },
     interpretation,
     quality,

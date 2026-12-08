@@ -3,6 +3,7 @@ import { getSupabaseAdmin, verifyBearerUser } from "@/lib/supabaseAdmin";
 import { INITIAL_WIZARD_FEATURES, type WizardFeatures, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import type { CardMode } from "@/lib/ecgScopedCards";
 import { makeProvenanced, PIXEL_ESTIMATOR_P95, type MeasurementProvenanceMap, type MeasurementSource } from "@/lib/ecgMeasurementUncertainty";
+import { stLeadLists } from "@/lib/ecgWaveformMetrics";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -182,6 +183,19 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   const stMap = modalData.st_elevation_mm && typeof modalData.st_elevation_mm === "object"
     ? (modalData.st_elevation_mm as Record<string, number>)
     : {};
+  // Waveform measurements from the analyzer: per-lead ST at J+60, chest voltages, the RR series and the
+  // premature-beat pattern. They are measured from the trace itself, so they stand even when the ST head
+  // reports itself unsure, and they are what the posterior, ischemia, hypertrophy and ectopy rules read.
+  const wfRaw = (modalData.waveform && typeof modalData.waveform === "object" ? modalData.waveform : {}) as Record<string, unknown>;
+  const wfNum = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const wfSt = (wfRaw.st_j60_mm && typeof wfRaw.st_j60_mm === "object" ? wfRaw.st_j60_mm : {}) as Record<string, number>;
+  const wfR = (wfRaw.r_mm && typeof wfRaw.r_mm === "object" ? wfRaw.r_mm : {}) as Record<string, number>;
+  const wfS = (wfRaw.s_mm && typeof wfRaw.s_mm === "object" ? wfRaw.s_mm : {}) as Record<string, number>;
+  const hasWaveform = Object.keys(wfSt).length > 0 || wfNum(wfRaw.rr_cv) != null;
+  // One signed map, and the two lead lists derived from its sign. Listing every key as an elevation is
+  // what turns ST depression into an infarct.
+  const stSigned: Record<string, number> = { ...stMap, ...wfSt };
+  const stLists = stLeadLists(stSigned);
   const stDep = Array.isArray(modalData.st_depression_leads) ? (modalData.st_depression_leads as string[]) : [];
   const twi = Array.isArray(modalData.t_wave_inversion_leads) ? (modalData.t_wave_inversion_leads as string[]) : [];
   const hasStModel = Boolean(modalData.st_measurable) && (Object.keys(stMap).length > 0 || stDep.length > 0 || twi.length > 0);
@@ -245,7 +259,29 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     qtc_ai_suppressed_reason: aiSuppressedReason,
     axis_deg: pickNum("axis_deg"),
     st_measurable: typeof modalData.st_measurable === "boolean" ? modalData.st_measurable : undefined,
-    ...(hasStModel ? { st_elevation_mm: stMap, st_elevation_leads: Object.keys(stMap), st_depression_leads: stDep, t_wave_inversion_leads: twi, st_provenance: "ai_model" as const } : {}),
+    ...(hasStModel || hasWaveform
+      ? {
+          st_elevation_mm: stSigned,
+          st_elevation_leads: stLists.elevationLeads,
+          st_depression_leads: Array.from(new Set([...stDep, ...stLists.depressionLeads])),
+          t_wave_inversion_leads: twi,
+          ...(hasStModel ? { st_provenance: "ai_model" as const } : {}),
+        }
+      : {}),
+    // Waveform-derived measurements, absent when the analyzer could not measure them.
+    s_v1_mm: wfNum(wfS.V1),
+    r_v1_mm: wfNum(wfR.V1),
+    r_v5_mm: wfNum(wfR.V5),
+    r_v6_mm: wfNum(wfR.V6),
+    s_v3_mm: wfNum(wfS.V3),
+    r_avl_mm: wfNum(wfR.aVL),
+    v1_r_to_s_ratio: wfNum(wfRaw.v1_r_to_s_ratio),
+    tall_r_v1_v2: (wfNum(wfR.V1) ?? 0) >= 7 || (wfNum(wfR.V2) ?? 0) >= 7 || undefined,
+    rr_cv: wfNum(wfRaw.rr_cv),
+    max_rr_ratio: wfNum(wfRaw.max_rr_ratio),
+    n_beats: wfNum(wfRaw.n_beats),
+    ectopy_pattern: (wfRaw.ectopy_pattern as "bigeminy" | "trigeminy" | "frequent" | null | undefined) ?? null,
+    premature_beats_wide: typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
     measurement_provenance: {
       hr_bpm: pickProv("hr_bpm"),
       pr_ms: pickProv("pr_ms"),

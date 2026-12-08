@@ -552,7 +552,10 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
     Boolean(ecg.progressive_pr_prolongation) ||
     Boolean(ecg.nonconducted_p_waves) ||
     (pQrsRatio != null && pQrsRatio >= 1.25) ||
-    (maxRrRatio != null && maxRrRatio >= 1.75 && maxRrRatio <= 2.25);
+    // A bigeminal pattern doubles the longest RR against the shortest exactly the way a dropped beat
+    // does, so once the analyzer has established a premature-beat pattern the RR-ratio limb stands down
+    // and the ectopy rules own the finding.
+    (maxRrRatio != null && maxRrRatio >= 1.75 && maxRrRatio <= 2.25 && ecg.ectopy_pattern == null);
   const hasFirstDeg = prProlonged;
   // In atrial fibrillation or flutter the atrial rhythm itself produces pauses and irregularity, so a
   // dissociation flag alone is not enough: complete block there needs a slow escape rhythm. The rate

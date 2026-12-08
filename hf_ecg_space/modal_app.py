@@ -36,6 +36,14 @@ image = (
     )
 )
 
+# The waveform measurement layer lives in its own module (hf_ecg_space/waveform_metrics.py) so it can be
+# unit-tested without torch or cv2. It has to travel with this app: deploy from the directory that holds
+# both files, or the import falls back to no waveform block.
+try:
+    image = image.add_local_python_source("waveform_metrics")
+except Exception:  # older Modal SDK: ship the file with add_local_file instead
+    pass
+
 
 @app.function(
     image=image,
@@ -56,6 +64,14 @@ def fastapi_app():
     from PIL import Image
     from fastapi import FastAPI, File, Form, UploadFile
     from fastapi.middleware.cors import CORSMiddleware
+
+    try:
+        from waveform_metrics import measure_leads_from_ink
+
+        _WF_AVAILABLE = True
+    except Exception as _wfe:  # pragma: no cover - deployment guard
+        _WF_AVAILABLE = False
+        logging.getLogger("codeblue-densenet-v2").warning(f"waveform_metrics unavailable: {_wfe}")
 
     logging.basicConfig(level=logging.INFO)
     logger = logging.getLogger("codeblue-densenet-v2")
@@ -875,6 +891,46 @@ def fastapi_app():
         except Exception as _ge:
             logger.warning(f"Grid HR/QRS measurement skipped: {_ge}")
             return None
+
+    def measure_12lead_waveform(
+        img_bgr: np.ndarray,
+        ocr_anchors: Optional[Dict[str, Tuple[int, int, int, int]]],
+        speed_mm_s: float = 25.0,
+        qrs_ms: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        """Per-lead ST at J+60, chest voltages, the RR series and the premature-beat pattern.
+
+        Each OCR-anchored lead box is cropped and inverted into ink: the trace is dark and the grid is
+        light, so a 98.5th-percentile threshold keeps the trace and drops the grid, which is the same
+        rule the analyzer already uses for its rhythm measurements. Additive and guarded, so any failure
+        returns an empty block and the model-based ST output is left exactly as it was.
+        """
+        if not _WF_AVAILABLE or not ocr_anchors:
+            return {}
+        try:
+            gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+            patches: Dict[str, np.ndarray] = {}
+            ppms: List[float] = []
+            for lead, box in ocr_anchors.items():
+                x1, y1, x2, y2 = int(box[0]), int(box[1]), int(box[2]), int(box[3])
+                sub_gray = gray[max(0, y1) : max(0, y2), max(0, x1) : max(0, x2)]
+                sub_bgr = img_bgr[max(0, y1) : max(0, y2), max(0, x1) : max(0, x2)]
+                if sub_gray.size < 200:
+                    continue
+                ppm = _estimate_local_px_per_mm(sub_bgr, full_img_w=img_bgr.shape[1])
+                if ppm is not None and 2.0 <= float(ppm) <= 30.0:
+                    ppms.append(float(ppm))
+                patches[str(lead)] = np.clip(255.0 - sub_gray.astype(np.float32), 0.0, 255.0)
+            if not patches:
+                return {}
+            ppm_med = float(np.median(ppms)) if ppms else 10.0
+            out = measure_leads_from_ink(patches, ppm_med, float(speed_mm_s or 25.0), qrs_ms)
+            if out:
+                out["source"] = "pixel_waveform"
+            return out
+        except Exception as _we:
+            logger.warning(f"Waveform measurement skipped: {_we}")
+            return {}
 
     def compute_physics_lead_reversal(img_bgr: np.ndarray) -> Tuple[float, bool]:
         """Strict criteria-based Einthoven QRS polarity check on Lead I, Lead II, and Lead aVR.
@@ -1872,12 +1928,22 @@ def fastapi_app():
                 speed_12lead=float(o.get("speed_mm_s") or 25.0),
                 speed_rhythm=float(o.get("rhythm_speed_mm_s") or o.get("speed_mm_s") or 25.0),
             )
-            return o, lr_p, lr_a, st_mm_map, st_dep_leads, twi_leads, st_conf_map, st_meas, limb_amps, grid_meas
+            return o, lr_p, lr_a, st_mm_map, st_dep_leads, twi_leads, st_conf_map, st_meas, limb_amps, grid_meas, ocr_anchors
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             fut_aux = pool.submit(_ocr_and_rev)
             mean_p, std_p, gradcam_url, focus_region = run_mc_and_gradcam(img_bgr, n_passes=2)
-            ocr_info, lead_rev_prob, lead_rev_alert, st_elevation_mm, st_depression_leads, t_wave_inversion_leads, st_lead_confidence, st_measurable, limb_lead_amplitudes, grid_measurements = fut_aux.result()
+            ocr_info, lead_rev_prob, lead_rev_alert, st_elevation_mm, st_depression_leads, t_wave_inversion_leads, st_lead_confidence, st_measurable, limb_lead_amplitudes, grid_measurements, ocr_lead_anchors = fut_aux.result()
+
+        # Waveform measurements: per-lead ST at J+60, chest voltages, the RR series and the ectopy pattern.
+        # These are what the posterior, ischemia, hypertrophy and ectopy rules read. The model's own ST head
+        # stays in st_elevation_mm and the API layer merges the two, keeping the model value where both exist.
+        waveform_metrics = measure_12lead_waveform(
+            img_bgr,
+            ocr_lead_anchors,
+            speed_mm_s=float(ocr_info.get("speed_mm_s") or 25.0),
+            qrs_ms=ocr_info.get("qrs_ms") or (grid_measurements or {}).get("qrs_ms"),
+        )
 
         # Per-class frozen threshold filtering (Fold-9 selected, N=1000 pristine verified)
         passed = []
@@ -2052,6 +2118,7 @@ def fastapi_app():
             "t_wave_inversion_leads": t_wave_inversion_leads if t_wave_inversion_leads else [],
             "st_lead_confidence": st_lead_confidence if st_lead_confidence else None,
             "st_measurable": bool(st_measurable),
+            "waveform": waveform_metrics if waveform_metrics else None,
         }
 
     return api
