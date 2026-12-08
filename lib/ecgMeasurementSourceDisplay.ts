@@ -68,6 +68,10 @@ export function resolveMeasurementDisplaySources(
       out[key] = "device_ocr";
       continue;
     }
+    if (prov?.source === "ai_model") {
+      out[key] = "ai_model";
+      continue;
+    }
     if (sameNumber(aiIntervals?.[key], value)) {
       out[key] = "ai_model";
       continue;

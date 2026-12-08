@@ -2,9 +2,10 @@
  * Uncertainty-Aware ECG Measurement Evaluation (Provenance + Error Propagation + 3-State Thresholding)
  *
  * Implements:
- *  1. Per-measurement provenance: { value, source: "manual" | "device_ocr" | "pixel_estimate", error_ms }
+ *  1. Per-measurement provenance: { value, source: "manual" | "device_ocr" | "ai_model" | "pixel_estimate", error_ms }
  *     - manual: error = 0
  *     - device_ocr: error = 0, explicitly labeled "device-reported" (devices can err in AF/AV blocks)
+ *     - ai_model: error = 0, the value comes from the model's own interval regression (model_fallback), not from a pixel ruler
  *     - pixel_estimate: error = empirical P95 absolute error half-width (measured on PTB-XL via NeuroKit2)
  *  2. Exact first-order root-sum-square error propagation for QTc:
  *     - Bazett:     dQTc / QTc = sqrt((dQT / QT)^2 + (0.5 * dRR / RR)^2)
@@ -16,7 +17,7 @@
  *     and surface as "possible (unverified urgent)" without triggering a false red CRITICAL banner.
  */
 
-export type MeasurementSource = "manual" | "device_ocr" | "pixel_estimate";
+export type MeasurementSource = "manual" | "device_ocr" | "ai_model" | "pixel_estimate";
 
 export interface ProvenancedMeasurement {
   value: number | null;

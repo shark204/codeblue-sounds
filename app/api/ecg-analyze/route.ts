@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin, verifyBearerUser } from "@/lib/supabaseAdmin";
 import { INITIAL_WIZARD_FEATURES, type WizardFeatures, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import type { CardMode } from "@/lib/ecgScopedCards";
-import { makeProvenanced, PIXEL_ESTIMATOR_P95, type MeasurementProvenanceMap } from "@/lib/ecgMeasurementUncertainty";
+import { makeProvenanced, PIXEL_ESTIMATOR_P95, type MeasurementProvenanceMap, type MeasurementSource } from "@/lib/ecgMeasurementUncertainty";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -130,7 +130,7 @@ function parseCardsFromForm(raw: FormDataEntryValue | null): { cards: Partial<Wi
   return { cards: out, ignored };
 }
 
-function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: Partial<WizardFeatures>, cardMode: CardMode) {
+export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: Partial<WizardFeatures>, cardMode: CardMode) {
   if (modalData.invalid_ecg_image || modalData.layout_mode === "single_lead") return null;
   const isCjkHeader = modalData.header_script === "cjk";
   const ocr = (isCjkHeader ? {} : (modalData.measurements || {})) as Record<string, number | null | undefined>;
@@ -145,6 +145,9 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     return typeof vAi === "number" && Number.isFinite(vAi) ? vAi : null;
   };
   type ProvKey = keyof typeof PIXEL_ESTIMATOR_P95;
+  // Rules-facing provenance: unchanged on purpose. The rules, the uncertainty gate and the fusion
+  // availability weights keep seeing exactly what they saw before (OCR -> device_ocr, everything else ->
+  // pixel_estimate with the measured P95 error), so no diagnosis, ordering or wording moves.
   const pickProv = (k: ProvKey, overrideVal?: number | null) => {
     const vOcr = ocr[k];
     if (typeof vOcr === "number" && Number.isFinite(vOcr) && (overrideVal === undefined || overrideVal === vOcr)) {
@@ -153,6 +156,27 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     const val = overrideVal !== undefined ? overrideVal : pickNum(k);
     if (typeof val === "number" && Number.isFinite(val)) return makeProvenanced(val, "pixel_estimate", k);
     return undefined;
+  };
+  // Report-facing provenance: the modal says where each effective measurement really came from in
+  // effective_measurements.sources ("printed_header" | "model_fallback" | "grid" | "computed_bazett").
+  // This map is what the API returns for the UI; it never reaches the rules.
+  const sourceFromEffective = (k: ProvKey, val: number): MeasurementSource => {
+    const declared = effSources[k];
+    if (declared === "printed_header") return "device_ocr";
+    if (declared === "model_fallback") return "ai_model";
+    if (declared) return "pixel_estimate";
+    // Older payloads carry no per-field source: a value equal to the model interval is the model's own.
+    const aiVal = aiIv[k];
+    return typeof aiVal === "number" && Number.isFinite(aiVal) && aiVal === val ? "ai_model" : "pixel_estimate";
+  };
+  const pickReportProv = (k: ProvKey, overrideVal?: number | null) => {
+    const vOcr = ocr[k];
+    if (typeof vOcr === "number" && Number.isFinite(vOcr) && (overrideVal === undefined || overrideVal === vOcr)) {
+      return makeProvenanced(vOcr, "device_ocr", k);
+    }
+    const val = overrideVal !== undefined ? overrideVal : pickNum(k);
+    if (typeof val !== "number" || !Number.isFinite(val)) return undefined;
+    return makeProvenanced(val, sourceFromEffective(k, val), k);
   };
 
   const stMap = modalData.st_elevation_mm && typeof modalData.st_elevation_mm === "object"
@@ -193,6 +217,15 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     ? `QRS ${Math.round(qtcQrsMs!)} ms >= 120`
     : (aiHrMismatch ? `HR diff ${Math.round(Math.abs(qtcHrMs! - hdrHrForCheck!))} bpm vs header` : null);
   const safeQtMs = hasPrintedQtHr ? (ocr.qt_ms as number) : (hasAiQtHr ? (aiIv.qt_ms as number) : null);
+  // Reported alongside the diagnosis instead of the rules-facing map, so the UI can label each value
+  // with its real source while the rules keep their own footing.
+  const reportProvenance: Partial<MeasurementProvenanceMap> = {
+    hr_bpm: pickReportProv("hr_bpm"),
+    pr_ms: pickReportProv("pr_ms"),
+    qrs_ms: pickReportProv("qrs_ms"),
+    qt_ms: safeQtMs !== null ? pickReportProv("qt_ms", safeQtMs) : undefined,
+    axis_deg: pickReportProv("axis_deg"),
+  };
   const features: WizardFeatures = {
     ...INITIAL_WIZARD_FEATURES,
     age: effAge,
@@ -240,7 +273,7 @@ function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: P
     return {
       cardMode: res.cardMode ?? cardMode,
       finalUrgency: res.finalUrgency,
-      measurement_provenance: features.measurement_provenance,
+      measurement_provenance: reportProvenance,
       rules_qtc: {
         primary_ms: rm.qtc_primary_ms ?? null,
         formula: rm.qtc_primary_formula ?? null,
