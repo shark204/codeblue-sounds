@@ -229,8 +229,8 @@ export function detectPixelRuleVsAiConflict(
         aiCode: topAi.code,
         aiLabelEn: topAi.label,
         aiLabelAr: topAi.label,
-        messageEn: `Conflict — verify measurement: Pixel-estimated rule flagged "${rf.name_en}" while Visual AI strongly predicts "${topAi.label}". Verify ECG intervals manually.`,
-        messageAr: `تعارض — تحقق من القياس: التقدير الآلي أشار إلى "${rf.name_ar}" بينما الذكاء البصري يرجّح "${topAi.label}". يرجى مراجعة القياسات يدوياً.`,
+        messageEn: `Conflict — verify measurement: Pixel-estimated rule flagged "${rf.name_en}" while the Clinical Fine-Tuned Model strongly predicts "${topAi.label}". Verify ECG intervals manually.`,
+        messageAr: `تعارض — تحقق من القياس: التقدير الآلي أشار إلى "${rf.name_ar}" بينما Clinical Fine-Tuned Model يرجّح "${topAi.label}". يرجى مراجعة القياسات يدوياً.`,
       };
     }
   }

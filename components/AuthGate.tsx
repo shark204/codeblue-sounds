@@ -539,7 +539,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const pills = isAr ? ["تشخيص 12-Lead", "مختبر القلب والرئة 3D", "تقارير جاهزة"] : ["12-Lead AI Engine", "3D Heart & Lung Lab", "Slide Reports"];
+  const pills = isAr ? ["تشخيص 12-Lead", "مختبر القلب والرئة 3D", "تقارير جاهزة"] : ["12-Lead Clinical Fine-Tuned Model", "3D Heart & Lung Lab", "Slide Reports"];
 
   return (
     <AuthContext.Provider value={authValue}>

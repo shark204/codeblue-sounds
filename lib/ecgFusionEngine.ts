@@ -414,7 +414,7 @@ export function fuseHybridFindings(
       const pct = Math.round(eff * 100);
       const defaultEn =
         c.source === "ai_model"
-          ? `DenseNet121 v2 Visual AI (${Math.round(c.strength * 100)}% prob, A=${c.availability.toFixed(2)} -> ${pct}%)`
+          ? `DenseNet121 v2 Clinical Fine-Tuned Model (${Math.round(c.strength * 100)}% prob, A=${c.availability.toFixed(2)} -> ${pct}%)`
           : c.source === "rules"
             ? `Deterministic ECG Rules (${pct}% effective)`
             : c.source === "context_override"
@@ -422,7 +422,7 @@ export function fuseHybridFindings(
               : `40-Case Clinical KB (${pct}% match)`;
       const defaultAr =
         c.source === "ai_model"
-          ? `الذكاء الاصطناعي DenseNet121 v2 (احتمال ${Math.round(c.strength * 100)}%، موثوقية ${c.availability.toFixed(2)} ← ${pct}%)`
+          ? `Clinical Fine-Tuned Model DenseNet121 v2 (احتمال ${Math.round(c.strength * 100)}%، موثوقية ${c.availability.toFixed(2)} ← ${pct}%)`
           : c.source === "rules"
             ? `محرك القواعد الحتمي ecgRules (${pct}%)`
             : c.source === "context_override"
@@ -654,9 +654,9 @@ export function filterConfirmedDiagnoses(fused: FusedECGFinding[]): {
     name_ar: "عدم كفاية التيقن التشخيصي — يتطلب مراجعة التخطيط يدوياً",
     evidence: [],
     explanation_en:
-      "No diagnosis met strict clinical certainty criteria (visual AI was below the certainty threshold and automatic pixel estimates carry wide measurement uncertainty). Review the 12-lead tracing directly or enter confirmed header intervals/vitals to unlock verified diagnoses.",
+      "No diagnosis met strict clinical certainty criteria (the Clinical Fine-Tuned Model was below the certainty threshold and automatic pixel estimates carry wide measurement uncertainty). Review the 12-lead tracing directly or enter confirmed header intervals/vitals to unlock verified diagnoses.",
     explanation_ar:
-      "لم يحقق أي تشخيص معايير التيقن السريري الصارمة (الذكاء البصري أقل من عتبة التيقن، والتقديرات البكسلية الآلية وحدها غير كافية للتأكيد). راجع التخطيط الكامل 12-lead يدوياً أو أدخل قياسات الجهاز/العلامات الحيوية المؤكدة.",
+      "لم يحقق أي تشخيص معايير التيقن السريري الصارمة (Clinical Fine-Tuned Model أقل من عتبة التيقن، والتقديرات البكسلية الآلية وحدها غير كافية للتأكيد). راجع التخطيط الكامل 12-lead يدوياً أو أدخل قياسات الجهاز/العلامات الحيوية المؤكدة.",
     immediate_action_en: "Inspect rhythm, rate, axis, intervals, and ST-T segments across all 12 leads directly.",
     immediate_action_ar: "افحص النظم والسرعة والمحور والفترات وقطعة ST-T في جميع الـ 12 مسرى مباشرة.",
     confidence: "low",

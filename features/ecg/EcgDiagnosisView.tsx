@@ -643,7 +643,7 @@ export function EcgResultsPanel({
           <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
           <div className="text-xs leading-relaxed">
             <div className="font-black text-amber-200">
-              {isAr ? "تعارض بين التقدير الآلي والذكاء البصري — تحقق من القياس" : "Conflict — Verify Measurement"}
+              {isAr ? "تعارض بين التقدير الآلي وClinical Fine-Tuned Model — تحقق من القياس" : "Conflict — Verify Measurement"}
             </div>
             <div className="opacity-95 mt-0.5">
               {isAr ? result.sourceConflict.messageAr : result.sourceConflict.messageEn}

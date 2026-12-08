@@ -523,11 +523,11 @@ export async function POST(req: NextRequest) {
         {
           ok: false,
           error: resp.status === 402 || resp.status === 429 || resp.status === 503
-            ? "AI service is temporarily busy. Please try again shortly."
-            : `AI engine temporary error (${resp.status}). Please retry in a few seconds.`,
+            ? "The analysis service is temporarily busy. Please try again shortly."
+            : `The analysis service hit a temporary error (${resp.status}). Please retry in a few seconds.`,
           error_ar: resp.status === 402 || resp.status === 429 || resp.status === 503
             ? "الخدمة تشهد ضغطًا مؤقتًا الآن. يرجى المحاولة بعد قليل."
-            : `حدث خطأ مؤقت في محرك الذكاء الاصطناعي (${resp.status}). أعد المحاولة خلال ثوانٍ.`,
+            : `حدث خطأ مؤقت في خدمة التحليل (${resp.status}). أعد المحاولة خلال ثوانٍ.`,
           detail: errTxt,
         },
         { status: 502 }
@@ -593,12 +593,12 @@ export async function POST(req: NextRequest) {
         ok: false,
         timeout: isTimeout,
         error: isTimeout
-          ? "AI engine is warming up (cold start). Please tap Analyze again."
+          ? "The analysis service is warming up. Please tap Analyze again."
           : err instanceof Error
           ? err.message
-          : "Failed to reach ECG AI backend.",
+          : "Failed to reach the analysis backend.",
         error_ar: isTimeout
-          ? "محرك الذكاء الاصطناعي كان في وضع السكون ويجري تشغيله الآن — أعد المحاولة خلال ثوانٍ."
+          ? "خدمة التحليل كانت في وضع السكون ويجري تشغيلها الآن — أعد المحاولة خلال ثوانٍ."
           : "تعذر الاتصال بمحرك تحليل رسم القلب حاليًا. حاول مرة أخرى.",
       },
       { status: isTimeout ? 504 : 502 }

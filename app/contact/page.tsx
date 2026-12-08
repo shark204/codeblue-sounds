@@ -105,7 +105,7 @@ export default function ContactPage() {
             </h2>
             <p>
               Code Blue Bank offers digital educational subscriptions (Heart &amp; Lung Auscultation,
-              12-Lead ECG AI Studio, 3D Anatomy Atlas, Radiology AI, and Medical Question Bank).
+              12-Lead ECG Studio, 3D Anatomy Atlas, Radiology Studio, and Medical Question Bank).
               Subscriptions can be canceled at any time before the next renewal date. Refund requests
               for verified technical or duplicate billing issues are reviewed within 7 days of purchase
               via{" "}

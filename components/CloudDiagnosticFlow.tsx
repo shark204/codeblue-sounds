@@ -201,7 +201,7 @@ export function CloudDiagnosticFlow({
       id: "rules",
       icon: <ShieldAlert className="w-4 h-4" />,
       cloudTitleEn: "Fine-Tuned Model & Pitfalls",
-      cloudTitleAr: "الذكاء البصري وكشف الفخاخ",
+      cloudTitleAr: "Clinical Fine-Tuned Model وكشف الفخاخ",
       cloudSubEn: "Explainable patterns + clinical rules",
       cloudSubAr: "رؤية بصرية مدعومة بالقواعد الطبية",
       nodesEn: ["Visual Attention Map", "Lead Reversal Alert", "Clinical Pitfall Rules"],

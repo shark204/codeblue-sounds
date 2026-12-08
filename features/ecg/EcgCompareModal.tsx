@@ -163,8 +163,8 @@ export function EcgCompareModal({ isOpen, isAr, currentImageUrl, onClose }: Prop
             </div>
             <p className="text-[10.5px] text-slate-400">
               {isAr
-                ? "ملاحظة: المقارنة البصرية والتبديل السريع جاهزان للاستخدام السريري الفوري؛ والمقارنة الآلية بالذكاء الاصطناعي بين تخطيطين ستُضاف لاحقاً بعد تدريب نموذج مخصص على أزواج Serial ECGs."
-                : "Note: Visual side-by-side and flicker comparison are ready for immediate bedside use; automated AI-to-AI delta scoring requires dedicated paired serial-ECG training."}
+                ? "ملاحظة: المقارنة البصرية والتبديل السريع جاهزان للاستخدام السريري الفوري؛ والمقارنة الآلية بين تخطيطين عبر Clinical Fine-Tuned Model ستُضاف لاحقاً بعد تدريب نموذج مخصص على أزواج Serial ECGs."
+                : "Note: Visual side-by-side and flicker comparison are ready for immediate bedside use; automated model-to-model delta scoring requires dedicated paired serial-ECG training."}
             </p>
           </div>
         </div>

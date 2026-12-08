@@ -112,7 +112,7 @@ export default function AdminDashboardPage() {
         <ShieldCheck className="h-10 w-10 text-rose-400" />
         <h1 className="text-xl font-extrabold">Admin Access Only</h1>
         <p className="text-xs text-slate-400 max-w-sm">
-          Sign in with the administrator account to manage Code Blue Bank subscriptions, AI usage, and ambassadors.
+          Sign in with the administrator account to manage Code Blue Bank subscriptions, model usage, and ambassadors.
         </p>
         <div className="flex gap-2">
           {!user && (
@@ -182,7 +182,7 @@ export default function AdminDashboardPage() {
           <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-4">
             <div className="text-[11px] text-slate-400 flex items-center gap-1">
               <Activity className="h-3.5 w-3.5 text-sky-400" />
-              <span>تحليلات AI اليوم (Modal)</span>
+              <span>تحليلات الموديل اليوم (Modal)</span>
             </div>
             <div className="mt-1 text-2xl font-black text-sky-300">{totalAiToday}</div>
           </div>
