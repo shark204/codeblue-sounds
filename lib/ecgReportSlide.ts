@@ -3,12 +3,28 @@
 import { HybridDiagnosisResult } from "@/lib/ecgHybridEngine";
 import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
 import { getClinicalInvTtt } from "@/lib/ecgClinicalLibrary";
+import {
+  MeasurementValueKey,
+  measurementSourceBadgeLabel,
+  measurementSourceTag,
+  orderMeasurementSources,
+  resolveMeasurementDisplaySources,
+  type ProvenancedLike,
+} from "@/lib/ecgMeasurementSourceDisplay";
 
 export interface ReportSlideOptions {
   result: HybridDiagnosisResult;
   isAr: boolean;
   ecgImageDataUrl?: string | null;
   measurementSource?: "device_ocr" | "auto_waveform" | "manual" | null;
+  /** Per-measurement provenance from the API, so each value on the slide carries the source that produced it. */
+  measurementProvenance?: Partial<Record<MeasurementValueKey, ProvenancedLike>> | null;
+  /** Raw model intervals (`ai_intervals`); tells a model value apart from an image-only estimate. */
+  aiIntervals?: Partial<Record<MeasurementValueKey, number | null>> | null;
+  /** Values the clinician typed by hand. */
+  manualMeasurementKeys?: MeasurementValueKey[] | null;
+  /** Server-side QTc provenance (`rules_qtc.source`). */
+  qtcSource?: "printed_header" | "ai_intervals" | "manual" | null;
 }
 
 // Verified ISO/IEC 18004 Version 3-M QR matrix for https://ecg.codebluebank.com
@@ -157,7 +173,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
 }
 
 export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<void> {
-  const { result, isAr, ecgImageDataUrl, measurementSource } = opts;
+  const { result, isAr, ecgImageDataUrl, measurementSource, measurementProvenance, aiIntervals, manualMeasurementKeys, qtcSource } = opts;
   const W = 1600;
   const H = 900;
   const canvas = document.createElement("canvas");
@@ -286,9 +302,9 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
     );
   }
 
-  // Measurements / Verification Box below ECG image
+  // Measurements / Verification Box below ECG image (taller than before: each value now carries its source)
   const mBoxY = 584;
-  const mBoxH = 128;
+  const mBoxH = 140;
   drawRoundedRect(ctx, leftX, mBoxY, leftW, mBoxH, 18);
   ctx.fillStyle = "rgba(30, 41, 59, 0.52)";
   ctx.fill();
@@ -296,16 +312,26 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
   ctx.stroke();
 
   const meas = result.rulesResult?.measurements;
+  // Same provenance logic as the on-screen measurements card: the slide must not claim one source
+  // for values that came from different places (e.g. header HR/PR/QRS with a model-derived QT).
+  const displaySources = resolveMeasurementDisplaySources({
+    values: { hr_bpm: meas?.hr_bpm, pr_ms: meas?.pr_ms, qrs_ms: meas?.qrs_ms, qt_ms: meas?.qt_ms, axis_deg: meas?.axis_deg },
+    provenance: measurementProvenance,
+    aiIntervals,
+    manualKeys: manualMeasurementKeys,
+    qtcSource,
+    fallbackSource: measurementSource,
+  });
   const cells = [
-    { k: "HR", v: meas?.hr_bpm != null ? `${Math.round(meas.hr_bpm)} bpm` : "—" },
-    { k: "PR", v: meas?.pr_ms != null ? `${Math.round(meas.pr_ms)} ms` : "—" },
-    { k: "QRS", v: meas?.qrs_ms != null ? `${Math.round(meas.qrs_ms)} ms` : "—" },
-    { k: "QT", v: meas?.qt_ms != null ? `${Math.round(meas.qt_ms)} ms` : "—" },
+    { key: "hr_bpm" as const, k: "HR", v: meas?.hr_bpm != null ? `${Math.round(meas.hr_bpm)} bpm` : "—" },
+    { key: "pr_ms" as const, k: "PR", v: meas?.pr_ms != null ? `${Math.round(meas.pr_ms)} ms` : "—" },
+    { key: "qrs_ms" as const, k: "QRS", v: meas?.qrs_ms != null ? `${Math.round(meas.qrs_ms)} ms` : "—" },
+    { key: "qt_ms" as const, k: "QT", v: meas?.qt_ms != null ? `${Math.round(meas.qt_ms)} ms` : "—" },
     (() => {
       const qtcDisp = getPrimaryQtcDisplay(meas);
-      return { k: qtcDisp.label, v: qtcDisp.formatted };
+      return { key: "qtc" as const, k: qtcDisp.label, v: qtcDisp.formatted };
     })(),
-    { k: "Axis", v: meas?.axis_deg != null ? `${Math.round(meas.axis_deg)}°` : "—" },
+    { key: "axis_deg" as const, k: "Axis", v: meas?.axis_deg != null ? `${Math.round(meas.axis_deg)}°` : "—" },
   ];
   const cellW = (leftW - 32) / 6;
   ctx.textAlign = "center";
@@ -317,17 +343,21 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
     ctx.fillStyle = c.v === "—" ? "#64748B" : "#38BDF8";
     ctx.font = "800 16px system-ui, sans-serif";
     ctx.fillText(c.v, cx, mBoxY + 62);
+    const tag = measurementSourceTag(displaySources[c.key], isAr);
+    if (tag) {
+      ctx.fillStyle = "#7C8AA5";
+      ctx.font = "600 10px system-ui, sans-serif";
+      ctx.fillText(tag, cx, mBoxY + 82);
+    }
   });
-  const srcNote =
-    measurementSource === "device_ocr"
-      ? (isAr ? "المصدر: ترويسة الجهاز (OCR) — تحقق سريرياً" : "Source: Device Header (OCR) — verify clinically")
-      : measurementSource === "manual"
-      ? (isAr ? "المصدر: إدخال يدوي بواسطة الطبيب" : "Source: Clinician manual entry")
-      : (isAr ? "المصدر: قياس آلي — تحقق من المربعات يدوياً" : "Source: Automated estimate — verify calipers manually");
-  ctx.textAlign = isAr ? "right" : "left";
-  ctx.fillStyle = "#94A3B8";
-  ctx.font = "500 12.5px system-ui, sans-serif";
-  ctx.fillText(srcNote, isAr ? leftX + leftW - 18 : leftX + 18, mBoxY + 104);
+  const sourceBadge = measurementSourceBadgeLabel(orderMeasurementSources(displaySources), isAr);
+  const srcNote = sourceBadge ? `${isAr ? "المصدر" : "Source"}: ${sourceBadge}` : null;
+  if (srcNote) {
+    ctx.textAlign = isAr ? "right" : "left";
+    ctx.fillStyle = "#94A3B8";
+    ctx.font = "500 12.5px system-ui, sans-serif";
+    ctx.fillText(srcNote, isAr ? leftX + leftW - 18 : leftX + 18, mBoxY + 116);
+  }
 
   // 4. Right Column: Confirmed Diagnosis + Co-existing + Inv / TTT
   const rightX = 684;

@@ -410,6 +410,10 @@ export function EcgResultsPanel({
                       isAr,
                       ecgImageDataUrl,
                       measurementSource,
+                      measurementProvenance,
+                      aiIntervals,
+                      manualMeasurementKeys,
+                      qtcSource,
                     });
                   } finally {
                     setExportingSlide(false);
