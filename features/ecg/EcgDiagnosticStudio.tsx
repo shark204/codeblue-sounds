@@ -116,7 +116,9 @@ export function EcgDiagnosticStudio() {
     return () => clearTimeout(t);
   }, [pasteHint]);
   const [analyzingImg, setAnalyzingImg] = useState<boolean>(false);
-  const [imgAnalysis, setImgAnalysis] = useState<LocalECGAnalysisResult | null>(null);
+  // Holds either a full local analysis or a short user-facing message (quota, auth, image
+  // quality). The renders below already tell them apart with `typeof imgAnalysis === "string"`.
+  const [imgAnalysis, setImgAnalysis] = useState<LocalECGAnalysisResult | string | null>(null);
   const [backendSource, setBackendSource] = useState<"modal-ai" | "local" | null>(null);
   const [remoteAnalysis, setRemoteAnalysis] = useState<RemoteAnalysisSummary | null>(null);
   // ONLY 3 Patient-Context Cards (Zero ECG-reading cards!)
@@ -633,7 +635,7 @@ export function EcgDiagnosticStudio() {
                 <div className="space-y-1 max-w-md">
                   <h3 className="text-base font-extrabold">{analyzingImg ? (isAr ? "جاري تحليل شريط الليد الواحد..." : "Analyzing Single-Lead Strip...") : (isAr ? "وضع التدريب على ليد واحد (بدون بطاقات سريرية)" : "Single-Lead Study Mode (No Clinical Cards)")}</h3>
                   <p className={`text-xs leading-relaxed ${isLight ? "text-slate-600" : "text-slate-300"}`}>
-                    {analyzingImg ? (isAr ? "يقوم الموديل بقص منطقة الموجة وتحديد النمط الإيقاعي تلقائياً." : "Auto-cropping waveform and classifying rhythm pattern.") : imgAnalysis ? imgAnalysis : (isAr ? "ارفع أو الصق صورة شريط ECG من ليد واحد، وستظهر النتيجة التعليمية والشرح المبسط مباشرة دون الحاجة لملء أي بطاقات." : "Upload or paste a single-lead ECG strip to view educational rhythm analysis directly — no clinical cards required.")}
+                    {analyzingImg ? (isAr ? "يقوم الموديل بقص منطقة الموجة وتحديد النمط الإيقاعي تلقائياً." : "Auto-cropping waveform and classifying rhythm pattern.") : typeof imgAnalysis === "string" ? imgAnalysis : (isAr ? "ارفع أو الصق صورة شريط ECG من ليد واحد، وستظهر النتيجة التعليمية والشرح المبسط مباشرة دون الحاجة لملء أي بطاقات." : "Upload or paste a single-lead ECG strip to view educational rhythm analysis directly — no clinical cards required.")}
                   </p>
                 </div>
               </div>
