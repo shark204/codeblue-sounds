@@ -1204,12 +1204,14 @@ def fastapi_app():
         rule the analyzer already uses for its rhythm measurements. Additive and guarded, so any failure
         returns an empty block and the model-based ST output is left exactly as it was.
         """
-        if not _WF_AVAILABLE or not ocr_anchors:
+        if not _WF_AVAILABLE:
             return {}
         try:
             gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
             patches: Dict[str, np.ndarray] = {}
             ppms: List[float] = []
+            anchor_source = "ocr_anchors"
+            ocr_anchors = dict(ocr_anchors or {})
             for lead, box in ocr_anchors.items():
                 x1, y1, x2, y2 = int(box[0]), int(box[1]), int(box[2]), int(box[3])
                 sub_gray = gray[max(0, y1) : max(0, y2), max(0, x1) : max(0, x2)]
@@ -1220,6 +1222,26 @@ def fastapi_app():
                 if ppm is not None and 2.0 <= float(ppm) <= 30.0:
                     ppms.append(float(ppm))
                 patches[str(lead)] = np.clip(255.0 - sub_gray.astype(np.float32), 0.0, 255.0)
+            if len(patches) < GEOMETRIC_FALLBACK_MIN_LEADS:
+                # A photo of a print defeats the lead-label OCR (blur, rotation, uneven light), and without
+                # boxes the waveform block comes back empty: on 29 photographed prints it produced ST on 3.
+                # The sheet's own geometry still holds, so the twelve ROIs are placed from it instead.
+                _geo = _geometric_lead_boxes(img_bgr)
+                if len(_geo) > len(patches):
+                    patches = {}
+                    ppms = []
+                    for lead, box in _geo.items():
+                        x1, y1, x2, y2 = int(box[0]), int(box[1]), int(box[2]), int(box[3])
+                        sub_gray = gray[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
+                        sub_bgr = img_bgr[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
+                        if sub_gray.size < 200:
+                            continue
+                        ppm = _estimate_local_px_per_mm(sub_bgr, full_img_w=img_bgr.shape[1])
+                        if ppm is not None and 2.0 <= float(ppm) <= 30.0:
+                            ppms.append(float(ppm))
+                        patches[str(lead)] = np.clip(255.0 - sub_gray.astype(np.float32), 0.0, 255.0)
+                    if patches:
+                        anchor_source = "geometric_grid"
             if not patches:
                 return {}
             ppm_med = float(np.median(ppms)) if ppms else 10.0
@@ -1284,6 +1306,25 @@ def fastapi_app():
                                          with_matrix=True, lead_ii_250hz=_ii250)
             if out:
                 out["rhythm_source"] = rhythm_source
+                out["anchor_source"] = anchor_source
+                if anchor_source == "geometric_grid":
+                    # The RR series from a placed layout is coarser than the one from fitted boxes: on the
+                    # photographed prints rr_cv came out 0.46-0.60 against 0.12-0.25 clean. The rules read
+                    # rr_cv, max_rr_ratio and n_beats by name with no source check, so an approximate series
+                    # must not travel under those names: it moves to the display-only *_approx keys and the
+                    # RR-driven rules abstain by absence. No threshold is touched by this.
+                    out["rr_source"] = "geometric_grid_approximate"
+                    for _k in ("rr_cv", "max_rr_ratio", "n_beats", "ectopy_pattern", "premature_fraction"):
+                        if _k in out:
+                            out[_k + "_approx"] = out.pop(_k)
+                    # Same rule for the pause and AV reliability flags: they are removed, not set false, so
+                    # the blocks that depend on them abstain in code rather than trusting a flag we wrote.
+                    _arr = out.get("arrhythmia_quality")
+                    if isinstance(_arr, dict):
+                        _arr.pop("rr_pause_reliable", None)
+                        _arr.pop("av_reliable", None)
+                        _arr["rr_pause_abstain_reason"] = "geometric_anchor_approximate"
+                        _arr["av_abstain_reason"] = "geometric_anchor_approximate"
             if out:
                 out["source"] = "pixel_waveform"
                 # The P-wave model has been loaded since the engine was written and never called, because the
@@ -1459,6 +1500,40 @@ def fastapi_app():
         if w < 0.30 * wf or h < 0.30 * hf:
             return None
         return (x, y, w, h)
+
+    def _geometric_lead_boxes(img_bgr: np.ndarray) -> Dict[str, Tuple[int, int, int, int]]:
+        """The twelve lead ROIs placed from the printed sheet, for photos whose lead labels OCR cannot read.
+
+        The fractions are the median positions of the twelve boxes the fitted layout finds on the clean prints
+        (measured over twenty records of the 129), so this is the same page geometry, not a guess about it.
+        It is a fallback: on a clean print the OCR path already produces all twelve boxes and this never runs.
+        """
+        h, w = img_bgr.shape[:2]
+        small = cv2.resize(img_bgr, (512, 340), interpolation=cv2.INTER_AREA)
+        pb = _find_ecg_paper_bbox(small)
+        if pb is None:
+            return {}
+        sx, sy = w / 512.0, h / 340.0
+        x0, y0 = int(pb[0] * sx), int(pb[1] * sy)
+        pw, ph = int(pb[2] * sx), int(pb[3] * sy)
+        if pw < 120 or ph < 90:
+            return {}
+        boxes: Dict[str, Tuple[int, int, int, int]] = {}
+        for name, fx0, fy0, fx1, fy1 in GEOMETRIC_LEAD_LAYOUT:
+            boxes[name] = (x0 + int(fx0 * pw), y0 + int(fy0 * ph), x0 + int(fx1 * pw), y0 + int(fy1 * ph))
+        return boxes
+
+    # The twelve lead ROIs of the printed sheet, as fractions of the paper: the median positions the fitted layout
+    # finds on the clean prints. Used only when the lead-label OCR yields too few boxes to measure a photo of a print.
+    GEOMETRIC_FALLBACK_MIN_LEADS = 6
+    GEOMETRIC_LEAD_LAYOUT = (
+        ("I", 0.055, 0.131, 0.253, 0.274), ("aVR", 0.287, 0.132, 0.487, 0.275),
+        ("V1", 0.510, 0.132, 0.720, 0.275), ("V4", 0.742, 0.131, 0.951, 0.274),
+        ("II", 0.055, 0.295, 0.253, 0.438), ("aVL", 0.285, 0.295, 0.492, 0.438),
+        ("V2", 0.512, 0.295, 0.722, 0.438), ("V5", 0.742, 0.295, 0.951, 0.438),
+        ("III", 0.055, 0.458, 0.253, 0.601), ("aVF", 0.286, 0.459, 0.495, 0.602),
+        ("V3", 0.512, 0.458, 0.722, 0.601), ("V6", 0.742, 0.458, 0.951, 0.601),
+    )
 
     def validate_ecg_image(img_bgr: np.ndarray) -> Tuple[bool, Optional[str], str]:
         """Fast (<15ms) physics-based OOD Gate + Grid-Aware Single-Lead vs 12-Lead Detector."""
