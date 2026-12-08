@@ -489,13 +489,13 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
 
   drawClinicalListCard(
     rightX,
-    isAr ? "الفحوصات المطلوبة (Inv)" : "Investigations (Inv)",
+    isAr ? "الفحوصات المطلوبة" : "Investigations (Inv)",
     "#38BDF8",
     invItems
   );
   drawClinicalListCard(
     rightX + halfW + 18,
-    isAr ? "خطة التعامل والعلاج (TTT)" : "Management (TTT)",
+    isAr ? "خطة التعامل والعلاج" : "Management (TTT)",
     "#FDA4AF",
     tttItems
   );

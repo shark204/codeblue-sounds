@@ -23,6 +23,14 @@ import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
 import { getClinicalInvTtt } from "@/lib/ecgClinicalLibrary";
 import { buildClinicalSynthesis, explainExtractedIntervals, ExtractedMeasurementsInput, getEducationalPearlsForFindings } from "@/lib/ecgEducationalPearls";
 import { downloadEcgReportSlide } from "@/lib/ecgReportSlide";
+import {
+  MeasurementValueKey,
+  measurementSourceBadgeLabel,
+  measurementSourceTag,
+  orderMeasurementSources,
+  resolveMeasurementDisplaySources,
+  type ProvenancedLike,
+} from "@/lib/ecgMeasurementSourceDisplay";
 
 interface Props {
   result: HybridDiagnosisResult;
@@ -32,6 +40,12 @@ interface Props {
   onEditInputs: () => void;
   onApplyCheck: (checkId: string, flagKey: keyof WizardFeatures) => void;
   measurementSource?: "device_ocr" | "auto_waveform" | "manual" | null;
+  /** Per-measurement provenance from the API, so each value is labelled with the source that produced it. */
+  measurementProvenance?: Partial<Record<MeasurementValueKey, ProvenancedLike>> | null;
+  /** Raw model intervals (`ai_intervals`); tells a model value apart from an image-only estimate. */
+  aiIntervals?: Partial<Record<MeasurementValueKey, number | null>> | null;
+  /** Values the clinician typed by hand. */
+  manualMeasurementKeys?: MeasurementValueKey[] | null;
   showCalibratedPercent?: boolean;
   ecgImageDataUrl?: string | null;
   isSingleLead?: boolean;
@@ -88,6 +102,9 @@ export function EcgResultsPanel({
   onEditInputs,
   onApplyCheck,
   measurementSource,
+  measurementProvenance = null,
+  aiIntervals = null,
+  manualMeasurementKeys = null,
   showCalibratedPercent = false,
   ecgImageDataUrl = null,
   isSingleLead = false,
@@ -271,7 +288,7 @@ export function EcgResultsPanel({
 
   const sourceLabel = (src: string) => {
     if (src === "context_override") return isAr ? "سياق المريض والفايتلز" : "Vitals & Context";
-    if (src === "ai_model") return "Fine-Tuned Model";
+    if (src === "ai_model") return isAr ? "النموذج المُدرَّب" : "Fine-Tuned Model";
     if (src === "case_kb") return isAr ? "حالة مرجعية" : "Reference Case";
     return isAr ? "محرك القواعد" : "Rules Engine";
   };
@@ -291,20 +308,18 @@ export function EcgResultsPanel({
     );
   };
 
-  const measurementSourceBadge =
-    measurementSource === "device_ocr"
-      ? isAr
-        ? "قراءة الجهاز — تُراجع سريرياً"
-        : "Device Reading — Verify Clinically"
-      : measurementSource === "auto_waveform"
-        ? isAr
-          ? "تقدير آلي من الموجة"
-          : "Auto Waveform Estimate"
-        : measurementSource === "manual"
-          ? isAr
-            ? "إدخال يدوي"
-            : "Manual Entry"
-          : null;
+  // Source of every value actually on the card, resolved from measurement_provenance per measurement.
+  // A card can mix sources (e.g. header HR/PR/QRS with a model-derived QT), so the badge names all of them.
+  const displaySources = resolveMeasurementDisplaySources({
+    values: { hr_bpm: m.hr_bpm, pr_ms: m.pr_ms, qrs_ms: m.qrs_ms, qt_ms: m.qt_ms, axis_deg: m.axis_deg },
+    provenance: measurementProvenance,
+    aiIntervals,
+    manualKeys: manualMeasurementKeys,
+    qtcSource,
+    fallbackSource: measurementSource,
+  });
+  const cardSources = orderMeasurementSources(displaySources);
+  const measurementSourceBadge = measurementSourceBadgeLabel(cardSources, isAr);
 
   return (
     <div className="space-y-3">
@@ -489,7 +504,7 @@ export function EcgResultsPanel({
             <div className="rounded-xl bg-black/25 border border-cyan-300/35 px-3.5 py-2.5 space-y-1">
               <div className="text-[11px] font-black text-cyan-200 flex items-center gap-1.5">
                 <FlaskConical className="w-3.5 h-3.5 shrink-0" />
-                <span>{isAr ? "الفحوصات المطلوبة (Inv)" : "Investigations (Inv)"}</span>
+                <span>{isAr ? "الفحوصات المطلوبة" : "Investigations (Inv)"}</span>
               </div>
               <p className="text-[12px] leading-relaxed opacity-95">
                 {isAr ? primaryInvTtt.inv_ar : primaryInvTtt.inv_en}
@@ -499,7 +514,7 @@ export function EcgResultsPanel({
             <div className="rounded-xl bg-black/25 border border-emerald-300/35 px-3.5 py-2.5 space-y-1.5">
               <div className="text-[11px] font-black text-emerald-200 flex items-center gap-1.5">
                 <Pill className="w-3.5 h-3.5 shrink-0" />
-                <span>{isAr ? "دعم القرار السريري والعلاج (للتعليم — TTT)" : "Clinical Decision Support & Management (Educational)"}</span>
+                <span>{isAr ? "دعم القرار السريري والعلاج (للتعليم)" : "Clinical Decision Support & Management (Educational)"}</span>
               </div>
               <p className="text-[12px] leading-relaxed opacity-95">
                 {isAr ? primaryInvTtt.ttt_ar : primaryInvTtt.ttt_en}
@@ -561,7 +576,7 @@ export function EcgResultsPanel({
                             <div className="rounded-lg bg-black/30 border border-cyan-300/30 px-2.5 py-2 space-y-0.5">
                               <div className="text-[10.5px] font-black text-cyan-200 flex items-center gap-1">
                                 <FlaskConical className="w-3 h-3 shrink-0" />
-                                <span>{isAr ? "الفحوصات (Inv)" : "Investigations (Inv)"}</span>
+                                <span>{isAr ? "الفحوصات" : "Investigations (Inv)"}</span>
                               </div>
                               <p className="text-[11.5px] leading-relaxed opacity-95">
                                 {isAr ? dxInvTtt.inv_ar : dxInvTtt.inv_en}
@@ -570,7 +585,7 @@ export function EcgResultsPanel({
                             <div className="rounded-lg bg-black/30 border border-emerald-300/30 px-2.5 py-2 space-y-0.5">
                               <div className="text-[10.5px] font-black text-emerald-200 flex items-center gap-1">
                                 <Pill className="w-3 h-3 shrink-0" />
-                                <span>{isAr ? "العلاج (TTT)" : "Treatment (TTT)"}</span>
+                                <span>{isAr ? "العلاج" : "Treatment (TTT)"}</span>
                               </div>
                               <p className="text-[11.5px] leading-relaxed opacity-95">
                                 {isAr ? dxInvTtt.ttt_ar : dxInvTtt.ttt_en}
@@ -667,8 +682,8 @@ export function EcgResultsPanel({
         {(measurementSourceBadge || result.stEstimatePrompt) && (
           <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] px-1">
             {measurementSourceBadge && (
-              <div className="flex items-center gap-1.5">
-                <span className="font-bold text-slate-400">{isAr ? "مصدر القياسات:" : "Measurement Source:"}</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-bold text-slate-400 whitespace-nowrap shrink-0">{isAr ? "مصدر القياسات:" : "Measurement Source:"}</span>
                 <span className="px-2 py-0.5 rounded-md font-mono font-bold bg-amber-500/15 text-amber-200 border border-amber-400/30">
                   {measurementSourceBadge}
                 </span>
@@ -684,27 +699,39 @@ export function EcgResultsPanel({
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
           {[
             {
+              key: "hr_bpm" as const,
               label: "HR",
               val: m.hr_bpm
-                ? measurementSource === "auto_waveform"
+                ? displaySources.hr_bpm === "auto_waveform"
                   ? `~${Math.round(m.hr_bpm)} bpm`
                   : `${m.hr_bpm} bpm`
                 : "—",
             },
-            { label: "PR", val: m.pr_ms ? `${m.pr_ms} ms` : "—" },
-            { label: "QRS", val: m.qrs_ms ? `${m.qrs_ms} ms` : "—" },
-            { label: "QT", val: m.qt_ms ? `${m.qt_ms} ms` : "—" },
+            { key: "pr_ms" as const, label: "PR", val: m.pr_ms ? `${m.pr_ms} ms` : "—" },
+            { key: "qrs_ms" as const, label: "QRS", val: m.qrs_ms ? `${m.qrs_ms} ms` : "—" },
+            { key: "qt_ms" as const, label: "QT", val: m.qt_ms ? `${m.qt_ms} ms` : "—" },
             (() => {
               const qtcDisp = getPrimaryQtcDisplay(m);
-              return { label: qtcDisp.label, val: qtcDisp.formatted };
+              return { key: "qtc" as const, label: qtcDisp.label, val: qtcDisp.formatted };
             })(),
-            { label: "Axis", val: m.axis_deg != null ? `${m.axis_deg}°` : "—" },
-          ].map((item) => (
-            <div key={item.label} className={`rounded-xl border px-2 py-1.5 ${subCardCls}`}>
-              <div className="text-[10px] font-mono text-slate-400">{item.label}</div>
-              <div className="text-xs font-extrabold font-mono text-teal-400 mt-0.5">{item.val}</div>
-            </div>
-          ))}
+            { key: "axis_deg" as const, label: "Axis", val: m.axis_deg != null ? `${m.axis_deg}°` : "—" },
+          ].map((item) => {
+            const sourceTag = measurementSourceTag(displaySources[item.key], isAr);
+            return (
+              <div key={item.label} className={`rounded-xl border px-2 py-1.5 ${subCardCls}`}>
+                <div className="text-[10px] font-mono text-slate-400">{item.label}</div>
+                <div className="text-xs font-extrabold font-mono text-teal-400 mt-0.5">{item.val}</div>
+                {sourceTag && (
+                  <div
+                    className={`text-[9px] font-bold mt-0.5 leading-tight ${isLight ? "text-slate-500" : "text-slate-400"}`}
+                    title={isAr ? "مصدر هذه القيمة" : "Source of this value"}
+                  >
+                    {sourceTag}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
         {qtcSource === "ai_intervals" && measurementSource !== "manual" && (
           <p className="text-[11px] px-2 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-400/30 text-cyan-200 font-semibold">
@@ -718,7 +745,7 @@ export function EcgResultsPanel({
             ℹ️ {isAr ? w.text_ar : w.text_en}
           </p>
         ))}
-        {measurementSource === "device_ocr" && (m.pr_ms != null || m.qrs_ms != null || m.qt_ms != null) && (
+        {["pr_ms", "qrs_ms", "qt_ms"].some((k) => displaySources[k as MeasurementValueKey] === "device_ocr") && (
           <p className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
             {isAr
               ? "⚠️ مصدر الفترات: قراءة الجهاز المطبوعة (OCR). تخطئ أجهزة الـ ECG غالباً في قياس PR و QRS و QT مع الرجفان الأذيني والإحصارات — تحقق يدوياً قبل اعتماد أي قاعدة معتمدة على الهيدر."

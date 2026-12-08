@@ -13,6 +13,7 @@ import { EcgQuickCropModal } from "@/features/ecg/EcgQuickCropModal";
 import { EcgCompareModal } from "@/features/ecg/EcgCompareModal";
 import { EcgSmartConfirmCard, getRelevantWizardSteps, getSmartConfirmGroup } from "@/features/ecg/EcgSmartConfirmCard";
 import { makeProvenanced } from "@/lib/ecgMeasurementUncertainty";
+import { type MeasurementValueKey } from "@/lib/ecgMeasurementSourceDisplay";
 import { fuseMultiImageAnalyses, PerImageAnalysis } from "@/lib/ecgMultiImageFusion";
 import { useAtlasLocale } from "@/lib/atlasI18n";
 import { useUIStore } from "@/stores/uiStore";
@@ -70,6 +71,10 @@ interface RemoteAnalysisSummary {
   elapsed_sec?: number;
   /** Where the QTc came from, straight from the server's rules_qtc block. */
   qtc_source?: "printed_header" | "ai_intervals" | "manual" | null;
+  /** Per-measurement provenance the server used, so the results card can label each value. */
+  measurement_provenance?: Partial<Record<MeasurementValueKey, { value?: number | null; source?: string | null }>> | null;
+  /** Raw model intervals, kept so a model value is not mistaken for an image-only estimate. */
+  ai_intervals?: Partial<Record<MeasurementValueKey, number | null>> | null;
   ai_qtc_suppressed?: boolean;
   ai_qtc_suppressed_reason?: string | null;
 }
@@ -233,6 +238,8 @@ export function EcgDiagnosticStudio() {
               ai_diagnoses: aiList,
               elapsed_sec: typeof j.elapsed_sec === "number" ? j.elapsed_sec : undefined,
               qtc_source: j.hybrid_diagnosis?.rules_qtc?.source ?? null,
+              measurement_provenance: j.measurement_provenance ?? null,
+              ai_intervals: j.ai_intervals ?? null,
               ai_qtc_suppressed: Boolean(j.hybrid_diagnosis?.rules_qtc?.ai_alert_suppressed),
               ai_qtc_suppressed_reason: typeof j.hybrid_diagnosis?.rules_qtc?.ai_alert_suppressed_reason === "string" ? j.hybrid_diagnosis.rules_qtc.ai_alert_suppressed_reason : null,
             });
@@ -385,6 +392,10 @@ export function EcgDiagnosticStudio() {
     [remoteAnalysis]
   );
   const hasAnalyzedImage = images.length > 0 && !imgAnalysis && ((features.ai_predictions?.length ?? 0) > 0 || remoteAnalysis !== null);
+  // Intervals the clinician typed by hand win over anything the engine derived, so they keep the "manual" tag.
+  const manualMeasurementKeys = (Object.entries(features.measurement_provenance ?? {}) as [MeasurementValueKey, { source?: string } | undefined][])
+    .filter(([, p]) => p?.source === "manual")
+    .map(([k]) => k);
   const visibleSteps = useMemo(() => (hasAnalyzedImage ? getRelevantWizardSteps(features.ai_predictions, features.hr_bpm) : [1, 2]), [hasAnalyzedImage, features.ai_predictions, features.hr_bpm]);
   const stepIdx = Math.max(0, visibleSteps.indexOf(step));
   const requestShowResults = () => {
@@ -1002,7 +1013,7 @@ export function EcgDiagnosticStudio() {
             ) : layoutMode === "single_lead" ? (
               <EcgSingleLeadCard predictions={remoteAnalysis?.ai_diagnoses ?? features.ai_predictions ?? []} measurements={{ hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }} focusRegion={gradcamFocusRegion} isAr={isAr} isLight={isLight} cardCls={cardCls} onNewCase={resetAll} />
             ) : (
-              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => setShowResults(false)} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} />
+              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => setShowResults(false)} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} />
             )}
           </div>
         </div>
