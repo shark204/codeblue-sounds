@@ -6,7 +6,7 @@
  * - Frames all therapeutic guidance strictly for Education & Clinical Decision Support (requires physician sign-off).
  */
 
-import { getClinicalInvTtt } from "@/lib/ecgClinicalLibrary";
+import { getClinicalInvTtt, lookupClinicalEntry } from "@/lib/ecgClinicalLibrary";
 
 export interface CompositeFinding {
   code: string;
@@ -64,17 +64,13 @@ function fromLib(
     appendCds?: boolean;
   }
 ): CompositeFinding {
-  // Type-only: getClinicalInvTtt's declared return carries no explanation_* fields, and at
-  // runtime it returns none — so the two template strings below interpolate "undefined" today.
-  // Widened here so the shape keeps type-checking; flagged in the report as a content bug.
-  const entry = getClinicalInvTtt(code, "", "", titleEn) as {
-    inv_en: string;
-    inv_ar: string;
-    ttt_en: string;
-    ttt_ar: string;
-    explanation_en?: string;
-    explanation_ar?: string;
-  };
+  // getClinicalInvTtt returns only inv/ttt, so its explanation_* fields are undefined at
+  // runtime and the two template strings below rendered a literal "undefined".
+  // lookupClinicalEntry is the lookup that actually carries the explanations.
+  const entry = getClinicalInvTtt(code, "", "", titleEn);
+  const clinical = lookupClinicalEntry(code, titleEn);
+  const baseExpEn = clinical?.explanation_en || entry.inv_en;
+  const baseExpAr = clinical?.explanation_ar || entry.inv_ar;
   const cds = opts?.appendCds !== false;
   return {
     code,
@@ -83,8 +79,8 @@ function fromLib(
     urgency,
     tier,
     replaces: opts?.replaces,
-    explanation_en: `${entry.explanation_en}${opts?.extraExpEn ? ` ${opts.extraExpEn}` : ""}`,
-    explanation_ar: `${entry.explanation_ar}${opts?.extraExpAr ? ` ${opts.extraExpAr}` : ""}`,
+    explanation_en: `${baseExpEn}${opts?.extraExpEn ? ` ${opts.extraExpEn}` : ""}`,
+    explanation_ar: `${baseExpAr}${opts?.extraExpAr ? ` ${opts.extraExpAr}` : ""}`,
     immediate_action_en: `${entry.ttt_en}${cds ? CDS_TAG_EN : ""}`,
     immediate_action_ar: `${entry.ttt_ar}${cds ? CDS_TAG_AR : ""}`,
   };
