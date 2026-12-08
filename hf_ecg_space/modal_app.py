@@ -80,12 +80,13 @@ def fastapi_app():
     from fastapi.middleware.cors import CORSMiddleware
 
     try:
-        from waveform_metrics import measure_leads_from_ink, measure_rhythm_strip
+        from waveform_metrics import measure_bottom_strip, measure_leads_from_ink, measure_rhythm_strip
 
         _WF_AVAILABLE = True
     except Exception as _wfe:  # pragma: no cover - deployment guard
         _WF_AVAILABLE = False
         measure_rhythm_strip = None  # type: ignore
+        measure_bottom_strip = None  # type: ignore
         logging.getLogger("codeblue-densenet-v2").warning(f"waveform_metrics unavailable: {_wfe}")
 
     try:
@@ -1244,9 +1245,44 @@ def fastapi_app():
                 [(it["lead"], it["patch"], it["x1"]) for it in sorted(v, key=lambda it: it["x1"])]
                 for _, v in sorted(rows_by_y.items(), key=lambda kv: kv[0])
             ]
-            strip = measure_rhythm_strip(strip_rows, ppm_med, float(speed_mm_s or 25.0)) if strip_rows else {}
+            # The bottom rhythm strip: one continuous lead for the whole print, below the lowest lead row and
+            # trimmed to the ink it actually contains. It is preferred over the stitched grid when it passes its
+            # own checks; otherwise the grid stays the source and the block says which check the strip failed.
+            strip_bottom: Dict[str, Any] = {}
+            try:
+                page_ink = np.clip(255.0 - gray.astype(np.float32), 0.0, 255.0)
+                strip_bottom = measure_bottom_strip(page_ink, ppm_med, float(speed_mm_s or 25.0),
+                                                    image_width_px=img_bgr.shape[1])
+            except Exception as _bse:
+                strip_bottom = {"found": False, "reason": f"bottom_strip_error: {_bse}"[:120]}
+            strip_grid = measure_rhythm_strip(strip_rows, ppm_med, float(speed_mm_s or 25.0)) if strip_rows else {}
+            # Measured on the 129: as the default source the bottom strip made PSVT worse, not better (it lost
+            # the labelled 03134 and added a false positive on 00449), so it is a fallback, not the default. The
+            # stitched grid stays the source whenever it is reliable; the strip is used only when it is not.
+            grid_ok = bool((strip_grid or {}).get("strip_reliable"))
+            if strip_bottom.get("strip_reliable") and not grid_ok:
+                strip = strip_bottom
+                strip["used_as"] = "fallback_grid_unreliable"
+                rhythm_source = "bottom_strip_fallback"
+            else:
+                strip = dict(strip_grid or {})
+                rhythm_source = "grid_columns"
+                if strip:
+                    strip["bottom_strip"] = {k: strip_bottom.get(k) for k in ("found", "reason", "coverage", "n_beats", "height_px")}
+                    strip["bottom_strip"]["used_as"] = "available_not_used" if strip_bottom.get("strip_reliable") else "unavailable"
+            # Lead II for the P-wave model, resampled to the 250 Hz / 2500-sample frame it expects.
+            _ii250 = None
+            _ii_mm = strip.get("_strip_mm")
+            if _ii_mm:
+                _fs_strip = float(ppm_med) * float(speed_mm_s or 25.0)
+                _t_src = np.arange(len(_ii_mm), dtype=np.float64) / _fs_strip
+                _t_dst = np.arange(2500, dtype=np.float64) / 250.0
+                _ii250 = (np.interp(_t_dst, _t_src, np.asarray(_ii_mm, dtype=np.float64)) * 0.1).tolist()
+            strip.pop("_strip_mm", None)
             out = measure_leads_from_ink(patches, ppm_med, float(speed_mm_s or 25.0), qrs_ms, strip=strip or None,
-                                         with_matrix=True)
+                                         with_matrix=True, lead_ii_250hz=_ii250)
+            if out:
+                out["rhythm_source"] = rhythm_source
             if out:
                 out["source"] = "pixel_waveform"
                 # The P-wave model has been loaded since the engine was written and never called, because the

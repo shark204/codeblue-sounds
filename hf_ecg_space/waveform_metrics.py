@@ -684,7 +684,7 @@ P_WAVE_FS = 250
 P_WAVE_SAMPLES = 2500
 
 
-def leads_matrix_250hz(leads_mm, fs, target_fs=P_WAVE_FS, n=P_WAVE_SAMPLES):
+def leads_matrix_250hz(leads_mm, fs, target_fs=P_WAVE_FS, n=P_WAVE_SAMPLES, lead_ii=None):
     """The 12 x 2500 array (in mV) the P-wave model expects, built from the digitised leads.
 
     The leads arrive at the print's own sampling rate (px_per_mm x paper speed, about 150 Hz here) and at
@@ -709,7 +709,202 @@ def leads_matrix_250hz(leads_mm, fs, target_fs=P_WAVE_FS, n=P_WAVE_SAMPLES):
         res = np.interp(t_dst, t_src, sig)
         res[t_dst > t_src[-1]] = sig[-1]
         mat[i] = res.astype(np.float32)
+    if lead_ii is not None:
+        # The bottom rhythm strip is one continuous Lead II for the whole print, and lead II is where the P wave
+        # is largest. When it is available it replaces the grid's two-second Lead II slice.
+        strip = np.asarray(lead_ii, dtype=np.float64).ravel()
+        if strip.size >= 32:
+            t_strip = np.arange(strip.size, dtype=np.float64) / float(target_fs)
+            res = np.interp(t_dst, t_strip, strip)
+            res[t_dst > t_strip[-1]] = strip[-1]
+            mat[_LEAD_ORDER.index("II")] = res.astype(np.float32)
     return mat
+
+
+BOTTOM_STRIP_MIN_HEIGHT_PX = 24
+BOTTOM_STRIP_MIN_COVERAGE = 0.85   # of the print's width, the trace has to be there
+BOTTOM_STRIP_MIN_WIDTH_FRAC = 0.60  # of the image width, so a fragment is not mistaken for the strip
+BOTTOM_STRIP_MAX_HEIGHT_PX = 260        # one trace band; taller means two rows were merged
+BOTTOM_STRIP_MIN_DURATION_S = 6.0
+BOTTOM_STRIP_MIN_BEATS = 4
+BOTTOM_STRIP_MAX_BEATS = 30        # ten seconds at 24-180 bpm
+
+
+def measure_bottom_strip(patch_ink, px_per_mm, speed_mm_s, image_width_px=None):
+    """The printed Lead II rhythm strip along the bottom of the page, measured directly.
+
+    The twelve-lead grid gives every lead about two seconds, so a rhythm series stitched from its columns is
+    noisy. Most of these prints also carry a full-width rhythm strip below the grid: one continuous lead for
+    the whole ten seconds, and the right source for RR, pauses, ectopy and the P-wave matrix.
+
+    Every condition below is a thing the strip has to show before it is believed. When one fails the caller
+    keeps its previous source and the block says which one failed; nothing is invented from a partial strip.
+    """
+    out = {"found": False, "reason": None, "source": "bottom_strip"}
+    if patch_ink is None or px_per_mm is None or float(px_per_mm) <= 0 or not speed_mm_s or float(speed_mm_s) <= 0:
+        out["reason"] = "no_patch"
+        return out
+    patch = np.asarray(patch_ink)
+    if patch.ndim != 2 or patch.shape[0] < BOTTOM_STRIP_MIN_HEIGHT_PX or patch.shape[1] < 64:
+        out["reason"] = "strip_region_too_small"
+        out["height_px"] = int(patch.shape[0]) if patch.ndim == 2 else 0
+        return out
+    height, width = int(patch.shape[0]), int(patch.shape[1])
+    out["height_px"] = height
+    out["width_px"] = width
+    if image_width_px and width < BOTTOM_STRIP_MIN_WIDTH_FRAC * float(image_width_px):
+        out["reason"] = "strip_narrower_than_the_page"
+        out["width_frac"] = round(width / float(image_width_px), 3)
+        return out
+    # The strip is found from the page itself, not from where the lead boxes happen to end: the region below
+    # the grid also holds printed labels, and on some layouts the last box already reaches into the strip. The
+    # page is split where the ink stops, and the lowest band that is one full-width trace is the strip. Printed
+    # text lines and footers fail the width or the height test, so they cannot win.
+    thr_band = max(18.0, float(np.percentile(patch, 98.5)) * 0.38)
+    ink = patch > thr_band
+    rowc = ink.sum(axis=1)
+    blank = rowc <= 0
+    gaps = []
+    i = 0
+    while i < height:
+        if blank[i]:
+            j = i
+            while j < height and blank[j]:
+                j += 1
+            if j - i >= 6:
+                gaps.append((i, j - 1))
+            i = j
+        else:
+            i += 1
+    if not gaps:
+        out["reason"] = "no_blank_separation_on_the_page"
+        return out
+    bands = []
+    prev_end = -1
+    for g0, g1 in gaps + [(height, height - 1)]:
+        a0, b0 = prev_end + 1, g0 - 1
+        prev_end = g1
+        h = b0 - a0 + 1
+        if h < BOTTOM_STRIP_MIN_HEIGHT_PX or h > BOTTOM_STRIP_MAX_HEIGHT_PX:
+            continue
+        if a0 < 0.45 * height:
+            continue
+        cov = float(ink[a0:b0 + 1, :].any(axis=0).mean())
+        if cov >= BOTTOM_STRIP_MIN_COVERAGE:
+            bands.append((a0, b0, h, cov))
+    if not bands:
+        out["reason"] = "no_full_width_trace_band_in_the_bottom_half"
+        return out
+    a0, b0, band_h, coverage = bands[-1]
+    out["coverage"] = round(coverage, 3)
+    out["height_px"] = int(band_h)
+    out["band_top_px"] = int(a0)
+    out["band_bottom_px"] = int(b0)
+    patch = patch[a0:b0 + 1, :]
+    fs = float(px_per_mm) * float(speed_mm_s)
+    # The band is already the strip alone, so a rise of most of the band is the real trace (baseline wander),
+    # not something to clip: the extractor's default band would flatten the tops of those excursions.
+    sig_px = trace_from_ink_patch(patch, max_dev_frac=0.9)
+    if sig_px is None or sig_px.size < 32:
+        out["reason"] = "no_trace_in_strip_region"
+        return out
+    # These prints start the strip with a square calibration pulse. Its two edges are vertical steps of most
+    # of the band height and would read as beats, so the series starts after it.
+    sig_px = np.asarray(sig_px, dtype=np.float64)
+    head = max(8, int(0.15 * sig_px.size))
+    if head < sig_px.size - 32:
+        cut = None
+        # A calibration pulse is a flat top far from the strip's own baseline: find the first long plateau in
+        # the opening columns and start the series after it. This is the print's own square wave, not a beat.
+        base_level = float(np.median(sig_px))
+        band_h = float(patch.shape[0])
+        for c0 in range(0, head - 15):
+            seg = sig_px[c0:c0 + 15]
+            if float(seg.max() - seg.min()) <= 3.0 and abs(float(np.median(seg)) - base_level) >= 0.40 * band_h:
+                plateau = float(np.median(seg))
+                c1 = c0 + 15
+                while c1 < sig_px.size and abs(float(sig_px[c1]) - plateau) <= 3.0:
+                    c1 += 1
+                cut = c1
+                break
+        if cut is None:
+            jumps = np.abs(np.diff(sig_px[:head]))
+            if jumps.size and float(jumps.max()) >= 0.5 * band_h:
+                cut = int(np.argmax(jumps)) + 1
+        if cut is not None:
+            sig_px = sig_px[cut:]
+            out["calibration_pulse_trimmed_px"] = int(cut)
+    if sig_px.size < 32:
+        out["reason"] = "no_trace_after_calibration_pulse"
+        return out
+    sig_mm = sig_px / float(px_per_mm)
+    dur_s = float(sig_mm.size) / fs
+    out["duration_s"] = round(dur_s, 2)
+    if dur_s < BOTTOM_STRIP_MIN_DURATION_S:
+        out["reason"] = "strip_shorter_than_six_seconds"
+        return out
+    peaks = detect_r_peaks(sig_px, fs)
+    # A beat at the very edge of the strip is printed only in part and the trace there is cut by the crop, so
+    # its peak is not a beat: the intervals it makes are artefacts. Beats have to sit fully inside the strip.
+    edge = 0.20 * fs
+    kept = [int(p) for p in peaks if edge <= float(p) <= (sig_px.size - 1 - edge)]
+    out["edge_guard_dropped_beats"] = int(len(peaks) - len(kept))
+    peaks = np.asarray(kept, dtype=np.int64)
+    n_beats = int(peaks.size)
+    out["n_beats"] = n_beats
+    if n_beats < BOTTOM_STRIP_MIN_BEATS:
+        out["reason"] = "too_few_beats_in_strip"
+        return out
+    if n_beats > BOTTOM_STRIP_MAX_BEATS:
+        out["reason"] = "too_many_beats_for_a_ten_second_strip"
+        return out
+    rr = np.diff(np.asarray(peaks, dtype=np.float64)) / fs
+    rr = rr[(rr > 0.25) & (rr < 2.5)]
+    if rr.size < 3:
+        out["reason"] = "too_few_intervals_in_strip"
+        return out
+    med = float(np.median(rr))
+    out.update({
+        "found": True,
+        "rr_series": [round(float(v), 3) for v in rr],
+        "rr_cv": round(float(rr.std() / rr.mean()), 3) if rr.mean() > 0 else None,
+        "max_rr_ratio": round(float(rr.max() / med), 3) if med > 0 else None,
+        "pause_occurrences": int(sum(1 for v in rr if med > 0 and 1.75 <= v / med <= 2.25)),
+        "consensus_lead_support_median": None,
+        "pause_columns": None,
+    })
+    ect = ectopy_from_rr([float(v) for v in rr])
+    out["ectopy_pattern"] = ect["pattern"]
+    out["premature_fraction"] = ect["premature_fraction"]
+    pairs = _alternating_pairs([float(v) for v in rr])
+    best_run = 1 if pairs else 0
+    run = best_run
+    for a, b in zip(pairs, pairs[1:]):
+        run = run + 1 if b - a == 2 else 1
+        best_run = max(best_run, run)
+    out["ectopy_consecutive_pairs"] = int(best_run)
+    wide = None
+    if pairs:
+        sizes = []
+        for pk in peaks:
+            a = max(0, int(pk) - int(0.06 * fs))
+            b = min(sig_mm.size, int(pk) + int(0.06 * fs))
+            sizes.append(float(np.max(sig_mm[a:b]) - np.min(sig_mm[a:b])) if b > a else None)
+        good = [v for v in sizes if v is not None]
+        if len(good) >= 3:
+            base = float(np.median(good))
+            prem = [sizes[i + 1] for i in pairs if i + 1 < len(sizes) and sizes[i + 1] is not None]
+            if prem and base > 0:
+                wide = bool(max(prem) >= 1.4 * base)
+    out["premature_qrs_wide_or_discordant"] = wide
+    mid = rr.size // 2
+    first = ectopy_from_rr([float(v) for v in rr[:mid]])["pattern"] if mid >= 3 else None
+    second = ectopy_from_rr([float(v) for v in rr[mid:]])["pattern"] if rr.size - mid >= 3 else None
+    out["ectopy_split_agrees"] = bool(ect["pattern"] and first == ect["pattern"] and second == ect["pattern"])
+    out["columns_consistent"] = True
+    out["strip_reliable"] = True
+    out["_strip_mm"] = [float(v) for v in sig_mm]  # internal: the trace itself, popped by the caller
+    return out
 
 
 def measure_leads_from_ink(
@@ -719,6 +914,7 @@ def measure_leads_from_ink(
     qrs_ms: Optional[float] = None,
     strip: Optional[Dict[str, object]] = None,
     with_matrix: bool = False,
+    lead_ii_250hz: Optional[Sequence[float]] = None,
 ) -> Dict[str, object]:
     """Ink patches -> per-lead traces -> the full measurement block.
 
@@ -791,7 +987,7 @@ def measure_leads_from_ink(
                 out[k] = strip[k]
     if with_matrix:
         # For the P-wave model. Popped by the caller so the raw array never reaches the JSON response.
-        mat = leads_matrix_250hz(leads_mm, fs)
+        mat = leads_matrix_250hz(leads_mm, fs, lead_ii=lead_ii_250hz)
         if mat is not None:
             out["leads_250hz"] = mat
     # Can the rules trust the two beat-relationship findings from this strip? Same shape as st_quality.
