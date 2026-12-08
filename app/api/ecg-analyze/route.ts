@@ -404,8 +404,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Unsupported format (HEIC is not supported). Please upload a JPG, PNG, WebP image, or PDF.",
-          error_ar: "صيغة الملف غير مدعومة (صيغة HEIC غير مدعومة مباشرة). يرجى رفع صورة JPG أو PNG أو WebP أو ملف PDF.",
+          error: "Unsupported file format. Please upload a JPG, PNG, WebP image, or a PDF. iPhone HEIC photos must be converted first (Settings > Camera > Formats > Most Compatible, or share as JPG).",
+          error_ar: "صيغة الملف غير مدعومة. ارفع صورة JPG أو PNG أو WebP أو ملف PDF. صور الآيفون بصيغة HEIC لازم تتحوّل الأول (الإعدادات > الكاميرا > الصيغ > الأكثر توافقاً، أو شاركها كـ JPG).",
         },
         { status: 415 }
       );

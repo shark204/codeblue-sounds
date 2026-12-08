@@ -182,7 +182,7 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
       : src === "device_ocr" || src === "manual";
   const shortQtHr =
     typeof inp.qtcHrBpm === "number" && inp.qtcHrBpm > 20 ? inp.qtcHrBpm : inp.hrBpm;
-  const qtcEst = inp.qtMs !== null && shortQtHr !== null && shortQtHr > 25 ? Math.round(inp.qtMs / Math.cbrt(60 / shortQtHr)) : inp.qtMs;
+  const qtcEst = inp.qtMs !== null && shortQtHr !== null && shortQtHr > 20 ? Math.round(inp.qtMs / Math.cbrt(60 / shortQtHr)) : inp.qtMs;
   // QTc is not valid across a wide QRS (BBB / pre-excitation), so a wide-QRS trace cannot claim SHORT_QT.
   // Same guard the ecgRules QT branch already carries (qrsMs < 120).
   const narrowQrs = inp.qrsMs === null || inp.qrsMs < 120;
@@ -212,9 +212,9 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
       fromLib(
         "PRE_EXCITED_AFIB",
         "CRITICAL",
-        // Type-only: "primary" is not one of CompositeFinding["tier"], but it is what the rule has
-        // always emitted, and mergeCompositeFindings only unshifts on "primary_override".
-        "primary" as CompositeFinding["tier"],
+        // A CRITICAL finding has to lead the list. mergeCompositeFindings only unshifts on
+        // "primary_override", so the old "primary" tier buried this one at the bottom.
+        "primary_override",
         "Suspected Pre-Excited AFib / Wide-Complex Tachycardia (Rule Out VT / WPW)",
         "اشتباه رجفان أذيني مع WPW أو تسارع بطيني عريض (استبعد VT / FBI)",
         {
@@ -275,21 +275,7 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
 
   // 8. Ectopy vs Unclassified LONG_QT_OR_ECTOPY — NEVER trigger from rules LONG_QT (only raw LONG_QT_OR_ECTOPY with missing QT)
   if (has("LONG_QT_OR_ECTOPY") && !has("LONG_QT", "LONG_QT_CRITICAL")) {
-    if (false && inp.qtMs !== null && inp.qtMs! < 450) {
-      out.push(
-        fromLib(
-          "PVC_BIGEMINY",
-          "MODERATE",
-          "co_existing",
-          `Ventricular Ectopy (Non-Specific — Verify Rhythm Strip${src !== "manual" ? ", Machine Header QT" : ""})`,
-          `نبضات هاجرة بطينية محتملة (Ectopy غير محدد النمط — راجع الشريط${src !== "manual" ? "، قراءة الجهاز للـ QT" : ""})`,
-          {
-            extraExpEn: `Separated from composite Long-QT/Ectopy signal using QT ${inp.qtMs} ms${hdrTag(src, false)}. Does NOT establish bigeminy pattern — inspect rhythm strip manually.`,
-            extraExpAr: `فُصلت عن الفئة المدمجة بناءً على QT = ${inp.qtMs} ms${hdrTag(src, true)}. لا يُثبت نمط Bigeminy تلقائياً — يلزم فحص الشريط يدوياً.`,
-          }
-        )
-      );
-    } else if (inp.qtMs === null && has("LONG_QT_OR_ECTOPY")) {
+    if (inp.qtMs === null && has("LONG_QT_OR_ECTOPY")) {
       out.push({
         code: "UNCLASSIFIED_QT_ECTOPY",
         name_en: "Unclassified Long-QT / Ectopy Signal (Missing QT — Verify Manually)",
