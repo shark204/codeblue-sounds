@@ -1,5 +1,5 @@
 import { mergeCompositeFindings } from "@/lib/ecgCompositeRules";
-import { applyContext, collectStandaloneCardWarnings, CONTEXT_ONLY_CODES, type CardMode, type StandaloneCardWarning } from "@/lib/ecgScopedCards";
+import { applyContext, collectStandaloneCardWarnings, CONTEXT_ONLY_CODES, type CardMode, type ScopedFinding, type StandaloneCardWarning } from "@/lib/ecgScopedCards";
 import rawCasesKb from "@/ecg_engine/ecg_cases_kb_v2.json";
 import {
   ECGInput,
@@ -1180,7 +1180,9 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   let scopedStandaloneWarnings: StandaloneCardWarning[] = [];
   if (cardMode === "scoped") {
     rankedActive = rankedActive.filter((x) => !CONTEXT_ONLY_CODES.has(x.code));
-    rankedActive = applyContext(rankedActive, f);
+    // Type-only: applyContext is generic over ScopedFinding, which declares an index signature that
+    // FusedECGFinding does not. The intersection satisfies both; applyContext maps the same objects.
+    rankedActive = applyContext(rankedActive as (FusedECGFinding & ScopedFinding)[], f);
     rankedActive = [...rankedActive].sort((a, b) => {
       const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
       if (uDiff !== 0) return uDiff;
