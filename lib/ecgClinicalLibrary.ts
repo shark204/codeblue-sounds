@@ -731,9 +731,12 @@ export function lookupClinicalEntry(code: string, labelHint?: string): EcgClinic
   const key = String(code || "").toUpperCase();
   if (ECG_CLINICAL_LIBRARY[key]) return ECG_CLINICAL_LIBRARY[key];
   const hint = `${key} ${String(labelHint || "").toUpperCase()}`;
-  if (hint.includes("INFERIOR") || hint.includes("POSTERIOR")) return ECG_CLINICAL_LIBRARY.INFERIOR_POSTERIOR_MI;
+  // A fascicular name such as "Left anterior fascicular block" carries the words ANTERIOR and
+  // POSTERIOR, so it must be tested before the territory matches, never through them.
+  const fascicularName = hint.includes("FASCICULAR") || hint.includes("LAFB") || hint.includes("LPFB");
+  if (!fascicularName && (hint.includes("INFERIOR") || hint.includes("POSTERIOR"))) return ECG_CLINICAL_LIBRARY.INFERIOR_POSTERIOR_MI;
   if (hint.includes("LATERAL")) return ECG_CLINICAL_LIBRARY.LATERAL_MI;
-  if (hint.includes("STEMI") || hint.includes("ANTERIOR") || hint.includes("DE_WINTER")) return ECG_CLINICAL_LIBRARY.ANTERIOR_SEPTAL_MI;
+  if (!fascicularName && (hint.includes("STEMI") || hint.includes("ANTERIOR") || hint.includes("DE_WINTER"))) return ECG_CLINICAL_LIBRARY.ANTERIOR_SEPTAL_MI;
   if (hint.includes("NSTEMI") || hint.includes("ISCHEMIA")) return ECG_CLINICAL_LIBRARY.NSTEMI_ISCHEMIA;
   if (hint.includes("ATRIAL_FIBRILLATION") || hint.includes("AFIB")) return ECG_CLINICAL_LIBRARY.ATRIAL_FIBRILLATION;
   if (hint.includes("FLUTTER")) return ECG_CLINICAL_LIBRARY.ATRIAL_FLUTTER;
