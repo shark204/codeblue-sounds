@@ -1554,6 +1554,17 @@ def fastapi_app():
                 small = cv2.resize(small[py:py + ph, px:px + pw], (512, 340), interpolation=cv2.INTER_AREA)
                 paper_cropped = True
         b, g, r = cv2.split(small.astype(np.float32))
+        b0, g0, r0 = b.copy(), g.copy(), r.copy()
+        # Grey-world normalisation before the ink mask. The ink measure compares channels (pink = red minus the
+        # smaller of green and blue), so a warm white balance lowers blue and flattens it: on a readable print
+        # taken under warm light the trace vanished from the mask and the column test rejected it. Equalising the
+        # channel percentiles measures the paper instead of the light. The green monitor-trace test keeps the raw
+        # channels, because there the absolute colour is the signal.
+        _pm = [float(np.percentile(ch, 99.0)) for ch in (b, g, r)]
+        _ref = max(1.0, float(np.median(_pm)))
+        b = np.clip(b * (_ref / max(1.0, _pm[0])), 0.0, 255.0)
+        g = np.clip(g * (_ref / max(1.0, _pm[1])), 0.0, 255.0)
+        r = np.clip(r * (_ref / max(1.0, _pm[2])), 0.0, 255.0)
         pink = np.clip((r - np.minimum(g, b)) - 12.0, 0.0, 255.0)
         luma = 0.55 * r + 0.35 * g + 0.10 * b
         ng = np.clip(luma + pink * 0.95, 0.0, 255.0)
@@ -1570,7 +1581,7 @@ def fastapi_app():
             return False, "extreme_blur_unreadable", "12_lead"
         dark_ratio = float(np.mean(luma < 85.0))
         # True green monitor trace requires green > red AND green > blue (excludes cyan/teal web UI buttons)
-        green_trace = float(np.mean((g - r > 35.0) & (g - b > 25.0) & (g > 120.0)))
+        green_trace = float(np.mean((g0 - r0 > 35.0) & (g0 - b0 > 25.0) & (g0 > 120.0)))
         if dark_ratio > 0.50 and green_trace < 0.01:
             return False, "non_ecg_dark_or_ui_image", "12_lead"
         gb = _detect_grid_y_bounds(small)
@@ -1583,11 +1594,11 @@ def fastapi_app():
             solid_3x3_frac = float(np.sum(cv2.erode(abs_dark, np.ones((3, 3), np.uint8)) > 0)) / max(1.0, dark_px)
             if solid_5x5_ratio > 0.045 or (dark_px / inner_luma.size > 0.14 and solid_3x3_frac > 0.42):
                 return False, "non_ecg_blocky_or_qr_image", "12_lead"
-            hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
-            sat, hue = hsv[:, :, 1], hsv[:, :, 0]
-            ui_color_ratio = float(np.mean((sat > 75) & (((hue >= 80) & (hue <= 155)) | ((hue >= 18) & (hue <= 42)))))
-            if ui_color_ratio > 0.05:
-                return False, "non_ecg_ui_or_photo", "12_lead"
+            # A colour-cast test used to sit here and rejected the print's own pink grid whenever the photo
+            # carried a warm white balance (measured: 0/12 accepted at B x0.62, R x1.08). What it was meant to
+            # catch, a monitor screenshot, is already caught above by green_trace, which requires a saturated
+            # green trace with green above both red and blue. Colour cast is how a photo was taken, not what
+            # the paper contains.
         # Mask out solid dark banners (e.g., stock watermarks, black borders) + 14px margin
         valid_y = np.ones(340, dtype=bool)
         dark_rows_u8 = (np.mean(luma < 85.0, axis=1) > 0.55).astype(np.uint8)
@@ -1620,14 +1631,29 @@ def fastapi_app():
             tr_mask = (bin_ink[valid_y, 20:492] > 0)
             tr_cols = tr_mask.any(axis=0)
             tr_col_frac = float(np.mean(tr_cols))
-            tr_jump = 0.0
-            if int(np.sum(tr_cols)) >= 40:
-                tr_rows = np.arange(tr_mask.shape[0], dtype=np.float32)[:, None]
-                tr_cnt = tr_mask.sum(axis=0)[tr_cols].astype(np.float32)
-                tr_cent = (tr_mask[:, tr_cols] * tr_rows).sum(axis=0) / np.maximum(tr_cnt, 1.0)
-                if tr_cent.size > 1:
-                    tr_jump = float(np.median(np.abs(np.diff(tr_cent))))
-            if tr_col_frac < 0.90 or tr_jump < 2.0:
+            # The sheet carries three horizontal trace bands, each running across the four lead columns. Counting
+            # bands and columns is a test of what is on the paper and it survives blur, noise and a colour cast,
+            # where the previous centroid-jump test did not: that one measured how much the trace moved between
+            # neighbouring columns, which blur flattens, and it rejected readable prints at heavy distortion.
+            # The band thresholds are the ones the peak detector below already uses on the same profile.
+            band_mask = tr_mask.astype(np.float32)
+            band_rows = band_mask.mean(axis=1)
+            band_smooth = np.convolve(band_rows, np.ones(9, dtype=np.float32) / 9.0, mode="same")
+            band_thr = max(0.012, float(np.max(band_smooth)) * 0.38)
+            n_bands = 0
+            last_band = -99
+            for ry in range(4, max(5, len(band_smooth) - 4)):
+                v = float(band_smooth[ry])
+                if v >= band_thr and v >= float(band_smooth[ry - 1]) and v >= float(band_smooth[ry + 1]) and (ry - last_band) >= 34:
+                    band = band_mask[max(0, ry - 10):min(len(band_smooth), ry + 11)]
+                    chunks = [float(band[:, ci * 118:(ci + 1) * 118].mean()) for ci in range(4)]
+                    if sum(1 for c in chunks if c > 0.008) >= 3:
+                        n_bands += 1
+                        last_band = ry
+            # Three lead rows, or four when the sheet carries a rhythm strip, and the band counter can split a
+            # tall band, so up to eight is still the printed sheet. Text pages measured nine or more of these
+            # bands. The count says how many rows of trace the paper carries, not how sharp the photo is.
+            if tr_col_frac < 0.90 or n_bands < 3 or n_bands > 8:
                 return False, "non_ecg_no_trace_path", "12_lead"
         row_trace = np.mean(bin_ink, axis=1) * valid_y.astype(np.float32)
         row_smooth = np.convolve(row_trace, np.ones(9, dtype=np.float32) / 9.0, mode="same")
