@@ -322,6 +322,12 @@ export function buildEcgInputFromWizard(f: WizardFeatures): ECGInput {
     low_voltage: f.low_voltage || undefined,
     lvh_voltage: f.lvh_voltage || undefined,
     lafb: f.lafb || undefined,
+    lafb_corroborated:
+      (f.ai_predictions || []).some(
+        (p) => p && p.code === "FASCICULAR_BLOCK" && typeof p.prob === "number" && p.prob >= 0.20
+      ) && typeof f.axis_deg === "number" && f.axis_deg <= -45
+        ? true
+        : undefined,
     lpfb: f.lpfb || undefined,
     // FIX 1: Pixel-extractor ST/T-wave values MUST NOT trigger ischemia/STEMI rules on their own without AI or clinician corroboration
     ...(() => {

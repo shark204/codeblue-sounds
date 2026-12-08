@@ -68,6 +68,7 @@ export interface ECGInput {
   broad_monophasic_r_lateral?: boolean;
   deep_qs_v1?: boolean;
   lafb?: boolean;
+  lafb_corroborated?: boolean;
   lpfb?: boolean;
   st_elevation_mm?: Record<string, number>;
   t_wave_inversion_leads?: string[];
@@ -186,6 +187,19 @@ const EXTRA_KB: Record<
     immediate_action_ar: string;
   }
 > = {
+  LAFB: {
+    urgency: "ABNORMAL",
+    name_en: "Left anterior fascicular block (LAFB)",
+    name_ar: "إحصار الحزمة الأمامية اليسرى (Left Anterior Fascicular Block, LAFB)",
+    explanation_en:
+      "Conduction fails in the anterior division of the left bundle branch, so activation swings leftward and upward. The frontal axis moves to -45° or beyond with a qR in I and aVL and an rS in II, III and aVF, while the QRS stays under 120 ms. Isolated and chronic, it usually reflects fibrosis of the conduction system and needs no treatment; it matters when it appears together with right bundle branch block (bifascicular block) or with first-degree AV block, because conduction reserve is then reduced.",
+    explanation_ar:
+      "إحصار الحزمة الأمامية اليسرى (Left Anterior Fascicular Block, LAFB) ينتج عن تعطّل التوصيل في الفرع الأمامي من الحزمة اليسرى، فيتجه تنشيط البطين الأيسر إلى أعلى واليسار. ينحرف المحور الأمامي إلى −45° أو أكثر سلبية، مع qR في I وaVL وrS في II وIII وaVF، ومدة QRS أقل من 120 مللي ثانية. حين يكون معزولاً ومزمناً فهو غالباً تليّف في جهاز التوصيل ولا يحتاج علاجاً نوعياً، لكنه يهمّ حين يظهر مع إحصار الحزمة اليمنى (Bifascicular Block) أو مع إحصار أذيني بطيني من الدرجة الأولى، لأن احتياطي التوصيل يكون أقل.",
+    immediate_action_en:
+      "Compare with an old tracing to establish whether it is new. Look for a co-existing right bundle branch block and for PR prolongation, and review blood pressure, aortic valve disease and prior ischemia. No specific therapy is indicated for an isolated chronic pattern.",
+    immediate_action_ar:
+      "قارنه بتخطيط قديم لتعرف إن كان جديداً، وابحث عن إحصار حزمة يمنى مصاحب أو استطالة PR، وراجع ضغط الدم ومرض الصمام الأورطي والإقفار السابق. لا يوجد علاج نوعي للإحصار المعزول المزمن.",
+  },
   EARLY_REPOLARIZATION: {
     urgency: "ABNORMAL",
     name_en: "Early repolarization pattern (diffuse ST elevation without reciprocal change)",
@@ -457,6 +471,12 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
     findings.push(
       makeFinding(hasFirstDeg ? "TRIFASCICULAR_BLOCK" : "BIFASCICULAR_BLOCK", [`RBBB + ${fName}${hasFirstDeg ? " + 1st-degree AVB" : ""}`])
     );
+  }
+  // Standalone left anterior fascicular block: left axis deviation corroborated by the model's
+  // fascicular score. Emitted only when no bundle-branch block is present, because LAFB is then
+  // the primary conduction finding rather than a component of a bifascicular block.
+  if (!hasRbbb && !hasLbbb && ecg.lafb_corroborated && axisDeg != null && axisDeg <= -45) {
+    findings.push(makeFinding("LAFB", [`Left axis deviation ${Math.round(axisDeg)}° with model fascicular corroboration`]));
   }
 
   // ---- Rhythm -------------------------------------------------------------
