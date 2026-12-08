@@ -51,6 +51,11 @@ try:
 except Exception:  # older Modal SDK: ship the file with add_local_file instead
     pass
 
+try:
+    image = image.add_local_python_source("lead_layout")
+except Exception:  # older Modal SDK: ship the file with add_local_file instead
+    pass
+
 
 @app.function(
     image=image,
@@ -79,6 +84,15 @@ def fastapi_app():
     except Exception as _wfe:  # pragma: no cover - deployment guard
         _WF_AVAILABLE = False
         logging.getLogger("codeblue-densenet-v2").warning(f"waveform_metrics unavailable: {_wfe}")
+
+    try:
+        from lead_layout import infer_lead_boxes
+
+        _LAYOUT_AVAILABLE = True
+    except Exception as _lae:  # pragma: no cover - deployment guard
+        _LAYOUT_AVAILABLE = False
+        infer_lead_boxes = None  # type: ignore
+        logging.getLogger("codeblue-densenet-v2").warning(f"lead_layout unavailable: {_lae}")
 
     logging.basicConfig(level=logging.INFO)
     logger = logging.getLogger("codeblue-densenet-v2")
@@ -539,6 +553,7 @@ def fastapi_app():
 
             anchors = ocr_anchors or {}
             limb_names = ["I", "II", "III", "aVR", "aVL", "aVF"]
+            chest_names = ["V1", "V2", "V3", "V4", "V5", "V6"]
             found_limb = {k: anchors[k] for k in limb_names if k in anchors}
 
             # Infer layout from OCR anchor X positions if >= 2 limb/precordial anchors exist
@@ -570,79 +585,255 @@ def fastapi_app():
             else:
                 trace_span_w = int(W * 0.21)
 
-            def _measure_roi(x1: int, y1: int, x2: int, y2: int, anchor_kind: str) -> Optional[Dict[str, Any]]:
+            def _trace(x1: int, y1: int, x2: int, y2: int) -> Optional[np.ndarray]:
+                """Weighted-centroid trace of one ROI, upward positive, median-removed.
+
+                The isoelectric line is the median, over columns, of each column's ink centroid, and the
+                measurement band is then re-centred on that line at the same width. Both halves matter on
+                record 08210's aVR band: a perfectly horizontal faint rule (a printed separator or the top
+                edge of the calibration bar) wins an argmax of per-row ink counts even though the trace
+                carries far more ink, and that put the baseline 50 px above the trace, so no column had a
+                pixel inside the allowed band and aVR abstained; and aVR's trace is printed 62 px below its
+                label, so its negative QRS complexes ran past the bottom edge of the label box.
+                """
                 x1, x2 = max(0, x1), min(W, x2)
                 y1, y2 = max(0, y1), min(H, y2)
-                if (x2 - x1) < 28 or (y2 - y1) < 20:
+                if (x2 - x1) < 40 or (y2 - y1) < 20:
                     return None
                 patch = ink_full[y1:y2, x1:x2]
+                n_rows, n_cols = patch.shape
                 thr = max(18.0, float(np.percentile(patch, 98.5)) * 0.38)
-                row_counts = np.sum(patch > thr, axis=1)
-                c_lo, c_hi = max(0, patch.shape[0] // 5), min(patch.shape[0], (4 * patch.shape[0]) // 5)
-                y_base = float(c_lo + int(np.argmax(row_counts[c_lo:c_hi])))
-                ys_list = []
-                max_dev = max(24, int(patch.shape[0] * 0.42))
-                for cx in range(patch.shape[1]):
-                    col_v = patch[:, cx]
+                cap = max(20, int(n_rows * 0.30))
+                mask = patch > thr
+                counts = np.sum(mask, axis=0)
+                ok_cols = (counts > 0) & (counts <= cap)
+                if int(np.sum(ok_cols)) < max(20, n_cols // 4):
+                    return None
+                rows_idx = np.arange(n_rows, dtype=np.float32)[:, None]
+                cent = np.sum(rows_idx * mask, axis=0) / np.maximum(counts, 1).astype(np.float32)
+                y_base = float(np.median(cent[ok_cols]))
+                max_dev = max(24, int(n_rows * 0.42))
+                b_lo = max(0, int(round(y_base)) + y1 - max_dev)
+                b_hi = min(H, int(round(y_base)) + y1 + max_dev)
+                if (b_hi - b_lo) < 20:
+                    return None
+                band = ink_full[b_lo:b_hi, x1:x2]
+                y_base_b = y_base + y1 - b_lo
+                sig = np.full(n_cols, np.nan, dtype=np.float32)
+                for cx in range(n_cols):
+                    col_v = band[:, cx]
                     idx = np.where(col_v > thr)[0]
-                    idx = idx[np.abs(idx - y_base) <= max_dev]
-                    if len(idx) == 0 or len(idx) > max(20, int(patch.shape[0] * 0.30)):
+                    idx = idx[np.abs(idx - y_base_b) <= max_dev]
+                    if len(idx) == 0 or len(idx) > cap:
                         continue
                     w_v = col_v[idx]
-                    ys_list.append(float(np.sum(idx * w_v) / np.sum(w_v)))
-                if len(ys_list) < 20:
+                    sig[cx] = y_base_b - float(np.sum(idx * w_v) / np.sum(w_v))
+                if int(np.sum(np.isfinite(sig))) < 40:
                     return None
-                y_arr = np.array(ys_list, dtype=np.float32)
-                y_med = float(np.median(y_arr))
-                up_amp = float(np.percentile(np.clip(y_med - y_arr, 0, None), 98.5))
-                dn_amp = float(np.percentile(np.clip(y_arr - y_med, 0, None), 98.5))
-                net_amp = up_amp - dn_amp
-                pol = float(net_amp / (up_amp + dn_amp + 1e-5)) if (up_amp + dn_amp) >= 2.0 else 0.0
+                xs_v = np.where(np.isfinite(sig))[0]
+                sig = np.interp(np.arange(n_cols), xs_v, sig[xs_v]).astype(np.float32)
+                return sig - float(np.median(sig))
+
+            def _peaks(sig: np.ndarray) -> List[int]:
+                """QRS complexes from derivative energy: sharp deflections only, T waves are smooth."""
+                d1 = np.abs(np.diff(sig, prepend=sig[0]))
+                win = max(2, int(round(len(sig) * 0.012)))
+                energy = np.convolve(d1, np.ones(win, dtype=np.float32) / float(win), mode="same")
+                prom = max(1.0, float(np.percentile(energy, 92.0)) * 0.45)
+                min_sep = max(8, int(round(len(sig) * 0.10)))
+                peaks: List[int] = []
+                last_pk = -min_sep
+                for pi in range(1, len(energy) - 1):
+                    if energy[pi] >= prom and energy[pi] >= energy[pi - 1] and energy[pi] >= energy[pi + 1]:
+                        if (pi - last_pk) >= min_sep:
+                            peaks.append(pi)
+                            last_pk = pi
+                        elif peaks and energy[pi] > energy[peaks[-1]]:
+                            peaks[-1] = pi
+                            last_pk = pi
+                return peaks
+
+            def _detect_beats(x1: int, y1: int, x2: int, y2: int) -> List[float]:
+                """Absolute x of the QRS complexes in one ROI, for the column's shared beat grid."""
+                sig = _trace(x1, y1, x2, y2)
+                if sig is None:
+                    return []
+                return [float(max(0, x1) + pk) for pk in _peaks(sig)]
+
+            def _measure_roi(
+                x1: int,
+                y1: int,
+                x2: int,
+                y2: int,
+                anchor_kind: str,
+                beat_xs: Optional[List[float]] = None,
+            ) -> Optional[Dict[str, Any]]:
+                """Per-beat signed QRS measurement inside one lead ROI.
+
+                Beats come from the column's shared grid when one is supplied, so every lead printed in the same
+                time window is measured over the same complexes. Each beat gets its own PR-segment baseline, so
+                a wandering baseline or a sloping T wave cannot inflate the number. Reported amplitudes are the
+                median across beats of the signed peak up (R) and down (S); net_px is the signed QRS area.
+                """
+                sig = _trace(x1, y1, x2, y2)
+                if sig is None:
+                    return None
+                n_cols = len(sig)
+                if beat_xs:
+                    peaks = [int(round(bx - max(0, x1))) for bx in beat_xs]
+                    peaks = [pk for pk in peaks if 2 <= pk <= n_cols - 3]
+                    grid = "column"
+                else:
+                    peaks = _peaks(sig)
+                    grid = "local"
+                if len(peaks) < 2:
+                    return None
+                q_half = max(3, int(round(n_cols * 0.035)))
+                base_off = max(q_half + 2, int(round(n_cols * 0.06)))
+                nets: List[float] = []
+                ups: List[float] = []
+                dns: List[float] = []
+                for pk in peaks:
+                    q1, q2 = max(0, pk - q_half), min(n_cols, pk + q_half + 1)
+                    b1, b2 = max(0, pk - base_off), max(1, pk - q_half - 1)
+                    if b2 <= b1 or (q2 - q1) < 3:
+                        continue
+                    base = float(np.median(sig[b1:b2]))
+                    seg = sig[q1:q2] - base
+                    ups.append(float(np.max(seg)))
+                    dns.append(float(np.max(-seg)))
+                    nets.append(float(np.sum(seg)))
+                if not nets:
+                    return None
+                up_px = float(np.median(ups))
+                dn_px = float(np.median(dns))
+                net_px = float(np.median(nets))
+                pol = float(net_px / (up_px + dn_px + 1e-5)) if (up_px + dn_px) >= 2.0 else 0.0
                 return {
-                    "up_px": round(up_amp, 2),
-                    "down_px": round(dn_amp, 2),
-                    "net_px": round(net_amp, 2),
+                    "up_px": round(up_px, 2),
+                    "down_px": round(dn_px, 2),
+                    "net_px": round(net_px, 2),
                     "polarity": round(pol, 3),
+                    "n_beats": len(nets),
+                    "baseline": "pr_segment_per_beat",
+                    "beat_grid": grid,
                     "anchor": anchor_kind,
                 }
 
             out: Dict[str, Any] = {"layout": layout_tag, "ocr_anchors_found": sorted(list(found_limb.keys()))}
-            # Measure OCR-anchored limb leads first
-            for lname in limb_names:
-                if lname in found_limb:
-                    bx1, by1, bx2, by2 = found_limb[lname]
-                    yc = (by1 + by2) // 2
-                    # Start trace slightly right of label box; stop before any neighboring OCR label on same row
-                    rx1 = bx2 + max(6, int(W * 0.008))
-                    rx2 = min(W - 8, rx1 + trace_span_w)
-                    for other_k, (ox1, oy1, ox2, oy2) in anchors.items():
-                        if other_k == lname or other_k == "II_RHYTHM":
-                            continue
-                        oyc = (oy1 + oy2) // 2
-                        if abs(oyc - yc) < row_half and ox1 > rx1 + 30:
-                            rx2 = min(rx2, ox1 - 8)
-                    out[lname] = _measure_roi(rx1, yc - row_half, rx2, yc + row_half, "ocr")
-                else:
-                    out[lname] = None
 
-            # Infer missing limb leads from neighboring OCR anchors on the same column if possible
+            # Every lead gets a box before anything is measured. A printed 12-lead has a fixed slot per lead,
+            # so a column with no label at all can still be located from the column and row pitch: on record
+            # 08210 OCR resolved aVR/aVL/aVF and V1-V3 and nothing in column 0, which is why I/II/III used to
+            # come back null.
+            # Candidate boxes per lead, tried in order: the lead's own OCR label, then the anchor-neighbour
+            # estimate, then the fitted page-layout slot. This is the configuration-2 structure, restored.
+            # The column-grid rewrite collapsed it to one box per lead chosen up front and dropped the retry
+            # the old code had ("measure from the label box, and if that fails, measure from the fitted
+            # slot"), which is the regression that took Einthoven from 29/127 to 24/129, all twelve from 54
+            # to 35 and all six limb leads from 91 to 59. The retry costs nothing when the first box works.
+            cands: Dict[str, List[Tuple[int, int, int, int, str]]] = {}
+
+            def _add_cand(nm: str, box: Tuple[int, int, int, int, str]) -> None:
+                if nm not in limb_names and nm not in chest_names:
+                    return
+                if (box[0], box[1], box[2], box[3]) in [(c[0], c[1], c[2], c[3]) for c in cands.get(nm, [])]:
+                    return
+                cands.setdefault(nm, []).append(box)
+
+            def _box_from_label(nm: str, lb: Tuple[int, int, int, int], kind: str) -> Tuple[int, int, int, int, str]:
+                yc = (int(lb[1]) + int(lb[3])) // 2
+                rx1 = int(lb[2]) + max(6, int(W * 0.008))
+                rx2 = min(W - 8, rx1 + trace_span_w)
+                for other_k, (ox1, oy1, ox2, oy2) in anchors.items():
+                    if other_k in (nm, "II_RHYTHM"):
+                        continue
+                    oyc = (oy1 + oy2) // 2
+                    if abs(oyc - yc) < row_half and ox1 > rx1 + 30:
+                        rx2 = min(rx2, ox1 - 8)
+                return (rx1, yc - row_half, rx2, yc + row_half, kind)
+
+            for nm in limb_names + chest_names:
+                if nm in anchors:
+                    _add_cand(nm, _box_from_label(nm, anchors[nm], "ocr"))
+
+            # Neighbour estimate inside a known column group (3x4: col0=[I,II,III], col1=[aVR,aVL,aVF]).
             if layout_tag in ("3x4", "6x2") and len(found_limb) >= 2:
-                # 3x4: col0=[I, II, III], col1=[aVR, aVL, aVF]; 6x2: col0=[I, II, III, aVR, aVL, aVF]
-                col_groups = [limb_names] if layout_tag == "6x2" else [["I", "II", "III"], ["aVR", "aVL", "aVF"]]
-                for grp in col_groups:
+                grp_sets = [limb_names] if layout_tag == "6x2" else [["I", "II", "III"], ["aVR", "aVL", "aVF"]]
+                for grp in grp_sets:
                     known = [(i, found_limb[nm]) for i, nm in enumerate(grp) if nm in found_limb]
                     if not known:
                         continue
                     ref_x2 = int(np.median([b_[2] for _, b_ in known]))
                     for idx_g, nm in enumerate(grp):
-                        if out[nm] is not None:
+                        if nm in anchors:
                             continue
-                        # Nearest known anchor in same column
                         ki, kb = min(known, key=lambda kv: abs(kv[0] - idx_g))
                         est_yc = ((kb[1] + kb[3]) // 2) + (idx_g - ki) * row_step
                         rx1 = ref_x2 + max(6, int(W * 0.008))
                         rx2 = min(W - 8, rx1 + trace_span_w)
-                        out[nm] = _measure_roi(rx1, est_yc - row_half, rx2, est_yc + row_half, "inferred_from_ocr")
+                        _add_cand(nm, (rx1, est_yc - row_half, rx2, est_yc + row_half, "inferred_from_ocr"))
+
+            # Fitted page layout for anything still missing, limb and chest.
+            lay: Dict[str, Any] = {}
+            if _LAYOUT_AVAILABLE and infer_lead_boxes is not None:
+                try:
+                    lay = infer_lead_boxes(anchors, W, H) or {}
+                except Exception as _le:
+                    lay = {}
+                    logger.warning(f"Lead layout inference skipped: {_le}")
+                if lay:
+                    out["layout_inferred"] = lay.get("layout")
+                    out["col_pitch_px"] = lay.get("col_pitch")
+                    out["row_pitch_px"] = lay.get("row_pitch")
+                    for nm, lb in (lay.get("boxes") or {}).items():
+                        _add_cand(nm, _box_from_label(nm, lb, "inferred_layout"))
+                    inferred = sorted(
+                        nm for nm in cands
+                        if nm not in anchors and any(c[4] == "inferred_layout" for c in cands[nm])
+                    )
+                    if inferred:
+                        out["inferred_from_layout"] = inferred
+
+            # One beat grid per printed column, MEASURED AND REJECTED. The idea was that leads printed in one
+            # column share a time window, so they could share beats and the Einthoven identity would compare
+            # like with like. On these renders the rows inside a column are not time-aligned: measured over
+            # 129 records, the shared grid took Einthoven passes from 29 to 27, all twelve leads from 54 to 36
+            # and all six limb leads from 91 to 60, and V2/V3 amplitudes shifted sharply when they were measured
+            # on V1's beat positions. The grid is kept as a diagnostic (beat_grid, used=False) and each lead
+            # detects its own beats, which is the configuration that measured best.
+            prim: Dict[str, Tuple[int, int, int, int, str]] = {nm: c[0] for nm, c in cands.items() if c}
+            col_sets: List[List[str]] = []
+            for nm in sorted(prim, key=lambda k: prim[k][0]):
+                if col_sets and abs(prim[nm][0] - prim[col_sets[-1][0]][0]) <= int(W * 0.12):
+                    col_sets[-1].append(nm)
+                else:
+                    col_sets.append([nm])
+            col_of: Dict[str, int] = {}
+            grid_info: Dict[str, Any] = {}
+            for ci, members in enumerate(col_sets):
+                for nm in members:
+                    col_of[nm] = ci
+                src_nm = max(members, key=lambda k: prim[k][2] - prim[k][0])
+                sx1, sy1, sx2, sy2, _ = prim[src_nm]
+                grid_info[str(ci)] = {"source": src_nm, "n_beats": len(_detect_beats(sx1, sy1, sx2, sy2)),
+                                      "leads": sorted(members), "used": False}
+            if grid_info:
+                out["beat_grid"] = grid_info
+            # Measure each lead from its first box that yields a trace; a lead whose label box is
+            # mis-framed falls through to the next candidate instead of abstaining. The box that won is
+            # reported as lead_boxes, because it is the only per-lead ROI on this page that is known to
+            # contain that lead's trace, and the waveform measurement downstream needs exactly that.
+            out["lead_boxes"] = {}
+            for nm in limb_names + chest_names:
+                for bx1, by1, bx2, by2, kind in cands.get(nm, []):
+                    meas = _measure_roi(bx1, by1, bx2, by2, kind, beat_xs=None)
+                    if meas is not None:
+                        meas["column"] = col_of.get(nm)
+                        meas["box_used"] = kind
+                        out[nm] = meas
+                        out["lead_boxes"][nm] = [int(bx1), int(by1), int(bx2), int(by2)]
+                        break
 
             # Header-stripped grid-row fallback ONLY for leads not anchored by OCR (ensures Step-0 net_I & 6 limb leads are never null)
             if sum(1 for nm in limb_names if out.get(nm) is not None) < 3:
@@ -673,12 +864,24 @@ def fastapi_app():
                             rx1 = int(ci * cw + cw * 0.16)
                             rx2 = int((ci + 1) * cw - cw * 0.05)
                             out[nm] = _measure_roi(rx1, r_peaks[ri] - fb_half, rx2, r_peaks[ri] + fb_half, "grid_fallback")
+            try:
+                _ppm_est = _estimate_local_px_per_mm(img_bgr, full_img_w=W)
+            except Exception:
+                _ppm_est = None
+            out["px_per_mm"] = round(float(_ppm_est), 3) if _ppm_est else None
+            # Chest amplitudes are what Sokolow-Lyon needs, and no chest lead was ever measured here.
+            out["chest_lead_amplitudes"] = {
+                nm: out[nm] for nm in chest_names if isinstance(out.get(nm), dict)
+            }
             out["net_I"] = out["I"]["net_px"] if isinstance(out.get("I"), dict) else None
             if isinstance(out.get("I"), dict) and isinstance(out.get("aVF"), dict):
                 n_i, n_avf = float(out["I"]["net_px"]), float(out["aVF"]["net_px"])
                 if abs(n_i) + abs(n_avf) > 0.5:
                     out["axis_from_limb_px"] = int(round(float(np.degrees(np.arctan2(n_avf, n_i)))))
             # Einthoven self-verification gate (zero ground truth required): II == I + III and aVR == -(I + II)/2
+            gate_reason: Optional[str] = None
+            ii_frac: Optional[float] = None
+            avr_frac: Optional[float] = None
             if isinstance(out.get("I"), dict) and isinstance(out.get("II"), dict) and isinstance(out.get("III"), dict):
                 n_i = float(out["I"]["net_px"])
                 n_ii = float(out["II"]["net_px"])
@@ -697,11 +900,51 @@ def fastapi_app():
                 out["einthoven_residual_px"] = round(ii_res, 2)
                 out["einthoven_avr_residual_px"] = round(avr_res, 2) if avr_res is not None else None
                 out["reliable"] = bool(ii_ok and avr_ok)
+                ii_frac = float(ii_res / scale_ref)
+                if avr_res is not None:
+                    avr_frac = float(avr_res / max(scale_ref, abs(float(out["aVR"]["net_px"])), 6.0))
+                if not ii_ok:
+                    gate_reason = "einthoven_II_ne_I_plus_III"
+                elif avr_res is None:
+                    gate_reason = "aVR_not_measured"
+                elif not avr_ok:
+                    gate_reason = "einthoven_aVR_ne_minus_half_I_plus_II"
                 if not out["einthoven_valid"]:
                     out["axis_from_limb_px"] = None
             else:
                 out["einthoven_valid"] = False
                 out["reliable"] = False
+                gate_reason = "limb_leads_missing:" + ",".join(
+                    nm for nm in ("I", "II", "III") if not isinstance(out.get(nm), dict)
+                )
+            # Per-record gate on the amplitude path. A record whose limb leads satisfy the Einthoven
+            # identity carries signed amplitudes in mm from its own px_per_mm; a record that fails carries
+            # None and the reason, so a rule abstains instead of reading a number off a trace that
+            # disagrees with itself. No rule reads these fields yet: wiring them into Sokolow-Lyon is a
+            # separate change and is deliberately not in this patch.
+            out["einthoven_gate"] = {
+                "reliable": bool(out["reliable"]),
+                "reason": gate_reason,
+                "ii_residual_frac": round(ii_frac, 3) if ii_frac is not None else None,
+                "avr_residual_frac": round(avr_frac, 3) if avr_frac is not None else None,
+            }
+            _ppm = out.get("px_per_mm")
+            if out["reliable"] and _ppm:
+                out["amplitude_inputs_mm"] = {
+                    nm: {
+                        "r_mm": round(float(out[nm]["up_px"]) / float(_ppm), 2),
+                        "s_mm": round(float(out[nm]["down_px"]) / float(_ppm), 2),
+                        "net_mm": round(float(out[nm]["net_px"]) / float(_ppm), 2),
+                        "n_beats": int(out[nm].get("n_beats") or 0),
+                        "source": "pixel_trace",
+                    }
+                    for nm in limb_names + chest_names
+                    if isinstance(out.get(nm), dict)
+                }
+                out["amplitude_abstain_reason"] = None
+            else:
+                out["amplitude_inputs_mm"] = None
+                out["amplitude_abstain_reason"] = gate_reason or "px_per_mm_unavailable"
             return out
         except Exception:
             return None
@@ -735,15 +978,25 @@ def fastapi_app():
                 yc = (by1 + by2) // 2
                 rh = max(32, int(H * 0.08))
                 rois.append(("II_RHYTHM", bx2 + 8, max(0, yc - rh), W - 12, min(H, yc + rh), float(speed_rhythm)))
+            # Lead label positions: OCR anchors plus every slot the fitted page layout supplies, so a lead
+            # whose label OCR dropped is still measured instead of silently skipped.
+            geom: Dict[str, Tuple[int, int, int, int]] = dict(anchors)
+            if _LAYOUT_AVAILABLE and infer_lead_boxes is not None:
+                try:
+                    _lay = infer_lead_boxes(anchors, W, H)
+                except Exception:
+                    _lay = {}
+                for _nm, _lb in ((_lay or {}).get("boxes") or {}).items():
+                    geom.setdefault(_nm, tuple(int(v) for v in _lb))
             # Also add long limb/precordial traces anchored by OCR (preferring 6x2 long leads or II, V5, V2, I)
-            for lname in ("II", "V5", "V2", "I", "aVF", "V6"):
-                if lname in anchors:
-                    bx1, by1, bx2, by2 = anchors[lname]
+            for lname in ("II", "V5", "V2", "I", "aVF", "V6", "V1", "V3", "V4", "III", "aVR", "aVL"):
+                if lname in geom:
+                    bx1, by1, bx2, by2 = geom[lname]
                     yc = (by1 + by2) // 2
                     rh = max(28, int(H * 0.075))
                     rx1 = bx2 + 8
                     rx2 = min(W - 10, rx1 + int(W * 0.44))
-                    for ok, (ox1, oy1, ox2, oy2) in anchors.items():
+                    for ok, (ox1, oy1, ox2, oy2) in geom.items():
                         if ok == lname or ok == "II_RHYTHM":
                             continue
                         if abs(((oy1 + oy2) // 2) - yc) < rh and ox1 > rx1 + 40:
@@ -751,13 +1004,14 @@ def fastapi_app():
                     if (rx2 - rx1) >= int(W * 0.18):
                         rois.append((lname, rx1, max(0, yc - rh), rx2, min(H, yc + rh), float(speed_12lead)))
 
-            if not rois:
-                # Fallback: bottom 18% strip
-                rois.append(("BOTTOM_STRIP", int(W * 0.06), int(H * 0.78), int(W * 0.96), int(H * 0.96), float(speed_rhythm)))
+            # The bottom strip is the only ROI that carries a long enough single-lead series for RR intervals
+            # and ectopy. It used to be built only when the lead list came out empty, which on any page with one
+            # resolvable label meant it was never built at all, so no RR series and no ectopy could exist.
+            rois.append(("BOTTOM_STRIP", int(W * 0.06), int(H * 0.78), int(W * 0.96), int(H * 0.96), float(speed_rhythm)))
 
             hr_estimates, qrs_estimates, px_mm_list, details = [], [], [], []
             ectopy_detected: Optional[str] = None
-            for rname, x1, y1, x2, y2, spd in rois[:3]:
+            for rname, x1, y1, x2, y2, spd in rois[:8]:
                 patch_bgr = img_bgr[y1:y2, x1:x2]
                 px_per_mm = _estimate_local_px_per_mm(patch_bgr, full_img_w=W)
                 if px_per_mm is None or px_per_mm < 2.0 or px_per_mm > 30.0:
@@ -888,11 +1142,18 @@ def fastapi_app():
 
             if not hr_estimates:
                 return None
+            _hrs = sorted(float(h) for h in hr_estimates)
+            _hr_med = float(np.median(_hrs))
+            _spread = (_hrs[-1] - _hrs[0]) if len(_hrs) >= 2 else None
             return {
-                "hr_bpm": int(round(float(np.median(hr_estimates)))),
+                "hr_bpm": int(round(_hr_med)),
                 "qrs_ms": int(round(float(np.median(qrs_estimates)))) if qrs_estimates else None,
                 "px_per_mm_median": round(float(np.median(px_mm_list)), 3),
-                "leads_measured": details[:4],
+                "leads_measured": details[:12],
+                # How far the per-lead rate estimates sit from each other. A wide spread means at least one
+                # ROI is counting the wrong deflections, so the median rate is a weak number, not a firm one.
+                "hr_lead_spread_bpm": round(_spread, 1) if _spread is not None else None,
+                "hr_leads_agree": bool(_spread is not None and _hr_med > 0 and (_spread / _hr_med) <= 0.15),
                 "ectopy_type": ectopy_detected,
             }
         except Exception as _ge:
@@ -934,6 +1195,45 @@ def fastapi_app():
             out = measure_leads_from_ink(patches, ppm_med, float(speed_mm_s or 25.0), qrs_ms)
             if out:
                 out["source"] = "pixel_waveform"
+            # Quality of the trace-derived ST path, per record. Three checks, none of them a tuned number:
+            # the limb ST levels must satisfy the same Einthoven identity the QRS gate uses (ST_II = ST_I +
+            # ST_III and ST_aVR = -(ST_I + ST_II)/2 hold at any instant, because the limb leads are linear
+            # combinations of one dipole); every lead carrying an ST deviation of at least 1 mm must
+            # reproduce it across beats to within 0.30 mm, or the median is noise; and the render must put
+            # 1 mm on at least 8 px, because the smallest clinically meaningful ST deviation is 1 mm and a
+            # 1 px baseline error at 6 px/mm is already a sixth of it. Measured on the 129 PTB-XL renders
+            # (all 6 px/mm) the resolution check fails on every record, and where the other two pass the
+            # ischemia codes are still no better than the base rate, which is why this path abstains.
+            _stv = out.get("st_j60_mm") or {}
+            _sts = out.get("st_sd_mm") or {}
+            _stp = out.get("px_per_mm")
+            _ident_ok = False
+            if all(k in _stv for k in ("I", "II", "III")):
+                _si, _sii, _siii = float(_stv["I"]), float(_stv["II"]), float(_stv["III"])
+                _sscale = max(abs(_si), abs(_sii), abs(_siii), 0.5)
+                _ident_ok = abs(_sii - (_si + _siii)) / _sscale <= 0.35
+                if _ident_ok and "aVR" in _stv:
+                    _savr = float(_stv["aVR"])
+                    _ident_ok = abs(_savr + (_si + _sii) / 2.0) / max(_sscale, abs(_savr), 0.5) <= 0.40
+            _big = [k for k, v in _stv.items() if abs(float(v)) >= 1.0]
+            _spread_ok = all((_sts.get(k) is not None and float(_sts[k]) <= 0.30) for k in _big) if _big else True
+            _res_ok = bool(_stp) and float(_stp) >= 8.0
+            _st_reason = None
+            if not _ident_ok:
+                _st_reason = "limb_ST_fails_einthoven_identity"
+            elif not _spread_ok:
+                _st_reason = "ST_not_reproducible_across_beats"
+            elif not _res_ok:
+                _st_reason = "render_below_8_px_per_mm"
+            out["st_quality"] = {
+                "reliable": bool(_ident_ok and _spread_ok and _res_ok),
+                "limb_identity_ok": bool(_ident_ok),
+                "beat_reproducible_ok": bool(_spread_ok),
+                "resolution_ok": bool(_res_ok),
+                "px_per_mm": _stp,
+                "max_sd_mm": round(max(_sts.values()), 2) if _sts else None,
+                "abstain_reason": _st_reason,
+            }
             return out
         except Exception as _we:
             logger.warning(f"Waveform measurement skipped: {_we}")
@@ -1945,12 +2245,34 @@ def fastapi_app():
         # Waveform measurements: per-lead ST at J+60, chest voltages, the RR series and the ectopy pattern.
         # These are what the posterior, ischemia, hypertrophy and ectopy rules read. The model's own ST head
         # stays in st_elevation_mm and the API layer merges the two, keeping the model value where both exist.
+        #
+        # The boxes are the twelve lead ROIs the amplitude pass measured, not the raw OCR labels. A label box
+        # is 30-40 px wide and holds the printed label, so a trace extracted from it has under 40 usable
+        # columns and trace_from_ink_patch returns None for every lead: on the 129-record set the waveform
+        # block came back empty, which is why r_mm/s_mm/st_j60_mm never reached a rule. The fitted twelve
+        # boxes exist for every lead on the page, including the columns OCR never labelled.
+        _lead_boxes = (limb_lead_amplitudes or {}).get("lead_boxes") if isinstance(limb_lead_amplitudes, dict) else None
         waveform_metrics = measure_12lead_waveform(
             img_bgr,
-            ocr_lead_anchors,
+            _lead_boxes or ocr_lead_anchors,
             speed_mm_s=float(ocr_info.get("speed_mm_s") or 25.0),
             qrs_ms=ocr_info.get("qrs_ms") or (grid_measurements or {}).get("qrs_ms"),
         )
+        # The Einthoven gate owns the amplitude fields. A record whose limb leads disagree with II = I + III
+        # and aVR = -(I+II)/2 must not feed Sokolow-Lyon or the tall-R checks, so those fields are dropped
+        # with the reason rather than shipped from a trace that disagrees with itself. ST at J+60, the RR
+        # series and the ectopy pattern do not depend on the limb identity and stay.
+        _amp_gate = (limb_lead_amplitudes or {}).get("einthoven_gate") if isinstance(limb_lead_amplitudes, dict) else None
+        if isinstance(waveform_metrics, dict) and waveform_metrics:
+            if not (isinstance(_amp_gate, dict) and _amp_gate.get("reliable")):
+                for _amp_key in ("r_mm", "s_mm", "v1_r_to_s_ratio"):
+                    waveform_metrics.pop(_amp_key, None)
+                waveform_metrics["amplitude_abstain_reason"] = (
+                    (_amp_gate or {}).get("reason") if isinstance(_amp_gate, dict) else None
+                ) or "einthoven_gate_unavailable"
+            else:
+                waveform_metrics["amplitude_abstain_reason"] = None
+
 
         # Per-class frozen threshold filtering (Fold-9 selected, N=1000 pristine verified)
         passed = []

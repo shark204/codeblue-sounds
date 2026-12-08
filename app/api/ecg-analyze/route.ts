@@ -194,9 +194,22 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   const hasWaveform = Object.keys(wfSt).length > 0 || wfNum(wfRaw.rr_cv) != null;
   const wfAv = (wfRaw.av_block && typeof wfRaw.av_block === "object" ? wfRaw.av_block : {}) as Record<string, unknown>;
   const wfAvNum = (k: string): number | null => wfNum(wfAv[k]);
+  // The two beat-relationship paths get the same treatment as ST: the measurement block reports whether it
+  // trusts its own finding, and the rules only see the fields when it does. AV block is graded from an
+  // atrial train and from pauses, so those are gated separately from the premature-beat pattern.
+  const wfArr = (wfRaw.arrhythmia_quality && typeof wfRaw.arrhythmia_quality === "object" ? wfRaw.arrhythmia_quality : {}) as Record<string, unknown>;
+  const wfAvAllowed = wfArr.av_reliable === true;
+  const wfPauseAllowed = wfArr.rr_pause_reliable === true;
+  const wfEctopyAllowed = wfArr.ectopy_reliable === true;
   // One signed map, and the two lead lists derived from its sign. Listing every key as an elevation is
   // what turns ST depression into an infarct.
-  const stSigned: Record<string, number> = { ...stMap, ...wfSt };
+  // The trace-derived ST levels are display-only unless their own quality block says the measurement is
+  // trustworthy: at 6 px/mm the J+60 window is three samples wide and the ischemia codes fired on more
+  // records than carry an infarct label. The model's own ST head is a separate estimator with its own gate
+  // and is merged in regardless.
+  const wfStQuality = (wfRaw.st_quality && typeof wfRaw.st_quality === "object" ? wfRaw.st_quality : {}) as Record<string, unknown>;
+  const wfStAllowed = wfStQuality.reliable === true;
+  const stSigned: Record<string, number> = { ...stMap, ...(wfStAllowed ? wfSt : {}) };
   const stLists = stLeadLists(stSigned);
   const stDep = Array.isArray(modalData.st_depression_leads) ? (modalData.st_depression_leads as string[]) : [];
   const twi = Array.isArray(modalData.t_wave_inversion_leads) ? (modalData.t_wave_inversion_leads as string[]) : [];
@@ -261,7 +274,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     qtc_ai_suppressed_reason: aiSuppressedReason,
     axis_deg: pickNum("axis_deg"),
     st_measurable: typeof modalData.st_measurable === "boolean" ? modalData.st_measurable : undefined,
-    ...(hasStModel || hasWaveform
+    ...(hasStModel || (hasWaveform && wfStAllowed)
       ? {
           st_elevation_mm: stSigned,
           st_elevation_leads: stLists.elevationLeads,
@@ -280,16 +293,18 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     v1_r_to_s_ratio: wfNum(wfRaw.v1_r_to_s_ratio),
     tall_r_v1_v2: (wfNum(wfR.V1) ?? 0) >= 7 || (wfNum(wfR.V2) ?? 0) >= 7 || undefined,
     rr_cv: wfNum(wfRaw.rr_cv),
-    max_rr_ratio: wfNum(wfRaw.max_rr_ratio),
+    max_rr_ratio: wfPauseAllowed ? wfNum(wfRaw.max_rr_ratio) : null,
     n_beats: wfNum(wfRaw.n_beats),
-    ectopy_pattern: (wfRaw.ectopy_pattern as "bigeminy" | "trigeminy" | "frequent" | null | undefined) ?? null,
+    ectopy_pattern: wfEctopyAllowed
+      ? ((wfRaw.ectopy_pattern as "bigeminy" | "trigeminy" | "frequent" | null | undefined) ?? null)
+      : null,
     // AV conduction measured from the digitised leads: the P:QRS ratio and AV dissociation are what the
     // second- and third-degree rules read. The printed PR cannot separate the grades.
-    p_qrs_ratio: wfAvNum("p_qrs_ratio"),
-    atrial_rate_bpm: wfAvNum("p_rate_bpm"),
-    av_dissociation: wfAv.av_dissociation === true,
-    nonconducted_p_waves: (wfAvNum("p_qrs_ratio") ?? 0) >= 1.25,
-    premature_beats_wide: typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
+    p_qrs_ratio: wfAvAllowed ? wfAvNum("p_qrs_ratio") : null,
+    atrial_rate_bpm: wfAvAllowed ? wfAvNum("p_rate_bpm") : null,
+    av_dissociation: wfAvAllowed && wfAv.av_dissociation === true,
+    nonconducted_p_waves: wfAvAllowed && (wfAvNum("p_qrs_ratio") ?? 0) >= 1.25,
+    premature_beats_wide: wfEctopyAllowed && typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
     measurement_provenance: {
       hr_bpm: pickProv("hr_bpm"),
       pr_ms: pickProv("pr_ms"),
