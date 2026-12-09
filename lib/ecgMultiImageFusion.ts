@@ -24,6 +24,10 @@ export interface PerImageMeasurements {
   qt_ms: number | null;
   axis_deg: number | null;
   source: "device_ocr" | "ai_regressor" | "auto_waveform" | null;
+  /** True when the rate the QTc was computed on is not the rate on screen, so the QTc is not shown. */
+  qtc_hr_mismatch?: boolean | null;
+  /** The rate the QTc was actually computed on, when it differs from hr_bpm. */
+  qtc_hr_bpm?: number | null;
 }
 
 export interface PerImageAnalysis {

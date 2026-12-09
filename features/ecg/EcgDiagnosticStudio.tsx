@@ -296,10 +296,10 @@ export function EcgDiagnosticStudio() {
             const lrProb = typeof j.lead_reversal_prob === "number" ? j.lead_reversal_prob : 0;
             const lrAlert = Boolean(j.lead_reversal_alert);
             if (isSingle) { perImgRef.current = {}; }
-            perImgRef.current[curKey] = { imageId: curKey, ai_diagnoses: aiList, measurements: { hr_bpm: nextHr, pr_ms: nextPr, qrs_ms: nextQrs, qt_ms: nextQt, axis_deg: nextAx, source: imgSrcTag }, gradcamUrl: typeof j.gradcam_data_url === "string" ? j.gradcam_data_url : null, gradcamFocusRegion: typeof j.gradcam_focus_region === "string" ? j.gradcam_focus_region : null, lead_reversal_alert: lrAlert, lead_reversal_prob: lrProb, detected_speed_mm_s: detSpeed, detected_gain_mm_mv: detGain };
+            perImgRef.current[curKey] = { imageId: curKey, ai_diagnoses: aiList, measurements: { hr_bpm: nextHr, pr_ms: nextPr, qrs_ms: nextQrs, qt_ms: nextQt, axis_deg: nextAx, source: imgSrcTag, qtc_hr_mismatch: Boolean(j.hybrid_diagnosis?.rules_qtc?.hr_source_mismatch), qtc_hr_bpm: typeof j.hybrid_diagnosis?.rules_qtc?.hr_bpm_in === "number" ? j.hybrid_diagnosis.rules_qtc.hr_bpm_in : null }, gradcamUrl: typeof j.gradcam_data_url === "string" ? j.gradcam_data_url : null, gradcamFocusRegion: typeof j.gradcam_focus_region === "string" ? j.gradcam_focus_region : null, lead_reversal_alert: lrAlert, lead_reversal_prob: lrProb, detected_speed_mm_s: detSpeed, detected_gain_mm_mv: detGain };
             const fused = isSingle ? null : fuseMultiImageAnalyses(Object.values(perImgRef.current));
             const finalAi = fused ? fused.ai_diagnoses : aiList;
-            const fm = fused ? fused.measurements : { hr_bpm: nextHr, pr_ms: nextPr, qrs_ms: nextQrs, qt_ms: nextQt, axis_deg: nextAx, source: imgSrcTag };
+            const fm = fused ? fused.measurements : { hr_bpm: nextHr, pr_ms: nextPr, qrs_ms: nextQrs, qt_ms: nextQt, axis_deg: nextAx, source: imgSrcTag, qtc_hr_mismatch: Boolean(j.hybrid_diagnosis?.rules_qtc?.hr_source_mismatch), qtc_hr_bpm: typeof j.hybrid_diagnosis?.rules_qtc?.hr_bpm_in === "number" ? j.hybrid_diagnosis.rules_qtc.hr_bpm_in : null };
             const provKind = fm.source === "device_ocr" ? "device_ocr" : "pixel_estimate";
             const man = manualIvRef.current;
             const hasManual = Object.values(man).some((v) => v != null);

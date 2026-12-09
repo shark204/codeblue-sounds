@@ -495,7 +495,13 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       finalUrgency: res.finalUrgency,
       measurement_provenance: reportProvenance,
       rules_qtc: {
-        primary_ms: rm.qtc_primary_ms ?? null,
+        // The rate this QTc was computed on is not the rate the page shows, so the value is withheld instead
+        // of standing next to a rate it does not belong to. The computed value is kept for diagnosis.
+        primary_ms: hrSourceMismatch ? null : (rm.qtc_primary_ms ?? null),
+        computed_primary_ms: rm.qtc_primary_ms ?? null,
+        withheld_reason: hrSourceMismatch
+          ? `QTc was computed on HR ${Math.round(qtcHrMs as number)} (${qtcSource}) while the rate shown is ${hrBpmDisplay != null ? Math.round(hrBpmDisplay) : "absent"} bpm, so the two would not describe the same beat`
+          : null,
         formula: rm.qtc_primary_formula ?? null,
         wide_qrs_adjusted: Boolean((qtcQrsMs ?? rm.qrs_ms) != null && (qtcQrsMs ?? rm.qrs_ms)! >= 120 && rm.qt_ms != null),
         qt_ms_in: rm.qt_ms ?? null,
