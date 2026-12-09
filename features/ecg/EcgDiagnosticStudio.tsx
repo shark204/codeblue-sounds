@@ -202,6 +202,16 @@ export function EcgDiagnosticStudio() {
     return "";
   };
   /**
+   * True when the number in a header field came from a trace estimate rather than from the printed record.
+   * The field carries a visible marker for these, because a pixel estimate and a printed number look the
+   * same once they are a digit in a box.
+   */
+  const headerIsEstimate = (key: "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg") => {
+    if (features[key] == null) return false;
+    if (manualIvRef.current[key] != null) return false;
+    return features.measurement_provenance?.[key]?.source === "pixel_estimate";
+  };
+  /**
    * Drops every number this page derived from a request that did not finish. Only what the clinician
    * typed by hand survives, because that is the only number on screen that something actually measured.
    */
@@ -846,7 +856,7 @@ export function EcgDiagnosticStudio() {
                   { key: "axis_deg", label: "Axis", unit: "°", ph: "—" },
                 ].map((fld) => (
                   <label key={fld.key} className="space-y-1 block">
-                    <span className={`text-[11px] font-mono font-semibold ${isLight ? "text-slate-600" : "text-slate-300"}`}>{fld.label}</span>
+                    <span className={`text-[11px] font-mono font-semibold ${isLight ? "text-slate-600" : "text-slate-300"}`}>{fld.label} <span className="opacity-60">({fld.unit})</span></span>
                     <div className="relative flex items-center">
                       <input
                         type="number"
@@ -866,14 +876,15 @@ export function EcgDiagnosticStudio() {
                               },
                             }));
                           }}
-                        className={`cb-glass-input w-full min-h-[44px] ps-3 pe-10 py-2 rounded-xl text-xs font-mono ${isLight ? "text-slate-900 placeholder:text-slate-400" : "text-slate-50 placeholder:text-slate-400"}`}
+                        className={`cb-glass-input w-full min-h-[44px] ps-3 ${headerIsEstimate(fld.key as "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg") ? "pe-[4.6rem]" : "pe-3"} py-2 rounded-xl text-xs font-mono ${isLight ? "text-slate-900 placeholder:text-slate-400" : "text-slate-50 placeholder:text-slate-400"}`}
                       />
-                      <span
-                        aria-hidden="true"
-                        className={`pointer-events-none absolute end-2.5 text-[10.5px] font-mono font-semibold ${isLight ? "text-slate-500" : "text-slate-400"}`}
-                      >
-                        {fld.unit}
-                      </span>
+                      {headerIsEstimate(fld.key as "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg") && (
+                        <span
+                          className={`pointer-events-none absolute end-1.5 rounded-md border px-1.5 py-0.5 text-[10px] font-black tracking-wide ${isLight ? "bg-amber-100 border-amber-500 text-amber-900" : "bg-amber-400/20 border-amber-400/60 text-amber-200"}`}
+                        >
+                          {isAr ? "تقدير" : "EST"}
+                        </span>
+                      )}
                     </div>
                   </label>
                 ))}
