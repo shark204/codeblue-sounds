@@ -2032,18 +2032,25 @@ def fastapi_app():
                 best: Optional[Dict[str, Any]] = None
                 i = 0
                 dx_mm = 1.0 / ppm
+                # A column of a printed grid rule is ink from top to bottom of the window and carries no
+                # trace information. It used to end a plateau run and count against the plateau's coverage,
+                # so at 2-3 px/mm, where a grid rule falls every second or third column, a clean 5 mm plateau
+                # could not be measured at all. It is now stepped over inside a run and left out of the
+                # coverage denominator, so the plateau is scored on the columns that could actually see it.
+                _grid_cols = counts > cap
                 while i < n_cols:
                     if not above[i]:
                         i += 1
                         continue
                     j = i
-                    while j < n_cols and above[j]:
+                    while j < n_cols and (above[j] or bool(_grid_cols[j])):
                         j += 1
                     w_mm = float(j - i) / ppm
                     if 1.8 <= w_mm <= 12.0:
                         plat = sig_mm[i:j]
-                        _pl = plat[np.isfinite(plat)]
-                        if _pl.size < max(3, int(0.6 * plat.size)):
+                        _seen = ~_grid_cols[i:j]
+                        _pl = plat[np.isfinite(plat) & _seen]
+                        if _pl.size < max(3, int(0.6 * int(np.sum(_seen)))):
                             i = j
                             continue
                         sd = float(np.std(_pl))
