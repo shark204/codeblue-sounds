@@ -16,7 +16,7 @@ export type QtcValueKey = "qtc";
 export type DisplayValueKey = MeasurementValueKey | QtcValueKey;
 
 /** "device_ocr" = printed header, "ai_model" = model intervals, "auto_waveform" = image estimate. */
-export type MeasurementDisplaySource = "device_ocr" | "ai_model" | "auto_waveform" | "manual";
+export type MeasurementDisplaySource = "device_ocr" | "grid_measure" | "ai_model" | "auto_waveform" | "manual";
 
 export interface ProvenancedLike {
   value?: number | null;
@@ -41,7 +41,7 @@ export interface SourceResolutionInput {
 const MEASUREMENT_KEYS: MeasurementValueKey[] = ["hr_bpm", "pr_ms", "qrs_ms", "qt_ms", "axis_deg"];
 
 /** Fixed display order, so a mixed badge reads the same way every time. */
-const SOURCE_ORDER: MeasurementDisplaySource[] = ["device_ocr", "ai_model", "auto_waveform", "manual"];
+const SOURCE_ORDER: MeasurementDisplaySource[] = ["device_ocr", "grid_measure", "ai_model", "auto_waveform", "manual"];
 
 const sameNumber = (a: number | null | undefined, b: number | null | undefined) =>
   typeof a === "number" && Number.isFinite(a) && typeof b === "number" && Number.isFinite(b) && Math.round(a) === Math.round(b);
@@ -64,8 +64,20 @@ export function resolveMeasurementDisplaySources(
       out[key] = "manual";
       continue;
     }
-    if (prov?.source === "device_ocr") {
+    // The server names the source more precisely than the three card-level values: printed_header is the
+    // machine's own print, grid is the measurement taken off the paper grid, model_fallback is the model.
+    // A grid rate is not a printed rate - on the photographed abnormal print the grid says 72 and the
+    // paper prints 78 - so it gets its own label instead of borrowing "Device header".
+    if (prov?.source === "device_ocr" || prov?.source === "printed_header") {
       out[key] = "device_ocr";
+      continue;
+    }
+    if (prov?.source === "grid") {
+      out[key] = "grid_measure";
+      continue;
+    }
+    if (prov?.source === "model_fallback") {
+      out[key] = "ai_model";
       continue;
     }
     if (prov?.source === "ai_model") {
@@ -103,6 +115,7 @@ export function orderMeasurementSources(
 
 const SINGLE_LABEL: Record<MeasurementDisplaySource, { en: string; ar: string }> = {
   device_ocr: { en: "Device Reading — Verify Clinically", ar: "قراءة الجهاز — تُراجع سريرياً" },
+  grid_measure: { en: "Measured From The Trace — Verify Clinically", ar: "مقيس من الشبكة — يُراجع سريرياً" },
   ai_model: { en: "Fine-Tuned Model Estimate", ar: "تقدير النموذج المُدرَّب" },
   auto_waveform: { en: "Auto Waveform Estimate", ar: "تقدير آلي من الموجة" },
   manual: { en: "Manual Entry", ar: "إدخال يدوي" },
@@ -110,6 +123,7 @@ const SINGLE_LABEL: Record<MeasurementDisplaySource, { en: string; ar: string }>
 
 const SHORT_LABEL: Record<MeasurementDisplaySource, { en: string; ar: string }> = {
   device_ocr: { en: "Device Reading", ar: "قراءة الجهاز" },
+  grid_measure: { en: "From The Trace", ar: "من الشبكة" },
   ai_model: { en: "Model Estimate", ar: "تقدير النموذج" },
   auto_waveform: { en: "Auto Estimate", ar: "تقدير آلي" },
   manual: { en: "Manual Entry", ar: "إدخال يدوي" },
@@ -119,6 +133,7 @@ const SHORT_LABEL: Record<MeasurementDisplaySource, { en: string; ar: string }> 
 export function measurementSourceTag(source: MeasurementDisplaySource | undefined, isAr: boolean): string | null {
   if (!source) return null;
   if (source === "device_ocr") return isAr ? "هيدر الجهاز" : "Device header";
+  if (source === "grid_measure") return isAr ? "من الشبكة" : "From the trace";
   if (source === "ai_model") return isAr ? "الموديل" : "Model";
   if (source === "auto_waveform") return isAr ? "تقدير آلي" : "Auto";
   return isAr ? "يدوي" : "Manual";
@@ -135,7 +150,7 @@ export function measurementSourceBadgeLabel(
   if (sources.length === 0) return null;
   if (sources.length === 1) return isAr ? SINGLE_LABEL[sources[0]].ar : SINGLE_LABEL[sources[0]].en;
   const parts = sources.map((s) => (isAr ? SHORT_LABEL[s].ar : SHORT_LABEL[s].en)).join(" + ");
-  const needsVerify = sources.includes("device_ocr") || sources.includes("auto_waveform");
+  const needsVerify = sources.includes("device_ocr") || sources.includes("grid_measure") || sources.includes("auto_waveform");
   if (!needsVerify) return parts;
   return isAr ? `${parts} — تُراجع سريرياً` : `${parts} — Verify Clinically`;
 }
