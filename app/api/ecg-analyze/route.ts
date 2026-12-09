@@ -8,10 +8,13 @@ import { stLeadLists } from "@/lib/ecgWaveformMetrics";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+// The Modal address this used to fall back to is gone: its workspace is disabled and every request
+// returns 404, so an environment that forgot the variable went dark instead of degrading. The default is
+// now the Cloud Run service that answers /health 200.
 const DENSENET_BACKEND_URL = (
   process.env.ECG_BACKEND_URL ||
   process.env.NEXT_PUBLIC_ECG_BACKEND_URL ||
-  "https://mohama2468d--codeblue-ecg-ai-fastapi-app.modal.run"
+  "https://codeblue-ecg-ai-540517602195.us-central1.run.app"
 ).replace(/\/+$/, "");
 
 const MAX_FILE_BYTES = Math.floor(4.2 * 1024 * 1024); // 4.2 MB (Vercel 4.5 MB ceiling)
@@ -137,6 +140,51 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   const ocr = (isCjkHeader ? {} : (modalData.measurements || {})) as Record<string, number | null | undefined>;
   const eff = (modalData.effective_measurements || {}) as Record<string, unknown>;
   const aiIv = (modalData.ai_intervals || {}) as Record<string, number | null | undefined>;
+  // The extractor can miss a header field that is plainly on the paper: on Abnormal-135 it returned no rate,
+  // no QT and no axis while the record prints 78 bpm, QT/QTc 390/444 ms and a QRS axis of -26. A number
+  // printed on the record outranks a value estimated from the trace, so it is read here from the raw header
+  // text and used only where the extractor returned nothing - the trace and the model stay the fallback.
+  // BRIDGE_STALE_BACKEND_HEADER_PARSE: this reads printed header fields in the app because the deployed
+  // analysis service (build_sha d2a8140f98ce at the time of writing) returns null for them while the record
+  // prints them, even though hf_ecg_space/modal_app.py already parses them. It is a second parser beside the
+  // service's own, and two parsers that disagree would put contradictory numbers on one screen, so it fills
+  // a field ONLY when the service returned nothing for it, and the response says when it fired. Delete this
+  // block once a deploy carries the service-side parser, and delete the header_bridge flag with it.
+  const headerBridgeFilled: string[] = [];
+  const rawHeaderText = String((modalData.ocr_raw_preview as unknown as string) ?? "");
+  if (!isCjkHeader) {
+    const rawHdrText = rawHeaderText;
+    if (rawHdrText.length > 0) {
+      const missing = (k: string) => !(typeof ocr[k] === "number" && Number.isFinite(ocr[k] as number));
+      const fill = (k: string, v: number | null) => {
+        if (v != null && missing(k)) {
+          ocr[k] = v;
+          headerBridgeFilled.push(k);
+        }
+      };
+      const hrHit = rawHdrText.match(/(\d{2,3})\s*b\s*[o0]\s*m\b/i);
+      const hrRead = hrHit ? Number(hrHit[1]) : null;
+      if (hrRead != null && hrRead >= 20 && hrRead <= 300) fill("hr_bpm", hrRead);
+      const qtHit = rawHdrText.match(/\bQT\b[^\d]{0,14}(\d{2,3})\s*(?:\/\s*(\d{2,3}))?\s*ms/i);
+      if (qtHit) {
+        const qtRead = Number(qtHit[1]);
+        const qtcRead = qtHit[2] ? Number(qtHit[2]) : null;
+        if (qtRead >= 200 && qtRead <= 800) {
+          fill("qt_ms", qtRead);
+          if (qtcRead != null && qtcRead >= 200 && qtcRead <= 800) fill("qtc_ms", qtcRead);
+        }
+      }
+      // The header prints three axes as P/QRS/T (the printer mangles the label to PIORS/T). The QRS axis is
+      // the middle of the three, and a "-" in a slot means that axis was not printed.
+      const axHit = rawHdrText.match(/P[I/]?ORS\s*\/\s*T\s*([-\d\s/]{1,20}?)\s*degrees?/i);
+      if (axHit) {
+        const parts = axHit[1].split("/").map((x) => x.trim());
+        const mid = parts.length >= 2 ? parts[1] : parts[0];
+        const axRead = mid && /^-?\d{1,3}$/.test(mid) ? Number(mid) : null;
+        if (axRead != null && axRead >= -180 && axRead <= 270) fill("axis_deg", axRead);
+      }
+    }
+  }
   const pickNum = (k: string): number | null => {
     const vOcr = ocr[k];
     if (typeof vOcr === "number" && Number.isFinite(vOcr)) return vOcr;
@@ -238,12 +286,54 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     }
   }
   const hasStModel = (modalData.st_measurable !== false) && (Object.keys(stMap).length > 0 || stDep.length > 0 || twi.length > 0);
-  const aiList = Array.isArray(modalData.ai_diagnoses)
-    ? (modalData.ai_diagnoses as { label: string; code: string | null; prob: number; uncertainty?: number }[])
+  type AiListEntry = {
+    label: string;
+    code: string | null;
+    prob: number;
+    uncertainty?: number;
+    source?: string;
+    signal_only?: boolean;
+    requires_confirmation?: boolean;
+  };
+  const aiList: AiListEntry[] = Array.isArray(modalData.ai_diagnoses)
+    ? (modalData.ai_diagnoses as AiListEntry[])
     : [];
 
-  if (v2?.probs_v2 && Array.isArray(v2.fired_v2)) {
-    const firedSet = new Set(v2.fired_v2);
+  // Heads whose own validation says they cannot separate positives from negatives. Their probability is
+  // still reported, but it is reported as not evaluated rather than as a low risk: a 0.01 on this head is
+  // not evidence that the patient is clear.
+  const V2_UNRELIABLE_HEADS: Record<string, string> = {
+    y_ACUTE_STEMI:
+      "head AUC 0.723 with a median positive score of 0.0115 - it does not separate STEMI from non-STEMI, so its probability is not a measurement of this record",
+  };
+  const v2SignalCodes = new Set<string>();
+  const v2FiredSignals: {
+    head: string;
+    code: string;
+    label: string;
+    prob: number;
+    evaluated: boolean;
+    reason: string | null;
+    source: string;
+  }[] = [];
+  const v2Heads: {
+    head: string;
+    code: string;
+    label: string;
+    prob: number;
+    fired: boolean;
+    evaluated: boolean;
+    reason: string | null;
+    source: string;
+    signal_only: boolean;
+  }[] = [];
+
+  // Every head the backend fired, kept at this scope so the Normal Sinus Rhythm guard can read it
+  // without its own list of codes.
+  const v2FiredHeads = new Set<string>();
+  if (v2?.probs_v2) {
+    const firedSet = new Set(Array.isArray(v2.fired_v2) ? v2.fired_v2 : []);
+    for (const h of firedSet) v2FiredHeads.add(String(h));
     const p2 = v2.probs_v2;
     const V2_HEAD_MAP: Record<string, { code: string; label: string }> = {
       y_LVH: { code: "LVH", label: "Left Ventricular Hypertrophy (LVH)" },
@@ -261,18 +351,42 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       y_WPW: { code: "WPW_PATTERN", label: "WPW Pre-excitation" },
       y_AFIB: { code: "ATRIAL_FIBRILLATION", label: "Atrial Fibrillation" },
       y_AFLT: { code: "ATRIAL_FLUTTER", label: "Atrial Flutter" },
+      // The three the map never carried. They fired and were dropped between the model and the response, so
+      // an ischemia signal the printed interpretation itself agrees with never reached the page.
+      y_ACUTE_STEMI: { code: "STEMI", label: "Acute Myocardial Infarction / STEMI pattern (model signal, needs confirmation)" },
+      y_NSTEMI_ISCHEMIA: { code: "NSTEMI_ISCHEMIA", label: "Subendocardial Ischemia / NSTEMI pattern (model signal, needs confirmation)" },
+      y_OLD_MI_WIDE: { code: "OLD_MI_WIDE", label: "Old Myocardial Infarction with wide Q waves (model signal, needs confirmation)" },
     };
     for (const [head, info] of Object.entries(V2_HEAD_MAP)) {
+      const headProb = Number((p2[head] ?? 0).toFixed(4));
+      const unreliableReason = V2_UNRELIABLE_HEADS[head] ?? null;
+      v2Heads.push({
+        head,
+        code: info.code,
+        label: info.label,
+        prob: headProb,
+        fired: firedSet.has(head),
+        evaluated: unreliableReason === null,
+        reason: unreliableReason,
+        source: "v2_onnx_head",
+        signal_only: true,
+      });
       if (!firedSet.has(head)) continue;
       if (head === "y_BIGU" && (p2.y_PVC ?? 0) < 0.30) continue; // حارس BIGU
       if (head === "y_LPFB" && firedSet.has("y_RVH")) continue;  // حارس LPFB
-      const prob = Number((p2[head] ?? 0).toFixed(4));
-      const existing = aiList.find((d) => d.code === info.code);
-      if (existing) {
-        if (prob > existing.prob) existing.prob = prob;
-      } else {
-        aiList.push({ label: info.label, code: info.code, prob, uncertainty: 0.08 });
-      }
+      // A head is a model signal, never a diagnosis. It is reported with its probability in its own block
+      // and is not pushed into the finding list: on 20 SSMCH records y_OLD_MI_WIDE fired at 0.98-0.999 on
+      // five of seven normal hearts, so a fired head is not evidence for the finding it names, and it must
+      // not set the urgency either.
+      v2FiredSignals.push({
+        head,
+        code: info.code,
+        label: info.label,
+        prob: headProb,
+        evaluated: unreliableReason === null,
+        reason: unreliableReason,
+        source: "v2_onnx_head",
+      });
     }
   }
 
@@ -313,6 +427,21 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     qt_ms: safeQtMs !== null ? pickReportProv("qt_ms", safeQtMs) : undefined,
     axis_deg: pickReportProv("axis_deg"),
   };
+  // The gain is printed on the paper the same way the speed is, and a page read at the wrong gain puts every
+  // millivolt on it out by that factor. Only 5, 10 and 20 mm/mV are printed by these machines; anything else
+  // is a misread and is not used.
+  const normaliseGain = (v: unknown): 5 | 10 | 20 | null => {
+    const n = Number(v);
+    return n === 5 || n === 10 || n === 20 ? (n as 5 | 10 | 20) : null;
+  };
+  const gainHeaderHit = rawHeaderText.match(/(\d{1,2}(?:\.\d)?)\s*mm\s*\/\s*m\s*v\b/i)
+    ?? rawHeaderText.match(/1\s*m\s*v\s*=\s*(\d{1,2}(?:\.\d)?)\s*mm\b/i);
+  const gainPrinted = gainHeaderHit ? normaliseGain(gainHeaderHit[1]) : null;
+  const gainFromService = normaliseGain(modalData.detected_gain_mm_mv);
+  const gainValue: 5 | 10 | 20 = gainPrinted ?? gainFromService ?? 10;
+  const gainSource: "printed_header" | "analysis_service" | "assumed_default" =
+    gainPrinted != null ? "printed_header" : gainFromService != null ? "analysis_service" : "assumed_default";
+  if (gainPrinted != null && gainPrinted !== gainFromService) headerBridgeFilled.push("gain_mm_mv");
   const features: WizardFeatures = {
     ...INITIAL_WIZARD_FEATURES,
     age: effAge,
@@ -320,7 +449,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     sex: effSex,
     ...cards,
     paper_speed_mm_s: modalData.detected_speed_mm_s === 50 ? 50 : 25,
-    gain_mm_mv: modalData.detected_gain_mm_mv === 5 ? 5 : 10,
+    gain_mm_mv: gainValue,
     hr_bpm: pickNum("hr_bpm"),
     pr_ms: pickNum("pr_ms"),
     qrs_ms: pickNum("qrs_ms"),
@@ -388,15 +517,173 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     // The HR the UI shows comes from the engine's effective_measurements, while the HR the QTc
     // rules use comes from the qtcSource branch above. When they disagree the displayed QTc was
     // computed from a different rate than the one on screen, so expose both and flag it.
-    const hrBpmDisplay = typeof eff.hr_bpm === "number" && Number.isFinite(eff.hr_bpm as number) ? (eff.hr_bpm as number) : null;
+    // The rate on the card is the rate the record prints, when it prints one: the effective_measurements HR can
+    // be a value read from the trace, and showing that beside a QTc computed on the printed rate makes the two
+    // describe different beats.
+    const hrBpmDisplay = pickNum("hr_bpm");
     const hrBpmRule = qtcHrMs ?? rm.hr_bpm ?? null;
     const hrSourceMismatch = hrBpmDisplay != null && hrBpmRule != null && Math.abs(hrBpmDisplay - hrBpmRule) > 1;
+    // A normal conclusion must not survive a rate that contradicts it or a fired ischemia / infarct /
+    // conduction signal. The photographed abnormal print answered Normal Sinus Rhythm 0.7273 with the
+    // printed interpretation saying ischemia, so the guard is here as well as in the engine's ranking.
+    const NSR_CODES = new Set(["NORMAL_SINUS_RHYTHM", "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS"]);
+    const ISCHEMIA_OR_BLOCK_CODES = new Set([
+      "STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_STEMI", "RV_STEMI",
+      "NSTEMI_ISCHEMIA", "OLD_MI_WIDE", "WELLENS_SYNDROME", "DE_WINTER_T_WAVES", "LMCA_OCCLUSION",
+      "SGARBOSSA_POSITIVE", "RBBB", "LBBB", "LAFB", "LPFB", "FASCICULAR_BLOCK", "BIFASCICULAR_BLOCK",
+      "FIRST_DEGREE_AV_BLOCK", "HIGH_GRADE_AV_BLOCK", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+      "THIRD_DEGREE_COMPLETE_AV_BLOCK", "TRIFASCICULAR_BLOCK_PATTERN",
+    ]);
+    const firedCodes = new Set(
+      [...res.primaryFindings, ...(res.unverifiedSignals ?? [])]
+        .filter((f) => !f.isDemoted)
+        .map((f) => String(f.code))
+    );
+    const hrOver100 = hrBpmDisplay != null && hrBpmDisplay > 100;
+    // Three reasons withhold a normal conclusion, and no others: the interpretation printed on the record
+    // itself, a rate above 100, or an abnormal diagnosis from the primary model. A model head is not one of
+    // them - it fired on five of seven normal SSMCH records, so it cannot be what makes a normal record
+    // stop being normal.
+    const printedRaw = String((modalData.ocr_raw_preview as string | undefined) ?? "");
+    const PRINTED_NORMAL_RE = /\b(normal\s+(ecg|sinus|resting)|no\s+abnormalit)/i;
+    const PRINTED_ABNORMAL_RE = /\b(abnormal|ischemi\w*|infarct\w*|stemi|nstemi|block|fibrillation|flutter|tachycardi\w*|bradycardi\w*|junctional|hypertroph\w*|prolong\w*|t\s*wave|old\s+mi|paced?)\b/i;
+    const printedAbnormal = printedRaw.trim().length > 0 && PRINTED_ABNORMAL_RE.test(printedRaw) && !PRINTED_NORMAL_RE.test(printedRaw);
+    const primaryModelAbnormalCodes = aiList
+      .filter((d) => d.code && !NSR_CODES.has(String(d.code)) && String(d.code) !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS")
+      .map((d) => String(d.code));
+    // The interpretation the machine printed on the record is the strongest evidence we have: the device
+    // itself read the paper and wrote the diagnosis on it. It enters the findings as a tagged source, and
+    // the urgency follows the words it printed, not a probability.
+    const PRINTED_STATEMENTS: { code: string; re: RegExp; urgency: "ABNORMAL" | "URGENT" }[] = [
+      { code: "PRINTED_STEMI", re: /\bacute\s+(?:stemi|myocardial\s+infarction)\b[^.]{0,40}/i, urgency: "URGENT" },
+      { code: "PRINTED_ST_T_ABNORMALITY", re: /ST\s*&?\s*T\s*wave\s*abnormality(?:[.,;\s]*consider\s*[A-Za-z]*\s*ischemia)?/i, urgency: "ABNORMAL" },
+      { code: "PRINTED_ISCHEMIA", re: /(?:consider\s+)?[A-Za-z ]{0,24}ischemia/i, urgency: "ABNORMAL" },
+      { code: "PRINTED_INFARCTION", re: /(?:acute\s+|old\s+)?[A-Za-z ]{0,20}infarct(?:ion)?[A-Za-z ]{0,20}/i, urgency: "ABNORMAL" },
+      { code: "PRINTED_JUNCTIONAL_RHYTHM", re: /accelerated\s*junctional\s*rhythm(?:\s*with\s*[A-Za-z ]{0,40})?/i, urgency: "ABNORMAL" },
+      { code: "PRINTED_ATRIAL_FIBRILLATION", re: /atrial\s+fibrillation/i, urgency: "ABNORMAL" },
+      { code: "PRINTED_ATRIAL_FLUTTER", re: /atrial\s+flutter/i, urgency: "ABNORMAL" },
+      { code: "PRINTED_BUNDLE_BRANCH_BLOCK", re: /(?:bundle\s+branch\s+block|[LR]BBB)/i, urgency: "ABNORMAL" },
+      { code: "PRINTED_AV_BLOCK", re: /(?:first|second|third)[- ]degree\s+(?:AV\s+)?block|complete\s+heart\s+block/i, urgency: "ABNORMAL" },
+      { code: "PRINTED_HYPERTROPHY", re: /(?:left|right)\s+ventricular\s+hypertrophy/i, urgency: "ABNORMAL" },
+      { code: "PRINTED_PROLONGED_QT", re: /prolonged\s+QT|long\s+QT/i, urgency: "ABNORMAL" },
+    ];
+    // The printer glues words together ("ST&Twaveabnormality.considerlateralischemia"), so the raw hit is
+    // kept as evidence but the card shows a readable label for the statement the machine printed.
+    const printedLabel = (code: string, text: string): string => {
+      const has = (w: RegExp) => w.test(text);
+      const region = (text.match(/(anterior|lateral|inferior|posterior|septal)/i)?.[1] ?? "").toLowerCase();
+      switch (code) {
+        case "PRINTED_STEMI": return "Acute STEMI";
+        case "PRINTED_ST_T_ABNORMALITY":
+          return has(/ischemi/i)
+            ? `ST & T wave abnormality, consider ${region ? `${region} ` : ""}ischemia`
+            : "ST & T wave abnormality";
+        case "PRINTED_ISCHEMIA": {
+          const base = region ? `${region} ischemia` : "ischemia";
+          return has(/consider/i) ? `Consider ${base}` : `${base[0].toUpperCase()}${base.slice(1)}`;
+        }
+        case "PRINTED_INFARCTION":
+          return has(/old/i) ? "Old myocardial infarction" : has(/acute/i) ? "Acute myocardial infarction" : "Myocardial infarction";
+        case "PRINTED_JUNCTIONAL_RHYTHM":
+          return has(/retrograde/i) ? "Accelerated junctional rhythm with retrograde conduction" : "Accelerated junctional rhythm";
+        case "PRINTED_ATRIAL_FIBRILLATION": return "Atrial fibrillation";
+        case "PRINTED_ATRIAL_FLUTTER": return "Atrial flutter";
+        case "PRINTED_BUNDLE_BRANCH_BLOCK":
+          return has(/left|lbbb/i) ? "Left bundle branch block" : has(/right|rbbb/i) ? "Right bundle branch block" : "Bundle branch block";
+        case "PRINTED_AV_BLOCK": return has(/complete\s+heart\s+block/i) ? "Complete heart block" : "Atrioventricular block";
+        case "PRINTED_HYPERTROPHY": return has(/left/i) ? "Left ventricular hypertrophy" : "Right ventricular hypertrophy";
+        case "PRINTED_PROLONGED_QT": return "Prolonged QT";
+        case "PRINTED_ABNORMAL_ECG": return "Abnormal ECG";
+        default: return text;
+      }
+    };
+    const printedStatements: { code: string; text: string; label: string; urgency: "ABNORMAL" | "URGENT" }[] = [];
+    if (printedRaw.trim().length > 0 && !PRINTED_NORMAL_RE.test(printedRaw)) {
+      for (const p of PRINTED_STATEMENTS) {
+        const hit = printedRaw.match(p.re);
+        if (hit) {
+          const text = hit[0].replace(/\s+/g, " ").trim();
+          if (!printedStatements.some((x) => x.code === p.code)) {
+            printedStatements.push({ code: p.code, text, label: printedLabel(p.code, text), urgency: p.urgency });
+          }
+        }
+      }
+      if (/\babnormal\s*ecg\b/i.test(printedRaw)) {
+        printedStatements.push({ code: "PRINTED_ABNORMAL_ECG", text: "Abnormal ECG", label: "Abnormal ECG", urgency: "ABNORMAL" });
+      }
+    }
+    // One sentence on the paper must not become two findings: drop a statement whose words are already
+    // inside a longer printed statement.
+    const printedSquashed = printedStatements.filter(
+      (a) => !printedStatements.some((b) => b !== a && b.text.replace(/[^a-z]/gi, "").toLowerCase().includes(a.text.replace(/[^a-z]/gi, "").toLowerCase()))
+    );
+    // "Abnormal ECG" is a classification, not a diagnosis: beside a named printed statement it says nothing
+    // the statement does not already say, so it stays in the printed-header view and out of the finding list.
+    // It is a finding only when the record prints nothing more specific than that.
+    const printedForFindings = printedSquashed.filter((x) => x.code !== "PRINTED_ABNORMAL_ECG" || printedSquashed.length === 1);
+    const nsrBlocked = hrOver100 || printedAbnormal || primaryModelAbnormalCodes.length > 0;
+    const nsrSuppressionReason = !nsrBlocked
+      ? null
+      : [
+          printedAbnormal ? "the interpretation printed on the record reads abnormal" : null,
+          hrOver100 ? `HR ${Math.round(hrBpmDisplay as number)} bpm is above 100` : null,
+          primaryModelAbnormalCodes.length > 0
+            ? `the primary model returned an abnormal diagnosis (${primaryModelAbnormalCodes.join(", ")})`
+            : null,
+        ]
+          .filter(Boolean)
+          .join("; ");
+    // What the record actually prints, per field, read off the raw header text: a value that is on the
+    // paper and was not extracted is a different fact from a value the machine never printed, and the card
+    // must not call the first one "not printed".
+    const rawHdr = String((modalData.ocr_raw_preview as string | undefined) ?? "");
+    const printedInRaw: Record<string, RegExp> = {
+      hr_bpm: /(\d{2,3})\s*(?:b\s*[p8o0]\s*[mn]|bp\b)/i,
+      pr_ms: /\bPR\s*\(?\s*(\d{2,3})\s*ms/i,
+      qrs_ms: /\b[QO]RS\s*\(?\s*(\d{2,3})\s*ms/i,
+      qt_ms: /\bQT\b[^\d]{0,14}\d{2,3}\s*(?:\/\s*\d{2,3})?\s*ms/i,
+      axis_deg: /(-?\d{1,3})\s*degrees/i,
+    };
+    const provSrc: Record<string, string | null | undefined> = {
+      hr_bpm: ocr.hr_bpm != null ? "printed_header" : null,
+      pr_ms: ocr.pr_ms != null ? "printed_header" : null,
+      qrs_ms: ocr.qrs_ms != null ? "printed_header" : null,
+      qt_ms: ocr.qt_ms != null ? "printed_header" : null,
+      axis_deg: ocr.axis_deg != null ? "printed_header" : null,
+    };
+    const headerPrintState: Record<string, "printed_and_read" | "printed_but_unreadable" | "not_printed"> = {};
+    for (const key of Object.keys(printedInRaw)) {
+      const onPaper = printedInRaw[key].test(rawHdr);
+      const read = provSrc[key] === "printed_header";
+      headerPrintState[key] = read ? "printed_and_read" : onPaper ? "printed_but_unreadable" : "not_printed";
+    }
+
+    // A finding that rests on a number this response withholds must be withheld with it. The QTc is
+    // withheld when it was computed on a rate the page does not show, so every finding derived from that
+    // QTc is demoted for the same reason. The list is mechanical: it is every code the rules build from
+    // the QTc, not a judgement about which findings matter.
+    const QTC_DERIVED_CODES = new Set(["LONG_QT", "LONG_QT_CRITICAL", "SHORT_QT", "AI_SHORT_QT"]);
+    const qtcWithheld = hrSourceMismatch && rm.qtc_primary_ms != null;
+    const qtcWithheldReason = qtcWithheld
+      ? `QTc withheld (computed on HR ${Math.round(qtcHrMs as number)} from ${qtcSource}, shown rate ${hrBpmDisplay != null ? Math.round(hrBpmDisplay) : "absent"} bpm), so a finding built on it is withheld too`
+      : null;
+    const isWithheld = (code: string) => qtcWithheld && QTC_DERIVED_CODES.has(code);
     return {
       cardMode: res.cardMode ?? cardMode,
-      finalUrgency: res.finalUrgency,
+      finalUrgency: printedForFindings.some((x) => x.urgency === "URGENT")
+        ? "URGENT"
+        : printedForFindings.length > 0 && res.finalUrgency === "NORMAL"
+          ? "ABNORMAL"
+          : res.finalUrgency,
       measurement_provenance: reportProvenance,
       rules_qtc: {
-        primary_ms: rm.qtc_primary_ms ?? null,
+        // The rate this QTc was computed on is not the rate the page shows, so the value is withheld instead
+        // of standing next to a rate it does not belong to. The computed value is kept for diagnosis.
+        primary_ms: hrSourceMismatch ? null : (rm.qtc_primary_ms ?? null),
+        computed_primary_ms: rm.qtc_primary_ms ?? null,
+        withheld_reason: hrSourceMismatch
+          ? `QTc was computed on HR ${Math.round(qtcHrMs as number)} (${qtcSource}) while the rate shown is ${hrBpmDisplay != null ? Math.round(hrBpmDisplay) : "absent"} bpm, so the two would not describe the same beat`
+          : null,
         formula: rm.qtc_primary_formula ?? null,
         wide_qrs_adjusted: Boolean((qtcQrsMs ?? rm.qrs_ms) != null && (qtcQrsMs ?? rm.qrs_ms)! >= 120 && rm.qt_ms != null),
         qt_ms_in: rm.qt_ms ?? null,
@@ -410,7 +697,21 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         qt_hr_same_source: sameSourceQtHr && !hrSourceMismatch,
         threshold_upper_ms: qtcSource === "ai_intervals" ? Math.max(upperUsed, 480) : upperUsed,
       },
-      primaryFindings: res.primaryFindings.map((f) => ({
+      primaryFindings: [
+        ...printedForFindings.map((pst) => ({
+          code: pst.code,
+          urgency: pst.urgency,
+          name_en: pst.label,
+          name_ar: pst.label,
+          printedText: pst.text,
+          cardWarningEn: null,
+          cardWarningAr: null,
+          isPlainNote: false,
+          isDemoted: false,
+          source: "printed_interpretation",
+          sourceLabel: "Device Reading (printed on the record)",
+        })),
+        ...res.primaryFindings.map((f) => ({
         code: f.code,
         urgency: f.urgency,
         name_en: f.name_en,
@@ -418,8 +719,59 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         cardWarningEn: (f as { cardWarningEn?: string | null }).cardWarningEn ?? null,
         cardWarningAr: (f as { cardWarningAr?: string | null }).cardWarningAr ?? null,
         isPlainNote: Boolean((f as { isPlainNote?: boolean }).isPlainNote),
-        isDemoted: Boolean(f.isDemoted),
+        isDemoted: Boolean(f.isDemoted) || (nsrBlocked && NSR_CODES.has(f.code)) || isWithheld(String(f.code)),
+        ...(nsrBlocked && NSR_CODES.has(f.code)
+          ? { demotionReason: `Normal Sinus Rhythm withheld: ${nsrSuppressionReason}` }
+          : isWithheld(String(f.code))
+            ? { demotionReason: qtcWithheldReason }
+            : {}),
+        ...(v2SignalCodes.has(String(f.code))
+          ? { signal_only: true, requires_confirmation: true, source: "v2_onnx_head", prob: (aiList.find((d) => d.code === f.code)?.prob ?? null) }
+          : {}),
       })),
+      ],
+      // Signals the certainty gate kept out of the confirmed list. They used to be dropped here, which is how
+      // a fired 0.87 ischemia head disappeared from the response entirely. They are reported as signals, with
+      // their probability and source, and never as a verdict.
+      withheld_findings: (res.unverifiedSignals ?? [])
+        .filter((f) => isWithheld(String(f.code)))
+        .map((f) => ({ code: f.code, name_en: f.name_en, name_ar: f.name_ar, reason: qtcWithheldReason })),
+      unverified_signals: (res.unverifiedSignals ?? []).filter((f) => !isWithheld(String(f.code))).map((f) => ({
+        code: f.code,
+        urgency: f.urgency,
+        name_en: f.name_en,
+        name_ar: f.name_ar,
+        prob: aiList.find((d) => d.code === f.code)?.prob ?? null,
+        source: v2SignalCodes.has(String(f.code)) ? "v2_onnx_head" : (f.source ?? "rules"),
+        signal_only: true,
+        requires_confirmation: true,
+      })),
+      v2_heads: v2Heads,
+      // Fired heads, reported as model signals with their probability. Not diagnoses, no urgency, and not
+      // part of the findings list.
+      v2_fired_signals: v2FiredSignals,
+      header_bridge: {
+        marker: "BRIDGE_STALE_BACKEND_HEADER_PARSE",
+        active: headerBridgeFilled.length > 0,
+        fields: headerBridgeFilled,
+        reason: headerBridgeFilled.length > 0
+          ? "the analysis service returned no value for these fields while the record prints them, so they were read in the app; remove the bridge once a deploy parses the printed header itself"
+          : null,
+      },
+      paper_scale: {
+        speed_mm_s: features.paper_speed_mm_s,
+        gain_mm_mv: gainValue,
+        gain_source: gainSource,
+        gain_assumed_default: gainSource === "assumed_default",
+        gain_printed_raw: gainHeaderHit ? gainHeaderHit[0] : null,
+      },
+      printed_interpretation: {
+        present: printedRaw.trim().length > 0,
+        abnormal: printedAbnormal,
+        statements: printedSquashed.map((pst) => ({ code: pst.code, label: pst.label, printedText: pst.text, urgency: pst.urgency })),
+      },
+      header_print_state: headerPrintState,
+      nsr_suppression: nsrBlocked ? { blocked: true, reason: nsrSuppressionReason } : null,
       standaloneWarnings: res.standaloneWarnings ?? [],
     };
   } catch (err) {
@@ -677,6 +1029,8 @@ export async function POST(req: NextRequest) {
     if (serverHybrid) {
       data.hybrid_diagnosis = serverHybrid;
       data.measurement_provenance = serverHybrid.measurement_provenance;
+      data.header_bridge = serverHybrid.header_bridge;
+      data.paper_scale = serverHybrid.paper_scale;
       const stUninterpCodes = new Set(["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN", "RBBB", "DEXTROCARDIA_LEAD_REVERSAL"]);
       const stUninterpHit = serverHybrid.primaryFindings?.find((f) => stUninterpCodes.has(f.code));
       if (stUninterpHit) {

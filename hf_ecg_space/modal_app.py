@@ -231,7 +231,18 @@ def fastapi_app():
     MODEL_EFF = None
     PLATT_A = None
     PLATT_B = None
-    MODEL_DESC = os.path.basename(CKPT_PATH)
+    def _ckpt_tag(path: str) -> str:
+        """Short tag for a checkpoint, read off its own filename.
+
+        The engine string the API reports used to be a hand-written literal ("effnetv2s_v18", "v6real"), so it
+        could name a file that was not the one loaded. Every tag below comes from the path that was loaded.
+        """
+        base = os.path.basename(str(path or "")).rsplit(".", 1)[0]
+        base = re.sub(r"^ecg_", "", base)
+        base = re.sub(r"_(512x768|256x768|384x512|512x512|256x1024)$", "", base)
+        return base or "unknown"
+
+    MODEL_DESC = _ckpt_tag(CKPT_PATH)
     if os.path.exists(EFF_PATH):
         ckpt_ef = torch.load(EFF_PATH, map_location=DEVICE, weights_only=False)
         CLASSES = list(ckpt_ef["classes"])
@@ -251,11 +262,7 @@ def fastapi_app():
                 k: (max(0.35, float(v)) if k in ("BRUGADA_TYPE_1", "SINUS_BRADYCARDIA") else max(0.25, float(v)) if k in LOW_N_CLASSES else float(v))
                 for k, v in ckpt_ef["thresholds"].items()
             }
-        MODEL_DESC = (
-            "ens_v8_rare19(0.60)+densenet121_v6real(0.40)"
-            if EFF_PATH == V8_PATH
-            else "ens_effnetv2s_v7(0.60)+densenet121_v6real(0.40)"
-        )
+        MODEL_DESC = f"ens_{_ckpt_tag(EFF_PATH)}(0.60)+{_ckpt_tag(CKPT_PATH)}(0.40)"
     else:
         CALIB_TEMP = max(1.0, float(ckpt.get("calib_temp", 1.0)))
         CALIB_BIAS = max(0.0, float(ckpt.get("calib_bias", 1.447)))
@@ -284,8 +291,9 @@ def fastapi_app():
         MODEL_CNX.eval()
         CNX_PA = np.array(ckpt_cnx["platt_a"], dtype=np.float32)
         CNX_PB = np.array(ckpt_cnx["platt_b"], dtype=np.float32)
-        cnx_tag = "v22cal" if CNX_PATH == CNX_V22_PATH else ("v21real" if CNX_PATH == CNX_V21_PATH else "v20")
-        MODEL_DESC = f"ens3_{cnx_tag}_convnext50m(0.50)+effnetv2s_v18(0.35)+densenet121_v6real(0.15)"
+        MODEL_DESC = f"ens3_{_ckpt_tag(CNX_PATH)}(0.50)+{_ckpt_tag(EFF_PATH)}(0.35)+{_ckpt_tag(CKPT_PATH)}(0.15)"
+    # The reported engine name is the description of what is actually loaded, not a fixed label.
+    ENGINE_NAME = f"densenet121-v2-gradcam[{MODEL_DESC}]"
     DN_IDX = [DN_CLASSES.index(c) if c in DN_CLASSES else -1 for c in CLASSES]
     DN_TEMP = max(1.0, float(ckpt.get("calib_temp", 1.1721)))
     DN_BIAS = float(ckpt.get("calib_bias", 1.447))
@@ -384,6 +392,7 @@ def fastapi_app():
         SL_PA = np.array(ck_sl["platt_a"], dtype=np.float32)
         SL_PB = np.array(ck_sl["platt_b"], dtype=np.float32)
         SL_THR = dict(ck_sl.get("thresholds", {}))
+        SL_ENGINE_NAME = f"single-lead-deep[{_ckpt_tag(SL_PATH)}]"
         logger.info(f"Loaded Dedicated Single-Lead Educational Model ({len(SL_CLASSES)} classes, 256x768)")
 
     # --- Load RapidOCR once ---
@@ -438,17 +447,27 @@ def fastapi_app():
 
 
     def _find_ocr_lead_anchors(img_bgr: np.ndarray) -> Dict[str, Tuple[int, int, int, int]]:
-        """Locate 12-lead label boxes (I, II, III, aVR, aVL, aVF, V1..V6) via RapidOCR on grid-removed ink."""
+        """Locate 12-lead label boxes (I, II, III, aVR, aVL, aVF, V1..V6) via RapidOCR on grid-removed ink.
+
+        Two things used to lose leads here. The scan was cropped to the left 58% of the page, so the fourth
+        column of a 3x4 print (V4-V6, whose labels sit at x ~ 0.74 W) was never read at all; and the box text
+        was stripped of punctuation and then matched whole, so a box in which OCR merged several labels
+        ("aVR V1 V4") matched nothing and every lead inside it was thrown away. The scan now covers the whole
+        page, the box text is tokenised before any stripping, and each token is placed at its own x inside the
+        box so two labels read from one box cannot land on the same anchor.
+        """
         anchors: Dict[str, Tuple[int, int, int, int]] = {}
         if OCR_ENGINE is None:
             return anchors
         try:
             H, W = img_bgr.shape[:2]
-            # Scan left 58% in 2 overlapping horizontal bands (prevents dense full-page waveforms from hiding tiny labels)
-            crop_w = max(120, int(W * 0.58))
-            sub_bgr = img_bgr[:, :crop_w]
-            scale = min(1.0, 1000.0 / float(max(1, crop_w)))
-            rs = cv2.resize(sub_bgr, (int(round(crop_w * scale)), int(round(H * scale))), interpolation=cv2.INTER_AREA) if scale < 1.0 else sub_bgr
+            # Whole page width: the right-hand precordial column is printed past 58% of the width.
+            scale = min(1.0, 1000.0 / float(max(1, W)))
+            rs = (
+                cv2.resize(img_bgr, (int(round(W * scale)), int(round(H * scale))), interpolation=cv2.INTER_AREA)
+                if scale < 1.0
+                else img_bgr
+            )
             b, g, r = cv2.split(rs.astype(np.float32))
             pink = np.clip((r - np.minimum(g, b)) - 12.0, 0.0, 255.0)
             luma = 0.55 * r + 0.35 * g + 0.10 * b
@@ -466,106 +485,232 @@ def fastapi_app():
             if not res:
                 return anchors
             canon_map = {
-                "I": "I", "II": "II", "III": "III",
                 "AVR": "aVR", "AVL": "aVL", "AVF": "aVF", "AVE": "aVF",
                 "V1": "V1", "V2": "V2", "V3": "V3", "V4": "V4", "V5": "V5", "V6": "V6",
             }
-            cands: Dict[str, List[Tuple[int, int, int, int]]] = {}
+
+            def _lead_of(tok: str) -> Optional[str]:
+                """Lead name for one OCR token, or None.
+
+                I, II and III are matched case-sensitively: a lower-case "i" or an "l" is how OCR reads a digit
+                or the bare stroke of the numeral, and a lower-case "i" inside a sentence is the pronoun.
+                """
+                if tok in ("I", "II", "III"):
+                    return tok
+                return canon_map.get(tok.upper())
+
+            cands: Dict[str, List[Tuple[int, int, int, int, float, float]]] = {}
+            y_head = int(H * 0.12)  # printed header block: patient, date, speed, gain
+            y_foot = int(H * 0.95)  # stock footer and crop marks
             for item in res:
                 if not item or len(item) < 2 or not item[0] or not item[1]:
                     continue
-                txt = re.sub(r"[^A-Za-z0-9]", "", str(item[1]).strip()).upper()
-                if txt in ("1", "L"):
+                raw = str(item[1])
+                if not raw.strip():
                     continue
-                lname = canon_map.get(txt)
-                if not lname:
-                    continue
+                conf = float(item[2]) if len(item) > 2 and item[2] is not None else 1.0
                 pts = item[0]
                 xs = [int(round(p[0] / scale)) for p in pts]
                 ys = [int(round(p[1] / scale)) for p in pts]
                 x1, x2, y1, y2 = min(xs), max(xs), min(ys), max(ys)
-                # Ignore tiny header-band tokens in the very top 6% unless clearly a lead
-                if y2 < int(H * 0.05):
+                if y2 < y_head or y1 > y_foot:
                     continue
-                cands.setdefault(lname, []).append((x1, y1, x2, y2))
-            # For II (often appears twice: row 2 and bottom rhythm strip), pick upper one for limb lead II
+                tokens = [(m.group(0), m.start(), m.end()) for m in re.finditer(r"[A-Za-z0-9]+", raw)]
+                if not tokens:
+                    continue
+                # "I" is a lead only on a label row: a box carrying three or more other words is running text
+                # (a header sentence, a report line) and its "I" is the pronoun.
+                n_words = sum(
+                    1 for tk, _, _ in tokens if _lead_of(tk) is None and any(ch.isalpha() for ch in tk)
+                )
+                span = float(max(1, x2 - x1))
+                n_chars = float(max(1, len(raw)))
+                for tok, t_s, t_e in tokens:
+                    lname = _lead_of(tok)
+                    if not lname:
+                        continue
+                    if lname == "I" and n_words >= 3:
+                        continue
+                    # Each token keeps its own x inside the box. Handing every token the box centre is what
+                    # made the anchors of a merged box land on top of each other.
+                    xc = x1 + span * ((t_s + t_e) / 2.0) / n_chars
+                    half = max(4.0, span * (t_e - t_s) / n_chars / 2.0)
+                    cands.setdefault(lname, []).append(
+                        (int(round(xc - half)), y1, int(round(xc + half)), y2, conf, xc)
+                    )
+            if not cands:
+                return anchors
+            # A 3x4 print keeps its four column groups in a fixed left-to-right order. A candidate whose group
+            # is not to the right of the group before it is a mis-read (a "V1" inside a printed sentence, a
+            # label picked off the rhythm strip) and is dropped rather than allowed to move a lead into
+            # another column.
+            groups = [("I", "II", "III"), ("aVR", "aVL", "aVF"), ("V1", "V2", "V3"), ("V4", "V5", "V6")]
+            group_x: Dict[int, float] = {}
+            for gi, names in enumerate(groups):
+                gxs = [c[5] for nm in names for c in cands.get(nm, [])]
+                if gxs:
+                    group_x[gi] = float(np.median(gxs))
+            present = sorted(group_x)
+            is_3x4 = len(present) >= 3 and all(
+                group_x[present[i]] < group_x[present[i + 1]] - W * 0.08 for i in range(len(present) - 1)
+            )
+            if is_3x4:
+                floor_x: Optional[float] = None
+                for gi, names in enumerate(groups):
+                    if floor_x is not None:
+                        for nm in names:
+                            kept = [c for c in cands.get(nm, []) if c[5] >= floor_x - W * 0.02]
+                            if kept:
+                                cands[nm] = kept
+                            else:
+                                cands.pop(nm, None)
+                    gxs = [c[5] for nm in names for c in cands.get(nm, [])]
+                    if gxs:
+                        gmed = float(np.median(gxs))
+                        floor_x = gmed if floor_x is None else max(floor_x, gmed)
+            # One label per lead enters the twelve-lead grid: the highest on the page, and on a tie the most
+            # confident OCR token. A duplicate printed below 0.72 H is the rhythm strip, which is where the
+            # long RR series comes from, so it is kept under its own key instead of being discarded.
             for lname, boxes in cands.items():
-                boxes.sort(key=lambda b_: b_[1])
-                anchors[lname] = boxes[0]
-            if "II" in cands and len(cands["II"]) >= 2:
-                anchors["II_RHYTHM"] = cands["II"][-1]
+                if not boxes:
+                    continue
+                boxes.sort(key=lambda c: (c[1], -c[4]))
+                anchors[lname] = (boxes[0][0], boxes[0][1], boxes[0][2], boxes[0][3])
+                for dup in boxes[1:]:
+                    if dup[1] > int(H * 0.72):
+                        anchors[lname + "_RHYTHM"] = (dup[0], dup[1], dup[2], dup[3])
+                        break
         except Exception as _oe:
             logger.warning(f"OCR lead anchor scan skipped: {_oe}")
         return anchors
 
-    def _estimate_local_px_per_mm(patch_bgr: np.ndarray, full_img_w: int = 1024) -> Optional[float]:
-        """Estimate local mm-per-pixel directly inside a lead ROI from periodic ECG grid lines (1mm / 5mm).
-        Works locally to avoid perspective/tilt distortion across the full page.
+    def _estimate_local_px_per_mm(
+        patch_bgr: np.ndarray,
+        full_img_w: int = 1024,
+        diag: Optional[Dict[str, Any]] = None,
+    ) -> Optional[float]:
+        """Estimate local mm-per-pixel inside a lead ROI from the printed grid.
+
+        P is the 5 mm box period: the largest raw autocorrelation peak in 10..min(160, W/20), where W is the
+        length of the axis being scored. A sub-harmonic at P/2, P/3 or P/4 replaces it when it carries at
+        least 85% of that peak, and a period shorter than 25 px is promoted to 5*P when five of it is a strong
+        period, because that winner is the 1 mm line rather than the 5 mm box, and only when the promoted
+        period is itself within the W/20 cap. There is no 2P term: it
+        rewarded any multiple of the true box, which is how a 3x period used to win.
+
+        The two projections are scored separately and the axis with the higher peak-to-median ratio is used:
+        the trace makes horizontal false peaks that the vertical projection does not carry. px_per_mm = P/5
+        after a parabolic refinement on (P-1, P, P+1). `full_img_w` is kept for the call sites and no longer
+        used. `diag`, when given, receives the per-axis periods; no call site passes it.
         """
         try:
             if patch_bgr is None or patch_bgr.size == 0 or patch_bgr.shape[1] < 80 or patch_bgr.shape[0] < 30:
                 return None
             b, g, r = cv2.split(patch_bgr.astype(np.float32))
-            # Grid signal: red/pink grid dominance OR subtle grey grid lines
-            pink_grid = np.clip(r - 0.5 * (g + b), 0.0, 255.0)
-            use_pink = float(np.percentile(pink_grid, 95.0)) > 8.0
-            if use_pink:
-                # Mask out very dark black waveform ink so QRS spikes don't pollute grid periodicity
-                dark_mask = (0.33 * (r + g + b)) < 90.0
-                grid_2d = pink_grid.copy()
-                grid_2d[dark_mask] = np.median(pink_grid[~dark_mask]) if np.any(~dark_mask) else 0.0
+            # A red/pink grid on a black trace: R-G is large on the grid and ~0 on the ink, so the trace is
+            # suppressed without a mask. A grey-scale print has no such separation and uses luma against a
+            # blurred background instead.
+            rg = np.clip(r - g, 0.0, 255.0)
+            if float(np.percentile(rg, 95.0)) > 8.0:
+                grid_2d = rg
             else:
                 gray = 0.55 * r + 0.35 * g + 0.10 * b
-                # Keep light-mid gray grid lines (exclude black ink < 95)
                 bg = cv2.GaussianBlur(gray, (21, 21), 0)
-                diff = np.clip(bg - gray, 0.0, 255.0)
-                diff[gray < 95.0] = 0.0
-                grid_2d = diff
-            prof_x = np.mean(grid_2d, axis=0)
-            prof_x = prof_x - np.mean(prof_x)
-            if float(np.std(prof_x)) < 0.25:
+                grid_2d = np.clip(bg - gray, 0.0, 255.0)
+                grid_2d[gray < 95.0] = 0.0
+
+            def _acf(profile: np.ndarray) -> Optional[np.ndarray]:
+                prof = profile - float(np.mean(profile))
+                if prof.size < 32 or float(np.std(prof)) < 0.25:
+                    return None
+                n_ = len(prof)
+                a = np.correlate(prof, prof, mode="full")[n_ - 1:]
+                if a[0] <= 1e-6:
+                    return None
+                return a / a[0]
+
+            def _period(a: np.ndarray) -> Optional[Tuple[int, float]]:
+                """(P, peak/median ratio) for one axis, or None when the axis carries no usable period."""
+                lo = 10
+                # W/20 is the cap on the period that is actually used, and it is applied to the final
+                # period, not only to the search window: `cap` bounds the search and also holds the
+                # promoted 5*P below.
+                cap = min(160, len(a) // 20)
+                hi = cap
+                if hi <= lo:
+                    return None
+                window = np.asarray(a[lo:hi + 1], dtype=np.float64)
+                if window.size < 3:
+                    return None
+                peak = float(np.max(window))
+                med = float(np.median(np.abs(window)))
+                ratio = (peak / med) if med > 1e-6 else float("inf")
+                p_best = lo + int(np.argmax(window))
+                # The same periodicity also peaks at 1/2, 1/3 and 1/4 of the lag. When one of those carries
+                # at least 85% of the peak it is the box and the long lag is its multiple. Only these three
+                # divisors are tried; no arbitrary lag is scanned.
+                subs = []
+                for d in (2, 3, 4):
+                    p_sub = int(round(p_best / float(d)))
+                    if lo <= p_sub < len(a) and float(a[p_sub]) >= 0.85 * peak:
+                        subs.append(p_sub)
+                if subs:
+                    p_best = min(subs)
+                # A winner shorter than 25 px is the 1 mm line when five of it is a strong period. The
+                # promotion happens only if the promoted period is itself inside the W/20 cap, so the cap
+                # binds the value that is used and not just the search window.
+                if (
+                    p_best < 25
+                    and 5 * p_best <= cap
+                    and 5 * p_best < len(a)
+                    and float(a[5 * p_best]) >= 0.85 * float(a[p_best])
+                ):
+                    p_best = 5 * p_best
+                return p_best, ratio
+
+            acf_x = _acf(np.mean(grid_2d, axis=0))
+            acf_y = _acf(np.mean(grid_2d, axis=1))
+            cands: List[Tuple[str, np.ndarray, int, float]] = []
+            if acf_x is not None:
+                px_ = _period(acf_x)
+                if px_ is not None:
+                    cands.append(("x", acf_x, px_[0], px_[1]))
+            if acf_y is not None:
+                py_ = _period(acf_y)
+                if py_ is not None:
+                    cands.append(("y", acf_y, py_[0], py_[1]))
+            if not cands:
                 return None
-            # Autocorrelation along X to find 1mm small box (3..22 px) and verify 5mm large box
-            n = len(prof_x)
-            ac = np.correlate(prof_x, prof_x, mode="full")[n - 1:]
-            if ac[0] <= 1e-6:
-                return None
-            ac = ac / ac[0]
-            # First search for strong 5mm large-box lag (15..110 px) — much cleaner on phone photos!
-            # Physical 5mm large-box bounds for a standard 10s (250mm) 12-lead ECG: px_per_mm in [W/340, W/165]
-            lo_5mm = max(10, int(round(5.0 * float(full_img_w) / 340.0)))
-            hi_5mm = min(115, n // 2, int(round(5.0 * float(full_img_w) / 165.0)) + 2)
-            if hi_5mm <= lo_5mm + 2:
-                return None
-            best_5mm = None
-            best_score = 0.10
-            for lag in range(lo_5mm, hi_5mm):
-                if ac[lag] > ac[lag - 1] and ac[lag] >= ac[lag + 1 if lag + 1 < len(ac) else lag]:
-                    # Check harmonic reinforcement at 2*lag and 1/5*lag
-                    sc = float(ac[lag])
-                    if 2 * lag < len(ac):
-                        sc += 0.5 * max(0.0, float(ac[2 * lag]))
-                    sub = int(round(lag / 5.0))
-                    if 3 <= sub < len(ac):
-                        sc += 0.35 * max(0.0, float(ac[sub]))
-                    if sc > best_score:
-                        best_score = sc
-                        best_5mm = float(lag)
-            if best_5mm is not None:
-                # Parabolic sub-pixel refinement around best_5mm
-                li = int(round(best_5mm))
-                if 1 <= li < len(ac) - 1:
-                    denom = (ac[li - 1] - 2.0 * ac[li] + ac[li + 1])
+            axis_used, acf_used, p_final, _ratio = max(cands, key=lambda c: c[3])
+
+            def _subpixel(a: np.ndarray, p: int) -> float:
+                if 1 <= p < len(a) - 1:
+                    denom = float(a[p - 1]) - 2.0 * float(a[p]) + float(a[p + 1])
                     if abs(denom) > 1e-6:
-                        best_5mm = li + 0.5 * (ac[li - 1] - ac[li + 1]) / denom
-                return float(best_5mm / 5.0)
-            return None
+                        return float(p) + 0.5 * (float(a[p - 1]) - float(a[p + 1])) / denom
+                return float(p)
+
+            period = _subpixel(acf_used, p_final)
+            if diag is not None:
+                by_axis = {c[0]: c for c in cands}
+                diag.update({
+                    "axis_used": axis_used,
+                    "period_px": round(float(period), 3),
+                    "period_x_px": by_axis["x"][2] if "x" in by_axis else None,
+                    "period_y_px": by_axis["y"][2] if "y" in by_axis else None,
+                    "ratio_x": round(float(by_axis["x"][3]), 3) if "x" in by_axis else None,
+                    "ratio_y": round(float(by_axis["y"][3]), 3) if "y" in by_axis else None,
+                })
+            if not np.isfinite(period) or period <= 0:
+                return None
+            return float(period / 5.0)
         except Exception:
             return None
 
     def extract_limb_lead_amplitudes(
         img_bgr: np.ndarray,
         ocr_anchors: Optional[Dict[str, Tuple[int, int, int, int]]] = None,
+        speed_mm_s: float = 25.0,
     ) -> Optional[Dict[str, Any]]:
         """OCR-anchored per-lead QRS amplitude & polarity for (I, II, III, aVR, aVL, aVF) + explicit net_I.
         Uses RapidOCR lead-label coordinates first so 6x2 / 3x4+3 / header rows never shift lead indices.
@@ -587,7 +732,7 @@ def fastapi_app():
             found_limb = {k: anchors[k] for k in limb_names if k in anchors}
 
             # Infer layout from OCR anchor X positions if >= 2 limb/precordial anchors exist
-            all_xs = sorted([v[0] for k, v in anchors.items() if k != "II_RHYTHM"])
+            all_xs = sorted([v[0] for k, v in anchors.items() if not str(k).endswith("_RHYTHM")])
             col_clusters: List[int] = []
             for xv in all_xs:
                 if not col_clusters or abs(xv - col_clusters[-1]) > int(W * 0.12):
@@ -614,6 +759,10 @@ def fastapi_app():
                 trace_span_w = int(W * 0.42)
             else:
                 trace_span_w = int(W * 0.21)
+
+            # Geometry of the last _trace call, so the caller can ask where the trace sat inside its box
+            # rather than only how far it swung inside its search band.
+            _geo: Dict[str, Any] = {"base": None, "rows": None}
 
             def _trace(x1: int, y1: int, x2: int, y2: int) -> Optional[np.ndarray]:
                 """Weighted-centroid trace of one ROI, upward positive, median-removed.
@@ -649,6 +798,11 @@ def fastapi_app():
                     return None
                 band = ink_full[b_lo:b_hi, x1:x2]
                 y_base_b = y_base + y1 - b_lo
+                # y_base is the isoelectric row in the patch's own frame, which is the box frame the edge
+                # test needs; y_base_b is the same line in the band's frame and would put the band's edge
+                # where the box's edge belongs.
+                _geo["base"] = float(y_base)
+                _geo["rows"] = int(n_rows)
                 sig = np.full(n_cols, np.nan, dtype=np.float32)
                 for cx in range(n_cols):
                     col_v = band[:, cx]
@@ -718,11 +872,26 @@ def fastapi_app():
                     grid = "local"
                 if len(peaks) < 2:
                     return None
-                q_half = max(3, int(round(n_cols * 0.035)))
-                base_off = max(q_half + 2, int(round(n_cols * 0.06)))
+                # A fixed time window, not a fraction of the box. At 3.5% of the box width the QRS window was
+                # 0.42 W on a 6x2 column and 0.21 W on a 3x4 column, so the same complex was integrated over
+                # different durations per lead and II = I + III could not hold. 50 ms half-window (100 ms of
+                # QRS) and a PR-segment baseline that ends at the QRS onset, both converted through the ROI's
+                # own px_per_mm.
+                _ppm_roi = _estimate_local_px_per_mm(
+                    img_bgr[max(0, y1):min(H, max(0, y2)), max(0, x1):min(W, max(0, x2))],
+                    full_img_w=W,
+                )
+                if _ppm_roi is not None and 1.0 <= float(_ppm_roi) <= 40.0:
+                    _ms_px = float(_ppm_roi) * float(speed_mm_s) / 1000.0
+                    q_half = min(max(3, int(round(50.0 * _ms_px))), max(3, n_cols // 4))
+                    base_off = min(max(q_half + 2, int(round(110.0 * _ms_px))), max(q_half + 2, n_cols // 2))
+                else:
+                    q_half = max(3, int(round(n_cols * 0.035)))
+                    base_off = max(q_half + 2, int(round(n_cols * 0.06)))
                 nets: List[float] = []
                 ups: List[float] = []
                 dns: List[float] = []
+                flats: List[bool] = []
                 for pk in peaks:
                     q1, q2 = max(0, pk - q_half), min(n_cols, pk + q_half + 1)
                     b1, b2 = max(0, pk - base_off), max(1, pk - q_half - 1)
@@ -733,16 +902,131 @@ def fastapi_app():
                     ups.append(float(np.max(seg)))
                     dns.append(float(np.max(-seg)))
                     nets.append(float(np.sum(seg)))
+                    # A saturated or clipped complex leaves a flat top or bottom: three consecutive
+                    # columns at the same height, at one of the segment's extremes. A flat isoelectric
+                    # stretch cannot trigger this because it is neither the max nor the min of the window.
+                    _qs = sig[q1:q2]
+                    _qmax = float(np.max(_qs))
+                    _qmin = float(np.min(_qs))
+                    _run = 1
+                    _flat = False
+                    for _k in range(1, len(_qs)):
+                        if abs(float(_qs[_k]) - float(_qs[_k - 1])) < 1e-3:
+                            _run += 1
+                            if _run >= 3:
+                                _v = float(_qs[_k])
+                                if _v >= _qmax - 1e-3 or _v <= _qmin + 1e-3:
+                                    _flat = True
+                                    break
+                        else:
+                            _run = 1
+                    flats.append(_flat)
                 if not nets:
                     return None
                 up_px = float(np.median(ups))
                 dn_px = float(np.median(dns))
                 net_px = float(np.median(nets))
                 pol = float(net_px / (up_px + dn_px + 1e-5)) if (up_px + dn_px) >= 2.0 else 0.0
+                # The trace is searched inside a band of +/-max_dev rows around its own baseline, so a
+                # complex that runs past that band is clipped there and its area is under-measured. The
+                # band is 0.84 of the ROI height, which makes its edge the practical clip line; a trace
+                # within 3% of it is treated as touching the ROI edge.
+                _roi_rows = max(0, min(H, max(0, y2)) - max(0, y1))
+                _max_dev = max(24, int(_roi_rows * 0.42))
+                _abs_peak = float(np.max(np.abs(sig)))
+                _edge_ratio = float(_abs_peak / max(1e-6, float(_max_dev)))
+                _sat_cols = int(np.sum(np.abs(sig) >= 0.995 * float(_max_dev)))
+                # A trace is clipped only when it is jammed against the box border itself: within 1% of the
+                # box height, at least one row, of the top or the bottom. The test used to ask whether the
+                # trace reached 97% of its search band, and a normal tall R wave fills most of a narrow box
+                # without being clipped anywhere, so that rejected clean leads. A trace that runs to the
+                # edge of the band is still caught, by sat_cols >= 3 in the axis fit.
+                _geo_rows = int(_geo.get("rows") or _roi_rows or 0)
+                _geo_base = _geo.get("base")
+                _edge_m = max(1, int(round(0.01 * float(max(1, _geo_rows)))))
+                _row_top = None
+                _row_bot = None
+                if _geo_base is not None and _geo_rows > 0 and bool(np.isfinite(sig).any()):
+                    _row_top = float(_geo_base) - float(np.nanmax(sig))
+                    _row_bot = float(_geo_base) - float(np.nanmin(sig))
+                    _edge_hit = bool(
+                        _row_top <= float(_edge_m) or _row_bot >= float(_geo_rows - 1 - _edge_m)
+                    )
+                else:
+                    _edge_hit = False
+                _vals = np.asarray(nets, dtype=np.float64)
+                if _vals.size >= 2:
+                    _q75, _q25 = np.percentile(_vals, [75.0, 25.0])
+                    _iqr_frac = float((_q75 - _q25) / max(abs(net_px), 1e-6))
+                else:
+                    _iqr_frac = 0.0
+                # The axis rule asks for the area of the QRS *ensemble*, not the median of per-beat areas: a
+                # per-beat area swings with one column of beat-detection jitter, while a median taken across
+                # beats at each column removes that jitter before the integration. Same fixed time window,
+                # aligned on the detected peak, baseline read from the ensemble's own PR segment.
+                ens_area = None
+                ens_iqr_frac = None
+                ens_iqr_px = None
+                abs_area = None
+                _segs: List[np.ndarray] = []
+                for _pk in peaks:
+                    _a, _b = int(_pk - base_off), int(_pk + q_half + 1)
+                    if _a < 0 or _b > n_cols:
+                        continue
+                    _segs.append(sig[_a:_b])
+                if len(_segs) >= 2 and len({len(s) for s in _segs}) == 1:
+                    _ens = np.median(np.vstack(_segs), axis=0)
+                    _n_pre = max(1, int(base_off - q_half - 1))
+                    _ens_base = float(np.median(_ens[:_n_pre]))
+                    ens_area = float(np.sum(_ens[_n_pre:] - _ens_base))
+                    _pb = np.asarray(
+                        [float(np.sum(_s[_n_pre:] - float(np.median(_s[:_n_pre])))) for _s in _segs],
+                        dtype=np.float64,
+                    )
+                    _p75, _p25 = np.percentile(_pb, [75.0, 25.0])
+                    ens_iqr_frac = float((_p75 - _p25) / max(abs(ens_area), 1e-6))
+                    # The same spread in square pixels, and the absolute area of the same window. The axis
+                    # fit weighs a lead by the fraction of its area that is noise, spread / absolute area,
+                    # instead of discarding it: an equiphasic lead has a signed area near zero, so a ratio
+                    # taken against the signed median explodes on a lead that is perfectly clean, and those
+                    # are the leads that pin the axis.
+                    ens_iqr_px = float(_p75 - _p25)
+                    _ab = np.asarray(
+                        [
+                            float(np.sum(np.abs(_s[_n_pre:] - float(np.median(_s[:_n_pre])))))
+                            for _s in _segs
+                        ],
+                        dtype=np.float64,
+                    )
+                    abs_area = float(np.median(_ab))
                 return {
                     "up_px": round(up_px, 2),
                     "down_px": round(dn_px, 2),
                     "net_px": round(net_px, 2),
+                    # Per-beat signed areas, kept so the axis fit can reject a lead whose beats disagree
+                    # with each other before its median is trusted.
+                    "nets_px": [round(float(v), 2) for v in nets],
+                    "edge_hit": _edge_hit,
+                    "plateau": bool(any(flats)),
+                    # How close the trace came to the band it was searched in, how many columns sat at that
+                    # band's edge (a clipped complex leaves a run there), and the spread of the per-beat
+                    # areas against their own median. The axis fit filters on these three numbers.
+                    "edge_ratio": round(_edge_ratio, 3),
+                    # Where the trace reached inside its box, and the margin the edge test uses, so a
+                    # clipped lead can be told from a tall one after the fact.
+                    "edge_margin_px": int(_edge_m),
+                    "box_rows": int(_geo_rows),
+                    "trace_row_top": (round(_row_top, 1) if _row_top is not None else None),
+                    "trace_row_bottom": (round(_row_bot, 1) if _row_bot is not None else None),
+                    "sat_cols": _sat_cols,
+                    "iqr_frac": round(_iqr_frac, 3),
+                    # Ensemble area over the same window: the number the frontal axis fit reads.
+                    "ens_area_px": (round(float(ens_area), 2) if ens_area is not None else None),
+                    "ens_iqr_frac": (round(float(ens_iqr_frac), 3) if ens_iqr_frac is not None else None),
+                    "ens_iqr_px": (round(float(ens_iqr_px), 2) if ens_iqr_px is not None else None),
+                    "abs_area_px": (round(float(abs_area), 2) if abs_area is not None else None),
+                    # Width of the integration window, so a signed area can be turned back into a voltage.
+                    "qrs_window_px": int(2 * q_half + 1),
                     "polarity": round(pol, 3),
                     "n_beats": len(nets),
                     "baseline": "pr_segment_per_beat",
@@ -776,7 +1060,7 @@ def fastapi_app():
                 rx1 = int(lb[2]) + max(6, int(W * 0.008))
                 rx2 = min(W - 8, rx1 + trace_span_w)
                 for other_k, (ox1, oy1, ox2, oy2) in anchors.items():
-                    if other_k in (nm, "II_RHYTHM"):
+                    if other_k == nm or str(other_k).endswith("_RHYTHM"):
                         continue
                     oyc = (oy1 + oy2) // 2
                     if abs(oyc - yc) < row_half and ox1 > rx1 + 30:
@@ -884,16 +1168,30 @@ def fastapi_app():
                         out["layout"] = "6x2_fallback" if fb_6x2 else "3x4_fallback"
                     fb_half = max(20, min(int(H * 0.10), int((r_peaks[1] - r_peaks[0]) * 0.42)))
                     coords = (
-                        {"I": (0, 0, 2), "II": (1, 0, 2), "III": (2, 0, 2), "aVR": (3, 0, 2), "aVL": (4, 0, 2), "aVF": (5, 0, 2)}
+                        {"I": (0, 0, 2), "II": (1, 0, 2), "III": (2, 0, 2), "aVR": (3, 0, 2), "aVL": (4, 0, 2), "aVF": (5, 0, 2),
+                         "V1": (0, 1, 2), "V2": (1, 1, 2), "V3": (2, 1, 2), "V4": (3, 1, 2), "V5": (4, 1, 2), "V6": (5, 1, 2)}
                         if fb_6x2 else
-                        {"I": (0, 0, 4), "II": (1, 0, 4), "III": (2, 0, 4), "aVR": (0, 1, 4), "aVL": (1, 1, 4), "aVF": (2, 1, 4)}
+                        {"I": (0, 0, 4), "II": (1, 0, 4), "III": (2, 0, 4), "aVR": (0, 1, 4), "aVL": (1, 1, 4), "aVF": (2, 1, 4),
+                         "V1": (0, 2, 4), "V2": (1, 2, 4), "V3": (2, 2, 4), "V4": (0, 3, 4), "V5": (1, 3, 4), "V6": (2, 3, 4)}
                     )
+                    # All twelve slots, not only the six limb leads. Chest amplitudes are what Sokolow-Lyon
+                    # needs, and with the precordial slots missing chest_lead_amplitudes was always empty while
+                    # lead_boxes stayed partial, which sent the waveform pass to the fixed 3x4 page layout even
+                    # on a 6x2 print.
                     for nm, (ri, ci, nc) in coords.items():
                         if out.get(nm) is None and ri < len(r_peaks):
                             cw = W / float(nc)
                             rx1 = int(ci * cw + cw * 0.16)
                             rx2 = int((ci + 1) * cw - cw * 0.05)
-                            out[nm] = _measure_roi(rx1, r_peaks[ri] - fb_half, rx2, r_peaks[ri] + fb_half, "grid_fallback")
+                            fb_y1 = max(0, r_peaks[ri] - fb_half)
+                            fb_y2 = min(H, r_peaks[ri] + fb_half)
+                            fb_meas = _measure_roi(rx1, fb_y1, rx2, fb_y2, "grid_fallback")
+                            if fb_meas is None:
+                                continue
+                            fb_meas["column"] = ci
+                            fb_meas["box_used"] = "grid_fallback"
+                            out[nm] = fb_meas
+                            out["lead_boxes"][nm] = [int(rx1), int(fb_y1), int(rx2), int(fb_y2)]
             try:
                 _ppm_est = _estimate_local_px_per_mm(img_bgr, full_img_w=W)
             except Exception:
@@ -964,7 +1262,10 @@ def fastapi_app():
                     nm: {
                         "r_mm": round(float(out[nm]["up_px"]) / float(_ppm), 2),
                         "s_mm": round(float(out[nm]["down_px"]) / float(_ppm), 2),
-                        "net_mm": round(float(out[nm]["net_px"]) / float(_ppm), 2),
+                        # net_px is a signed area in px*columns. Dividing by the integration window gives the
+                        # mean signed deflection in px, then in mm. Dividing the area by px_per_mm alone gave
+                        # mm*samples, which is not a voltage and was shipped next to r_mm/s_mm.
+                        "net_mm": round(float(out[nm]["net_px"]) / float(out[nm].get("qrs_window_px") or 1) / float(_ppm), 2),
                         "n_beats": int(out[nm].get("n_beats") or 0),
                         "source": "pixel_trace",
                     }
@@ -975,6 +1276,9 @@ def fastapi_app():
             else:
                 out["amplitude_inputs_mm"] = None
                 out["amplitude_abstain_reason"] = gate_reason or "px_per_mm_unavailable"
+            # Frontal axis from the six limb-lead areas. Diagnostic field on the amplitude block; the
+            # request path reads it as the grid axis candidate, below the printed header and above the model.
+            out["frontal_axis"] = compute_frontal_axis(out)
             return out
         except Exception:
             return None
@@ -984,6 +1288,8 @@ def fastapi_app():
         ocr_anchors: Optional[Dict[str, Tuple[int, int, int, int]]] = None,
         speed_12lead: float = 25.0,
         speed_rhythm: float = 25.0,
+        header_hr_bpm: Optional[float] = None,
+        header_speed_printed: bool = False,
     ) -> Optional[Dict[str, Any]]:
         """Deterministic local-grid-calibrated HR & QRS measurement:
           HR = 60 / (RR_mm / speed_mm_s)
@@ -1027,7 +1333,7 @@ def fastapi_app():
                     rx1 = bx2 + 8
                     rx2 = min(W - 10, rx1 + int(W * 0.44))
                     for ok, (ox1, oy1, ox2, oy2) in geom.items():
-                        if ok == lname or ok == "II_RHYTHM":
+                        if ok == lname or str(ok).endswith("_RHYTHM"):
                             continue
                         if abs(((oy1 + oy2) // 2) - yc) < rh and ox1 > rx1 + 40:
                             rx2 = min(rx2, ox1 - 8)
@@ -1039,7 +1345,15 @@ def fastapi_app():
             # resolvable label meant it was never built at all, so no RR series and no ectopy could exist.
             rois.append(("BOTTOM_STRIP", int(W * 0.06), int(H * 0.78), int(W * 0.96), int(H * 0.96), float(speed_rhythm)))
 
+            # The bottom strip and the rhythm-strip II are the only long single-lead series on the page, and
+            # they were appended last, so the eight-ROI cap below cut exactly them: on any page with eight lead
+            # ROIs there was no RR series and no ectopy, and HR came from two-second windows only. They go to
+            # the front of the list instead.
+            _long_rois = [r for r in rois if r[0] in ("II_RHYTHM", "BOTTOM_STRIP")]
+            rois = _long_rois + [r for r in rois if r[0] not in ("II_RHYTHM", "BOTTOM_STRIP")]
+
             hr_estimates, qrs_estimates, px_mm_list, details = [], [], [], []
+            hr_speeds: List[float] = []
             ectopy_detected: Optional[str] = None
             for rname, x1, y1, x2, y2, spd in rois[:8]:
                 patch_bgr = img_bgr[y1:y2, x1:x2]
@@ -1100,12 +1414,19 @@ def fastapi_app():
                 rr_mm = med_rr_px / px_per_mm
                 eff_spd = spd
                 hr_val = 60.0 / (rr_mm / eff_spd)
-                if rname in ("BOTTOM_STRIP", "II_RHYTHM") and eff_spd == 25.0 and len(peaks) >= 14 and hr_val >= 125.0:
+                # The half-speed reading is a guess about the paper, and it is only needed when the paper says
+                # nothing about itself. When the header prints the rate or the paper speed the machine has
+                # already answered, and the guess overrode it: on a 25 mm/s strip whose header prints 78 bpm,
+                # RR 10.45 mm read as 143.6 bpm entered this branch, the 12.5 mm/s reading of 71.8 bpm passed
+                # the 45-115 window, and the response carried a sinus rate the print does not show.
+                if (rname in ("BOTTOM_STRIP", "II_RHYTHM") and eff_spd == 25.0 and len(peaks) >= 14
+                        and hr_val >= 125.0 and header_hr_bpm is None and not header_speed_printed):
                     hr_half = 60.0 / (rr_mm / 12.5)
                     if 45.0 <= hr_half <= 115.0:
                         eff_spd = 12.5
                         hr_val = hr_half
                 hr_estimates.append(hr_val)
+                hr_speeds.append(float(eff_spd))
                 px_mm_list.append(px_per_mm)
 
                 # Local QRS duration & polarity per beat (also feeds 1D PVC/PAC/Bigeminy detector)
@@ -1163,6 +1484,7 @@ def fastapi_app():
                 details.append({
                     "lead": rname,
                     "speed_mm_s": eff_spd,
+                    "eff_spd": float(eff_spd),
                     "px_per_mm": round(px_per_mm, 3),
                     "rr_mm": round(rr_mm, 2),
                     "hr_bpm": round(hr_val, 1),
@@ -1175,10 +1497,29 @@ def fastapi_app():
             _hrs = sorted(float(h) for h in hr_estimates)
             _hr_med = float(np.median(_hrs))
             _spread = (_hrs[-1] - _hrs[0]) if len(_hrs) >= 2 else None
+            # The speed the reported rate was actually computed on, taken from the row that produced the
+            # median rate, so the response can state it instead of the 25 mm/s textbook default.
+            _hr_idx = min(range(len(hr_estimates)), key=lambda _i: abs(float(hr_estimates[_i]) - _hr_med))
+            _hr_speed_used = hr_speeds[_hr_idx] if hr_speeds else None
+            _hr_final = int(round(_hr_med))
+            # A computed rate that contradicts the rate printed on the same sheet is not reported as a
+            # measurement: two disagreeing numbers on one screen is worse than one number and an honest gap.
+            # The measured value stays in hr_raw_bpm for the record.
+            _hr_delta = (abs(_hr_final - float(header_hr_bpm)) if header_hr_bpm is not None else None)
+            _hr_agrees = (_hr_delta is None) or (_hr_delta <= 5.0)
             return {
-                "hr_bpm": int(round(_hr_med)),
+                "hr_bpm": _hr_final if _hr_agrees else None,
+                "hr_raw_bpm": _hr_final,
+                "hr_agrees_with_printed": _hr_agrees,
+                "hr_not_measured_reason": (
+                    None
+                    if _hr_agrees
+                    else f"strip measured {_hr_final} bpm against a printed {int(round(float(header_hr_bpm)))} bpm; the computed rate is not reported as a measurement"
+                ),
                 "qrs_ms": int(round(float(np.median(qrs_estimates)))) if qrs_estimates else None,
                 "px_per_mm_median": round(float(np.median(px_mm_list)), 3),
+                "hr_speed_mm_s": _hr_speed_used,
+                "header_hr_bpm": header_hr_bpm,
                 "leads_measured": details[:12],
                 # How far the per-lead rate estimates sit from each other. A wide spread means at least one
                 # ROI is counting the wrong deflections, so the median rate is a weak number, not a firm one.
@@ -1222,26 +1563,33 @@ def fastapi_app():
                 if ppm is not None and 2.0 <= float(ppm) <= 30.0:
                     ppms.append(float(ppm))
                 patches[str(lead)] = np.clip(255.0 - sub_gray.astype(np.float32), 0.0, 255.0)
+            used_boxes: Dict[str, Tuple[int, int, int, int]] = {
+                str(k): (int(v[0]), int(v[1]), int(v[2]), int(v[3])) for k, v in ocr_anchors.items()
+            }
+            _n_ocr_boxes = len(patches)
+            _used_geometry = False
             if len(patches) < GEOMETRIC_FALLBACK_MIN_LEADS:
                 # A photo of a print defeats the lead-label OCR (blur, rotation, uneven light), and without
                 # boxes the waveform block comes back empty: on 29 photographed prints it produced ST on 3.
-                # The sheet's own geometry still holds, so the twelve ROIs are placed from it instead.
-                _geo = _geometric_lead_boxes(img_bgr)
-                if len(_geo) > len(patches):
-                    patches = {}
-                    ppms = []
-                    for lead, box in _geo.items():
-                        x1, y1, x2, y2 = int(box[0]), int(box[1]), int(box[2]), int(box[3])
-                        sub_gray = gray[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
-                        sub_bgr = img_bgr[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
-                        if sub_gray.size < 200:
-                            continue
-                        ppm = _estimate_local_px_per_mm(sub_bgr, full_img_w=img_bgr.shape[1])
-                        if ppm is not None and 2.0 <= float(ppm) <= 30.0:
-                            ppms.append(float(ppm))
-                        patches[str(lead)] = np.clip(255.0 - sub_gray.astype(np.float32), 0.0, 255.0)
-                    if patches:
-                        anchor_source = "geometric_grid"
+                # The sheet's own geometry still holds, so the missing ROIs are placed from it. The boxes the
+                # OCR did resolve are kept: three to five correct boxes are better than twelve placed ones, and
+                # emptying the dict measured every lead on a region that might not be its own.
+                for lead, box in _geometric_lead_boxes(img_bgr).items():
+                    if str(lead) in patches:
+                        continue
+                    x1, y1, x2, y2 = int(box[0]), int(box[1]), int(box[2]), int(box[3])
+                    sub_gray = gray[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
+                    sub_bgr = img_bgr[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
+                    if sub_gray.size < 200:
+                        continue
+                    ppm = _estimate_local_px_per_mm(sub_bgr, full_img_w=img_bgr.shape[1])
+                    if ppm is not None and 2.0 <= float(ppm) <= 30.0:
+                        ppms.append(float(ppm))
+                    patches[str(lead)] = np.clip(255.0 - sub_gray.astype(np.float32), 0.0, 255.0)
+                    used_boxes[str(lead)] = (x1, y1, x2, y2)
+                    _used_geometry = True
+                if _used_geometry:
+                    anchor_source = "geometric_grid" if _n_ocr_boxes == 0 else "ocr_anchors+geometric_grid"
             if not patches:
                 return {}
             ppm_med = float(np.median(ppms)) if ppms else 10.0
@@ -1249,7 +1597,7 @@ def fastapi_app():
             # rhythm. Group the boxes into rows and hand each row to the strip measurer, which detects the
             # beats inside each column and places them on one time axis for the whole width.
             row_groups: List[Dict[str, object]] = []
-            for lead, box in ocr_anchors.items():
+            for lead, box in used_boxes.items():
                 if str(lead) not in patches:
                     continue
                 bx = [int(v) for v in box]
@@ -1307,7 +1655,7 @@ def fastapi_app():
             if out:
                 out["rhythm_source"] = rhythm_source
                 out["anchor_source"] = anchor_source
-                if anchor_source == "geometric_grid":
+                if _used_geometry:
                     # The RR series from a placed layout is coarser than the one from fitted boxes: on the
                     # photographed prints rr_cv came out 0.46-0.60 against 0.12-0.25 clean. The rules read
                     # rr_cv, max_rr_ratio and n_beats by name with no source check, so an approximate series
@@ -1534,6 +1882,580 @@ def fastapi_app():
         ("III", 0.055, 0.458, 0.253, 0.601), ("aVF", 0.286, 0.459, 0.495, 0.602),
         ("V3", 0.512, 0.458, 0.722, 0.601), ("V6", 0.742, 0.458, 0.951, 0.601),
     )
+
+    def _cal_pulse_rows(
+        lead_boxes: Dict[str, Tuple[int, int, int, int]],
+        paper: Optional[Tuple[int, int, int, int]] = None,
+        img_h: Optional[int] = None,
+        img_w: Optional[int] = None,
+    ) -> List[Tuple[int, int, int, int, int]]:
+        """One box per printed row, spanning the paper's full width, for the calibration-pulse scan.
+
+        The pulse sits at the start of a row, left of the first lead box, so the row is the paper's width at that
+        row's height, not the union of the lead boxes: the first and last 15 mm of the paper are exactly where
+        the pulse is printed. Each row's vertical extent runs to the midpoint of the gap to the next row, which is
+        the whole strip the row owns and tall enough for a 1 mV pulse at 10 or 20 mm/mV.
+        """
+        rows: List[List[float]] = []
+        items = sorted(
+            (int((b[1] + b[3]) // 2), int(b[1]), int(b[3])) for b in (lead_boxes or {}).values()
+        )
+        for yc, by1, by2 in items:
+            if rows and abs(yc - rows[-1][0]) <= max(10, int(0.45 * float(by2 - by1))):
+                r = rows[-1]
+                n = r[3] + 1.0
+                rows[-1] = [(r[0] * r[3] + yc) / n, min(r[1], by1), max(r[2], by2), n]
+            else:
+                rows.append([float(yc), by1, by2, 1.0])
+        if not rows:
+            return []
+        if paper is not None:
+            px0, py0, px1, py1 = paper
+        elif img_h and img_w:
+            # No paper bbox means the sheet fills the frame, so the frame is the paper. Without this the row
+            # started at the first lead box and the 15 mm window skipped the strip's own left edge, which is
+            # exactly where the pulse is printed.
+            px0, py0, px1, py1 = 0, 0, int(img_w), int(img_h)
+        else:
+            px0 = py0 = 0
+            px1 = py1 = -1
+        centers = [r[0] for r in rows]
+        gaps = [centers[i + 1] - centers[i] for i in range(len(centers) - 1)]
+        pitch = float(np.median(gaps)) if gaps else float(max(1.0, rows[0][2] - rows[0][1]))
+        out: List[Tuple[int, int, int, int, int]] = []
+        for i, r in enumerate(rows):
+            # The first and last rows are bounded by the page, so they extend half a pitch outward instead of
+            # stopping at the lead box: the pulse's top edge is printed above the first lead's own band.
+            y1 = int(round((centers[i - 1] + r[0]) / 2.0)) if i > 0 else int(round(r[0] - pitch / 2.0))
+            y2 = (
+                int(round((centers[i + 1] + r[0]) / 2.0))
+                if i + 1 < len(rows)
+                else int(round(r[0] + pitch / 2.0))
+            )
+            x1 = int(px0) if paper is not None else int(r[1])
+            x2 = int(px1) if paper is not None else int(r[2])
+            out.append((x1, y1, x2, y2, int(round(r[0]))))
+        # The rhythm strip below the last lead row is a printed row too, and on a 12-lead print that carries a
+        # pulse it is printed at the start of that strip. It is a whole strip rather than half a pitch, so it is
+        # added only when the page leaves room for one; on a 6x2 print the last row already reaches the page
+        # bottom and nothing is added.
+        if (paper is not None or (img_h and img_w)) and out:
+            _py1 = int(paper[1] + paper[3]) if paper is not None else int(img_h)
+            _below = int(_py1 - out[-1][3])
+            if _below >= max(12, int(round(float(pitch)))):
+                out.append((int(px0), int(out[-1][3]), int(px1), _py1, int(round((out[-1][3] + _py1) / 2.0))))
+        return out
+
+    def detect_calibration_pulse(
+        img_bgr: np.ndarray,
+        px_per_mm: Optional[float],
+        lead_boxes: Optional[Dict[str, Tuple[int, int, int, int]]] = None,
+        window_mm: float = 15.0,
+    ) -> Dict[str, Any]:
+        """Paper speed and gain from the 1 mV x 0.20 s calibration pulse printed at the start of each row.
+
+        The pulse is a rectangle, so it is found geometrically and not by amplitude: two near-vertical edges
+        (|dy/dx| > 5), a flat top 1.8-12 mm wide with a standard deviation under 0.35 mm, and a return to the
+        baseline. Width maps to paper speed and height to gain, and both are read off the same rectangle, so a
+        print whose header OCR cannot read still carries its own scale.
+
+        Only the first and last `window_mm` millimetres of each row are scanned, converted to pixels through
+        px_per_mm. A row's candidate is kept only when at least two rows agree within 15% on both width and
+        height, which is what separates a real pulse from one clipped complex or one grid artifact.
+        """
+        out: Dict[str, Any] = {
+            "found": False,
+            "reason": None,
+            "width_mm": None,
+            "height_mm": None,
+            "n_rows_scanned": 0,
+            "n_candidates": 0,
+            "n_agreeing": 0,
+            "rows": [],
+            "speed_mm_s": None,
+            "gain_mm_mv": None,
+            "px_per_mm": (round(float(px_per_mm), 3) if px_per_mm else None),
+        }
+        try:
+            if not px_per_mm or float(px_per_mm) <= 0:
+                out["reason"] = "no_px_per_mm"
+                return out
+            ppm = float(px_per_mm)
+            H, W = img_bgr.shape[:2]
+            _paper_bbox: Optional[Tuple[int, int, int, int]] = None
+            try:
+                _sm = cv2.resize(img_bgr, (512, 340), interpolation=cv2.INTER_AREA)
+                _pb = _find_ecg_paper_bbox(_sm)
+                if _pb is not None:
+                    _sx, _sy = W / 512.0, H / 340.0
+                    _px0, _py0 = int(_pb[0] * _sx), int(_pb[1] * _sy)
+                    _px1, _py1 = int((_pb[0] + _pb[2]) * _sx), int((_pb[1] + _pb[3]) * _sy)
+                    if (_px1 - _px0) >= int(40 * ppm) and (_py1 - _py0) >= int(30 * ppm):
+                        _paper_bbox = (_px0, _py0, _px1, _py1)
+            except Exception:
+                _paper_bbox = None
+            b, g, r = cv2.split(img_bgr.astype(np.float32))
+            pink = np.clip((r - np.minimum(g, b)) - 12.0, 0.0, 255.0)
+            luma = 0.55 * r + 0.35 * g + 0.10 * b
+            ng = np.clip(luma + pink * 0.95, 0.0, 255.0)
+            bg = cv2.GaussianBlur(ng, (31, 31), 0)
+            ink = np.clip(bg - ng, 0.0, 255.0)
+            rows = _cal_pulse_rows(lead_boxes or {}, paper=_paper_bbox, img_h=H, img_w=W)
+            if not rows:
+                y0 = int(H * 0.14)
+                band = max(30, int((H - y0) / 3.0))
+                rows = [(int(W * 0.04), y0 + i * band, int(W * 0.96), y0 + (i + 1) * band, y0 + i * band + band // 2) for i in range(3)]
+            win = max(10, int(round(float(window_mm) * ppm)))
+
+            def _one_segment(x1: int, x2: int, y1: int, y2: int, yc: int) -> Optional[Dict[str, Any]]:
+                x1, x2 = max(0, int(x1)), min(W, int(x2))
+                y1, y2 = max(0, int(y1)), min(H, int(y2))
+                if (x2 - x1) < 12 or (y2 - y1) < 24:
+                    return None
+                patch = ink[y1:y2, x1:x2]
+                thr = max(18.0, float(np.percentile(patch, 98.5)) * 0.38)
+                n_rows, n_cols = patch.shape
+                cap = max(20, int(n_rows * 0.30))
+                mask = patch > thr
+                counts = np.sum(mask, axis=0)
+                ok = (counts > 0) & (counts <= cap)
+                if int(np.sum(ok)) < max(10, n_cols // 4):
+                    return None
+                rows_idx = np.arange(n_rows, dtype=np.float32)[:, None]
+                cent = np.sum(rows_idx * mask, axis=0) / np.maximum(counts, 1).astype(np.float32)
+                sig = np.where(ok, cent, np.nan).astype(np.float64)
+                xs = np.where(np.isfinite(sig))[0]
+                if xs.size < 12:
+                    return None
+                # No interpolation across the columns that carried no ink: filling them would smear a
+                # near-vertical edge into a ramp and make a rectangular top look sloped. Unknown columns stay
+                # unknown, and a single-column hole inside an otherwise flat top is bridged below.
+                # The baseline is the trace's own level, which the row's lead boxes are centred on. It is refined
+                # from the columns that sit near that centre, so a pulse occupying two thirds of the window
+                # cannot drag the baseline up to its own plateau (which is what a plain median does).
+                # The baseline is the row the trace spends its time on: the row carrying the most ink in this
+                # window. The box centre is only the fallback, because a strip's trace need not sit in the
+                # middle of the band it was assigned, and on a rhythm strip it does not: anchoring on the
+                # centre put the baseline on the calibration plateau itself, which then read as zero height.
+                _row_ink = np.sum(mask, axis=1)
+                guess = float(int(np.argmax(_row_ink))) if _row_ink.size else float(yc) - float(y1)
+                _finite = np.isfinite(sig)
+                near = (np.abs(sig - guess) <= max(2.0 * ppm, 0.08 * float(y2 - y1))) & _finite
+                if bool(np.any(near)):
+                    base = float(np.median(sig[near]))
+                elif bool(np.any(_finite)):
+                    base = float(np.nanpercentile(np.where(_finite, sig, np.nan), 75))
+                else:
+                    return None
+                # Upward positive, baseline at zero, everything in millimetres through px_per_mm.
+                sig_mm = -(sig - base) / ppm
+                top = float(np.nanmax(sig_mm))
+                if not np.isfinite(top) or top < 3.0:
+                    return None
+                level = max(3.0, 0.55 * top)
+                above = sig_mm > level
+                # A grid line crossing the flat top can blank one column; that is not a real gap in the plateau.
+                if n_cols > 3:
+                    for _k in range(1, n_cols - 1):
+                        if (not above[_k]) and above[_k - 1] and above[_k + 1]:
+                            above[_k] = True
+                best: Optional[Dict[str, Any]] = None
+                i = 0
+                dx_mm = 1.0 / ppm
+                # A column of a printed grid rule is ink from top to bottom of the window and carries no
+                # trace information. It used to end a plateau run and count against the plateau's coverage,
+                # so at 2-3 px/mm, where a grid rule falls every second or third column, a clean 5 mm plateau
+                # could not be measured at all. It is now stepped over inside a run and left out of the
+                # coverage denominator, so the plateau is scored on the columns that could actually see it.
+                _grid_cols = counts > cap
+                while i < n_cols:
+                    if not above[i]:
+                        i += 1
+                        continue
+                    j = i
+                    while j < n_cols and (above[j] or bool(_grid_cols[j])):
+                        j += 1
+                    w_mm = float(j - i) / ppm
+                    if 1.8 <= w_mm <= 12.0:
+                        plat = sig_mm[i:j]
+                        _seen = ~_grid_cols[i:j]
+                        _pl = plat[np.isfinite(plat) & _seen]
+                        if _pl.size < max(3, int(0.6 * int(np.sum(_seen)))):
+                            i = j
+                            continue
+                        sd = float(np.std(_pl))
+                        hgt = float(np.median(_pl))
+                        if sd <= 0.35 and hgt >= 3.0:
+                            # The neighbouring columns of the plateau may be unknown (no ink there), so the edge
+                            # slope is measured to the nearest known column on each side, over its real distance.
+                            kb = i - 1
+                            while kb >= 0 and not np.isfinite(sig_mm[kb]):
+                                kb -= 1
+                            kf = j
+                            while kf < n_cols and not np.isfinite(sig_mm[kf]):
+                                kf += 1
+                            if kb < 0 or kf >= n_cols:
+                                i = j
+                                continue
+                            rise = abs(hgt - float(sig_mm[kb])) / (dx_mm * float(i - kb))
+                            fall = abs(float(sig_mm[kf]) - hgt) / (dx_mm * float(kf - j + 1))
+                            ret_mm = None
+                            for k in range(kf, min(n_cols, kf + int(round(1.0 * ppm)) + 2)):
+                                # Unknown columns are skipped, not treated as off-baseline: a blank column
+                                # between the falling edge and the trace is missing data, not a deviation.
+                                if not np.isfinite(sig_mm[k]):
+                                    continue
+                                if abs(float(sig_mm[k])) < 0.5:
+                                    ret_mm = float(k - kf) / ppm
+                                    break
+                            if rise > 5.0 and fall > 5.0 and ret_mm is not None and ret_mm <= 0.5 + dx_mm:
+                                cand = {
+                                    "width_mm": round(w_mm, 2),
+                                    "height_mm": round(hgt, 2),
+                                    "top_std_mm": round(sd, 3),
+                                    "rise_slope": round(rise, 1),
+                                    "fall_slope": round(fall, 1),
+                                    "return_mm": round(ret_mm, 2),
+                                }
+                                if best is None or cand["height_mm"] > best["height_mm"]:
+                                    best = cand
+                    i = j
+                return best
+
+            cands: List[Dict[str, Any]] = []
+            _trace_x: Optional[int] = None
+            try:
+                if lead_boxes:
+                    _trace_x = int(min(int(_b[0]) for _b in lead_boxes.values()))
+            except Exception:
+                _trace_x = None
+            for ri, (rx1, ry1, rx2, ry2, ryc) in enumerate(rows):
+                _segs = [
+                    ("left", rx1, min(W, rx1 + win)),
+                    ("right", max(0, rx2 - win), rx2),
+                ]
+                # On a scan where the sheet is a page, the paper bbox is the page and its first window_mm are
+                # margin. The strip starts at the first lead box, so a second window ends a couple of
+                # millimetres into the trace from there. Thresholds are identical; only the x span differs.
+                if _trace_x is not None and _trace_x > rx1 + int(2 * ppm):
+                    _segs.append(("trace_start", max(0, _trace_x - win), min(W, _trace_x + max(6, int(2 * ppm)))))
+                for side, sx1, sx2 in _segs:
+                    seg = _one_segment(sx1, sx2, ry1, ry2, ryc)
+                    if seg is not None:
+                        cands.append({**seg, "row": ri, "side": side})
+            out["n_rows_scanned"] = len(rows)
+            out["n_candidates"] = len(cands)
+            out["rows"] = cands
+            if len(cands) < 2:
+                out["reason"] = "fewer_than_2_rows"
+                return out
+            w_med = float(np.median([c["width_mm"] for c in cands]))
+            h_med = float(np.median([c["height_mm"] for c in cands]))
+            agree = [
+                c for c in cands
+                if abs(c["width_mm"] - w_med) <= 0.15 * w_med and abs(c["height_mm"] - h_med) <= 0.15 * h_med
+            ]
+            out["n_agreeing"] = len(agree)
+            if len(agree) < 2:
+                out["reason"] = "no_two_rows_agree"
+                return out
+            w = float(np.median([c["width_mm"] for c in agree]))
+            h = float(np.median([c["height_mm"] for c in agree]))
+            out["width_mm"] = round(w, 2)
+            out["height_mm"] = round(h, 2)
+            out["found"] = True
+            for lo_w, hi_w, sp in ((8.5, 11.8, 50.0), (4.0, 6.2, 25.0), (1.8, 3.3, 12.5)):
+                if lo_w <= w <= hi_w:
+                    out["speed_mm_s"] = sp
+                    break
+            for lo_h, hi_h, gm in ((8.5, 11.8, 10.0), (4.0, 6.2, 5.0), (17.5, 22.5, 20.0)):
+                if lo_h <= h <= hi_h:
+                    out["gain_mm_mv"] = gm
+                    break
+            if out["speed_mm_s"] is None or out["gain_mm_mv"] is None:
+                out["reason"] = "outside_every_bin"
+            return out
+        except Exception as _ce:
+            logger.warning(f"Calibration pulse detection skipped: {_ce}")
+            out["reason"] = "exception"
+            return out
+
+    def resolve_paper_scale(
+        ocr_info: Dict[str, Any], cal: Optional[Dict[str, Any]]
+    ) -> Dict[str, Any]:
+        """Paper speed and gain with their source: header OCR, calibration pulse, then the default.
+
+        The physiological prior is applied later, on the measurements themselves, and only when this returns
+        assumed_default for speed; it cannot be decided before anything has been measured.
+        """
+        speed = ocr_info.get("speed_ocr_mm_s")
+        gain = ocr_info.get("gain_ocr_mm_mv")
+        speed_src = "header_ocr" if speed is not None else None
+        gain_src = "header_ocr" if gain is not None else None
+        if speed is None and isinstance(cal, dict) and cal.get("speed_mm_s") is not None:
+            speed, speed_src = cal["speed_mm_s"], "cal_pulse"
+        if gain is None and isinstance(cal, dict) and cal.get("gain_mm_mv") is not None:
+            gain, gain_src = cal["gain_mm_mv"], "cal_pulse"
+        if speed is None:
+            speed, speed_src = 25.0, "assumed_default"
+        if gain is None:
+            gain, gain_src = 10.0, "assumed_default"
+        return {
+            "speed_mm_s": float(speed),
+            "gain_mm_mv": float(gain),
+            "speed_source": speed_src,
+            "gain_source": gain_src,
+            "speed_assumed_default": speed_src == "assumed_default",
+            "gain_assumed_default": gain_src == "assumed_default",
+        }
+
+    def _physio_speed_prior(
+        hr_25: Optional[float],
+        qrs_25: Optional[float],
+        ai_intervals: Optional[Dict[str, Any]],
+    ) -> Optional[Dict[str, Any]]:
+        """Paper speed from the intervals themselves, for a print whose calibration pulse was clipped.
+
+        Everything measured under the 25 mm/s assumption: a 50 mm/s print doubles every interval and halves the
+        rate, and a 12.5 mm/s print does the opposite. A QT of 650 ms or more with a QRS of 150 ms or more, a
+        rate of 48 or less, or a PR of 280 or more is the doubled signature; a QT of 220 ms or less with a QRS
+        of 55 or less is the halved one. Gain is never inferred this way: amplitude carries no speed.
+        """
+        ai = ai_intervals or {}
+        hr = hr_25 if hr_25 is not None else ai.get("hr_bpm")
+        qrs = qrs_25 if qrs_25 is not None else ai.get("qrs_ms")
+        qt = ai.get("qt_ms")
+        pr = ai.get("pr_ms")
+        if qt is None:
+            return None
+        if float(qt) >= 650.0 and (
+            (qrs is not None and float(qrs) >= 150.0)
+            or (hr is not None and float(hr) <= 48.0)
+            or (pr is not None and float(pr) >= 280.0)
+        ):
+            return {"speed_mm_s": 50.0, "hr_mul": 2.0, "interval_mul": 0.5, "qt_25": qt, "qrs_25": qrs, "hr_25": hr, "pr_25": pr}
+        if float(qt) <= 220.0 and qrs is not None and float(qrs) <= 55.0:
+            return {"speed_mm_s": 12.5, "hr_mul": 0.5, "interval_mul": 2.0, "qt_25": qt, "qrs_25": qrs, "hr_25": hr, "pr_25": pr}
+        return None
+
+    def compute_frontal_axis(
+        limb_amplitudes: Optional[Dict[str, Any]],
+        max_rel_iqr: float = 1.0,
+        max_residual: float = 0.25,
+        accept_residual: float = 0.20,
+        max_cond: float = 5.0,
+    ) -> Optional[Dict[str, Any]]:
+        """Frontal plane QRS axis in degrees from the six limb leads, fitted from their signed QRS areas.
+
+        Each lead measures the same cardiac vector projected on its own axis, so with a per-lead scale the
+        six measurements are one over-determined linear system: rows [s*cos(phi), s*sin(phi)] against the
+        signed QRS area, solved by least squares for [Vx, Vy], and the axis is atan2(Vy, Vx). The augmented
+        leads carry sqrt(3)/2 because they see the same vector at 0.866 of the bipolar amplitude, and I, II,
+        III carry 1.0. Areas are used, not R-S: the area is what the projection theorem acts on, and it does
+        not depend on where inside the complex the peak sits.
+
+        The fit only reads areas, so it is unaffected by px_per_mm and by the gain as long as all six leads
+        share one magnification (they are printed on one page). A lead is dropped before the fit when its
+        trace sat on the edge of its search band for three or more columns (a clipped complex) or when a
+        complex shows a flat three-sample plateau (saturation). The beat-to-beat spread of a lead is not a
+        drop condition but a weight, w = 1 / (1 + iqr / absolute_area): a lead whose beats disagree counts
+        for less, while an equiphasic lead, whose signed area is near zero, keeps its full weight because
+        its absolute area is what the spread is measured against. If the fit residual is above
+        max_residual one lead is removed and the system re-solved, and the reduced fit is accepted only when
+        it falls under accept_residual. max_rel_iqr is kept for callers but no longer rejects a lead. Fewer than three usable leads, a condition number above max_cond, or
+        a magnitude that is small against the measured areas all return axis_deg None with a reason, so a
+        caller can fall through to the next axis source instead of reading a number off a failed fit.
+        """
+        try:
+            lead_geom = (
+                ("I", 0.0, 1.0),
+                ("II", 60.0, 1.0),
+                ("III", 120.0, 1.0),
+                ("aVL", -30.0, 0.866),
+                ("aVF", 90.0, 0.866),
+                ("aVR", -150.0, 0.866),
+            )
+            if not isinstance(limb_amplitudes, dict):
+                return {"axis_deg": None, "reason": "no_limb_amplitudes", "leads_used": [], "dropped": {}}
+            areas: Dict[str, float] = {}
+            weights: Dict[str, float] = {}
+            dropped: Dict[str, str] = {}
+            for nm, _phi, _s in lead_geom:
+                meas = limb_amplitudes.get(nm)
+                if not isinstance(meas, dict):
+                    dropped[nm] = "not_measured"
+                    continue
+                nets = meas.get("nets_px")
+                if not isinstance(nets, (list, tuple)) or len(nets) < 1:
+                    dropped[nm] = "no_per_beat_areas"
+                    continue
+                if meas.get("edge_hit"):
+                    dropped[nm] = "trace_at_roi_edge"
+                    continue
+                if meas.get("plateau"):
+                    dropped[nm] = "flat_plateau"
+                    continue
+                # A trace that sat on the edge of its search band for three columns or more was clipped
+                # there, so its area is short by an unknown amount: that is the trace touching the top or
+                # bottom of its ROI as far as the extractor can see it.
+                if int(meas.get("sat_cols") or 0) >= 3:
+                    dropped[nm] = "trace_at_roi_edge"
+                    continue
+                area = meas.get("ens_area_px")
+                if area is None:
+                    vals = np.asarray([float(v) for v in nets], dtype=np.float64)
+                    area = float(np.median(vals))
+                area = float(area)
+                if abs(area) < 1e-6:
+                    dropped[nm] = "zero_area"
+                    continue
+                areas[nm] = area
+                # Weight, not a reject: spread over absolute area is the fraction of this lead's area that
+                # is beat-to-beat noise. iqr_frac, spread over the signed median, is kept only as the
+                # fallback for a lead measured before ens_iqr_px existed.
+                _iqr_px = meas.get("ens_iqr_px")
+                _abs_area = meas.get("abs_area_px")
+                if _iqr_px is not None and _abs_area is not None and float(_abs_area) > 1e-9:
+                    _w = 1.0 / (1.0 + max(0.0, float(_iqr_px)) / float(_abs_area))
+                elif meas.get("ens_iqr_frac") is not None:
+                    _w = 1.0 / (1.0 + max(0.0, float(meas.get("ens_iqr_frac") or 0.0)))
+                else:
+                    _w = 1.0
+                weights[nm] = round(float(_w), 4)
+
+            def _solve(sel: List[str]) -> Optional[Dict[str, Any]]:
+                rows: List[List[float]] = []
+                vec: List[float] = []
+                urows: List[List[float]] = []
+                uvec: List[float] = []
+                for nm in sel:
+                    phi, s = next((p, sc) for nm2, p, sc in lead_geom if nm2 == nm)
+                    th = float(np.radians(phi))
+                    urow = [s * float(np.cos(th)), s * float(np.sin(th))]
+                    urows.append(urow)
+                    uvec.append(float(areas[nm]))
+                    sw = float(np.sqrt(max(1e-9, float(weights.get(nm, 1.0)))))
+                    rows.append([sw * urow[0], sw * urow[1]])
+                    vec.append(sw * float(areas[nm]))
+                if len(rows) < 3:
+                    return None
+                A = np.asarray(rows, dtype=np.float64)
+                v = np.asarray(vec, dtype=np.float64)
+                A_u = np.asarray(urows, dtype=np.float64)
+                v_u = np.asarray(uvec, dtype=np.float64)
+                try:
+                    cond = float(np.linalg.cond(A))
+                except Exception:
+                    cond = float("inf")
+                sol, _res, _rank, _sv = np.linalg.lstsq(A, v, rcond=None)
+                pred = A @ sol
+                denom = float(np.linalg.norm(v))
+                resid = float(np.linalg.norm(v - pred) / denom) if denom > 1e-9 else float("inf")
+                # The unweighted residual is reported alongside so a fit can be compared with the runs
+                # made before the weights existed; the gate reads the weighted one, which is the system
+                # actually solved.
+                pred_u = A_u @ sol
+                denom_u = float(np.linalg.norm(v_u))
+                resid_u = float(np.linalg.norm(v_u - pred_u) / denom_u) if denom_u > 1e-9 else float("inf")
+                mag = float(np.hypot(float(sol[0]), float(sol[1])))
+                ax = float(np.degrees(np.arctan2(float(sol[1]), float(sol[0]))))
+                if ax <= -180.0:
+                    ax += 360.0
+                if ax > 180.0:
+                    ax -= 360.0
+                return {
+                    "axis_deg": round(ax, 1),
+                    "residual": round(resid, 4),
+                    "residual_unweighted": round(resid_u, 4),
+                    "cond": round(cond, 3),
+                    "magnitude": round(mag, 3),
+                    "vx": round(float(sol[0]), 3),
+                    "vy": round(float(sol[1]), 3),
+                }
+
+            sel = [nm for nm, _p, _s in lead_geom if nm in areas]
+            base_out: Dict[str, Any] = {
+                "leads_used": [],
+                "confidence": None,
+                "dropped": dropped,
+                "weights": dict(weights),
+                "areas_px2": {k: round(float(v), 2) for k, v in areas.items()},
+                "method": "limb_area_least_squares",
+            }
+            if len(sel) < 3:
+                return {**base_out, "axis_deg": None, "reason": "fewer_than_3_usable_leads"}
+            fit = _solve(sel)
+            if fit is None:
+                return {**base_out, "axis_deg": None, "reason": "solve_failed"}
+            if not np.isfinite(fit["cond"]) or fit["cond"] > max_cond:
+                return {**base_out, "axis_deg": None, "reason": "ill_conditioned", "cond": fit["cond"]}
+            used = list(sel)
+            if fit["residual"] > max_residual:
+                trials: List[Tuple[float, str, List[str], Dict[str, Any]]] = []
+                for nm in sel:
+                    sub = [x for x in sel if x != nm]
+                    sub_fit = _solve(sub)
+                    if sub_fit is None:
+                        continue
+                    if not np.isfinite(sub_fit["cond"]) or sub_fit["cond"] > max_cond:
+                        continue
+                    trials.append((float(sub_fit["residual"]), nm, sub, sub_fit))
+                trials.sort(key=lambda t: t[0])
+                if not trials or trials[0][0] > accept_residual:
+                    return {
+                        **base_out,
+                        "axis_deg": None,
+                        "reason": "residual_too_high",
+                        "leads_used": used,
+                        "residual": fit["residual"],
+                        "cond": fit["cond"],
+                        "best_drop_residual": (trials[0][0] if trials else None),
+                    }
+                _r, _nm, used, fit = trials[0]
+                dropped[_nm] = "outlier_residual"
+            _med_abs = float(np.median([abs(v) for v in areas.values()])) if areas else 0.0
+            if fit["magnitude"] < max(1e-6, 0.05 * _med_abs):
+                return {**base_out, "axis_deg": None, "reason": "near_zero_magnitude", "magnitude": fit["magnitude"]}
+            # Confidence, not another gate. The angle is reported in every band and only a fit outside all
+            # of them abstains, so a print with three usable leads or a residual between accept_residual and
+            # max_residual keeps its number and is marked down instead of being thrown away.
+            _n_used = len(used)
+            _r_fit = float(fit["residual"])
+            if _n_used >= 5 and _r_fit <= accept_residual:
+                _conf = "confirmed"
+            elif _n_used == 4 and _r_fit <= accept_residual:
+                _conf = "medium"
+            elif _n_used == 3 and _r_fit <= max_residual:
+                _conf = "low"
+            else:
+                return {
+                    **base_out,
+                    "axis_deg": None,
+                    "reason": "confidence_abstain",
+                    "leads_used": used,
+                    "n_leads": _n_used,
+                    "residual": fit["residual"],
+                    "residual_unweighted": fit.get("residual_unweighted"),
+                }
+            return {
+                "axis_deg": fit["axis_deg"],
+                "reason": None,
+                "confidence": _conf,
+                "axis_final": _conf in ("confirmed", "medium"),
+                "residual": fit["residual"],
+                "residual_unweighted": fit.get("residual_unweighted"),
+                "cond": fit["cond"],
+                "magnitude": fit["magnitude"],
+                "n_leads": len(used),
+                "leads_used": used,
+                "dropped": dropped,
+                "weights": dict(weights),
+                "areas_px2": {k: round(float(v), 2) for k, v in areas.items()},
+                "method": "limb_area_least_squares",
+            }
+        except Exception as _fe:
+            logger.warning(f"Frontal axis fit skipped: {_fe}")
+            return {"axis_deg": None, "reason": "exception", "leads_used": [], "dropped": {}}
 
     def validate_ecg_image(img_bgr: np.ndarray) -> Tuple[bool, Optional[str], str]:
         """Fast (<15ms) physics-based OOD Gate + Grid-Aware Single-Lead vs 12-Lead Detector."""
@@ -1877,13 +2799,25 @@ def fastapi_app():
 
         joined = " | ".join(lines)
         out["rhythm_speed_mm_s"] = 25.0
+        # Whether the paper states its own speed at all, including the 25 mm/s default. The strip measurer
+        # needs this: a printed speed rules out its 12.5 mm/s half-speed guess.
+        m_spd_any = re.search(r"(?<!\d)(\d{1,2}(?:[.,]\d)?)\s*mm\s*/\s*s", joined, re.I)
+        out["speed_printed"] = bool(m_spd_any)
+        if m_spd_any:
+            try:
+                out["speed_ocr_mm_s"] = float(m_spd_any.group(1).replace(",", "."))
+            except ValueError:
+                pass
         if re.search(r"\b50\s*mm\s*/\s*s", joined, re.I):
             out["speed_mm_s"] = 50
+            out["speed_ocr_mm_s"] = 50.0
             out["rhythm_speed_mm_s"] = 50.0
         if re.search(r"\b12[.,]5\s*mm\s*/\s*s", joined, re.I):
             out["rhythm_speed_mm_s"] = 12.5
+            out["speed_ocr_mm_s"] = 12.5
         if re.search(r"(?<!\d)5\s*mm\s*/\s*m[vV]", joined):
             out["gain_mm_mv"] = 5
+            out["gain_ocr_mm_mv"] = 5.0
 
         def _to_ms(val_s: str, lo: int, hi: int) -> Optional[int]:
             # Normalize OCR '8.368' -> '0.368' or '.404' -> '0.404'
@@ -1903,7 +2837,10 @@ def fastapi_app():
             m_qt_sec = re.search(r"\b[QO0GC]T\s*[/\\|]\s*[QO0GC]Tc[BF]?[^\d.]{0,35}([08]?\.\d{3})\s*(?:s|秒)?\s*[/|7\s]+\s*([08]?\.\d{3})\s*(?:s|秒)?", txt, re.I)
             if not m_qt_sec:
                 m_qt_sec = re.search(r"\b([08]\.[2-6]\d{2})\s*(?:s|秒)?\s*[/|7]\s*([08]\.[3-7]\d{2})\s*(?:s|秒)?", txt, re.I)
-            m_qt_ms = re.search(r"\b[QO0GC]T\s*[/\\|]\s*[QO0GC]Tc[BF]?[^\d]{0,45}(\d{3})\s*[/|]\s*(\d{3})\b", txt, re.I)
+            # The trailing boundary must not be \b: the printed value is followed by the unit ("390/444ms"),
+            # and '4' to 'm' is not a word boundary, so \b rejected every millisecond-form header on the device
+            # prints (0 of 60). Requiring only "no further digit" reads them.
+            m_qt_ms = re.search(r"\b[QO0GC]T\s*[/\\|]\s*[QO0GC]Tc[BF]?[^\d]{0,45}(\d{3})\s*[/|]\s*(\d{3})(?![0-9])", txt, re.I)
             if not m_qt_ms:
                 m_qt_ms = re.search(r"\b([2-6]\d{2})\s*/\s*([3-7]\d{2})\b", txt)
             if m_qt_sec:
@@ -1929,7 +2866,10 @@ def fastapi_app():
         if m_hr and 25 <= int(m_hr.group(1)) <= 260:
             out["hr_bpm"] = int(m_hr.group(1))
         else:
-            m_bpm = re.search(r"\b(\d{2,3})\s*(?:bpm|bp\b|/[mn]?in)", joined, re.I)
+            # The unit is often misread: the printed '78bpm' comes off the page as '78bom', and the strict
+            # alternation rejected it, so a header that states its rate produced no HR at all. Accept the
+            # OCR confusions in the unit (b/p/8/o then m/n) while still requiring the digits first.
+            m_bpm = re.search(r"\b(\d{2,3})\s*(?:b\s*[p8o0]\s*[mn]|bp\b|/[mn]?in)", joined, re.I)
             if m_bpm and 25 <= int(m_bpm.group(1)) <= 260:
                 out["hr_bpm"] = int(m_bpm.group(1))
             else:
@@ -1971,7 +2911,66 @@ def fastapi_app():
         m_deg3 = re.search(r"P[-/\s]?(?:R|[QO]RS)[-/\s]?T\s*(?:axes?|axis)?.{0,35}?([-−–]?\d{1,3})\s*°\s*([-−–]?\d{1,3})\s*°\s*([-−–]?\d{1,3})\s*°", joined, re.I)
         m_qrst = re.search(r"(?<!P[-/\s])QRS[-/\s]?T\s*(?:axes?|axis)?[^\d−–-]{0,25}([-−–]?\s*\d{1,3})\s*[/,\s]+[-−–]?\s*\d{1,3}", joined, re.I)
         m_prt = re.search(r"P[-/\s]?(?:R|[QO]RS)[-/\s]?T\s*(?:axes?|axis)?[^\d*•−–-]{0,45}(?:\*|•|-{2,}|[-−–]?\s*\d{1,3})\s*[/,\s]+([-−–]?\s*\d{1,3})\b", joined, re.I)
-        if m_deg3:
+        # The printed P/QRS/T axis line. Nothing here read it before, so the axis fell through to the grid
+        # fit and the model; on the photographed prints the line is there and the middle field is the QRS
+        # axis ('P/QRS/T -/-26/107 degrees' -> -26). The label's slashes come off the page as I, 1 or l, and
+        # the unit is glued to the last number, so the word 'degrees' is the anchor and the label is optional.
+        _AXIS_LABEL_RE = re.compile(r"^\s*P\s*[/\\I1l|]?\s*[QO0]RS\s*[/\\I1l|]?\s*T\s*", re.I)
+        _AXIS_VALS_RE = re.compile(r"([-\u2212\u2013\d/.\s]+?)\s*(?:degrees?|degs?|deg\b|\u00b0)", re.I)
+
+        def _axis_field(s: str):
+            s = s.strip().replace("\u2212", "-").replace("\u2013", "-")
+            if s in ("", "-"):
+                return None
+            if not re.fullmatch(r"-?\d{1,3}", s):
+                return "BAD"
+            return int(s)
+
+        def _parse_printed_axis(text: str) -> Tuple[Optional[int], str]:
+            toks = [t for t in re.split(r"\s*\|\s*", text) if t.strip()]
+            for _i, _tok in enumerate(toks):
+                if not re.search(r"degrees?|deg\b|\u00b0", _tok, re.I):
+                    continue
+                blob = _tok
+                _j = _i - 1
+                # The OCR sometimes splits the numbers from the word 'degrees' into two tokens.
+                while not re.search(r"\d", blob) and _j >= 0:
+                    blob = toks[_j] + " " + blob
+                    _j -= 1
+                _lab = _AXIS_LABEL_RE.match(blob)
+                _body = blob[_lab.end():] if _lab else blob
+                for _m in _AXIS_VALS_RE.finditer(_body):
+                    _raw = _m.group(1)
+                    if not re.search(r"\d", _raw):
+                        continue  # the word 'degree' in a diagnosis line is not an axis
+                    fields = [_axis_field(_p) for _p in _raw.split("/")]
+
+                    def _ok(_f) -> bool:
+                        return isinstance(_f, int) and -180 <= _f <= 180
+
+                    # The QRS axis is the middle field of P/QRS/T. With two fields the P value was not
+                    # printed, so QRS is the first; a malformed first field is a broken line, not a missing
+                    # value, and the second field is not a substitute for it.
+                    _v = None
+                    if len(fields) >= 3:
+                        if _ok(fields[1]):
+                            _v = fields[1]
+                        elif fields[1] is None and _ok(fields[2]):
+                            _v = fields[2]
+                    elif len(fields) == 2:
+                        if _ok(fields[0]):
+                            _v = fields[0]
+                    if _v is None:
+                        continue
+                    return _v, f"printed[{_raw.strip()}]"
+            return None, "none"
+
+        _axis_printed, _axis_how = _parse_printed_axis(joined)
+        if _axis_printed is not None:
+            out["axis_deg"] = _axis_printed
+            out["axis_source"] = "printed_header"
+            out["axis_how"] = _axis_how
+        elif m_deg3:
             out["axis_deg"] = _parse_signed_deg(m_deg3.group(2))
         elif m_qrst:
             out["axis_deg"] = _parse_signed_deg(m_qrst.group(1))
@@ -2136,9 +3135,14 @@ def fastapi_app():
                         else:
                             p_vec[j] = (0.50 * p_cnx[j] + 0.35 * p_ef[j]) / 0.85
                 elif logit_ef is not None:
+                    # logit_ef is in CLASSES order and logit_dn is in DN_CLASSES order. Blending them
+                    # positionally summed different classes together; the DenseNet logits are placed on the
+                    # CLASSES axis through DN_IDX first, and a class the DenseNet does not carry keeps the
+                    # EffNet logit alone instead of being summed with a stranger.
                     blended = logit_ef.copy()
-                    n_common = min(len(logit_ef), len(logit_dn))
-                    blended[:n_common] = 0.60 * logit_ef[:n_common] + 0.40 * logit_dn[:n_common]
+                    for _j, _di in enumerate(DN_IDX):
+                        if 0 <= _di < len(logit_dn):
+                            blended[_j] = 0.60 * logit_ef[_j] + 0.40 * logit_dn[_di]
                     if PLATT_A is not None and PLATT_B is not None:
                         p_vec = 1.0 / (1.0 + np.exp(-np.clip(blended * PLATT_A + PLATT_B, -30.0, 30.0)))
                     else:
@@ -2165,36 +3169,47 @@ def fastapi_app():
         target_layer = MODEL.features[-1]
         h1 = target_layer.register_forward_hook(_fwd)
         h2 = target_layer.register_full_backward_hook(_bwd)
+        gradcam_url = ""
+        focus_region = ""
         try:
             logits = MODEL(x)
-            top_cls = int(np.argmax(mean_p[:len(DN_CLASSES)]))
-            MODEL.zero_grad()
-            logits[0, top_cls].backward()
-            w = grads["g"].mean(dim=(2, 3), keepdim=True)
-            cam = torch.relu((w * feats["a"]).sum(dim=1)).squeeze().detach().numpy()
-            cam = cv2.resize(cam / (cam.max() + 1e-8), (IMG_W, IMG_H))
-            heat = cv2.cvtColor(cv2.applyColorMap(np.uint8(255 * cam), cv2.COLORMAP_JET), cv2.COLOR_BGR2RGB)
-            orig_rgb = cv2.cvtColor(cv2.resize(img_bgr, (IMG_W, IMG_H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
-            overlay = (0.64 * orig_rgb + 0.36 * heat).astype(np.uint8)
-            buf = io.BytesIO()
-            Image.fromarray(overlay).save(buf, format="JPEG", quality=82)
-            gradcam_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
-            cy, cx = np.unravel_index(int(np.argmax(cam)), cam.shape)
-            rx, ry = cx / float(IMG_W), cy / float(IMG_H)
-            if ry > 0.74:
-                focus_region = (
-                    "Lower-Right Zone (V6 / Rhythm Strip)"
-                    if rx >= 0.50
-                    else "Lower-Left Zone (Inferior Leads / Rhythm Strip)"
-                )
-            elif rx < 0.28:
-                focus_region = "Left Zone — Limb Leads (I, II, III / aVR–aVF)"
-            elif rx < 0.52:
-                focus_region = "Center-Left Zone — Limb / Augmented Leads"
-            elif rx < 0.76:
-                focus_region = "Center-Right Zone — Precordial Leads (V1–V4)"
+            # mean_p is in CLASSES order and the DenseNet head is in DN_CLASSES order, so the class index has
+            # to go through DN_IDX. Taking argmax over a positional prefix of mean_p and using it on the
+            # DenseNet logits drew the heatmap of a different class than the one named in the response.
+            top_j = int(np.argmax(mean_p))
+            top_cls = int(DN_IDX[top_j]) if 0 <= top_j < len(DN_IDX) else -1
+            if top_cls < 0:
+                # A class the DenseNet head does not carry has no CAM, and no map is drawn rather than the map
+                # of another class.
+                logger.warning("Grad-CAM skipped: top class is not in the DenseNet head")
             else:
-                focus_region = "Right Zone — Precordial Leads (V4–V6)"
+                MODEL.zero_grad()
+                logits[0, top_cls].backward()
+                w = grads["g"].mean(dim=(2, 3), keepdim=True)
+                cam = torch.relu((w * feats["a"]).sum(dim=1)).squeeze().detach().numpy()
+                cam = cv2.resize(cam / (cam.max() + 1e-8), (IMG_W, IMG_H))
+                heat = cv2.cvtColor(cv2.applyColorMap(np.uint8(255 * cam), cv2.COLORMAP_JET), cv2.COLOR_BGR2RGB)
+                orig_rgb = cv2.cvtColor(cv2.resize(img_bgr, (IMG_W, IMG_H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
+                overlay = (0.64 * orig_rgb + 0.36 * heat).astype(np.uint8)
+                buf = io.BytesIO()
+                Image.fromarray(overlay).save(buf, format="JPEG", quality=82)
+                gradcam_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+                cy, cx = np.unravel_index(int(np.argmax(cam)), cam.shape)
+                rx, ry = cx / float(IMG_W), cy / float(IMG_H)
+                if ry > 0.74:
+                    focus_region = (
+                        "Lower-Right Zone (V6 / Rhythm Strip)"
+                        if rx >= 0.50
+                        else "Lower-Left Zone (Inferior Leads / Rhythm Strip)"
+                    )
+                elif rx < 0.28:
+                    focus_region = "Left Zone — Limb Leads (I, II, III / aVR–aVF)"
+                elif rx < 0.52:
+                    focus_region = "Center-Left Zone — Limb / Augmented Leads"
+                elif rx < 0.76:
+                    focus_region = "Center-Right Zone — Precordial Leads (V1–V4)"
+                else:
+                    focus_region = "Right Zone — Precordial Leads (V4–V6)"
         finally:
             h1.remove()
             h2.remove()
@@ -2367,7 +3382,7 @@ def fastapi_app():
             "code": sl_code_map.get(c, c), "prob": round(p, 4), "uncertainty": 0.14,
         } for p, c in passed[:3]]
         return {
-            "ok": True, "engine": "single-lead-deep-v1", "layout_mode": "single_lead",
+            "ok": True, "engine": SL_ENGINE_NAME, "layout_mode": "single_lead",
             "invalid_ecg_image": True, "invalid_reason": "single_lead_strip_not_12_lead",
             "bypass_clinical_cards": True, "educational_only": True, "elapsed_sec": round(time.time() - t0, 2),
             "detected_speed_mm_s": ocr_info["speed_mm_s"], "detected_gain_mm_mv": ocr_info["gain_mm_mv"],
@@ -2402,7 +3417,7 @@ def fastapi_app():
         is_valid_ecg, invalid_reason, layout_mode = validate_ecg_image(img_bgr)
         if not is_valid_ecg:
             return {
-                "ok": True, "engine": "densenet121-v2-gradcam", "layout_mode": layout_mode, "elapsed_sec": round(time.time() - t0, 2),
+                "ok": True, "engine": ENGINE_NAME, "layout_mode": layout_mode, "elapsed_sec": round(time.time() - t0, 2),
                 "detected_speed_mm_s": 25, "detected_gain_mm_mv": 10, "low_confidence": True,
                 "invalid_ecg_image": True, "invalid_reason": invalid_reason,
                 "measurements": {"hr_bpm": None, "pr_ms": None, "qrs_ms": None, "qt_ms": None, "qtc_ms": None, "axis_deg": None},
@@ -2420,6 +3435,27 @@ def fastapi_app():
 
         def _ocr_and_rev():
             o = extract_header_ocr(pil_img, extra_pdf_text=pdf_text)
+            # Paper scale: header OCR first, then the 1 mV x 0.20 s calibration pulse, then the default. The
+            # pulse is measured, so on a print whose header is unreadable the speed and the gain still come off
+            # the paper instead of falling back to 25 and 10.
+            try:
+                _ppm_global = _estimate_local_px_per_mm(img_bgr, full_img_w=img_bgr.shape[1])
+            except Exception:
+                _ppm_global = None
+            try:
+                _geo_boxes = _geometric_lead_boxes(img_bgr)
+            except Exception:
+                _geo_boxes = {}
+            _cal = detect_calibration_pulse(img_bgr, _ppm_global, lead_boxes=_geo_boxes)
+            _scale = resolve_paper_scale(o, _cal)
+            o["speed_mm_s"] = _scale["speed_mm_s"]
+            o["gain_mm_mv"] = _scale["gain_mm_mv"]
+            o["speed_source"] = _scale["speed_source"]
+            o["gain_source"] = _scale["gain_source"]
+            o["speed_assumed_default"] = _scale["speed_assumed_default"]
+            o["gain_assumed_default"] = _scale["gain_assumed_default"]
+            o["calibration_pulse"] = _cal
+            o["px_per_mm_global"] = (round(float(_ppm_global), 3) if _ppm_global else None)
             lr_p = 0.0
             lr_a = False
             st_mm_map: Dict[str, float] = {}
@@ -2483,12 +3519,18 @@ def fastapi_app():
                 except Exception as _ste:
                     logger.warning(f"Per-lead ST regressor skipped: {_ste}")
             ocr_anchors = _find_ocr_lead_anchors(img_bgr)
-            limb_amps = extract_limb_lead_amplitudes(img_bgr, ocr_anchors=ocr_anchors)
+            limb_amps = extract_limb_lead_amplitudes(
+                img_bgr,
+                ocr_anchors=ocr_anchors,
+                speed_mm_s=float(o.get("speed_mm_s") or 25.0),
+            )
             grid_meas = measure_grid_hr_qrs(
                 img_bgr,
                 ocr_anchors=ocr_anchors,
                 speed_12lead=float(o.get("speed_mm_s") or 25.0),
                 speed_rhythm=float(o.get("rhythm_speed_mm_s") or o.get("speed_mm_s") or 25.0),
+                header_hr_bpm=(float(o["hr_bpm"]) if o.get("hr_bpm") is not None else None),
+                header_speed_printed=bool(o.get("speed_printed")),
             )
             return o, lr_p, lr_a, st_mm_map, st_dep_leads, twi_leads, st_conf_map, st_meas, limb_amps, grid_meas, ocr_anchors
 
@@ -2507,6 +3549,11 @@ def fastapi_app():
         # block came back empty, which is why r_mm/s_mm/st_j60_mm never reached a rule. The fitted twelve
         # boxes exist for every lead on the page, including the columns OCR never labelled.
         _lead_boxes = (limb_lead_amplitudes or {}).get("lead_boxes") if isinstance(limb_lead_amplitudes, dict) else None
+        # The frontal axis fitted from the six limb-lead areas is the "grid" candidate for axis_deg: it sits
+        # below the printed header and above the model, which is the shape hr_bpm and qrs_ms already use. The
+        # order itself is unchanged; this only gives the axis a source that comes from the waveform.
+        _frontal_axis = (limb_lead_amplitudes or {}).get("frontal_axis") if isinstance(limb_lead_amplitudes, dict) else None
+        _grid_axis = _frontal_axis.get("axis_deg") if isinstance(_frontal_axis, dict) else None
         waveform_metrics = measure_12lead_waveform(
             img_bgr,
             _lead_boxes or ocr_lead_anchors,
@@ -2517,16 +3564,21 @@ def fastapi_app():
         # and aVR = -(I+II)/2 must not feed Sokolow-Lyon or the tall-R checks, so those fields are dropped
         # with the reason rather than shipped from a trace that disagrees with itself. ST at J+60, the RR
         # series and the ectopy pattern do not depend on the limb identity and stay.
+        # The Einthoven gate is computed from the limb-lead amplitude path, and the amplitudes below come from
+        # the waveform path, measured on its own boxes. One path's gate must not delete the other path's
+        # numbers: the waveform block keeps what it measured and the limb gate is reported beside it. The gate
+        # still owns amplitude_inputs_mm, which is the path it was computed from.
         _amp_gate = (limb_lead_amplitudes or {}).get("einthoven_gate") if isinstance(limb_lead_amplitudes, dict) else None
         if isinstance(waveform_metrics, dict) and waveform_metrics:
-            if not (isinstance(_amp_gate, dict) and _amp_gate.get("reliable")):
-                for _amp_key in ("r_mm", "s_mm", "v1_r_to_s_ratio"):
-                    waveform_metrics.pop(_amp_key, None)
-                waveform_metrics["amplitude_abstain_reason"] = (
-                    (_amp_gate or {}).get("reason") if isinstance(_amp_gate, dict) else None
-                ) or "einthoven_gate_unavailable"
-            else:
-                waveform_metrics["amplitude_abstain_reason"] = None
+            waveform_metrics["limb_amplitude_gate"] = (
+                _amp_gate if isinstance(_amp_gate, dict) else {"reliable": False, "reason": "einthoven_gate_unavailable"}
+            )
+            _wf_has_amp = waveform_metrics.get("r_mm") is not None or waveform_metrics.get("s_mm") is not None
+            waveform_metrics["amplitude_abstain_reason"] = (
+                None
+                if _wf_has_amp
+                else ((_amp_gate or {}).get("reason") if isinstance(_amp_gate, dict) else None) or "waveform_amplitudes_unavailable"
+            )
 
 
         # Per-class frozen threshold filtering (Fold-9 selected, N=1000 pristine verified)
@@ -2542,15 +3594,24 @@ def fastapi_app():
 
         low_conf = (len(passed) == 0) or (passed[0][3] > 0.22)
         has_any_ocr = any(ocr_info.get(k) is not None for k in ("hr_bpm", "pr_ms", "qrs_ms", "qt_ms"))
+        has_grid_meas = isinstance(grid_measurements, dict) and grid_measurements.get("hr_bpm") is not None
+        has_waveform = isinstance(waveform_metrics, dict) and bool(waveform_metrics)
+        # "No model class passed and the printed header was unreadable" is not the same finding as "this is not
+        # an ECG". The grid and the waveform are measured from the paper itself, so when either produced
+        # something the record is answered with its own measurements and an explicit low confidence instead of
+        # being thrown away as an invalid image.
+        low_conf_reason: Optional[str] = None
         if low_conf and len(passed) == 0 and not has_any_ocr:
-            return {
-                "ok": True, "engine": "densenet121-v2-gradcam", "layout_mode": "12_lead",
-                "elapsed_sec": round(time.time() - t0, 2), "detected_speed_mm_s": 25, "detected_gain_mm_mv": 10,
-                "low_confidence": True, "invalid_ecg_image": True, "invalid_reason": "low_confidence_no_ecg_signal",
-                "measurements": {"hr_bpm": None, "pr_ms": None, "qrs_ms": None, "qt_ms": None, "qtc_ms": None, "axis_deg": None},
-                "ai_diagnoses": [], "ai_intervals": None, "gradcam_data_url": None, "gradcam_focus_region": None,
-                "lead_reversal_prob": 0.0, "lead_reversal_alert": False,
-            }
+            if not (has_grid_meas or has_waveform):
+                return {
+                    "ok": True, "engine": ENGINE_NAME, "layout_mode": "12_lead",
+                    "elapsed_sec": round(time.time() - t0, 2), "detected_speed_mm_s": 25, "detected_gain_mm_mv": 10,
+                    "low_confidence": True, "invalid_ecg_image": True, "invalid_reason": "low_confidence_no_ecg_signal",
+                    "measurements": {"hr_bpm": None, "pr_ms": None, "qrs_ms": None, "qt_ms": None, "qtc_ms": None, "axis_deg": None},
+                    "ai_diagnoses": [], "ai_intervals": None, "gradcam_data_url": None, "gradcam_focus_region": None,
+                    "lead_reversal_prob": 0.0, "lead_reversal_alert": False,
+                }
+            low_conf_reason = "model_below_threshold_header_unreadable"
         ai_diagnoses = []
         for norm_p, raw_p, thr, sd, cname in passed[:4]:
             ai_diagnoses.append({
@@ -2594,6 +3655,40 @@ def fastapi_app():
             interval_disagreement_flags.append(f"hr_grid({grid_hr})_vs_model({mod_hr})_gt_10pct")
         if grid_qrs is not None and mod_qrs is not None and abs(grid_qrs - mod_qrs) / max(1.0, float(grid_qrs)) > 0.10:
             interval_disagreement_flags.append(f"qrs_grid({grid_qrs})_vs_model({mod_qrs})_gt_10pct")
+        # Physiological prior for the paper speed, only when nothing measured it: the pulse was clipped and the
+        # header was unreadable. Everything above was measured under 25 mm/s, so a 50 mm/s print doubled every
+        # interval and halved the rate, and the measured numbers are rescaled instead of measured again.
+        _speed_prior = None
+        if ocr_info.get("speed_source") == "assumed_default":
+            _sp = _physio_speed_prior(grid_hr, grid_qrs, ai_intervals)
+            if _sp is not None:
+                _speed_prior = _sp
+                ocr_info["speed_mm_s"] = _sp["speed_mm_s"]
+                ocr_info["speed_source"] = "physio_prior"
+                ocr_info["speed_assumed_default"] = False
+                ocr_info["speed_prior_warning"] = (
+                    f"speed assumed 25 mm/s then rescaled to {_sp['speed_mm_s']} mm/s by the physiological prior "
+                    f"(qt_25={_sp['qt_25']}, qrs_25={_sp['qrs_25']}, hr_25={_sp['hr_25']}, pr_25={_sp['pr_25']})"
+                )
+                if isinstance(grid_measurements, dict):
+                    if grid_measurements.get("hr_bpm") is not None:
+                        grid_measurements["hr_bpm"] = int(round(float(grid_measurements["hr_bpm"]) * _sp["hr_mul"]))
+                    if grid_measurements.get("qrs_ms") is not None:
+                        grid_measurements["qrs_ms"] = int(round(float(grid_measurements["qrs_ms"]) * _sp["interval_mul"]))
+                    grid_measurements["speed_prior_applied"] = _sp["speed_mm_s"]
+                if isinstance(ai_intervals, dict):
+                    for _k in ("hr_bpm",):
+                        if ai_intervals.get(_k) is not None:
+                            ai_intervals[_k] = int(round(float(ai_intervals[_k]) * _sp["hr_mul"]))
+                    for _k in ("pr_ms", "qrs_ms", "qt_ms", "qtc_ms"):
+                        if ai_intervals.get(_k) is not None:
+                            ai_intervals[_k] = int(round(float(ai_intervals[_k]) * _sp["interval_mul"]))
+                    ai_intervals["speed_prior_applied"] = _sp["speed_mm_s"]
+                grid_hr = grid_measurements.get("hr_bpm") if isinstance(grid_measurements, dict) else None
+                grid_qrs = grid_measurements.get("qrs_ms") if isinstance(grid_measurements, dict) else None
+                mod_hr = ai_intervals.get("hr_bpm") if isinstance(ai_intervals, dict) else None
+                mod_qrs = ai_intervals.get("qrs_ms") if isinstance(ai_intervals, dict) else None
+
         eff_hr = ocr_info.get("hr_bpm") or grid_hr or mod_hr
         eff_qtc = ocr_info.get("qtc_ms") if ocr_info.get("qtc_ms") is not None else (ai_intervals.get("qtc_ms") if ai_intervals else None)
         if eff_hr is not None and eff_hr >= 62:
@@ -2613,27 +3708,52 @@ def fastapi_app():
                     "label": ect_labels.get(ect_type, ect_type),
                     "raw_class": ect_type,
                     "code": ect_type,
-                    "prob": 0.72,
-                    "raw_prob": 0.72,
-                    "threshold_used": 0.50,
-                    "uncertainty_std": 0.08,
-                    "uncertainty": 0.20,
+                    # A deterministic finding from the rhythm-strip beat detector. No model produced it, so it
+                    # reports no probability, no threshold and no uncertainty: the constants that used to sit
+                    # here (0.72 / 0.50 / 0.08) were measured by nothing.
+                    "prob": None,
+                    "raw_prob": None,
+                    "threshold_used": None,
+                    "uncertainty_std": None,
+                    "uncertainty": None,
+                    "deterministic": True,
+                    "source": "rhythm_strip_ectopy_detector",
+                    "evidence": {
+                        k: (grid_measurements.get(k) if isinstance(grid_measurements, dict) else None)
+                        for k in ("ectopy_type", "hr_bpm", "qrs_ms", "hr_lead_spread_bpm", "hr_leads_agree")
+                    },
                 })
 
         # Reversal alert strictly from dedicated detector (NEVER from extreme axis, which is a real VT/RVH finding)
-        eff_axis = ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (ai_intervals.get("axis_deg") if ai_intervals else None)
+        eff_axis = ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (_grid_axis if _grid_axis is not None else (ai_intervals.get("axis_deg") if ai_intervals else None))
         eff_rev_thr = REV_V3_THR if MODEL_REV_V3 is not None else 0.50
         lead_rev_alert = bool(lead_rev_prob >= eff_rev_thr)
 
         return {
             "ok": True,
-            "engine": "densenet121-v2-gradcam",
+            "engine": ENGINE_NAME,
             "layout_mode": "12_lead",
             "bypass_clinical_cards": False,
             "elapsed_sec": round(time.time() - t0, 2),
-            "detected_speed_mm_s": ocr_info["speed_mm_s"],
+            # The speed the reported rate was computed on. When the paper prints its own speed that is the
+            # number; when it does not, this reads the speed the strip measurement actually used instead of
+            # reporting the 25 mm/s textbook default over a rate computed at another scale.
+            "detected_speed_mm_s": (
+                ocr_info["speed_mm_s"]
+                if ocr_info.get("speed_printed")
+                else ((grid_measurements or {}).get("hr_speed_mm_s") or ocr_info["speed_mm_s"])
+            ),
             "detected_gain_mm_mv": ocr_info["gain_mm_mv"],
+            # Where each of the two came from, and whether it was measured at all. assumed_default means nothing
+            # on the paper was read, so the number is the textbook 25 / 10 and not this print's own scale.
+            "speed_source": ocr_info.get("speed_source"),
+            "gain_source": ocr_info.get("gain_source"),
+            "speed_assumed_default": bool(ocr_info.get("speed_assumed_default")),
+            "gain_assumed_default": bool(ocr_info.get("gain_assumed_default")),
+            "calibration_pulse": ocr_info.get("calibration_pulse"),
+            "speed_prior_warning": ocr_info.get("speed_prior_warning"),
             "low_confidence": low_conf,
+            "low_confidence_reason": low_conf_reason,
             "measurements": {
                 "hr_bpm": ocr_info["hr_bpm"],
                 "pr_ms": ocr_info["pr_ms"],
@@ -2659,14 +3779,14 @@ def fastapi_app():
                     if (ocr_info.get("qt_ms") is not None and ocr_info.get("hr_bpm") is not None and _hr and _hr > 20)
                     else _m_qtc
                 ),
-                "axis_deg": ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (ai_intervals.get("axis_deg") if ai_intervals else None),
+                "axis_deg": ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (_grid_axis if _grid_axis is not None else (ai_intervals.get("axis_deg") if ai_intervals else None)),
                 "sources": {
                     "hr_bpm": "printed_header" if ocr_info.get("hr_bpm") is not None else ("grid" if grid_hr is not None else ("model_fallback" if mod_hr is not None else None)),
                     "pr_ms": "printed_header" if ocr_info.get("pr_ms") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("pr_ms") is not None) else None),
                     "qrs_ms": "printed_header" if ocr_info.get("qrs_ms") is not None else ("grid" if grid_qrs is not None else ("model_fallback" if mod_qrs is not None else None)),
                     "qt_ms": "printed_header" if ocr_info.get("qt_ms") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("qt_ms") is not None) else None),
                     "qtc_ms": "printed_header" if _o_qtc is not None else ("computed_bazett" if (ocr_info.get("qt_ms") is not None and ocr_info.get("hr_bpm") is not None and _hr and _hr > 20) else ("model_fallback" if _m_qtc is not None else None)),
-                    "axis_deg": "printed_header" if ocr_info.get("axis_deg") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("axis_deg") is not None) else None),
+                    "axis_deg": "printed_header" if ocr_info.get("axis_deg") is not None else ("grid" if _grid_axis is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("axis_deg") is not None) else None)),
                 },
             })(
                 ocr_info.get("hr_bpm") if ocr_info.get("hr_bpm") is not None else (grid_hr if grid_hr is not None else mod_hr),
@@ -2676,6 +3796,7 @@ def fastapi_app():
             ),
             "ai_intervals": ai_intervals,
             "grid_measurements": grid_measurements,
+            "frontal_axis": _frontal_axis,
             "interval_disagreement_flags": interval_disagreement_flags,
             "header_ocr_seen": bool(ocr_info.get("header_ocr_seen", False)),
             "header_ocr_unreadable": bool(ocr_info.get("header_ocr_unreadable", False)),

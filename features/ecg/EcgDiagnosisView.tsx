@@ -53,6 +53,12 @@ interface Props {
   leadReversalProb?: number;
   /** Server-side QTc provenance: "ai_intervals" means the header had no printed QT/HR. */
   qtcSource?: "printed_header" | "ai_intervals" | "manual" | null;
+  /** Per field, what the record itself prints: a value on the paper that could not be read is not the same
+   *  as a value the machine never printed, and the card must not call the first one "not printed". */
+  headerPrintState?: Record<string, "printed_and_read" | "printed_but_unreadable" | "not_printed"> | null;
+  /** The paper scale the analysis ran on. A page read at the wrong gain puts every millivolt on it out by that
+   *  factor, so the card says which gain it used and whether the record actually printed one. */
+  paperScale?: { speed_mm_s?: number | null; gain_mm_mv?: number | null; gain_source?: string | null; gain_assumed_default?: boolean } | null;
 }
 
 /** Short, localized labels for the four engine urgency levels (display only — engine order untouched). */
@@ -111,6 +117,8 @@ export function EcgResultsPanel({
   leadReversalAlert = false,
   leadReversalProb = 0,
   qtcSource = null,
+  headerPrintState = null,
+  paperScale = null,
 }: Props) {
   const [exportingSlide, setExportingSlide] = useState(false);
   // Expandable inline Inv/TTT drawer for each Co-Existing Confirmed Diagnosis inside the main panel
@@ -184,7 +192,21 @@ export function EcgResultsPanel({
 
   // Certainty-Gated Multi-Diagnosis: Primary + all additional CONFIRMED co-existing diagnoses (up to 4 total; zero unverified)
   const activeOnly = result.primaryFindings.filter((f) => !("isDemoted" in f && f.isDemoted));
-  const primary = activeOnly[0] ?? result.primaryFindings[0];
+  // When every finding is withheld there is nothing to headline. Falling back to a withheld finding would
+  // put a diagnosis the card refuses to back with a number at the top of the card, which is the same
+  // contradiction in the other direction.
+  const allDemoted = activeOnly.length === 0 && result.primaryFindings.some((f) => "isDemoted" in f && f.isDemoted);
+  const withheldFindings = result.primaryFindings.filter((f) => "isDemoted" in f && f.isDemoted);
+  const primary =
+    activeOnly[0] ??
+    (allDemoted
+      ? ({
+          code: "NO_CONFIRMED_FINDING",
+          urgency: "NORMAL",
+          name_en: "No confirmed diagnosis - the findings for this record are withheld",
+          name_ar: "لا يوجد تشخيص مؤكد - تشخيصات هذا السجل محبوسة",
+        } as unknown as (typeof result.primaryFindings)[number])
+      : result.primaryFindings[0]);
   const isInsufficient = primary?.code === "INSUFFICIENT_DATA";
   // FIX 5: Render ALL confirmed co-existing findings (no .slice(1, 4) truncation)
   const coExisting = isInsufficient
@@ -287,6 +309,7 @@ export function EcgResultsPanel({
   const formatDxTitle = (code: string, nameEn: string) => FULL_MED_TITLES[code] || nameEn;
 
   const sourceLabel = (src: string) => {
+    if (src === "printed_interpretation") return isAr ? "قراءة الجهاز (مطبوع على الورق)" : "Device Reading (printed on the record)";
     if (src === "context_override") return isAr ? "سياق المريض والفايتلز" : "Vitals & Context";
     if (src === "ai_model") return isAr ? "النموذج المُدرَّب" : "Fine-Tuned Model";
     if (src === "case_kb") return isAr ? "حالة مرجعية" : "Reference Case";
@@ -345,10 +368,10 @@ export function EcgResultsPanel({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                   <span
-                    className={`inline-flex items-baseline gap-1 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded border whitespace-nowrap ${urgencyBadgeCls(result.finalUrgency, isLight)}`}
+                    className={`inline-flex items-baseline gap-1 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded border whitespace-nowrap ${urgencyBadgeCls(allDemoted ? "ABNORMAL" : result.finalUrgency, isLight)}`}
                   >
-                    <span className="font-mono">{result.finalUrgency}</span>
-                    <span className="font-bold normal-case tracking-normal">· {urgencyShortLabel(result.finalUrgency, isAr)}</span>
+                    <span className="font-mono">{allDemoted ? (isAr ? "محبوس" : "WITHHELD") : result.finalUrgency}</span>
+                    <span className="font-bold normal-case tracking-normal">· {allDemoted ? (isAr ? "لا تشخيص مؤكد" : "no confirmed finding") : urgencyShortLabel(result.finalUrgency, isAr)}</span>
                   </span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white/15 whitespace-nowrap">
                     {sourceLabel(primary.source)}
@@ -370,6 +393,7 @@ export function EcgResultsPanel({
                   </div>
                 )}
                 {/* Explicit severity ranking so the level is readable, not just a raw code */}
+                {!allDemoted && (
                 <div
                   className="flex flex-wrap items-center gap-1 mt-1.5"
                   role="list"
@@ -395,6 +419,7 @@ export function EcgResultsPanel({
                     );
                   })}
                 </div>
+                )}
               </div>
             </div>
 
@@ -700,6 +725,13 @@ export function EcgResultsPanel({
             )}
           </div>
         )}
+        {allDemoted && (
+          <p className={`text-[11px] px-2 py-1.5 rounded-lg border ${isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-400/30 text-amber-200"}`}>
+            {isAr
+              ? `ℹ️ محبوس: ${withheldFindings.map((f) => f.code).join(", ")} — ${String((withheldFindings[0] as { demotionReason?: string }).demotionReason ?? "")}`
+              : `ℹ️ Withheld: ${withheldFindings.map((f) => f.code).join(", ")} - ${String((withheldFindings[0] as { demotionReason?: string }).demotionReason ?? "")}`}
+          </p>
+        )}
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
           {[
             {
@@ -720,7 +752,13 @@ export function EcgResultsPanel({
             })(),
             { key: "axis_deg" as const, label: "Axis", val: m.axis_deg != null ? `${m.axis_deg}°` : "—" },
           ].map((item) => {
-            const sourceTag = measurementSourceTag(displaySources[item.key], isAr);
+            const st = headerPrintState?.[item.key];
+            const sourceTag =
+              st === "printed_but_unreadable" && item.val === "—"
+                ? isAr
+                  ? "مطبوع ولم يُقرأ"
+                  : "Printed, not read"
+                : measurementSourceTag(displaySources[item.key], isAr);
             return (
               <div key={item.label} className={`rounded-xl border px-2 py-1.5 ${subCardCls}`}>
                 <div className="text-[10px] font-mono text-slate-400">{item.label}</div>
@@ -740,8 +778,16 @@ export function EcgResultsPanel({
         {qtcSource === "ai_intervals" && measurementSource !== "manual" && (
           <p className="text-[11px] px-2 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-400/30 text-cyan-200 font-semibold">
             {isAr
-              ? "ℹ️ قيمة QTc مقدّرة من الموديل المُدرَّب — الهيدر المطبوع مفيهوش QT"
-              : "ℹ️ QTc from the Fine-Tuned Model estimate — header QT not printed"}
+              ? headerPrintState?.qt_ms === "printed_but_unreadable"
+                ? "ℹ️ قيمة QT مطبوعة على هذا السجل ولم يتم قراءتها — الـQTc المعروض تقدير من الموديل، راجع الـQTc المطبوع بعينك"
+                : headerPrintState?.qt_ms === "not_printed"
+                  ? "ℹ️ قيمة QTc مقدّرة من الموديل المُدرَّب — هذا السجل لا يطبع QT"
+                  : "ℹ️ قيمة QTc محسوبة من QT المطبوع"
+              : headerPrintState?.qt_ms === "printed_but_unreadable"
+                ? "ℹ️ QT is printed on this record but could not be read — the QTc shown is a model estimate, check the printed QTc by eye"
+                : headerPrintState?.qt_ms === "not_printed"
+                  ? "ℹ️ QTc from the Fine-Tuned Model estimate — this record does not print a QT"
+                  : "ℹ️ QTc computed from the printed QT"}
           </p>
         )}
         {result.standaloneWarnings?.filter((w) => w.code === "AI_QTC_ALERT_SUPPRESSED").map((w) => (
@@ -749,6 +795,13 @@ export function EcgResultsPanel({
             ℹ️ {isAr ? w.text_ar : w.text_en}
           </p>
         ))}
+        {paperScale && typeof paperScale.gain_mm_mv === "number" && (
+          <p className={`text-[11px] px-2 py-1.5 rounded-lg border ${paperScale.gain_source !== "printed_header" ? (isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-400/30 text-amber-200") : (isLight ? "bg-slate-50 border-slate-300 text-slate-700" : "bg-white/5 border-white/10 text-slate-300")}`}>
+            {isAr
+              ? `ℹ️ الكسب: ${paperScale.gain_mm_mv} mm/mV — ${paperScale.gain_source === "printed_header" ? "مطبوع على الورق" : paperScale.gain_source === "assumed_default" ? "افتراضي: الورق مش مطبوع عليه كسب، فكل الـmV على الصفحة مبنية على الافتراضي" : "من خدمة التحليل، وهي مش بتقول إذا كانت قرأته من الورق ولا افترضته"}`
+              : `ℹ️ Gain: ${paperScale.gain_mm_mv} mm/mV — ${paperScale.gain_source === "printed_header" ? "printed on the record" : paperScale.gain_source === "assumed_default" ? "assumed default: the record does not print one, so every millivolt on this page rests on that default" : "from the analysis service, which does not say whether it read this off the paper or assumed it"}`}
+          </p>
+        )}
         {["pr_ms", "qrs_ms", "qt_ms"].some((k) => displaySources[k as MeasurementValueKey] === "device_ocr") && (
           <p className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
             {isAr

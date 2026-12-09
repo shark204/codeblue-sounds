@@ -39,7 +39,7 @@ export interface AnalyzeOptions {
   stripDurationSec?: number;
   pxPerMm?: number;
   paperSpeedMmS?: 25 | 50;
-  gainMmMv?: 10 | 5;
+  gainMmMv?: 5 | 10 | 20;
 }
 
 export interface ExtractedMorphology {
@@ -573,7 +573,8 @@ function measureSegmentMorphology(sig: number[], peaks: number[], fs: number, ga
 
 export async function analyzeEcgImageLocally(dataUrl: string, opts: AnalyzeOptions = {}): Promise<LocalECGAnalysisResult> {
   const paperSpeed = opts.paperSpeedMmS ?? 25;
-  const gainScale = (opts.gainMmMv ?? 10) === 5 ? 2 : 1;
+  // Millimetres to millivolts: 1 mm is 0.2 mV at 5 mm/mV, 0.1 mV at 10, and 0.05 mV at 20.
+  const gainScale = (opts.gainMmMv ?? 10) === 5 ? 2 : (opts.gainMmMv ?? 10) === 20 ? 0.5 : 1;
 
   const img = await loadImage(dataUrl);
   const scale = Math.min(1, MAX_WIDTH / img.naturalWidth);

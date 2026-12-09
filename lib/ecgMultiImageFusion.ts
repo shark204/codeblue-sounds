@@ -24,6 +24,10 @@ export interface PerImageMeasurements {
   qt_ms: number | null;
   axis_deg: number | null;
   source: "device_ocr" | "ai_regressor" | "auto_waveform" | null;
+  /** True when the rate the QTc was computed on is not the rate on screen, so the QTc is not shown. */
+  qtc_hr_mismatch?: boolean | null;
+  /** The rate the QTc was actually computed on, when it differs from hr_bpm. */
+  qtc_hr_bpm?: number | null;
 }
 
 export interface PerImageAnalysis {
@@ -35,7 +39,7 @@ export interface PerImageAnalysis {
   lead_reversal_alert: boolean;
   lead_reversal_prob?: number;
   detected_speed_mm_s: 25 | 50;
-  detected_gain_mm_mv: 10 | 5;
+  detected_gain_mm_mv: 5 | 10 | 20;
 }
 
 export interface FusedMultiImageResult {
@@ -44,7 +48,7 @@ export interface FusedMultiImageResult {
   lead_reversal_alert: boolean;
   lead_reversal_prob?: number;
   detected_speed_mm_s: 25 | 50;
-  detected_gain_mm_mv: 10 | 5;
+  detected_gain_mm_mv: 5 | 10 | 20;
   imageCount: number;
 }
 
@@ -135,7 +139,7 @@ export function fuseMultiImageAnalyses(items: PerImageAnalysis[]): FusedMultiIma
     lead_reversal_alert: items.some((i) => i.lead_reversal_alert),
     lead_reversal_prob: Math.max(0, ...items.map((i) => i.lead_reversal_prob ?? 0)),
     detected_speed_mm_s: items.some((i) => i.detected_speed_mm_s === 50) ? 50 : 25,
-    detected_gain_mm_mv: items.some((i) => i.detected_gain_mm_mv === 5) ? 5 : 10,
+    detected_gain_mm_mv: items.some((i) => i.detected_gain_mm_mv === 5) ? 5 : items.every((i) => i.detected_gain_mm_mv === 20) ? 20 : 10,
     imageCount: items.length,
   };
 }
