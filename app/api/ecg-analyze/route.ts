@@ -8,10 +8,13 @@ import { stLeadLists } from "@/lib/ecgWaveformMetrics";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+// The Modal address this used to fall back to is gone: its workspace is disabled and every request
+// returns 404, so an environment that forgot the variable went dark instead of degrading. The default is
+// now the Cloud Run service that answers /health 200.
 const DENSENET_BACKEND_URL = (
   process.env.ECG_BACKEND_URL ||
   process.env.NEXT_PUBLIC_ECG_BACKEND_URL ||
-  "https://mohama2468d--codeblue-ecg-ai-fastapi-app.modal.run"
+  "https://codeblue-ecg-ai-540517602195.us-central1.run.app"
 ).replace(/\/+$/, "");
 
 const MAX_FILE_BYTES = Math.floor(4.2 * 1024 * 1024); // 4.2 MB (Vercel 4.5 MB ceiling)
