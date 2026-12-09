@@ -2798,7 +2798,10 @@ def fastapi_app():
             m_qt_sec = re.search(r"\b[QO0GC]T\s*[/\\|]\s*[QO0GC]Tc[BF]?[^\d.]{0,35}([08]?\.\d{3})\s*(?:s|秒)?\s*[/|7\s]+\s*([08]?\.\d{3})\s*(?:s|秒)?", txt, re.I)
             if not m_qt_sec:
                 m_qt_sec = re.search(r"\b([08]\.[2-6]\d{2})\s*(?:s|秒)?\s*[/|7]\s*([08]\.[3-7]\d{2})\s*(?:s|秒)?", txt, re.I)
-            m_qt_ms = re.search(r"\b[QO0GC]T\s*[/\\|]\s*[QO0GC]Tc[BF]?[^\d]{0,45}(\d{3})\s*[/|]\s*(\d{3})\b", txt, re.I)
+            # The trailing boundary must not be \b: the printed value is followed by the unit ("390/444ms"),
+            # and '4' to 'm' is not a word boundary, so \b rejected every millisecond-form header on the device
+            # prints (0 of 60). Requiring only "no further digit" reads them.
+            m_qt_ms = re.search(r"\b[QO0GC]T\s*[/\\|]\s*[QO0GC]Tc[BF]?[^\d]{0,45}(\d{3})\s*[/|]\s*(\d{3})(?![0-9])", txt, re.I)
             if not m_qt_ms:
                 m_qt_ms = re.search(r"\b([2-6]\d{2})\s*/\s*([3-7]\d{2})\b", txt)
             if m_qt_sec:
