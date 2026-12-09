@@ -262,6 +262,15 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       "head AUC 0.723 with a median positive score of 0.0115 - it does not separate STEMI from non-STEMI, so its probability is not a measurement of this record",
   };
   const v2SignalCodes = new Set<string>();
+  const v2FiredSignals: {
+    head: string;
+    code: string;
+    label: string;
+    prob: number;
+    evaluated: boolean;
+    reason: string | null;
+    source: string;
+  }[] = [];
   const v2Heads: {
     head: string;
     code: string;
@@ -320,22 +329,19 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       if (!firedSet.has(head)) continue;
       if (head === "y_BIGU" && (p2.y_PVC ?? 0) < 0.30) continue; // حارس BIGU
       if (head === "y_LPFB" && firedSet.has("y_RVH")) continue;  // حارس LPFB
-      const prob = headProb;
-      const existing = aiList.find((d) => d.code === info.code);
-      if (existing) {
-        if (prob > existing.prob) existing.prob = prob;
-      } else {
-        aiList.push({
-          label: info.label,
-          code: info.code,
-          prob,
-          uncertainty: 0.08,
-          source: "v2_onnx_head",
-          signal_only: true,
-          requires_confirmation: true,
-        });
-      }
-      v2SignalCodes.add(info.code);
+      // A head is a model signal, never a diagnosis. It is reported with its probability in its own block
+      // and is not pushed into the finding list: on 20 SSMCH records y_OLD_MI_WIDE fired at 0.98-0.999 on
+      // five of seven normal hearts, so a fired head is not evidence for the finding it names, and it must
+      // not set the urgency either.
+      v2FiredSignals.push({
+        head,
+        code: info.code,
+        label: info.label,
+        prob: headProb,
+        evaluated: unreliableReason === null,
+        reason: unreliableReason,
+        source: "v2_onnx_head",
+      });
     }
   }
 
@@ -471,21 +477,25 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         .map((f) => String(f.code))
     );
     const hrOver100 = hrBpmDisplay != null && hrBpmDisplay > 100;
-    // Mechanical, not a hand-picked list: any head the backend fired is a reason to withhold a normal
-    // conclusion. The head set is the backend's own, so the threshold is the one the rest of the project
-    // already uses, and no head is left out by a judgement call made here.
-    const nsrBlockedByHead = v2FiredHeads.size > 0;
-    const nsrBlockedByFinding = nsrBlockedByHead || [...firedCodes].some((c) => ISCHEMIA_OR_BLOCK_CODES.has(c));
-    const nsrBlocked = hrOver100 || nsrBlockedByFinding;
+    // Three reasons withhold a normal conclusion, and no others: the interpretation printed on the record
+    // itself, a rate above 100, or an abnormal diagnosis from the primary model. A model head is not one of
+    // them - it fired on five of seven normal SSMCH records, so it cannot be what makes a normal record
+    // stop being normal.
+    const printedRaw = String((modalData.ocr_raw_preview as string | undefined) ?? "");
+    const PRINTED_NORMAL_RE = /\b(normal\s+(ecg|sinus|resting)|no\s+abnormalit)/i;
+    const PRINTED_ABNORMAL_RE = /\b(abnormal|ischemi\w*|infarct\w*|stemi|nstemi|block|fibrillation|flutter|tachycardi\w*|bradycardi\w*|junctional|hypertroph\w*|prolong\w*|t\s*wave|old\s+mi|paced?)\b/i;
+    const printedAbnormal = printedRaw.trim().length > 0 && PRINTED_ABNORMAL_RE.test(printedRaw) && !PRINTED_NORMAL_RE.test(printedRaw);
+    const primaryModelAbnormalCodes = aiList
+      .filter((d) => d.code && !NSR_CODES.has(String(d.code)) && String(d.code) !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS")
+      .map((d) => String(d.code));
+    const nsrBlocked = hrOver100 || printedAbnormal || primaryModelAbnormalCodes.length > 0;
     const nsrSuppressionReason = !nsrBlocked
       ? null
       : [
+          printedAbnormal ? "the interpretation printed on the record reads abnormal" : null,
           hrOver100 ? `HR ${Math.round(hrBpmDisplay as number)} bpm is above 100` : null,
-          nsrBlockedByHead
-            ? `a model head fired (${[...v2FiredHeads].join(", ")})`
-            : null,
-          [...firedCodes].some((c) => ISCHEMIA_OR_BLOCK_CODES.has(c))
-            ? `an ischemia, infarct or conduction finding fired (${[...firedCodes].filter((c) => ISCHEMIA_OR_BLOCK_CODES.has(c)).join(", ")})`
+          primaryModelAbnormalCodes.length > 0
+            ? `the primary model returned an abnormal diagnosis (${primaryModelAbnormalCodes.join(", ")})`
             : null,
         ]
           .filter(Boolean)
@@ -585,6 +595,10 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         requires_confirmation: true,
       })),
       v2_heads: v2Heads,
+      // Fired heads, reported as model signals with their probability. Not diagnoses, no urgency, and not
+      // part of the findings list.
+      v2_fired_signals: v2FiredSignals,
+      printed_interpretation: { present: printedRaw.trim().length > 0, abnormal: printedAbnormal },
       header_print_state: headerPrintState,
       nsr_suppression: nsrBlocked ? { blocked: true, reason: nsrSuppressionReason } : null,
       standaloneWarnings: res.standaloneWarnings ?? [],

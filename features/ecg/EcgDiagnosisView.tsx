@@ -188,7 +188,21 @@ export function EcgResultsPanel({
 
   // Certainty-Gated Multi-Diagnosis: Primary + all additional CONFIRMED co-existing diagnoses (up to 4 total; zero unverified)
   const activeOnly = result.primaryFindings.filter((f) => !("isDemoted" in f && f.isDemoted));
-  const primary = activeOnly[0] ?? result.primaryFindings[0];
+  // When every finding is withheld there is nothing to headline. Falling back to a withheld finding would
+  // put a diagnosis the card refuses to back with a number at the top of the card, which is the same
+  // contradiction in the other direction.
+  const allDemoted = activeOnly.length === 0 && result.primaryFindings.some((f) => "isDemoted" in f && f.isDemoted);
+  const withheldFindings = result.primaryFindings.filter((f) => "isDemoted" in f && f.isDemoted);
+  const primary =
+    activeOnly[0] ??
+    (allDemoted
+      ? ({
+          code: "NO_CONFIRMED_FINDING",
+          urgency: "NORMAL",
+          name_en: "No confirmed diagnosis - the findings for this record are withheld",
+          name_ar: "لا يوجد تشخيص مؤكد - تشخيصات هذا السجل محبوسة",
+        } as unknown as (typeof result.primaryFindings)[number])
+      : result.primaryFindings[0]);
   const isInsufficient = primary?.code === "INSUFFICIENT_DATA";
   // FIX 5: Render ALL confirmed co-existing findings (no .slice(1, 4) truncation)
   const coExisting = isInsufficient
@@ -703,6 +717,13 @@ export function EcgResultsPanel({
               </span>
             )}
           </div>
+        )}
+        {allDemoted && (
+          <p className={`text-[11px] px-2 py-1.5 rounded-lg border ${isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-400/30 text-amber-200"}`}>
+            {isAr
+              ? `ℹ️ محبوس: ${withheldFindings.map((f) => f.code).join(", ")} — ${String((withheldFindings[0] as { demotionReason?: string }).demotionReason ?? "")}`
+              : `ℹ️ Withheld: ${withheldFindings.map((f) => f.code).join(", ")} - ${String((withheldFindings[0] as { demotionReason?: string }).demotionReason ?? "")}`}
+          </p>
         )}
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
           {[
