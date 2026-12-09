@@ -1856,6 +1856,8 @@ def fastapi_app():
     def _cal_pulse_rows(
         lead_boxes: Dict[str, Tuple[int, int, int, int]],
         paper: Optional[Tuple[int, int, int, int]] = None,
+        img_h: Optional[int] = None,
+        img_w: Optional[int] = None,
     ) -> List[Tuple[int, int, int, int, int]]:
         """One box per printed row, spanning the paper's full width, for the calibration-pulse scan.
 
@@ -1879,6 +1881,11 @@ def fastapi_app():
             return []
         if paper is not None:
             px0, py0, px1, py1 = paper
+        elif img_h and img_w:
+            # No paper bbox means the sheet fills the frame, so the frame is the paper. Without this the row
+            # started at the first lead box and the 15 mm window skipped the strip's own left edge, which is
+            # exactly where the pulse is printed.
+            px0, py0, px1, py1 = 0, 0, int(img_w), int(img_h)
         else:
             px0 = py0 = 0
             px1 = py1 = -1
@@ -1898,6 +1905,15 @@ def fastapi_app():
             x1 = int(px0) if paper is not None else int(r[1])
             x2 = int(px1) if paper is not None else int(r[2])
             out.append((x1, y1, x2, y2, int(round(r[0]))))
+        # The rhythm strip below the last lead row is a printed row too, and on a 12-lead print that carries a
+        # pulse it is printed at the start of that strip. It is a whole strip rather than half a pitch, so it is
+        # added only when the page leaves room for one; on a 6x2 print the last row already reaches the page
+        # bottom and nothing is added.
+        if (paper is not None or (img_h and img_w)) and out:
+            _py1 = int(paper[1] + paper[3]) if paper is not None else int(img_h)
+            _below = int(_py1 - out[-1][3])
+            if _below >= max(12, int(round(float(pitch)))):
+                out.append((int(px0), int(out[-1][3]), int(px1), _py1, int(round((out[-1][3] + _py1) / 2.0))))
         return out
 
     def detect_calibration_pulse(
@@ -1954,7 +1970,7 @@ def fastapi_app():
             ng = np.clip(luma + pink * 0.95, 0.0, 255.0)
             bg = cv2.GaussianBlur(ng, (31, 31), 0)
             ink = np.clip(bg - ng, 0.0, 255.0)
-            rows = _cal_pulse_rows(lead_boxes or {}, paper=_paper_bbox)
+            rows = _cal_pulse_rows(lead_boxes or {}, paper=_paper_bbox, img_h=H, img_w=W)
             if not rows:
                 y0 = int(H * 0.14)
                 band = max(30, int((H - y0) / 3.0))
@@ -1987,7 +2003,12 @@ def fastapi_app():
                 # The baseline is the trace's own level, which the row's lead boxes are centred on. It is refined
                 # from the columns that sit near that centre, so a pulse occupying two thirds of the window
                 # cannot drag the baseline up to its own plateau (which is what a plain median does).
-                guess = float(yc) - float(y1)
+                # The baseline is the row the trace spends its time on: the row carrying the most ink in this
+                # window. The box centre is only the fallback, because a strip's trace need not sit in the
+                # middle of the band it was assigned, and on a rhythm strip it does not: anchoring on the
+                # centre put the baseline on the calibration plateau itself, which then read as zero height.
+                _row_ink = np.sum(mask, axis=1)
+                guess = float(int(np.argmax(_row_ink))) if _row_ink.size else float(yc) - float(y1)
                 _finite = np.isfinite(sig)
                 near = (np.abs(sig - guess) <= max(2.0 * ppm, 0.08 * float(y2 - y1))) & _finite
                 if bool(np.any(near)):
