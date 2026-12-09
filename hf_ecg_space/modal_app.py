@@ -591,13 +591,16 @@ def fastapi_app():
     ) -> Optional[float]:
         """Estimate local mm-per-pixel inside a lead ROI from the printed grid.
 
-        The 5 mm box period P is searched directly over 15..min(160, len(acf)//2) and scored as
-        acf[P] + 0.5*acf[2P] + 0.25*acf[round(P/5)], so the 1 mm line is a bonus and never a constraint.
-        The period is measured on both projections and averaged: the trace itself is horizontally periodic
-        (R peaks) and the vertical projection is not, so the false horizontal peak that used to win is
-        suppressed. px_per_mm = P/5. `full_img_w` is kept for the call sites and no longer used: this
-        estimate never assumes a page width. `diag`, when given, receives the per-axis periods; no call
-        site passes it.
+        P is the 5 mm box period: the largest raw autocorrelation peak in 10..min(160, W/20), where W is the
+        length of the axis being scored. A sub-harmonic at P/2, P/3 or P/4 replaces it when it carries at
+        least 85% of that peak, and a period shorter than 25 px is promoted to 5*P when five of it is a strong
+        period, because that winner is the 1 mm line rather than the 5 mm box. There is no 2P term: it
+        rewarded any multiple of the true box, which is how a 3x period used to win.
+
+        The two projections are scored separately and the axis with the higher peak-to-median ratio is used:
+        the trace makes horizontal false peaks that the vertical projection does not carry. px_per_mm = P/5
+        after a parabolic refinement on (P-1, P, P+1). `full_img_w` is kept for the call sites and no longer
+        used. `diag`, when given, receives the per-axis periods; no call site passes it.
         """
         try:
             if patch_bgr is None or patch_bgr.size == 0 or patch_bgr.shape[1] < 80 or patch_bgr.shape[0] < 30:
@@ -625,51 +628,55 @@ def fastapi_app():
                     return None
                 return a / a[0]
 
+            def _period(a: np.ndarray) -> Optional[Tuple[int, float]]:
+                """(P, peak/median ratio) for one axis, or None when the axis carries no usable period."""
+                lo = 10
+                hi = min(160, len(a) // 20)
+                if hi <= lo:
+                    return None
+                window = np.asarray(a[lo:hi + 1], dtype=np.float64)
+                if window.size < 3:
+                    return None
+                peak = float(np.max(window))
+                med = float(np.median(np.abs(window)))
+                ratio = (peak / med) if med > 1e-6 else float("inf")
+                p_best = lo + int(np.argmax(window))
+                # The same periodicity also peaks at 1/2, 1/3 and 1/4 of the lag. When one of those carries
+                # at least 85% of the peak it is the box and the long lag is its multiple. Only these three
+                # divisors are tried; no arbitrary lag is scanned.
+                subs = []
+                for d in (2, 3, 4):
+                    p_sub = int(round(p_best / float(d)))
+                    if lo <= p_sub < len(a) and float(a[p_sub]) >= 0.85 * peak:
+                        subs.append(p_sub)
+                if subs:
+                    p_best = min(subs)
+                # A winner shorter than 25 px is the 1 mm line when five of it is a strong period. The
+                # promotion cannot leave the allowed range, so the W/20 cap holds for the period that is
+                # actually used, not only for the search window.
+                if (
+                    p_best < 25
+                    and 5 * p_best <= hi
+                    and 5 * p_best < len(a)
+                    and float(a[5 * p_best]) >= 0.85 * float(a[p_best])
+                ):
+                    p_best = 5 * p_best
+                return p_best, ratio
+
             acf_x = _acf(np.mean(grid_2d, axis=0))
             acf_y = _acf(np.mean(grid_2d, axis=1))
-            if acf_x is None and acf_y is None:
+            cands: List[Tuple[str, np.ndarray, int, float]] = []
+            if acf_x is not None:
+                px_ = _period(acf_x)
+                if px_ is not None:
+                    cands.append(("x", acf_x, px_[0], px_[1]))
+            if acf_y is not None:
+                py_ = _period(acf_y)
+                if py_ is not None:
+                    cands.append(("y", acf_y, py_[0], py_[1]))
+            if not cands:
                 return None
-            axes = [a for a in (acf_x, acf_y) if a is not None]
-            n_total = max(len(a) for a in axes)
-            # At every lag the score averages the axes that carry data there, so a short axis neither
-            # truncates the search nor dilutes a long one. Where both axes have data this is 0.5*(x+y).
-            acf_total = np.zeros(n_total, dtype=np.float64)
-            for i in range(n_total):
-                vals = [float(a[i]) for a in axes if i < len(a)]
-                acf_total[i] = sum(vals) / float(len(vals))
-
-            def _score(a: np.ndarray, p: int) -> float:
-                s = float(a[p])
-                if 2 * p < len(a):
-                    s += 0.5 * float(a[2 * p])
-                q = int(round(p / 5.0))
-                if q >= 3 and q < len(a):
-                    s += 0.25 * max(0.0, float(a[q]))
-                return s
-
-            def _best(a: np.ndarray) -> Optional[int]:
-                hi = min(160, len(a) // 2)
-                if hi <= 15:
-                    return None
-                best_p = None
-                best_s = -1.0
-                for p in range(15, hi):
-                    s = _score(a, p)
-                    if s > best_s:
-                        best_s, best_p = s, p
-                if best_p is None:
-                    return None
-                # If the winner is shorter than 35 px and five of it is a strong period, the winner is the
-                # 1 mm line and the 5 mm box is five of it.
-                if best_p < 35 and 5 * best_p < len(a) and float(a[5 * best_p]) >= 0.85 * float(a[best_p]):
-                    best_p = 5 * best_p
-                return best_p
-
-            p_total = _best(acf_total)
-            if p_total is None:
-                return None
-            p_x = _best(acf_x) if acf_x is not None else None
-            p_y = _best(acf_y) if acf_y is not None else None
+            axis_used, acf_used, p_final, _ratio = max(cands, key=lambda c: c[3])
 
             def _subpixel(a: np.ndarray, p: int) -> float:
                 if 1 <= p < len(a) - 1:
@@ -678,17 +685,16 @@ def fastapi_app():
                         return float(p) + 0.5 * (float(a[p - 1]) - float(a[p + 1])) / denom
                 return float(p)
 
-            period = _subpixel(acf_total, p_total)
+            period = _subpixel(acf_used, p_final)
             if diag is not None:
+                by_axis = {c[0]: c for c in cands}
                 diag.update({
-                    "axes_used": len(axes),
+                    "axis_used": axis_used,
                     "period_px": round(float(period), 3),
-                    "period_x_px": p_x,
-                    "period_y_px": p_y,
-                    "axis_disagreement": (
-                        round(abs(float(p_x) - float(p_y)) / max(1.0, float(max(p_x, p_y))), 4)
-                        if (p_x is not None and p_y is not None) else None
-                    ),
+                    "period_x_px": by_axis["x"][2] if "x" in by_axis else None,
+                    "period_y_px": by_axis["y"][2] if "y" in by_axis else None,
+                    "ratio_x": round(float(by_axis["x"][3]), 3) if "x" in by_axis else None,
+                    "ratio_y": round(float(by_axis["y"][3]), 3) if "y" in by_axis else None,
                 })
             if not np.isfinite(period) or period <= 0:
                 return None
