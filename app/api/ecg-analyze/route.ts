@@ -271,8 +271,12 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     signal_only: boolean;
   }[] = [];
 
+  // Every head the backend fired, kept at this scope so the Normal Sinus Rhythm guard can read it
+  // without its own list of codes.
+  const v2FiredHeads = new Set<string>();
   if (v2?.probs_v2) {
     const firedSet = new Set(Array.isArray(v2.fired_v2) ? v2.fired_v2 : []);
+    for (const h of firedSet) v2FiredHeads.add(String(h));
     const p2 = v2.probs_v2;
     const V2_HEAD_MAP: Record<string, { code: string; label: string }> = {
       y_LVH: { code: "LVH", label: "Left Ventricular Hypertrophy (LVH)" },
@@ -464,13 +468,20 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         .map((f) => String(f.code))
     );
     const hrOver100 = hrBpmDisplay != null && hrBpmDisplay > 100;
-    const nsrBlockedByFinding = [...firedCodes].some((c) => ISCHEMIA_OR_BLOCK_CODES.has(c));
+    // Mechanical, not a hand-picked list: any head the backend fired is a reason to withhold a normal
+    // conclusion. The head set is the backend's own, so the threshold is the one the rest of the project
+    // already uses, and no head is left out by a judgement call made here.
+    const nsrBlockedByHead = v2FiredHeads.size > 0;
+    const nsrBlockedByFinding = nsrBlockedByHead || [...firedCodes].some((c) => ISCHEMIA_OR_BLOCK_CODES.has(c));
     const nsrBlocked = hrOver100 || nsrBlockedByFinding;
     const nsrSuppressionReason = !nsrBlocked
       ? null
       : [
           hrOver100 ? `HR ${Math.round(hrBpmDisplay as number)} bpm is above 100` : null,
-          nsrBlockedByFinding
+          nsrBlockedByHead
+            ? `a model head fired (${[...v2FiredHeads].join(", ")})`
+            : null,
+          [...firedCodes].some((c) => ISCHEMIA_OR_BLOCK_CODES.has(c))
             ? `an ischemia, infarct or conduction finding fired (${[...firedCodes].filter((c) => ISCHEMIA_OR_BLOCK_CODES.has(c)).join(", ")})`
             : null,
         ]
