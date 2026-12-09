@@ -490,6 +490,31 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         ]
           .filter(Boolean)
           .join("; ");
+    // What the record actually prints, per field, read off the raw header text: a value that is on the
+    // paper and was not extracted is a different fact from a value the machine never printed, and the card
+    // must not call the first one "not printed".
+    const rawHdr = String((modalData.ocr_raw_preview as string | undefined) ?? "");
+    const printedInRaw: Record<string, RegExp> = {
+      hr_bpm: /(\d{2,3})\s*(?:b\s*[p8o0]\s*[mn]|bp\b)/i,
+      pr_ms: /\bPR\s*\(?\s*(\d{2,3})\s*ms/i,
+      qrs_ms: /\b[QO]RS\s*\(?\s*(\d{2,3})\s*ms/i,
+      qt_ms: /\bQT\b[^\d]{0,14}\d{2,3}\s*(?:\/\s*\d{2,3})?\s*ms/i,
+      axis_deg: /(-?\d{1,3})\s*degrees/i,
+    };
+    const provSrc: Record<string, string | null | undefined> = {
+      hr_bpm: ocr.hr_bpm != null ? "printed_header" : null,
+      pr_ms: ocr.pr_ms != null ? "printed_header" : null,
+      qrs_ms: ocr.qrs_ms != null ? "printed_header" : null,
+      qt_ms: ocr.qt_ms != null ? "printed_header" : null,
+      axis_deg: ocr.axis_deg != null ? "printed_header" : null,
+    };
+    const headerPrintState: Record<string, "printed_and_read" | "printed_but_unreadable" | "not_printed"> = {};
+    for (const key of Object.keys(printedInRaw)) {
+      const onPaper = printedInRaw[key].test(rawHdr);
+      const read = provSrc[key] === "printed_header";
+      headerPrintState[key] = read ? "printed_and_read" : onPaper ? "printed_but_unreadable" : "not_printed";
+    }
+
     // A finding that rests on a number this response withholds must be withheld with it. The QTc is
     // withheld when it was computed on a rate the page does not show, so every finding derived from that
     // QTc is demoted for the same reason. The list is mechanical: it is every code the rules build from
@@ -560,6 +585,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         requires_confirmation: true,
       })),
       v2_heads: v2Heads,
+      header_print_state: headerPrintState,
       nsr_suppression: nsrBlocked ? { blocked: true, reason: nsrSuppressionReason } : null,
       standaloneWarnings: res.standaloneWarnings ?? [],
     };

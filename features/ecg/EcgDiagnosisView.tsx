@@ -53,6 +53,9 @@ interface Props {
   leadReversalProb?: number;
   /** Server-side QTc provenance: "ai_intervals" means the header had no printed QT/HR. */
   qtcSource?: "printed_header" | "ai_intervals" | "manual" | null;
+  /** Per field, what the record itself prints: a value on the paper that could not be read is not the same
+   *  as a value the machine never printed, and the card must not call the first one "not printed". */
+  headerPrintState?: Record<string, "printed_and_read" | "printed_but_unreadable" | "not_printed"> | null;
 }
 
 /** Short, localized labels for the four engine urgency levels (display only — engine order untouched). */
@@ -111,6 +114,7 @@ export function EcgResultsPanel({
   leadReversalAlert = false,
   leadReversalProb = 0,
   qtcSource = null,
+  headerPrintState = null,
 }: Props) {
   const [exportingSlide, setExportingSlide] = useState(false);
   // Expandable inline Inv/TTT drawer for each Co-Existing Confirmed Diagnosis inside the main panel
@@ -720,7 +724,13 @@ export function EcgResultsPanel({
             })(),
             { key: "axis_deg" as const, label: "Axis", val: m.axis_deg != null ? `${m.axis_deg}°` : "—" },
           ].map((item) => {
-            const sourceTag = measurementSourceTag(displaySources[item.key], isAr);
+            const st = headerPrintState?.[item.key];
+            const sourceTag =
+              st === "printed_but_unreadable" && item.val === "—"
+                ? isAr
+                  ? "مطبوع ولم يُقرأ"
+                  : "Printed, not read"
+                : measurementSourceTag(displaySources[item.key], isAr);
             return (
               <div key={item.label} className={`rounded-xl border px-2 py-1.5 ${subCardCls}`}>
                 <div className="text-[10px] font-mono text-slate-400">{item.label}</div>
@@ -740,8 +750,16 @@ export function EcgResultsPanel({
         {qtcSource === "ai_intervals" && measurementSource !== "manual" && (
           <p className="text-[11px] px-2 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-400/30 text-cyan-200 font-semibold">
             {isAr
-              ? "ℹ️ قيمة QTc مقدّرة من الموديل المُدرَّب — الهيدر المطبوع مفيهوش QT"
-              : "ℹ️ QTc from the Fine-Tuned Model estimate — header QT not printed"}
+              ? headerPrintState?.qt_ms === "printed_but_unreadable"
+                ? "ℹ️ قيمة QT مطبوعة على هذا السجل ولم يتم قراءتها — الـQTc المعروض تقدير من الموديل، راجع الـQTc المطبوع بعينك"
+                : headerPrintState?.qt_ms === "not_printed"
+                  ? "ℹ️ قيمة QTc مقدّرة من الموديل المُدرَّب — هذا السجل لا يطبع QT"
+                  : "ℹ️ قيمة QTc محسوبة من QT المطبوع"
+              : headerPrintState?.qt_ms === "printed_but_unreadable"
+                ? "ℹ️ QT is printed on this record but could not be read — the QTc shown is a model estimate, check the printed QTc by eye"
+                : headerPrintState?.qt_ms === "not_printed"
+                  ? "ℹ️ QTc from the Fine-Tuned Model estimate — this record does not print a QT"
+                  : "ℹ️ QTc computed from the printed QT"}
           </p>
         )}
         {result.standaloneWarnings?.filter((w) => w.code === "AI_QTC_ALERT_SUPPRESSED").map((w) => (

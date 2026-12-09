@@ -1204,8 +1204,8 @@ export function getPrimaryQtcDisplay(meas?: {
 } | null): { label: string; valueMs: number | null; formatted: string } {
   if (!meas) return { label: "QTc (Baz)", valueMs: null, formatted: "—" };
   if (meas.qtc_hr_mismatch) {
-    const used = meas.qtc_hr_bpm != null ? ` ${Math.round(meas.qtc_hr_bpm)} bpm` : " a different rate";
-    return { label: `QTc (not measured: computed on${used}, not on the rate shown)`, valueMs: null, formatted: "—" };
+    const used = meas.qtc_hr_bpm != null ? `${Math.round(meas.qtc_hr_bpm)} bpm` : "another rate";
+    return { label: `QTc (not measured, computed on ${used})`, valueMs: null, formatted: "—" };
   }
   const useFrid =
     meas.qtc_primary_formula === "fridericia" ||
