@@ -100,11 +100,11 @@ def fastapi_app():
 
     logging.basicConfig(level=logging.INFO)
     logger = logging.getLogger("codeblue-densenet-v2")
-    torch.set_num_threads(4)
+    torch.set_num_threads(2)
     DEVICE = torch.device("cpu")
     try:
         from onnx_v2_engine import CodeBlueOnnxV2Engine
-        V2_ENGINE = CodeBlueOnnxV2Engine("/vol/models_v2", threads=4)
+        V2_ENGINE = CodeBlueOnnxV2Engine("/vol/models_v2", threads=2)
         logger.info("Loaded CodeBlueOnnxV2Engine from /vol/models_v2")
     except Exception as _e:
         logger.warning(f"V2 ONNX engine unavailable: {_e}")
@@ -3169,7 +3169,7 @@ def fastapi_app():
         out["header_ocr_unreadable"] = bool(ocr_status == "unreadable")
         return out
 
-    def run_mc_and_gradcam(img_bgr: np.ndarray, n_passes: int = 2) -> Tuple[np.ndarray, np.ndarray, str, str]:
+    def run_mc_and_gradcam(img_bgr: np.ndarray, n_passes: int = 1):
         x_single, _ = normalize_ecg_to_clean_ink(img_bgr)
         x = x_single.unsqueeze(0).to(DEVICE)
 
@@ -3289,7 +3289,7 @@ def fastapi_app():
         if NSR_ISO_X is not None and "NORMAL_SINUS_RHYTHM" in CLASSES:
             ni = CLASSES.index("NORMAL_SINUS_RHYTHM")
             mean_p[ni] = float(np.interp(float(mean_p[ni]), NSR_ISO_X, NSR_ISO_Y))
-        return mean_p, std_p, gradcam_url, focus_region
+        return mean_p, std_p, gradcam_url, focus_region, x_single
 
     @api.get("/health")
     def health():
@@ -3485,6 +3485,11 @@ def fastapi_app():
         else:
             pil_img = Image.open(io.BytesIO(raw)).convert("RGB")
 
+        # Cap extreme image resolutions (>1400px) to keep Cloud Run latency safely under Vercel's 60s timeout
+        _pw, _ph = pil_img.size
+        if max(_pw, _ph) > 1400:
+            _sc = 1400.0 / float(max(_pw, _ph))
+            pil_img = pil_img.resize((max(1, int(round(_pw * _sc))), max(1, int(round(_ph * _sc)))), Image.Resampling.LANCZOS)
         img_bgr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
         is_valid_ecg, invalid_reason, layout_mode = validate_ecg_image(img_bgr)
         if not is_valid_ecg:
@@ -3606,10 +3611,12 @@ def fastapi_app():
             )
             return o, lr_p, lr_a, st_mm_map, st_dep_leads, twi_leads, st_conf_map, st_meas, limb_amps, grid_meas, ocr_anchors
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        with ThreadPoolExecutor(max_workers=3) as pool:
             fut_aux = pool.submit(_ocr_and_rev)
-            mean_p, std_p, gradcam_url, focus_region = run_mc_and_gradcam(img_bgr, n_passes=2)
+            fut_v2 = pool.submit(_run_v2_safe, img_bgr, rhythm_mode)
+            mean_p, std_p, gradcam_url, focus_region, _x_clean_shared = run_mc_and_gradcam(img_bgr, n_passes=1)
             ocr_info, lead_rev_prob, lead_rev_alert, st_elevation_mm, st_depression_leads, t_wave_inversion_leads, st_lead_confidence, st_measurable, limb_lead_amplitudes, grid_measurements, ocr_lead_anchors = fut_aux.result()
+            v2_onnx_result = fut_v2.result()
 
         # Waveform measurements: per-lead ST at J+60, chest voltages, the RR series and the ectopy pattern.
         # These are what the posterior, ischemia, hypertrophy and ectopy rules read. The model's own ST head
@@ -3655,10 +3662,16 @@ def fastapi_app():
 
 
         # Per-class frozen threshold filtering (Fold-9 selected, N=1000 pristine verified)
+        # Never call an ECG NORMAL_SINUS_RHYTHM below 0.55 calibrated confidence (prevents coin-flip NSR collapse).
         passed = []
+        v1_top_pathology = None
         for idx, cname in enumerate(CLASSES):
             p = float(mean_p[idx])
             thr = FROZEN_THRESHOLDS.get(cname, DEFAULT_CLASS_THRESHOLD)
+            if cname == "NORMAL_SINUS_RHYTHM":
+                thr = max(thr, 0.55)
+            elif p >= 0.20 and (v1_top_pathology is None or p > v1_top_pathology["prob"]):
+                v1_top_pathology = {"raw_class": cname, "code": CLASS_TO_RULE_CODE.get(cname), "prob": round(p, 4), "threshold": round(thr, 4)}
             if p < thr:
                 continue
             # Pass TRUE Platt/Isotonic-calibrated probability directly (no [thr,1]->[0.55,0.95] inflation)
@@ -3702,7 +3715,7 @@ def fastapi_app():
         if MODEL_INT is not None:
             try:
                 import math as _math
-                x_int, _ = normalize_ecg_to_clean_ink(img_bgr)
+                x_int = _x_clean_shared if _x_clean_shared is not None else normalize_ecg_to_clean_ink(img_bgr)[0]
                 with torch.no_grad():
                     iv = MODEL_INT(x_int.unsqueeze(0).to(DEVICE)).cpu().numpy()[0]
                 has_af_afl = any(d.get("raw_class") in ("ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER") for d in ai_diagnoses) or bool(ocr_info.get("pr_absent"))
@@ -3896,7 +3909,27 @@ def fastapi_app():
             "t_wave_inversion_leads": t_wave_inversion_leads if t_wave_inversion_leads else [],
             "st_lead_confidence": st_lead_confidence if st_lead_confidence else None,
             "st_measurable": bool(st_measurable),
-            "v2_onnx": _run_v2_safe(img_bgr, rhythm_mode),
+            "v1_top_pathology": v1_top_pathology,
+            "v2_onnx": (lambda _v2, _hr_eff, _qrs_eff, _ocr_txt, _ai_d: (
+                (lambda _sup: (
+                    _v2.update({"fired_v2": [h for h in _v2.get("fired_v2", []) if h not in _sup], "suppressed_physio": _sup}) or _v2
+                ))({
+                    **(({"y_SBRAD": f"hr_{int(round(_hr_eff))}_ge_65"} if (_hr_eff is not None and _hr_eff >= 65 and "y_SBRAD" in _v2.get("fired_v2", [])) else {})),
+                    **(({"y_STACH": f"hr_{int(round(_hr_eff))}_lt_95"} if (_hr_eff is not None and _hr_eff < 95 and "y_STACH" in _v2.get("fired_v2", [])) else {})),
+                    **(({"y_PACE": "uncorroborated_narrow_qrs_pace_artifact"} if (
+                        "y_PACE" in _v2.get("fired_v2", [])
+                        and not re.search(r"\b(pace|paced|pacemaker|vvi|ddd|aai)\b", _ocr_txt or "", re.I)
+                        and not any(d.get("raw_class") == "PACED_RHYTHM" for d in (_ai_d or []))
+                        and (_qrs_eff is None or _qrs_eff < 120)
+                    ) else {})),
+                })
+            ) if isinstance(_v2, dict) and isinstance(_v2.get("fired_v2"), list) else _v2)(
+                v2_onnx_result,
+                ocr_info.get("hr_bpm") if ocr_info.get("hr_bpm") is not None else (grid_hr if grid_hr is not None else mod_hr),
+                ocr_info.get("qrs_ms") if ocr_info.get("qrs_ms") is not None else (grid_qrs if grid_qrs is not None else mod_qrs),
+                ocr_info.get("ocr_raw_preview", ""),
+                ai_diagnoses,
+            ),
             "waveform": waveform_metrics if waveform_metrics else None,
         }
 
