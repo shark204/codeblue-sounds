@@ -2529,9 +2529,14 @@ def fastapi_app():
         for y in np.where(banner_rows > 0)[0]:
             valid_y[max(0, int(y) - 16):min(340, int(y) + 17)] = False
         # Restrict row-counting to colored ECG grid when present (excludes title headers & footers)
-        if gb is not None:
+        # A coloured band that covers less than half the frame is a patch of coloured print, not the trace
+        # area. Used as the row ROI it cut the lead rows out of the count: a readable print then carried two
+        # bands instead of four and was rejected for having too few. Only a band that can hold the trace is
+        # used as the ROI; anything narrower falls back to the header and footer exclusion.
+        gb_rows = gb if (gb is not None and (gb[1] - gb[0]) >= 170) else None
+        if gb_rows is not None:
             roi_mask = np.zeros(340, dtype=bool)
-            roi_mask[max(0, gb[0] + 4):min(340, gb[1] - 4)] = True
+            roi_mask[max(0, gb_rows[0] + 4):min(340, gb_rows[1] - 4)] = True
             valid_y = valid_y & roi_mask
         else:
             valid_y[:24] = False
@@ -2541,8 +2546,19 @@ def fastapi_app():
         ink_roi = raw_ink[valid_y]
         trace_thr = max(22.0, float(np.percentile(ink_roi, 97.5)) * 0.45)
         bin_ink = (raw_ink > trace_thr).astype(np.float32)
+        # The structure tests below ask what shape the paper carries, so they run on ink scaled by the print's
+        # own contrast. trace_thr's 22 is a noise floor in raw 8-bit units, and on a faint laser print it sat
+        # above the trace's own baseline: a column holding only the isoelectric line counted as empty, the
+        # column share fell just under the bar, and a readable print was rejected as having no trace path.
+        # Scaling by the print's 99th ink percentile asks the same shape question of a pale print and a dark
+        # thermal one. The presence gates above stay on raw ink (ink_p99, ink_ratio), so a sheet with no ink
+        # cannot buy its way in by being stretched.
+        _ink_scale = 100.0 / max(20.0, ink_p99)
+        ink_struct = raw_ink * _ink_scale
+        struct_thr = max(22.0, float(np.percentile(ink_struct[valid_y], 97.5)) * 0.45)
+        bin_struct = (ink_struct > struct_thr).astype(np.float32)
         if green_trace < 0.01:
-            gentle_ink = (raw_ink[valid_y, 20:492] > 16.0).astype(np.uint8)
+            gentle_ink = (ink_struct[valid_y, 20:492] > 16.0).astype(np.uint8)
             col_has_ink = float(np.mean(np.max(gentle_ink, axis=0) > 0))
             if col_has_ink < 0.55:
                 return False, "non_ecg_no_continuous_waveform", "12_lead"
@@ -2550,7 +2566,18 @@ def fastapi_app():
             # between neighbouring columns. A page of text, a UI screenshot, a QR block and a photo of a table
             # each fail one of the two, and they were exactly what this gate let through while rejecting the
             # real prints.
-            tr_mask = (bin_ink[valid_y, 20:492] > 0)
+            tr_mask = (bin_struct[valid_y, 20:492] > 0)
+            # Measure the share of columns carrying the trace over the print's own column extent. A sheet
+            # lying on a table, or a scan with white margins, has columns at the edges that carry no print at
+            # all, and counting those as empty columns measured the margin instead of the paper: a readable
+            # print with a normal left and right margin landed just under the bar. The extent comes from the
+            # gentle ink mask and must span at least a third of the frame, so a small ink blob cannot shrink
+            # the window until every column inside it carries ink.
+            _on = np.flatnonzero(np.max(gentle_ink, axis=0) > 0)
+            x_lo, x_hi = (int(_on[0]), int(_on[-1]) + 1) if _on.size >= 2 else (0, tr_mask.shape[1])
+            if (x_hi - x_lo) < int(0.35 * tr_mask.shape[1]):
+                x_lo, x_hi = 0, tr_mask.shape[1]
+            tr_mask = tr_mask[:, x_lo:x_hi]
             tr_cols = tr_mask.any(axis=0)
             tr_col_frac = float(np.mean(tr_cols))
             # The sheet carries three horizontal trace bands, each running across the four lead columns. Counting
@@ -2568,7 +2595,8 @@ def fastapi_app():
                 v = float(band_smooth[ry])
                 if v >= band_thr and v >= float(band_smooth[ry - 1]) and v >= float(band_smooth[ry + 1]) and (ry - last_band) >= 34:
                     band = band_mask[max(0, ry - 10):min(len(band_smooth), ry + 11)]
-                    chunks = [float(band[:, ci * 118:(ci + 1) * 118].mean()) for ci in range(4)]
+                    _cw = max(1, band.shape[1] // 4)
+                    chunks = [float(band[:, ci * _cw:(ci + 1) * _cw].mean()) for ci in range(4)]
                     if sum(1 for c in chunks if c > 0.008) >= 3:
                         n_bands += 1
                         last_band = ry
