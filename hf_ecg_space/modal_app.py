@@ -940,6 +940,8 @@ def fastapi_app():
                 # aligned on the detected peak, baseline read from the ensemble's own PR segment.
                 ens_area = None
                 ens_iqr_frac = None
+                ens_iqr_px = None
+                abs_area = None
                 _segs: List[np.ndarray] = []
                 for _pk in peaks:
                     _a, _b = int(_pk - base_off), int(_pk + q_half + 1)
@@ -957,6 +959,20 @@ def fastapi_app():
                     )
                     _p75, _p25 = np.percentile(_pb, [75.0, 25.0])
                     ens_iqr_frac = float((_p75 - _p25) / max(abs(ens_area), 1e-6))
+                    # The same spread in square pixels, and the absolute area of the same window. The axis
+                    # fit weighs a lead by the fraction of its area that is noise, spread / absolute area,
+                    # instead of discarding it: an equiphasic lead has a signed area near zero, so a ratio
+                    # taken against the signed median explodes on a lead that is perfectly clean, and those
+                    # are the leads that pin the axis.
+                    ens_iqr_px = float(_p75 - _p25)
+                    _ab = np.asarray(
+                        [
+                            float(np.sum(np.abs(_s[_n_pre:] - float(np.median(_s[:_n_pre])))))
+                            for _s in _segs
+                        ],
+                        dtype=np.float64,
+                    )
+                    abs_area = float(np.median(_ab))
                 return {
                     "up_px": round(up_px, 2),
                     "down_px": round(dn_px, 2),
@@ -975,6 +991,8 @@ def fastapi_app():
                     # Ensemble area over the same window: the number the frontal axis fit reads.
                     "ens_area_px": (round(float(ens_area), 2) if ens_area is not None else None),
                     "ens_iqr_frac": (round(float(ens_iqr_frac), 3) if ens_iqr_frac is not None else None),
+                    "ens_iqr_px": (round(float(ens_iqr_px), 2) if ens_iqr_px is not None else None),
+                    "abs_area_px": (round(float(abs_area), 2) if abs_area is not None else None),
                     # Width of the integration window, so a signed area can be turned back into a voltage.
                     "qrs_window_px": int(2 * q_half + 1),
                     "polarity": round(pol, 3),
@@ -2148,11 +2166,13 @@ def fastapi_app():
 
         The fit only reads areas, so it is unaffected by px_per_mm and by the gain as long as all six leads
         share one magnification (they are printed on one page). A lead is dropped before the fit when its
-        trace sat on the edge of its search band for three or more columns (a clipped complex), when a
-        complex shows a flat three-sample plateau (saturation), or when the spread of its per-beat areas is
-        large against the ensemble area it is fitted from. If the fit residual is above
+        trace sat on the edge of its search band for three or more columns (a clipped complex) or when a
+        complex shows a flat three-sample plateau (saturation). The beat-to-beat spread of a lead is not a
+        drop condition but a weight, w = 1 / (1 + iqr / absolute_area): a lead whose beats disagree counts
+        for less, while an equiphasic lead, whose signed area is near zero, keeps its full weight because
+        its absolute area is what the spread is measured against. If the fit residual is above
         max_residual one lead is removed and the system re-solved, and the reduced fit is accepted only when
-        it falls under accept_residual. Fewer than three usable leads, a condition number above max_cond, or
+        it falls under accept_residual. max_rel_iqr is kept for callers but no longer rejects a lead. Fewer than three usable leads, a condition number above max_cond, or
         a magnitude that is small against the measured areas all return axis_deg None with a reason, so a
         caller can fall through to the next axis source instead of reading a number off a failed fit.
         """
@@ -2168,6 +2188,7 @@ def fastapi_app():
             if not isinstance(limb_amplitudes, dict):
                 return {"axis_deg": None, "reason": "no_limb_amplitudes", "leads_used": [], "dropped": {}}
             areas: Dict[str, float] = {}
+            weights: Dict[str, float] = {}
             dropped: Dict[str, str] = {}
             for nm, _phi, _s in lead_geom:
                 meas = limb_amplitudes.get(nm)
@@ -2195,29 +2216,43 @@ def fastapi_app():
                     vals = np.asarray([float(v) for v in nets], dtype=np.float64)
                     area = float(np.median(vals))
                 area = float(area)
-                # Beat-to-beat spread of that area, against the ensemble area itself. A lead whose beats
-                # disagree by more than the area they agree on cannot pin a direction.
-                iqr_f = meas.get("ens_iqr_frac")
-                if iqr_f is not None and float(iqr_f) > max_rel_iqr:
-                    dropped[nm] = "beat_area_iqr"
-                    continue
                 if abs(area) < 1e-6:
                     dropped[nm] = "zero_area"
                     continue
                 areas[nm] = area
+                # Weight, not a reject: spread over absolute area is the fraction of this lead's area that
+                # is beat-to-beat noise. iqr_frac, spread over the signed median, is kept only as the
+                # fallback for a lead measured before ens_iqr_px existed.
+                _iqr_px = meas.get("ens_iqr_px")
+                _abs_area = meas.get("abs_area_px")
+                if _iqr_px is not None and _abs_area is not None and float(_abs_area) > 1e-9:
+                    _w = 1.0 / (1.0 + max(0.0, float(_iqr_px)) / float(_abs_area))
+                elif meas.get("ens_iqr_frac") is not None:
+                    _w = 1.0 / (1.0 + max(0.0, float(meas.get("ens_iqr_frac") or 0.0)))
+                else:
+                    _w = 1.0
+                weights[nm] = round(float(_w), 4)
 
             def _solve(sel: List[str]) -> Optional[Dict[str, Any]]:
                 rows: List[List[float]] = []
                 vec: List[float] = []
+                urows: List[List[float]] = []
+                uvec: List[float] = []
                 for nm in sel:
                     phi, s = next((p, sc) for nm2, p, sc in lead_geom if nm2 == nm)
                     th = float(np.radians(phi))
-                    rows.append([s * float(np.cos(th)), s * float(np.sin(th))])
-                    vec.append(float(areas[nm]))
+                    urow = [s * float(np.cos(th)), s * float(np.sin(th))]
+                    urows.append(urow)
+                    uvec.append(float(areas[nm]))
+                    sw = float(np.sqrt(max(1e-9, float(weights.get(nm, 1.0)))))
+                    rows.append([sw * urow[0], sw * urow[1]])
+                    vec.append(sw * float(areas[nm]))
                 if len(rows) < 3:
                     return None
                 A = np.asarray(rows, dtype=np.float64)
                 v = np.asarray(vec, dtype=np.float64)
+                A_u = np.asarray(urows, dtype=np.float64)
+                v_u = np.asarray(uvec, dtype=np.float64)
                 try:
                     cond = float(np.linalg.cond(A))
                 except Exception:
@@ -2226,6 +2261,12 @@ def fastapi_app():
                 pred = A @ sol
                 denom = float(np.linalg.norm(v))
                 resid = float(np.linalg.norm(v - pred) / denom) if denom > 1e-9 else float("inf")
+                # The unweighted residual is reported alongside so a fit can be compared with the runs
+                # made before the weights existed; the gate reads the weighted one, which is the system
+                # actually solved.
+                pred_u = A_u @ sol
+                denom_u = float(np.linalg.norm(v_u))
+                resid_u = float(np.linalg.norm(v_u - pred_u) / denom_u) if denom_u > 1e-9 else float("inf")
                 mag = float(np.hypot(float(sol[0]), float(sol[1])))
                 ax = float(np.degrees(np.arctan2(float(sol[1]), float(sol[0]))))
                 if ax <= -180.0:
@@ -2235,6 +2276,7 @@ def fastapi_app():
                 return {
                     "axis_deg": round(ax, 1),
                     "residual": round(resid, 4),
+                    "residual_unweighted": round(resid_u, 4),
                     "cond": round(cond, 3),
                     "magnitude": round(mag, 3),
                     "vx": round(float(sol[0]), 3),
@@ -2245,6 +2287,7 @@ def fastapi_app():
             base_out: Dict[str, Any] = {
                 "leads_used": [],
                 "dropped": dropped,
+                "weights": dict(weights),
                 "areas_px2": {k: round(float(v), 2) for k, v in areas.items()},
                 "method": "limb_area_least_squares",
             }
@@ -2272,6 +2315,7 @@ def fastapi_app():
                         **base_out,
                         "axis_deg": None,
                         "reason": "residual_too_high",
+                        "leads_used": used,
                         "residual": fit["residual"],
                         "cond": fit["cond"],
                         "best_drop_residual": (trials[0][0] if trials else None),
@@ -2285,11 +2329,13 @@ def fastapi_app():
                 "axis_deg": fit["axis_deg"],
                 "reason": None,
                 "residual": fit["residual"],
+                "residual_unweighted": fit.get("residual_unweighted"),
                 "cond": fit["cond"],
                 "magnitude": fit["magnitude"],
                 "n_leads": len(used),
                 "leads_used": used,
                 "dropped": dropped,
+                "weights": dict(weights),
                 "areas_px2": {k: round(float(v), 2) for k, v in areas.items()},
                 "method": "limb_area_least_squares",
             }
