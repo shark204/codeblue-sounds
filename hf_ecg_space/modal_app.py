@@ -3629,7 +3629,8 @@ def fastapi_app():
         waveform_metrics = measure_12lead_waveform(
             img_bgr,
             _lead_boxes or ocr_lead_anchors,
-            speed_mm_s=float(ocr_info.get("speed_mm_s", gain_mm_mv=float(ocr_info.get("gain_mm_mv") or 10.0)) or 25.0),
+            speed_mm_s=float(ocr_info.get("speed_mm_s") or 25.0),
+            gain_mm_mv=float(ocr_info.get("gain_mm_mv") or 10.0),
             qrs_ms=ocr_info.get("qrs_ms") or (grid_measurements or {}).get("qrs_ms"),
         )
         # The Einthoven gate owns the amplitude fields. A record whose limb leads disagree with II = I + III
