@@ -202,14 +202,20 @@ export function EcgDiagnosticStudio() {
     return "";
   };
   /**
-   * True when the number in a header field came from a trace estimate rather than from the printed record.
-   * The field carries a visible marker for these, because a pixel estimate and a printed number look the
-   * same once they are a digit in a box.
+   * Where the number in a header field came from. The field carries a visible marker for anything that is
+   * not the printed record or the clinician's own typing, because an estimate and a printed number look the
+   * same once they are a digit in a box. The route reports printed_header as device_ocr and model_fallback
+   * as ai_model; anything the page cannot place is marked unknown rather than left looking printed.
    */
-  const headerIsEstimate = (key: "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg") => {
-    if (features[key] == null) return false;
-    if (manualIvRef.current[key] != null) return false;
-    return features.measurement_provenance?.[key]?.source === "pixel_estimate";
+  const headerProvenanceOf = (key: "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg"): "printed" | "manual" | "estimate" | "model" | "unknown" => {
+    if (manualIvRef.current[key] != null) return "manual";
+    const raw = features.measurement_provenance?.[key]?.source as string | undefined | null;
+    if (!raw) return "unknown";
+    if (raw === "device_ocr" || raw === "printed_header" || raw === "printed") return "printed";
+    if (raw === "manual") return "manual";
+    if (raw === "pixel_estimate") return "estimate";
+    if (raw === "ai_model" || raw === "model_fallback" || raw === "ai_regressor") return "model";
+    return "unknown";
   };
   /**
    * Drops every number this page derived from a request that did not finish. Only what the clinician
@@ -854,14 +860,17 @@ export function EcgDiagnosticStudio() {
                   { key: "qrs_ms", label: "QRS", unit: "ms", ph: "—" },
                   { key: "qt_ms", label: "QT", unit: "ms", ph: "—" },
                   { key: "axis_deg", label: "Axis", unit: "°", ph: "—" },
-                ].map((fld) => (
+                ].map((fld) => {
+                  const fieldKey = fld.key as "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg";
+                  const provenance = displayHeaderNumber(fieldKey) !== "" ? headerProvenanceOf(fieldKey) : "printed";
+                  return (
                   <label key={fld.key} className="space-y-1 block">
                     <span className={`text-[11px] font-mono font-semibold ${isLight ? "text-slate-600" : "text-slate-300"}`}>{fld.label} <span className="opacity-60">({fld.unit})</span></span>
                     <div className="relative flex items-center">
                       <input
                         type="number"
                         placeholder={fld.ph}
-                        value={displayHeaderNumber(fld.key as "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg")}
+                        value={displayHeaderNumber(fieldKey)}
                         onChange={(e) => {
                             const v = parseOptNum(e.target.value);
                             const mk = fld.key as "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg";
@@ -876,18 +885,33 @@ export function EcgDiagnosticStudio() {
                               },
                             }));
                           }}
-                        className={`cb-glass-input w-full min-h-[44px] ps-3 ${headerIsEstimate(fld.key as "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg") ? "pe-[4.6rem]" : "pe-3"} py-2 rounded-xl text-xs font-mono ${isLight ? "text-slate-900 placeholder:text-slate-400" : "text-slate-50 placeholder:text-slate-400"}`}
+                        className={`cb-glass-input w-full min-h-[44px] ps-3 ${provenance === "estimate" || provenance === "model" || provenance === "unknown" ? "pe-[5rem]" : "pe-3"} py-2 rounded-xl text-xs font-mono ${isLight ? "text-slate-900 placeholder:text-slate-400" : "text-slate-50 placeholder:text-slate-400"}`}
                       />
-                      {headerIsEstimate(fld.key as "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg") && (
+                      {provenance === "estimate" && (
                         <span
                           className={`pointer-events-none absolute end-1.5 rounded-md border px-1.5 py-0.5 text-[10px] font-black tracking-wide ${isLight ? "bg-amber-100 border-amber-500 text-amber-900" : "bg-amber-400/20 border-amber-400/60 text-amber-200"}`}
                         >
                           {isAr ? "تقدير" : "EST"}
                         </span>
                       )}
+                      {provenance === "model" && (
+                        <span
+                          className={`pointer-events-none absolute end-1.5 rounded-full border px-1.5 py-0.5 text-[10px] font-black tracking-wide ${isLight ? "bg-violet-100 border-violet-600 text-violet-900" : "bg-violet-400/20 border-violet-400/60 text-violet-200"}`}
+                        >
+                          {isAr ? "موديل" : "MODEL"}
+                        </span>
+                      )}
+                      {provenance === "unknown" && (
+                        <span
+                          className={`pointer-events-none absolute end-1.5 rounded-sm border border-dashed px-1.5 py-0.5 text-[10px] font-black ${isLight ? "bg-slate-200 border-slate-500 text-slate-800" : "bg-slate-400/20 border-slate-400/60 text-slate-200"}`}
+                        >
+                          {isAr ? "؟" : "?"}
+                        </span>
+                      )}
                     </div>
                   </label>
-                ))}
+                  );
+                })}
               </div>
             </div>
             )}
