@@ -490,6 +490,16 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         ]
           .filter(Boolean)
           .join("; ");
+    // A finding that rests on a number this response withholds must be withheld with it. The QTc is
+    // withheld when it was computed on a rate the page does not show, so every finding derived from that
+    // QTc is demoted for the same reason. The list is mechanical: it is every code the rules build from
+    // the QTc, not a judgement about which findings matter.
+    const QTC_DERIVED_CODES = new Set(["LONG_QT", "LONG_QT_CRITICAL", "SHORT_QT", "AI_SHORT_QT"]);
+    const qtcWithheld = hrSourceMismatch && rm.qtc_primary_ms != null;
+    const qtcWithheldReason = qtcWithheld
+      ? `QTc withheld (computed on HR ${Math.round(qtcHrMs as number)} from ${qtcSource}, shown rate ${hrBpmDisplay != null ? Math.round(hrBpmDisplay) : "absent"} bpm), so a finding built on it is withheld too`
+      : null;
+    const isWithheld = (code: string) => qtcWithheld && QTC_DERIVED_CODES.has(code);
     return {
       cardMode: res.cardMode ?? cardMode,
       finalUrgency: res.finalUrgency,
@@ -523,10 +533,12 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         cardWarningEn: (f as { cardWarningEn?: string | null }).cardWarningEn ?? null,
         cardWarningAr: (f as { cardWarningAr?: string | null }).cardWarningAr ?? null,
         isPlainNote: Boolean((f as { isPlainNote?: boolean }).isPlainNote),
-        isDemoted: Boolean(f.isDemoted) || (nsrBlocked && NSR_CODES.has(f.code)),
+        isDemoted: Boolean(f.isDemoted) || (nsrBlocked && NSR_CODES.has(f.code)) || isWithheld(String(f.code)),
         ...(nsrBlocked && NSR_CODES.has(f.code)
           ? { demotionReason: `Normal Sinus Rhythm withheld: ${nsrSuppressionReason}` }
-          : {}),
+          : isWithheld(String(f.code))
+            ? { demotionReason: qtcWithheldReason }
+            : {}),
         ...(v2SignalCodes.has(String(f.code))
           ? { signal_only: true, requires_confirmation: true, source: "v2_onnx_head", prob: (aiList.find((d) => d.code === f.code)?.prob ?? null) }
           : {}),
@@ -534,7 +546,10 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       // Signals the certainty gate kept out of the confirmed list. They used to be dropped here, which is how
       // a fired 0.87 ischemia head disappeared from the response entirely. They are reported as signals, with
       // their probability and source, and never as a verdict.
-      unverified_signals: (res.unverifiedSignals ?? []).map((f) => ({
+      withheld_findings: (res.unverifiedSignals ?? [])
+        .filter((f) => isWithheld(String(f.code)))
+        .map((f) => ({ code: f.code, name_en: f.name_en, name_ar: f.name_ar, reason: qtcWithheldReason })),
+      unverified_signals: (res.unverifiedSignals ?? []).filter((f) => !isWithheld(String(f.code))).map((f) => ({
         code: f.code,
         urgency: f.urgency,
         name_en: f.name_en,
