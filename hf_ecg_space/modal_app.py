@@ -760,6 +760,10 @@ def fastapi_app():
             else:
                 trace_span_w = int(W * 0.21)
 
+            # Geometry of the last _trace call, so the caller can ask where the trace sat inside its box
+            # rather than only how far it swung inside its search band.
+            _geo: Dict[str, Any] = {"base": None, "rows": None}
+
             def _trace(x1: int, y1: int, x2: int, y2: int) -> Optional[np.ndarray]:
                 """Weighted-centroid trace of one ROI, upward positive, median-removed.
 
@@ -794,6 +798,11 @@ def fastapi_app():
                     return None
                 band = ink_full[b_lo:b_hi, x1:x2]
                 y_base_b = y_base + y1 - b_lo
+                # y_base is the isoelectric row in the patch's own frame, which is the box frame the edge
+                # test needs; y_base_b is the same line in the band's frame and would put the band's edge
+                # where the box's edge belongs.
+                _geo["base"] = float(y_base)
+                _geo["rows"] = int(n_rows)
                 sig = np.full(n_cols, np.nan, dtype=np.float32)
                 for cx in range(n_cols):
                     col_v = band[:, cx]
@@ -925,9 +934,26 @@ def fastapi_app():
                 _roi_rows = max(0, min(H, max(0, y2)) - max(0, y1))
                 _max_dev = max(24, int(_roi_rows * 0.42))
                 _abs_peak = float(np.max(np.abs(sig)))
-                _edge_hit = bool(_abs_peak >= 0.97 * float(_max_dev))
                 _edge_ratio = float(_abs_peak / max(1e-6, float(_max_dev)))
                 _sat_cols = int(np.sum(np.abs(sig) >= 0.995 * float(_max_dev)))
+                # A trace is clipped only when it is jammed against the box border itself: within 1% of the
+                # box height, at least one row, of the top or the bottom. The test used to ask whether the
+                # trace reached 97% of its search band, and a normal tall R wave fills most of a narrow box
+                # without being clipped anywhere, so that rejected clean leads. A trace that runs to the
+                # edge of the band is still caught, by sat_cols >= 3 in the axis fit.
+                _geo_rows = int(_geo.get("rows") or _roi_rows or 0)
+                _geo_base = _geo.get("base")
+                _edge_m = max(1, int(round(0.01 * float(max(1, _geo_rows)))))
+                _row_top = None
+                _row_bot = None
+                if _geo_base is not None and _geo_rows > 0 and bool(np.isfinite(sig).any()):
+                    _row_top = float(_geo_base) - float(np.nanmax(sig))
+                    _row_bot = float(_geo_base) - float(np.nanmin(sig))
+                    _edge_hit = bool(
+                        _row_top <= float(_edge_m) or _row_bot >= float(_geo_rows - 1 - _edge_m)
+                    )
+                else:
+                    _edge_hit = False
                 _vals = np.asarray(nets, dtype=np.float64)
                 if _vals.size >= 2:
                     _q75, _q25 = np.percentile(_vals, [75.0, 25.0])
@@ -986,6 +1012,12 @@ def fastapi_app():
                     # band's edge (a clipped complex leaves a run there), and the spread of the per-beat
                     # areas against their own median. The axis fit filters on these three numbers.
                     "edge_ratio": round(_edge_ratio, 3),
+                    # Where the trace reached inside its box, and the margin the edge test uses, so a
+                    # clipped lead can be told from a tall one after the fact.
+                    "edge_margin_px": int(_edge_m),
+                    "box_rows": int(_geo_rows),
+                    "trace_row_top": (round(_row_top, 1) if _row_top is not None else None),
+                    "trace_row_bottom": (round(_row_bot, 1) if _row_bot is not None else None),
                     "sat_cols": _sat_cols,
                     "iqr_frac": round(_iqr_frac, 3),
                     # Ensemble area over the same window: the number the frontal axis fit reads.
@@ -2286,6 +2318,7 @@ def fastapi_app():
             sel = [nm for nm, _p, _s in lead_geom if nm in areas]
             base_out: Dict[str, Any] = {
                 "leads_used": [],
+                "confidence": None,
                 "dropped": dropped,
                 "weights": dict(weights),
                 "areas_px2": {k: round(float(v), 2) for k, v in areas.items()},
@@ -2325,9 +2358,32 @@ def fastapi_app():
             _med_abs = float(np.median([abs(v) for v in areas.values()])) if areas else 0.0
             if fit["magnitude"] < max(1e-6, 0.05 * _med_abs):
                 return {**base_out, "axis_deg": None, "reason": "near_zero_magnitude", "magnitude": fit["magnitude"]}
+            # Confidence, not another gate. The angle is reported in every band and only a fit outside all
+            # of them abstains, so a print with three usable leads or a residual between accept_residual and
+            # max_residual keeps its number and is marked down instead of being thrown away.
+            _n_used = len(used)
+            _r_fit = float(fit["residual"])
+            if _n_used >= 5 and _r_fit <= accept_residual:
+                _conf = "confirmed"
+            elif _n_used == 4 and _r_fit <= accept_residual:
+                _conf = "medium"
+            elif _n_used == 3 and _r_fit <= max_residual:
+                _conf = "low"
+            else:
+                return {
+                    **base_out,
+                    "axis_deg": None,
+                    "reason": "confidence_abstain",
+                    "leads_used": used,
+                    "n_leads": _n_used,
+                    "residual": fit["residual"],
+                    "residual_unweighted": fit.get("residual_unweighted"),
+                }
             return {
                 "axis_deg": fit["axis_deg"],
                 "reason": None,
+                "confidence": _conf,
+                "axis_final": _conf in ("confirmed", "medium"),
                 "residual": fit["residual"],
                 "residual_unweighted": fit.get("residual_unweighted"),
                 "cond": fit["cond"],
