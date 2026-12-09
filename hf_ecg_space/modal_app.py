@@ -584,77 +584,115 @@ def fastapi_app():
             logger.warning(f"OCR lead anchor scan skipped: {_oe}")
         return anchors
 
-    def _estimate_local_px_per_mm(patch_bgr: np.ndarray, full_img_w: int = 1024) -> Optional[float]:
-        """Estimate local mm-per-pixel directly inside a lead ROI from periodic ECG grid lines (1mm / 5mm).
-        Works locally to avoid perspective/tilt distortion across the full page.
+    def _estimate_local_px_per_mm(
+        patch_bgr: np.ndarray,
+        full_img_w: int = 1024,
+        diag: Optional[Dict[str, Any]] = None,
+    ) -> Optional[float]:
+        """Estimate local mm-per-pixel inside a lead ROI from the printed grid.
+
+        The 5 mm box period P is searched directly over 15..min(160, len(acf)//2) and scored as
+        acf[P] + 0.5*acf[2P] + 0.25*acf[round(P/5)], so the 1 mm line is a bonus and never a constraint.
+        The period is measured on both projections and averaged: the trace itself is horizontally periodic
+        (R peaks) and the vertical projection is not, so the false horizontal peak that used to win is
+        suppressed. px_per_mm = P/5. `full_img_w` is kept for the call sites and no longer used: this
+        estimate never assumes a page width. `diag`, when given, receives the per-axis periods; no call
+        site passes it.
         """
         try:
             if patch_bgr is None or patch_bgr.size == 0 or patch_bgr.shape[1] < 80 or patch_bgr.shape[0] < 30:
                 return None
             b, g, r = cv2.split(patch_bgr.astype(np.float32))
-            # Grid signal: red/pink grid dominance OR subtle grey grid lines
-            pink_grid = np.clip(r - 0.5 * (g + b), 0.0, 255.0)
-            use_pink = float(np.percentile(pink_grid, 95.0)) > 8.0
-            if use_pink:
-                # Mask out very dark black waveform ink so QRS spikes don't pollute grid periodicity
-                dark_mask = (0.33 * (r + g + b)) < 90.0
-                grid_2d = pink_grid.copy()
-                grid_2d[dark_mask] = np.median(pink_grid[~dark_mask]) if np.any(~dark_mask) else 0.0
+            # A red/pink grid on a black trace: R-G is large on the grid and ~0 on the ink, so the trace is
+            # suppressed without a mask. A grey-scale print has no such separation and uses luma against a
+            # blurred background instead.
+            rg = np.clip(r - g, 0.0, 255.0)
+            if float(np.percentile(rg, 95.0)) > 8.0:
+                grid_2d = rg
             else:
                 gray = 0.55 * r + 0.35 * g + 0.10 * b
-                # Keep light-mid gray grid lines (exclude black ink < 95)
                 bg = cv2.GaussianBlur(gray, (21, 21), 0)
-                diff = np.clip(bg - gray, 0.0, 255.0)
-                diff[gray < 95.0] = 0.0
-                grid_2d = diff
-            prof_x = np.mean(grid_2d, axis=0)
-            prof_x = prof_x - np.mean(prof_x)
-            if float(np.std(prof_x)) < 0.25:
+                grid_2d = np.clip(bg - gray, 0.0, 255.0)
+                grid_2d[gray < 95.0] = 0.0
+
+            def _acf(profile: np.ndarray) -> Optional[np.ndarray]:
+                prof = profile - float(np.mean(profile))
+                if prof.size < 32 or float(np.std(prof)) < 0.25:
+                    return None
+                n_ = len(prof)
+                a = np.correlate(prof, prof, mode="full")[n_ - 1:]
+                if a[0] <= 1e-6:
+                    return None
+                return a / a[0]
+
+            acf_x = _acf(np.mean(grid_2d, axis=0))
+            acf_y = _acf(np.mean(grid_2d, axis=1))
+            if acf_x is None and acf_y is None:
                 return None
-            # Autocorrelation along X to find 1mm small box (3..22 px) and verify 5mm large box
-            n = len(prof_x)
-            ac = np.correlate(prof_x, prof_x, mode="full")[n - 1:]
-            if ac[0] <= 1e-6:
+            axes = [a for a in (acf_x, acf_y) if a is not None]
+            n_total = max(len(a) for a in axes)
+            # At every lag the score averages the axes that carry data there, so a short axis neither
+            # truncates the search nor dilutes a long one. Where both axes have data this is 0.5*(x+y).
+            acf_total = np.zeros(n_total, dtype=np.float64)
+            for i in range(n_total):
+                vals = [float(a[i]) for a in axes if i < len(a)]
+                acf_total[i] = sum(vals) / float(len(vals))
+
+            def _score(a: np.ndarray, p: int) -> float:
+                s = float(a[p])
+                if 2 * p < len(a):
+                    s += 0.5 * float(a[2 * p])
+                q = int(round(p / 5.0))
+                if q >= 3 and q < len(a):
+                    s += 0.25 * max(0.0, float(a[q]))
+                return s
+
+            def _best(a: np.ndarray) -> Optional[int]:
+                hi = min(160, len(a) // 2)
+                if hi <= 15:
+                    return None
+                best_p = None
+                best_s = -1.0
+                for p in range(15, hi):
+                    s = _score(a, p)
+                    if s > best_s:
+                        best_s, best_p = s, p
+                if best_p is None:
+                    return None
+                # If the winner is shorter than 35 px and five of it is a strong period, the winner is the
+                # 1 mm line and the 5 mm box is five of it.
+                if best_p < 35 and 5 * best_p < len(a) and float(a[5 * best_p]) >= 0.85 * float(a[best_p]):
+                    best_p = 5 * best_p
+                return best_p
+
+            p_total = _best(acf_total)
+            if p_total is None:
                 return None
-            ac = ac / ac[0]
-            # Search the 5mm large-box lag over the range the printed grid can physically occupy (1 mm between
-            # 1.6 and 30 px, so 5 mm between 8 and 150 px), bounded by the patch itself. The old bounds came
-            # from an assumed 250 mm page width (5 mm <= W/165 px), which capped px_per_mm at W/165 + 0.4 and
-            # made every resolution check above that unreachable on any print narrower than ~1250 px.
-            lo_5mm = 8
-            hi_5mm = min(150, n // 2)
-            if hi_5mm <= lo_5mm + 2:
-                return None
-            lag_scores: List[Tuple[float, float]] = []
-            for lag in range(lo_5mm, hi_5mm):
-                if ac[lag] > ac[lag - 1] and ac[lag] >= ac[lag + 1 if lag + 1 < len(ac) else lag]:
-                    # Check harmonic reinforcement at 2*lag and 1/5*lag
-                    sc = float(ac[lag])
-                    if 2 * lag < len(ac):
-                        sc += 0.5 * max(0.0, float(ac[2 * lag]))
-                    sub = int(round(lag / 5.0))
-                    if 3 <= sub < len(ac):
-                        sc += 0.35 * max(0.0, float(ac[sub]))
-                    if sc > 0.10:
-                        lag_scores.append((float(lag), sc))
-            # The reinforcement term also rewards 2x and 3x the true lag, so among near-equal peaks the
-            # smallest lag wins: that is the fundamental, not a multiple of it.
-            best_5mm = None
-            if lag_scores:
-                top_score = max(sc for _, sc in lag_scores)
-                for lag, sc in lag_scores:
-                    if sc >= 0.90 * top_score:
-                        best_5mm = lag
-                        break
-            if best_5mm is not None:
-                # Parabolic sub-pixel refinement around best_5mm
-                li = int(round(best_5mm))
-                if 1 <= li < len(ac) - 1:
-                    denom = (ac[li - 1] - 2.0 * ac[li] + ac[li + 1])
+            p_x = _best(acf_x) if acf_x is not None else None
+            p_y = _best(acf_y) if acf_y is not None else None
+
+            def _subpixel(a: np.ndarray, p: int) -> float:
+                if 1 <= p < len(a) - 1:
+                    denom = float(a[p - 1]) - 2.0 * float(a[p]) + float(a[p + 1])
                     if abs(denom) > 1e-6:
-                        best_5mm = li + 0.5 * (ac[li - 1] - ac[li + 1]) / denom
-                return float(best_5mm / 5.0)
-            return None
+                        return float(p) + 0.5 * (float(a[p - 1]) - float(a[p + 1])) / denom
+                return float(p)
+
+            period = _subpixel(acf_total, p_total)
+            if diag is not None:
+                diag.update({
+                    "axes_used": len(axes),
+                    "period_px": round(float(period), 3),
+                    "period_x_px": p_x,
+                    "period_y_px": p_y,
+                    "axis_disagreement": (
+                        round(abs(float(p_x) - float(p_y)) / max(1.0, float(max(p_x, p_y))), 4)
+                        if (p_x is not None and p_y is not None) else None
+                    ),
+                })
+            if not np.isfinite(period) or period <= 0:
+                return None
+            return float(period / 5.0)
         except Exception:
             return None
 
