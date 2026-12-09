@@ -69,7 +69,7 @@ interface RemoteAnalysisSummary {
   t_wave_inversion_leads: string[];
   peaked_t_waves: boolean;
   detected_speed_mm_s: 25 | 50;
-  detected_gain_mm_mv: 10 | 5;
+  detected_gain_mm_mv: 5 | 10 | 20;
   ai_diagnoses: { label: string; code: string | null; prob: number }[];
   elapsed_sec?: number;
   /** Where the QTc came from, straight from the server's rules_qtc block. */
@@ -86,6 +86,8 @@ interface RemoteAnalysisSummary {
    *  shows: the machine that made the trace wrote its own reading on the paper, and no model outranks it. */
   printed_statements?: { code: string; urgency: PrintedUrgency; label: string }[] | null;
   printed_abnormal?: boolean;
+  /** The paper scale the analysis ran on, and where the gain came from: printed, the service, or a default. */
+  paper_scale?: { speed_mm_s?: number | null; gain_mm_mv?: number | null; gain_source?: string | null; gain_assumed_default?: boolean } | null;
 }
 async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   const res = await fetch(dataUrl);
@@ -211,7 +213,7 @@ export function EcgDiagnosticStudio() {
           const j: any = apiRes.data; if (j && j.ok) {
             const bm = j.measurements || {};
             const detSpeed: 25 | 50 = j.detected_speed_mm_s === 50 ? 50 : 25;
-            const detGain: 10 | 5 = j.detected_gain_mm_mv === 5 ? 5 : 10;
+            const detGain: 5 | 10 | 20 = j.detected_gain_mm_mv === 5 ? 5 : j.detected_gain_mm_mv === 20 ? 20 : 10;
             const isSingleEarly = j.layout_mode === "single_lead";
             const aiList: { label: string; code: string | null; prob: number; uncertainty?: number }[] = Array.isArray(j.ai_diagnoses)
               ? j.ai_diagnoses.map((d: { label: string; code: string | null; prob: number; uncertainty?: number; uncertainty_std?: number }) => ({
@@ -287,6 +289,7 @@ export function EcgDiagnosticStudio() {
                     .map((x) => ({ code: String(x.code), label: String(x.label), urgency: (x.urgency === "URGENT" ? "URGENT" : x.urgency === "ABNORMAL" ? "ABNORMAL" : "ABNORMAL") as PrintedUrgency }))
                 : null,
               printed_abnormal: Boolean(j.hybrid_diagnosis?.printed_interpretation?.abnormal),
+              paper_scale: j.paper_scale ?? j.hybrid_diagnosis?.paper_scale ?? null,
               ai_qtc_suppressed: Boolean(j.hybrid_diagnosis?.rules_qtc?.ai_alert_suppressed),
               ai_qtc_suppressed_reason: typeof j.hybrid_diagnosis?.rules_qtc?.ai_alert_suppressed_reason === "string" ? j.hybrid_diagnosis.rules_qtc.ai_alert_suppressed_reason : null,
             });
@@ -503,7 +506,11 @@ export function EcgDiagnosticStudio() {
     // The engine reads the trace; only the server sees the interpretation printed on the record. Paper that
     // says "ST & T wave abnormality, consider lateral ischemia" is a diagnosis the device already made, so it
     // is shown as one, above the engine's own findings, and the urgency follows the words the paper printed.
-    const printed = remoteAnalysis?.printed_statements ?? [];
+    const printedAll = remoteAnalysis?.printed_statements ?? [];
+    // "Abnormal ECG" is a classification, not a diagnosis: beside a named printed statement it adds nothing,
+    // so it is shown only when the record prints nothing more specific. Same rule as the server's.
+    const printedSpecific = printedAll.filter((p) => p.code !== "PRINTED_ABNORMAL_ECG");
+    const printed = printedSpecific.length > 0 ? printedSpecific : printedAll;
     if (printed.length === 0) return base;
     const NSR_CODES = new Set(["NORMAL_SINUS_RHYTHM", "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS"]);
     const printedFindings = printed.map((p, i) => ({
@@ -1115,7 +1122,7 @@ export function EcgDiagnosticStudio() {
             ) : layoutMode === "single_lead" ? (
               <EcgSingleLeadCard predictions={remoteAnalysis?.ai_diagnoses ?? features.ai_predictions ?? []} measurements={{ hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }} focusRegion={gradcamFocusRegion} isAr={isAr} isLight={isLight} cardCls={cardCls} onNewCase={resetAll} />
             ) : (
-              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => setShowResults(false)} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} />
+              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => setShowResults(false)} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} />
             )}
           </div>
         </div>

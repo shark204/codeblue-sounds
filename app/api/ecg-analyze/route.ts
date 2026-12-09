@@ -144,12 +144,23 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   // no QT and no axis while the record prints 78 bpm, QT/QTc 390/444 ms and a QRS axis of -26. A number
   // printed on the record outranks a value estimated from the trace, so it is read here from the raw header
   // text and used only where the extractor returned nothing - the trace and the model stay the fallback.
+  // BRIDGE_STALE_BACKEND_HEADER_PARSE: this reads printed header fields in the app because the deployed
+  // analysis service (build_sha d2a8140f98ce at the time of writing) returns null for them while the record
+  // prints them, even though hf_ecg_space/modal_app.py already parses them. It is a second parser beside the
+  // service's own, and two parsers that disagree would put contradictory numbers on one screen, so it fills
+  // a field ONLY when the service returned nothing for it, and the response says when it fired. Delete this
+  // block once a deploy carries the service-side parser, and delete the header_bridge flag with it.
+  const headerBridgeFilled: string[] = [];
+  const rawHeaderText = String((modalData.ocr_raw_preview as unknown as string) ?? "");
   if (!isCjkHeader) {
-    const rawHdrText = String((modalData.ocr_raw_preview as unknown as string) ?? "");
+    const rawHdrText = rawHeaderText;
     if (rawHdrText.length > 0) {
       const missing = (k: string) => !(typeof ocr[k] === "number" && Number.isFinite(ocr[k] as number));
       const fill = (k: string, v: number | null) => {
-        if (v != null && missing(k)) ocr[k] = v;
+        if (v != null && missing(k)) {
+          ocr[k] = v;
+          headerBridgeFilled.push(k);
+        }
       };
       const hrHit = rawHdrText.match(/(\d{2,3})\s*b\s*[o0]\s*m\b/i);
       const hrRead = hrHit ? Number(hrHit[1]) : null;
@@ -416,6 +427,21 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     qt_ms: safeQtMs !== null ? pickReportProv("qt_ms", safeQtMs) : undefined,
     axis_deg: pickReportProv("axis_deg"),
   };
+  // The gain is printed on the paper the same way the speed is, and a page read at the wrong gain puts every
+  // millivolt on it out by that factor. Only 5, 10 and 20 mm/mV are printed by these machines; anything else
+  // is a misread and is not used.
+  const normaliseGain = (v: unknown): 5 | 10 | 20 | null => {
+    const n = Number(v);
+    return n === 5 || n === 10 || n === 20 ? (n as 5 | 10 | 20) : null;
+  };
+  const gainHeaderHit = rawHeaderText.match(/(\d{1,2}(?:\.\d)?)\s*mm\s*\/\s*m\s*v\b/i)
+    ?? rawHeaderText.match(/1\s*m\s*v\s*=\s*(\d{1,2}(?:\.\d)?)\s*mm\b/i);
+  const gainPrinted = gainHeaderHit ? normaliseGain(gainHeaderHit[1]) : null;
+  const gainFromService = normaliseGain(modalData.detected_gain_mm_mv);
+  const gainValue: 5 | 10 | 20 = gainPrinted ?? gainFromService ?? 10;
+  const gainSource: "printed_header" | "analysis_service" | "assumed_default" =
+    gainPrinted != null ? "printed_header" : gainFromService != null ? "analysis_service" : "assumed_default";
+  if (gainPrinted != null && gainPrinted !== gainFromService) headerBridgeFilled.push("gain_mm_mv");
   const features: WizardFeatures = {
     ...INITIAL_WIZARD_FEATURES,
     age: effAge,
@@ -423,7 +449,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     sex: effSex,
     ...cards,
     paper_speed_mm_s: modalData.detected_speed_mm_s === 50 ? 50 : 25,
-    gain_mm_mv: modalData.detected_gain_mm_mv === 5 ? 5 : 10,
+    gain_mm_mv: gainValue,
     hr_bpm: pickNum("hr_bpm"),
     pr_ms: pickNum("pr_ms"),
     qrs_ms: pickNum("qrs_ms"),
@@ -591,6 +617,10 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     const printedSquashed = printedStatements.filter(
       (a) => !printedStatements.some((b) => b !== a && b.text.replace(/[^a-z]/gi, "").toLowerCase().includes(a.text.replace(/[^a-z]/gi, "").toLowerCase()))
     );
+    // "Abnormal ECG" is a classification, not a diagnosis: beside a named printed statement it says nothing
+    // the statement does not already say, so it stays in the printed-header view and out of the finding list.
+    // It is a finding only when the record prints nothing more specific than that.
+    const printedForFindings = printedSquashed.filter((x) => x.code !== "PRINTED_ABNORMAL_ECG" || printedSquashed.length === 1);
     const nsrBlocked = hrOver100 || printedAbnormal || primaryModelAbnormalCodes.length > 0;
     const nsrSuppressionReason = !nsrBlocked
       ? null
@@ -640,9 +670,9 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     const isWithheld = (code: string) => qtcWithheld && QTC_DERIVED_CODES.has(code);
     return {
       cardMode: res.cardMode ?? cardMode,
-      finalUrgency: printedStatements.some((x) => x.urgency === "URGENT")
+      finalUrgency: printedForFindings.some((x) => x.urgency === "URGENT")
         ? "URGENT"
-        : printedStatements.length > 0 && res.finalUrgency === "NORMAL"
+        : printedForFindings.length > 0 && res.finalUrgency === "NORMAL"
           ? "ABNORMAL"
           : res.finalUrgency,
       measurement_provenance: reportProvenance,
@@ -668,7 +698,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         threshold_upper_ms: qtcSource === "ai_intervals" ? Math.max(upperUsed, 480) : upperUsed,
       },
       primaryFindings: [
-        ...printedSquashed.map((pst) => ({
+        ...printedForFindings.map((pst) => ({
           code: pst.code,
           urgency: pst.urgency,
           name_en: pst.label,
@@ -720,6 +750,21 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       // Fired heads, reported as model signals with their probability. Not diagnoses, no urgency, and not
       // part of the findings list.
       v2_fired_signals: v2FiredSignals,
+      header_bridge: {
+        marker: "BRIDGE_STALE_BACKEND_HEADER_PARSE",
+        active: headerBridgeFilled.length > 0,
+        fields: headerBridgeFilled,
+        reason: headerBridgeFilled.length > 0
+          ? "the analysis service returned no value for these fields while the record prints them, so they were read in the app; remove the bridge once a deploy parses the printed header itself"
+          : null,
+      },
+      paper_scale: {
+        speed_mm_s: features.paper_speed_mm_s,
+        gain_mm_mv: gainValue,
+        gain_source: gainSource,
+        gain_assumed_default: gainSource === "assumed_default",
+        gain_printed_raw: gainHeaderHit ? gainHeaderHit[0] : null,
+      },
       printed_interpretation: {
         present: printedRaw.trim().length > 0,
         abnormal: printedAbnormal,
@@ -984,6 +1029,8 @@ export async function POST(req: NextRequest) {
     if (serverHybrid) {
       data.hybrid_diagnosis = serverHybrid;
       data.measurement_provenance = serverHybrid.measurement_provenance;
+      data.header_bridge = serverHybrid.header_bridge;
+      data.paper_scale = serverHybrid.paper_scale;
       const stUninterpCodes = new Set(["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN", "RBBB", "DEXTROCARDIA_LEAD_REVERSAL"]);
       const stUninterpHit = serverHybrid.primaryFindings?.find((f) => stUninterpCodes.has(f.code));
       if (stUninterpHit) {

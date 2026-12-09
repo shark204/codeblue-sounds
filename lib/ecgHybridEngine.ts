@@ -103,7 +103,8 @@ export interface WizardFeatures {
   qtc_ai_suppressed_reason?: string | null;
   axis_deg: number | null;
   paper_speed_mm_s: 25 | 50;
-  gain_mm_mv: 10 | 5;
+  /** Paper gain in mm/mV as printed on the record: 5, 10 or 20. */
+  gain_mm_mv: 5 | 10 | 20;
   early_repolarization_leads?: string[];
   av_block_type?: string | null;
   wellens_pattern?: string | null;

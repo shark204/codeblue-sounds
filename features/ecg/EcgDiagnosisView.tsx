@@ -56,6 +56,9 @@ interface Props {
   /** Per field, what the record itself prints: a value on the paper that could not be read is not the same
    *  as a value the machine never printed, and the card must not call the first one "not printed". */
   headerPrintState?: Record<string, "printed_and_read" | "printed_but_unreadable" | "not_printed"> | null;
+  /** The paper scale the analysis ran on. A page read at the wrong gain puts every millivolt on it out by that
+   *  factor, so the card says which gain it used and whether the record actually printed one. */
+  paperScale?: { speed_mm_s?: number | null; gain_mm_mv?: number | null; gain_source?: string | null; gain_assumed_default?: boolean } | null;
 }
 
 /** Short, localized labels for the four engine urgency levels (display only — engine order untouched). */
@@ -115,6 +118,7 @@ export function EcgResultsPanel({
   leadReversalProb = 0,
   qtcSource = null,
   headerPrintState = null,
+  paperScale = null,
 }: Props) {
   const [exportingSlide, setExportingSlide] = useState(false);
   // Expandable inline Inv/TTT drawer for each Co-Existing Confirmed Diagnosis inside the main panel
@@ -791,6 +795,13 @@ export function EcgResultsPanel({
             ℹ️ {isAr ? w.text_ar : w.text_en}
           </p>
         ))}
+        {paperScale && typeof paperScale.gain_mm_mv === "number" && (
+          <p className={`text-[11px] px-2 py-1.5 rounded-lg border ${paperScale.gain_source !== "printed_header" ? (isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-400/30 text-amber-200") : (isLight ? "bg-slate-50 border-slate-300 text-slate-700" : "bg-white/5 border-white/10 text-slate-300")}`}>
+            {isAr
+              ? `ℹ️ الكسب: ${paperScale.gain_mm_mv} mm/mV — ${paperScale.gain_source === "printed_header" ? "مطبوع على الورق" : paperScale.gain_source === "assumed_default" ? "افتراضي: الورق مش مطبوع عليه كسب، فكل الـmV على الصفحة مبنية على الافتراضي" : "من خدمة التحليل، وهي مش بتقول إذا كانت قرأته من الورق ولا افترضته"}`
+              : `ℹ️ Gain: ${paperScale.gain_mm_mv} mm/mV — ${paperScale.gain_source === "printed_header" ? "printed on the record" : paperScale.gain_source === "assumed_default" ? "assumed default: the record does not print one, so every millivolt on this page rests on that default" : "from the analysis service, which does not say whether it read this off the paper or assumed it"}`}
+          </p>
+        )}
         {["pr_ms", "qrs_ms", "qt_ms"].some((k) => displaySources[k as MeasurementValueKey] === "device_ocr") && (
           <p className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
             {isAr
