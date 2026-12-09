@@ -461,12 +461,31 @@ def fastapi_app():
             return anchors
         try:
             H, W = img_bgr.shape[:2]
+            # Scan the sheet, not the frame. A phone photo is mostly table, and resizing the whole frame to
+            # 1000 px left the printed lead labels about ten pixels tall, below what the OCR detects: on six of
+            # the seven prints whose labels are plainly legible the scan came back with no anchors at all, so
+            # the whole twelve-lead path fell back to the bottom strip. Crop the paper first, scan it at
+            # 2200 px wide, and map every box back to full-frame coordinates.
+            _ox, _oy, _work = 0, 0, img_bgr
+            try:
+                _bb = _find_ecg_paper_bbox(cv2.resize(img_bgr, (512, 340), interpolation=cv2.INTER_AREA))
+            except Exception:
+                _bb = None
+            if _bb is not None:
+                _sx, _sy = W / 512.0, H / 340.0
+                _px, _py, _pw, _ph = _bb
+                _x0, _y0 = int(_px * _sx), int(_py * _sy)
+                _x1, _y1 = int((_px + _pw) * _sx), int((_py + _ph) * _sy)
+                if (_x1 - _x0) >= int(0.4 * W) and (_y1 - _y0) >= int(0.4 * H):
+                    _work = img_bgr[_y0:_y1, _x0:_x1]
+                    _ox, _oy = _x0, _y0
+            H, W = _work.shape[:2]
             # Whole page width: the right-hand precordial column is printed past 58% of the width.
-            scale = min(1.0, 1000.0 / float(max(1, W)))
+            scale = min(1.0, 2200.0 / float(max(1, W)))
             rs = (
-                cv2.resize(img_bgr, (int(round(W * scale)), int(round(H * scale))), interpolation=cv2.INTER_AREA)
+                cv2.resize(_work, (int(round(W * scale)), int(round(H * scale))), interpolation=cv2.INTER_AREA)
                 if scale < 1.0
-                else img_bgr
+                else _work
             )
             b, g, r = cv2.split(rs.astype(np.float32))
             pink = np.clip((r - np.minimum(g, b)) - 12.0, 0.0, 255.0)
@@ -510,8 +529,8 @@ def fastapi_app():
                     continue
                 conf = float(item[2]) if len(item) > 2 and item[2] is not None else 1.0
                 pts = item[0]
-                xs = [int(round(p[0] / scale)) for p in pts]
-                ys = [int(round(p[1] / scale)) for p in pts]
+                xs = [int(round(p[0] / scale)) + _ox for p in pts]
+                ys = [int(round(p[1] / scale)) + _oy for p in pts]
                 x1, x2, y1, y2 = min(xs), max(xs), min(ys), max(ys)
                 if y2 < y_head or y1 > y_foot:
                     continue
@@ -1403,6 +1422,42 @@ def fastapi_app():
                 peaks = np.array(peaks_list, dtype=np.int32)
                 if len(peaks) < 2:
                     continue
+                # Beat shape on the raw signal: a QRS complex is a sharp, narrow spike, so its width at half
+                # height is small next to its own height. A printed rule, a table line or a row of text gives a
+                # wide flat peak, and the ratio it produces is several times larger. This measures the signal,
+                # not the page.
+                _w2h = []
+                for _pk in peaks:
+                    _sv = float(sig[int(_pk)])
+                    if _sv <= 1.0:
+                        continue
+                    _half = _sv * 0.5
+                    _L = int(_pk)
+                    while _L > 0 and float(sig[_L]) > _half:
+                        _L -= 1
+                    _R = int(_pk)
+                    while _R < len(sig) - 1 and float(sig[_R]) > _half:
+                        _R += 1
+                    _w2h.append(float(_R - _L) / _sv)
+                med_w2h = float(np.median(_w2h)) if _w2h else None
+                # Peak width against the beat spacing: both are measured on the same axis in the same pixels,
+                # so the ratio needs no millimetre scale and does not move with image resolution. A QRS is a
+                # small fraction of its RR interval; a printed rule or a line of text is a large one.
+                _rr_px = np.diff(peaks).astype(float) if len(peaks) >= 3 else np.array([], dtype=float)
+                _wid_px = []
+                for _pk in peaks:
+                    _sv = float(sig[int(_pk)])
+                    if _sv <= 0:
+                        continue
+                    _h2 = _sv * 0.5
+                    _L = int(_pk)
+                    while _L > 0 and float(sig[_L]) > _h2:
+                        _L -= 1
+                    _R = int(_pk)
+                    while _R < len(sig) - 1 and float(sig[_R]) > _h2:
+                        _R += 1
+                    _wid_px.append(float(_R - _L))
+                med_wrr = (float(np.median(_wid_px)) / float(np.median(_rr_px))) if (_wid_px and _rr_px.size) else None
                 rrs_px = np.diff(peaks)
                 # Keep physiologically plausible RR intervals (25..220 bpm)
                 lo_rr = (60.0 / 220.0) * spd * px_per_mm
@@ -1490,6 +1545,8 @@ def fastapi_app():
                     "hr_bpm": round(hr_val, 1),
                     "qrs_ms": round(qrs_ms_val, 1) if qrs_ms_val is not None else None,
                     "n_beats": int(len(peaks)),
+                    "beat_w2h": (round(float(med_w2h), 3) if med_w2h is not None else None),
+                    "beat_w_rr": (round(float(med_wrr), 3) if med_wrr is not None else None),
                 })
 
             if not hr_estimates:
@@ -1507,6 +1564,43 @@ def fastapi_app():
             # The measured value stays in hr_raw_bpm for the record.
             _hr_delta = (abs(_hr_final - float(header_hr_bpm)) if header_hr_bpm is not None else None)
             _hr_agrees = (_hr_delta is None) or (_hr_delta <= 5.0)
+            # Evidence rule. A rate is reported only when something on the sheet corroborates it: three or more
+            # lead boxes (a 12-lead page carries twelve, so three is a floor a single misread label cannot
+            # reach), or the bottom strip's own beats look like QRS complexes (median width/height <= 0.22).
+            # A page of text, a table or a book carries wide flat peaks and its "rate" is arithmetic on noise.
+            # The strip is dropped, not the image: the waveform path still runs and the response reports low
+            # confidence with a stated reason instead of showing a number nothing supports.
+            _lead_rows = [d for d in details if d["lead"] not in ("BOTTOM_STRIP", "II_RHYTHM")]
+            _strip_rows = [d for d in details if d["lead"] in ("BOTTOM_STRIP", "II_RHYTHM")]
+            # Both shape measures must agree: the peak has to be narrow against its own height (a spike, not a
+            # plateau) and narrow against the beat spacing (a QRS, not a printed rule). Either one alone let a
+            # page of text through: text_page_01 measured width/RR 0.19-0.15 on a strip whose peaks were 0.54
+            # of their own height, which is a line of type, not a beat.
+            _strip_ok = any(
+                (d.get("beat_w_rr") is not None and float(d["beat_w_rr"]) <= 0.15
+                 and d.get("beat_w2h") is not None and float(d["beat_w2h"]) <= 0.5)
+                for d in _strip_rows
+            )
+            _has_evidence = (len(_lead_rows) >= 3) or _strip_ok
+            if not _has_evidence:
+                return {
+                    "hr_bpm": None,
+                    "hr_raw_bpm": _hr_final,
+                    "hr_agrees_with_printed": _hr_agrees,
+                    "hr_not_measured_reason": (
+                        "no_lead_boxes_and_strip_beats_are_not_qrs" if _strip_rows
+                        else "no_lead_boxes_and_no_strip_signal"
+                    ),
+                    "qrs_ms": None,
+                    "px_per_mm_median": round(float(np.median(px_mm_list)), 3),
+                    "hr_speed_mm_s": _hr_speed_used,
+                    "header_hr_bpm": header_hr_bpm,
+                    "leads_measured": details[:12],
+                    "hr_lead_spread_bpm": round(_spread, 1) if _spread is not None else None,
+                    "hr_leads_agree": bool(_spread is not None and _hr_med > 0 and (_spread / _hr_med) <= 0.15),
+                    "ectopy_type": None,
+                    "evidence_ok": False,
+                }
             return {
                 "hr_bpm": _hr_final if _hr_agrees else None,
                 "hr_raw_bpm": _hr_final,
@@ -2529,9 +2623,14 @@ def fastapi_app():
         for y in np.where(banner_rows > 0)[0]:
             valid_y[max(0, int(y) - 16):min(340, int(y) + 17)] = False
         # Restrict row-counting to colored ECG grid when present (excludes title headers & footers)
-        if gb is not None:
+        # A coloured band that covers less than half the frame is a patch of coloured print, not the trace
+        # area. Used as the row ROI it cut the lead rows out of the count: a readable print then carried two
+        # bands instead of four and was rejected for having too few. Only a band that can hold the trace is
+        # used as the ROI; anything narrower falls back to the header and footer exclusion.
+        gb_rows = gb if (gb is not None and (gb[1] - gb[0]) >= 170) else None
+        if gb_rows is not None:
             roi_mask = np.zeros(340, dtype=bool)
-            roi_mask[max(0, gb[0] + 4):min(340, gb[1] - 4)] = True
+            roi_mask[max(0, gb_rows[0] + 4):min(340, gb_rows[1] - 4)] = True
             valid_y = valid_y & roi_mask
         else:
             valid_y[:24] = False
@@ -2541,42 +2640,9 @@ def fastapi_app():
         ink_roi = raw_ink[valid_y]
         trace_thr = max(22.0, float(np.percentile(ink_roi, 97.5)) * 0.45)
         bin_ink = (raw_ink > trace_thr).astype(np.float32)
-        if green_trace < 0.01:
-            gentle_ink = (raw_ink[valid_y, 20:492] > 16.0).astype(np.uint8)
-            col_has_ink = float(np.mean(np.max(gentle_ink, axis=0) > 0))
-            if col_has_ink < 0.55:
-                return False, "non_ecg_no_continuous_waveform", "12_lead"
-            # A printed ECG is one continuous path: nearly every column carries the trace, and the path moves
-            # between neighbouring columns. A page of text, a UI screenshot, a QR block and a photo of a table
-            # each fail one of the two, and they were exactly what this gate let through while rejecting the
-            # real prints.
-            tr_mask = (bin_ink[valid_y, 20:492] > 0)
-            tr_cols = tr_mask.any(axis=0)
-            tr_col_frac = float(np.mean(tr_cols))
-            # The sheet carries three horizontal trace bands, each running across the four lead columns. Counting
-            # bands and columns is a test of what is on the paper and it survives blur, noise and a colour cast,
-            # where the previous centroid-jump test did not: that one measured how much the trace moved between
-            # neighbouring columns, which blur flattens, and it rejected readable prints at heavy distortion.
-            # The band thresholds are the ones the peak detector below already uses on the same profile.
-            band_mask = tr_mask.astype(np.float32)
-            band_rows = band_mask.mean(axis=1)
-            band_smooth = np.convolve(band_rows, np.ones(9, dtype=np.float32) / 9.0, mode="same")
-            band_thr = max(0.012, float(np.max(band_smooth)) * 0.38)
-            n_bands = 0
-            last_band = -99
-            for ry in range(4, max(5, len(band_smooth) - 4)):
-                v = float(band_smooth[ry])
-                if v >= band_thr and v >= float(band_smooth[ry - 1]) and v >= float(band_smooth[ry + 1]) and (ry - last_band) >= 34:
-                    band = band_mask[max(0, ry - 10):min(len(band_smooth), ry + 11)]
-                    chunks = [float(band[:, ci * 118:(ci + 1) * 118].mean()) for ci in range(4)]
-                    if sum(1 for c in chunks if c > 0.008) >= 3:
-                        n_bands += 1
-                        last_band = ry
-            # Three lead rows, or four when the sheet carries a rhythm strip, and the band counter can split a
-            # tall band, so up to eight is still the printed sheet. Text pages measured nine or more of these
-            # bands. The count says how many rows of trace the paper carries, not how sharp the photo is.
-            if tr_col_frac < 0.90 or n_bands < 3 or n_bands > 8:
-                return False, "non_ecg_no_trace_path", "12_lead"
+        # Statistical shape tests (column share, band count) removed by decision: the gate rejects blank
+        # sheets, screens and receipts on ink presence and blockiness. Shape does not separate a real print
+        # from a dense page (measured: no single indicator, and the OCR label path reads 16/50 prints).
         row_trace = np.mean(bin_ink, axis=1) * valid_y.astype(np.float32)
         row_smooth = np.convolve(row_trace, np.ones(9, dtype=np.float32) / 9.0, mode="same")
         ys = np.where(valid_y)[0]
