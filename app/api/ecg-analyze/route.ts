@@ -238,12 +238,41 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     }
   }
   const hasStModel = (modalData.st_measurable !== false) && (Object.keys(stMap).length > 0 || stDep.length > 0 || twi.length > 0);
-  const aiList = Array.isArray(modalData.ai_diagnoses)
-    ? (modalData.ai_diagnoses as { label: string; code: string | null; prob: number; uncertainty?: number }[])
+  type AiListEntry = {
+    label: string;
+    code: string | null;
+    prob: number;
+    uncertainty?: number;
+    source?: string;
+    signal_only?: boolean;
+    requires_confirmation?: boolean;
+  };
+  const aiList: AiListEntry[] = Array.isArray(modalData.ai_diagnoses)
+    ? (modalData.ai_diagnoses as AiListEntry[])
     : [];
 
-  if (v2?.probs_v2 && Array.isArray(v2.fired_v2)) {
-    const firedSet = new Set(v2.fired_v2);
+  // Heads whose own validation says they cannot separate positives from negatives. Their probability is
+  // still reported, but it is reported as not evaluated rather than as a low risk: a 0.01 on this head is
+  // not evidence that the patient is clear.
+  const V2_UNRELIABLE_HEADS: Record<string, string> = {
+    y_ACUTE_STEMI:
+      "head AUC 0.723 with a median positive score of 0.0115 - it does not separate STEMI from non-STEMI, so its probability is not a measurement of this record",
+  };
+  const v2SignalCodes = new Set<string>();
+  const v2Heads: {
+    head: string;
+    code: string;
+    label: string;
+    prob: number;
+    fired: boolean;
+    evaluated: boolean;
+    reason: string | null;
+    source: string;
+    signal_only: boolean;
+  }[] = [];
+
+  if (v2?.probs_v2) {
+    const firedSet = new Set(Array.isArray(v2.fired_v2) ? v2.fired_v2 : []);
     const p2 = v2.probs_v2;
     const V2_HEAD_MAP: Record<string, { code: string; label: string }> = {
       y_LVH: { code: "LVH", label: "Left Ventricular Hypertrophy (LVH)" },
@@ -261,18 +290,45 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       y_WPW: { code: "WPW_PATTERN", label: "WPW Pre-excitation" },
       y_AFIB: { code: "ATRIAL_FIBRILLATION", label: "Atrial Fibrillation" },
       y_AFLT: { code: "ATRIAL_FLUTTER", label: "Atrial Flutter" },
+      // The three the map never carried. They fired and were dropped between the model and the response, so
+      // an ischemia signal the printed interpretation itself agrees with never reached the page.
+      y_ACUTE_STEMI: { code: "STEMI", label: "Acute Myocardial Infarction / STEMI pattern (model signal, needs confirmation)" },
+      y_NSTEMI_ISCHEMIA: { code: "NSTEMI_ISCHEMIA", label: "Subendocardial Ischemia / NSTEMI pattern (model signal, needs confirmation)" },
+      y_OLD_MI_WIDE: { code: "OLD_MI_WIDE", label: "Old Myocardial Infarction with wide Q waves (model signal, needs confirmation)" },
     };
     for (const [head, info] of Object.entries(V2_HEAD_MAP)) {
+      const headProb = Number((p2[head] ?? 0).toFixed(4));
+      const unreliableReason = V2_UNRELIABLE_HEADS[head] ?? null;
+      v2Heads.push({
+        head,
+        code: info.code,
+        label: info.label,
+        prob: headProb,
+        fired: firedSet.has(head),
+        evaluated: unreliableReason === null,
+        reason: unreliableReason,
+        source: "v2_onnx_head",
+        signal_only: true,
+      });
       if (!firedSet.has(head)) continue;
       if (head === "y_BIGU" && (p2.y_PVC ?? 0) < 0.30) continue; // حارس BIGU
       if (head === "y_LPFB" && firedSet.has("y_RVH")) continue;  // حارس LPFB
-      const prob = Number((p2[head] ?? 0).toFixed(4));
+      const prob = headProb;
       const existing = aiList.find((d) => d.code === info.code);
       if (existing) {
         if (prob > existing.prob) existing.prob = prob;
       } else {
-        aiList.push({ label: info.label, code: info.code, prob, uncertainty: 0.08 });
+        aiList.push({
+          label: info.label,
+          code: info.code,
+          prob,
+          uncertainty: 0.08,
+          source: "v2_onnx_head",
+          signal_only: true,
+          requires_confirmation: true,
+        });
       }
+      v2SignalCodes.add(info.code);
     }
   }
 
@@ -391,6 +447,35 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     const hrBpmDisplay = typeof eff.hr_bpm === "number" && Number.isFinite(eff.hr_bpm as number) ? (eff.hr_bpm as number) : null;
     const hrBpmRule = qtcHrMs ?? rm.hr_bpm ?? null;
     const hrSourceMismatch = hrBpmDisplay != null && hrBpmRule != null && Math.abs(hrBpmDisplay - hrBpmRule) > 1;
+    // A normal conclusion must not survive a rate that contradicts it or a fired ischemia / infarct /
+    // conduction signal. The photographed abnormal print answered Normal Sinus Rhythm 0.7273 with the
+    // printed interpretation saying ischemia, so the guard is here as well as in the engine's ranking.
+    const NSR_CODES = new Set(["NORMAL_SINUS_RHYTHM", "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS"]);
+    const ISCHEMIA_OR_BLOCK_CODES = new Set([
+      "STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_STEMI", "RV_STEMI",
+      "NSTEMI_ISCHEMIA", "OLD_MI_WIDE", "WELLENS_SYNDROME", "DE_WINTER_T_WAVES", "LMCA_OCCLUSION",
+      "SGARBOSSA_POSITIVE", "RBBB", "LBBB", "LAFB", "LPFB", "FASCICULAR_BLOCK", "BIFASCICULAR_BLOCK",
+      "FIRST_DEGREE_AV_BLOCK", "HIGH_GRADE_AV_BLOCK", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+      "THIRD_DEGREE_COMPLETE_AV_BLOCK", "TRIFASCICULAR_BLOCK_PATTERN",
+    ]);
+    const firedCodes = new Set(
+      [...res.primaryFindings, ...(res.unverifiedSignals ?? [])]
+        .filter((f) => !f.isDemoted)
+        .map((f) => String(f.code))
+    );
+    const hrOver100 = hrBpmDisplay != null && hrBpmDisplay > 100;
+    const nsrBlockedByFinding = [...firedCodes].some((c) => ISCHEMIA_OR_BLOCK_CODES.has(c));
+    const nsrBlocked = hrOver100 || nsrBlockedByFinding;
+    const nsrSuppressionReason = !nsrBlocked
+      ? null
+      : [
+          hrOver100 ? `HR ${Math.round(hrBpmDisplay as number)} bpm is above 100` : null,
+          nsrBlockedByFinding
+            ? `an ischemia, infarct or conduction finding fired (${[...firedCodes].filter((c) => ISCHEMIA_OR_BLOCK_CODES.has(c)).join(", ")})`
+            : null,
+        ]
+          .filter(Boolean)
+          .join("; ");
     return {
       cardMode: res.cardMode ?? cardMode,
       finalUrgency: res.finalUrgency,
@@ -418,8 +503,29 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         cardWarningEn: (f as { cardWarningEn?: string | null }).cardWarningEn ?? null,
         cardWarningAr: (f as { cardWarningAr?: string | null }).cardWarningAr ?? null,
         isPlainNote: Boolean((f as { isPlainNote?: boolean }).isPlainNote),
-        isDemoted: Boolean(f.isDemoted),
+        isDemoted: Boolean(f.isDemoted) || (nsrBlocked && NSR_CODES.has(f.code)),
+        ...(nsrBlocked && NSR_CODES.has(f.code)
+          ? { demotionReason: `Normal Sinus Rhythm withheld: ${nsrSuppressionReason}` }
+          : {}),
+        ...(v2SignalCodes.has(String(f.code))
+          ? { signal_only: true, requires_confirmation: true, source: "v2_onnx_head", prob: (aiList.find((d) => d.code === f.code)?.prob ?? null) }
+          : {}),
       })),
+      // Signals the certainty gate kept out of the confirmed list. They used to be dropped here, which is how
+      // a fired 0.87 ischemia head disappeared from the response entirely. They are reported as signals, with
+      // their probability and source, and never as a verdict.
+      unverified_signals: (res.unverifiedSignals ?? []).map((f) => ({
+        code: f.code,
+        urgency: f.urgency,
+        name_en: f.name_en,
+        name_ar: f.name_ar,
+        prob: aiList.find((d) => d.code === f.code)?.prob ?? null,
+        source: v2SignalCodes.has(String(f.code)) ? "v2_onnx_head" : (f.source ?? "rules"),
+        signal_only: true,
+        requires_confirmation: true,
+      })),
+      v2_heads: v2Heads,
+      nsr_suppression: nsrBlocked ? { blocked: true, reason: nsrSuppressionReason } : null,
       standaloneWarnings: res.standaloneWarnings ?? [],
     };
   } catch (err) {

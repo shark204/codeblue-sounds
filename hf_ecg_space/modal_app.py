@@ -1288,6 +1288,8 @@ def fastapi_app():
         ocr_anchors: Optional[Dict[str, Tuple[int, int, int, int]]] = None,
         speed_12lead: float = 25.0,
         speed_rhythm: float = 25.0,
+        header_hr_bpm: Optional[float] = None,
+        header_speed_printed: bool = False,
     ) -> Optional[Dict[str, Any]]:
         """Deterministic local-grid-calibrated HR & QRS measurement:
           HR = 60 / (RR_mm / speed_mm_s)
@@ -1351,6 +1353,7 @@ def fastapi_app():
             rois = _long_rois + [r for r in rois if r[0] not in ("II_RHYTHM", "BOTTOM_STRIP")]
 
             hr_estimates, qrs_estimates, px_mm_list, details = [], [], [], []
+            hr_speeds: List[float] = []
             ectopy_detected: Optional[str] = None
             for rname, x1, y1, x2, y2, spd in rois[:8]:
                 patch_bgr = img_bgr[y1:y2, x1:x2]
@@ -1411,12 +1414,19 @@ def fastapi_app():
                 rr_mm = med_rr_px / px_per_mm
                 eff_spd = spd
                 hr_val = 60.0 / (rr_mm / eff_spd)
-                if rname in ("BOTTOM_STRIP", "II_RHYTHM") and eff_spd == 25.0 and len(peaks) >= 14 and hr_val >= 125.0:
+                # The half-speed reading is a guess about the paper, and it is only needed when the paper says
+                # nothing about itself. When the header prints the rate or the paper speed the machine has
+                # already answered, and the guess overrode it: on a 25 mm/s strip whose header prints 78 bpm,
+                # RR 10.45 mm read as 143.6 bpm entered this branch, the 12.5 mm/s reading of 71.8 bpm passed
+                # the 45-115 window, and the response carried a sinus rate the print does not show.
+                if (rname in ("BOTTOM_STRIP", "II_RHYTHM") and eff_spd == 25.0 and len(peaks) >= 14
+                        and hr_val >= 125.0 and header_hr_bpm is None and not header_speed_printed):
                     hr_half = 60.0 / (rr_mm / 12.5)
                     if 45.0 <= hr_half <= 115.0:
                         eff_spd = 12.5
                         hr_val = hr_half
                 hr_estimates.append(hr_val)
+                hr_speeds.append(float(eff_spd))
                 px_mm_list.append(px_per_mm)
 
                 # Local QRS duration & polarity per beat (also feeds 1D PVC/PAC/Bigeminy detector)
@@ -1474,6 +1484,7 @@ def fastapi_app():
                 details.append({
                     "lead": rname,
                     "speed_mm_s": eff_spd,
+                    "eff_spd": float(eff_spd),
                     "px_per_mm": round(px_per_mm, 3),
                     "rr_mm": round(rr_mm, 2),
                     "hr_bpm": round(hr_val, 1),
@@ -1486,10 +1497,29 @@ def fastapi_app():
             _hrs = sorted(float(h) for h in hr_estimates)
             _hr_med = float(np.median(_hrs))
             _spread = (_hrs[-1] - _hrs[0]) if len(_hrs) >= 2 else None
+            # The speed the reported rate was actually computed on, taken from the row that produced the
+            # median rate, so the response can state it instead of the 25 mm/s textbook default.
+            _hr_idx = min(range(len(hr_estimates)), key=lambda _i: abs(float(hr_estimates[_i]) - _hr_med))
+            _hr_speed_used = hr_speeds[_hr_idx] if hr_speeds else None
+            _hr_final = int(round(_hr_med))
+            # A computed rate that contradicts the rate printed on the same sheet is not reported as a
+            # measurement: two disagreeing numbers on one screen is worse than one number and an honest gap.
+            # The measured value stays in hr_raw_bpm for the record.
+            _hr_delta = (abs(_hr_final - float(header_hr_bpm)) if header_hr_bpm is not None else None)
+            _hr_agrees = (_hr_delta is None) or (_hr_delta <= 5.0)
             return {
-                "hr_bpm": int(round(_hr_med)),
+                "hr_bpm": _hr_final if _hr_agrees else None,
+                "hr_raw_bpm": _hr_final,
+                "hr_agrees_with_printed": _hr_agrees,
+                "hr_not_measured_reason": (
+                    None
+                    if _hr_agrees
+                    else f"strip measured {_hr_final} bpm against a printed {int(round(float(header_hr_bpm)))} bpm; the computed rate is not reported as a measurement"
+                ),
                 "qrs_ms": int(round(float(np.median(qrs_estimates)))) if qrs_estimates else None,
                 "px_per_mm_median": round(float(np.median(px_mm_list)), 3),
+                "hr_speed_mm_s": _hr_speed_used,
+                "header_hr_bpm": header_hr_bpm,
                 "leads_measured": details[:12],
                 # How far the per-lead rate estimates sit from each other. A wide spread means at least one
                 # ROI is counting the wrong deflections, so the median rate is a weak number, not a firm one.
@@ -2769,6 +2799,15 @@ def fastapi_app():
 
         joined = " | ".join(lines)
         out["rhythm_speed_mm_s"] = 25.0
+        # Whether the paper states its own speed at all, including the 25 mm/s default. The strip measurer
+        # needs this: a printed speed rules out its 12.5 mm/s half-speed guess.
+        m_spd_any = re.search(r"(?<!\d)(\d{1,2}(?:[.,]\d)?)\s*mm\s*/\s*s", joined, re.I)
+        out["speed_printed"] = bool(m_spd_any)
+        if m_spd_any:
+            try:
+                out["speed_ocr_mm_s"] = float(m_spd_any.group(1).replace(",", "."))
+            except ValueError:
+                pass
         if re.search(r"\b50\s*mm\s*/\s*s", joined, re.I):
             out["speed_mm_s"] = 50
             out["speed_ocr_mm_s"] = 50.0
@@ -2827,7 +2866,10 @@ def fastapi_app():
         if m_hr and 25 <= int(m_hr.group(1)) <= 260:
             out["hr_bpm"] = int(m_hr.group(1))
         else:
-            m_bpm = re.search(r"\b(\d{2,3})\s*(?:bpm|bp\b|/[mn]?in)", joined, re.I)
+            # The unit is often misread: the printed '78bpm' comes off the page as '78bom', and the strict
+            # alternation rejected it, so a header that states its rate produced no HR at all. Accept the
+            # OCR confusions in the unit (b/p/8/o then m/n) while still requiring the digits first.
+            m_bpm = re.search(r"\b(\d{2,3})\s*(?:b\s*[p8o0]\s*[mn]|bp\b|/[mn]?in)", joined, re.I)
             if m_bpm and 25 <= int(m_bpm.group(1)) <= 260:
                 out["hr_bpm"] = int(m_bpm.group(1))
             else:
@@ -2869,7 +2911,66 @@ def fastapi_app():
         m_deg3 = re.search(r"P[-/\s]?(?:R|[QO]RS)[-/\s]?T\s*(?:axes?|axis)?.{0,35}?([-−–]?\d{1,3})\s*°\s*([-−–]?\d{1,3})\s*°\s*([-−–]?\d{1,3})\s*°", joined, re.I)
         m_qrst = re.search(r"(?<!P[-/\s])QRS[-/\s]?T\s*(?:axes?|axis)?[^\d−–-]{0,25}([-−–]?\s*\d{1,3})\s*[/,\s]+[-−–]?\s*\d{1,3}", joined, re.I)
         m_prt = re.search(r"P[-/\s]?(?:R|[QO]RS)[-/\s]?T\s*(?:axes?|axis)?[^\d*•−–-]{0,45}(?:\*|•|-{2,}|[-−–]?\s*\d{1,3})\s*[/,\s]+([-−–]?\s*\d{1,3})\b", joined, re.I)
-        if m_deg3:
+        # The printed P/QRS/T axis line. Nothing here read it before, so the axis fell through to the grid
+        # fit and the model; on the photographed prints the line is there and the middle field is the QRS
+        # axis ('P/QRS/T -/-26/107 degrees' -> -26). The label's slashes come off the page as I, 1 or l, and
+        # the unit is glued to the last number, so the word 'degrees' is the anchor and the label is optional.
+        _AXIS_LABEL_RE = re.compile(r"^\s*P\s*[/\\I1l|]?\s*[QO0]RS\s*[/\\I1l|]?\s*T\s*", re.I)
+        _AXIS_VALS_RE = re.compile(r"([-\u2212\u2013\d/.\s]+?)\s*(?:degrees?|degs?|deg\b|\u00b0)", re.I)
+
+        def _axis_field(s: str):
+            s = s.strip().replace("\u2212", "-").replace("\u2013", "-")
+            if s in ("", "-"):
+                return None
+            if not re.fullmatch(r"-?\d{1,3}", s):
+                return "BAD"
+            return int(s)
+
+        def _parse_printed_axis(text: str) -> Tuple[Optional[int], str]:
+            toks = [t for t in re.split(r"\s*\|\s*", text) if t.strip()]
+            for _i, _tok in enumerate(toks):
+                if not re.search(r"degrees?|deg\b|\u00b0", _tok, re.I):
+                    continue
+                blob = _tok
+                _j = _i - 1
+                # The OCR sometimes splits the numbers from the word 'degrees' into two tokens.
+                while not re.search(r"\d", blob) and _j >= 0:
+                    blob = toks[_j] + " " + blob
+                    _j -= 1
+                _lab = _AXIS_LABEL_RE.match(blob)
+                _body = blob[_lab.end():] if _lab else blob
+                for _m in _AXIS_VALS_RE.finditer(_body):
+                    _raw = _m.group(1)
+                    if not re.search(r"\d", _raw):
+                        continue  # the word 'degree' in a diagnosis line is not an axis
+                    fields = [_axis_field(_p) for _p in _raw.split("/")]
+
+                    def _ok(_f) -> bool:
+                        return isinstance(_f, int) and -180 <= _f <= 180
+
+                    # The QRS axis is the middle field of P/QRS/T. With two fields the P value was not
+                    # printed, so QRS is the first; a malformed first field is a broken line, not a missing
+                    # value, and the second field is not a substitute for it.
+                    _v = None
+                    if len(fields) >= 3:
+                        if _ok(fields[1]):
+                            _v = fields[1]
+                        elif fields[1] is None and _ok(fields[2]):
+                            _v = fields[2]
+                    elif len(fields) == 2:
+                        if _ok(fields[0]):
+                            _v = fields[0]
+                    if _v is None:
+                        continue
+                    return _v, f"printed[{_raw.strip()}]"
+            return None, "none"
+
+        _axis_printed, _axis_how = _parse_printed_axis(joined)
+        if _axis_printed is not None:
+            out["axis_deg"] = _axis_printed
+            out["axis_source"] = "printed_header"
+            out["axis_how"] = _axis_how
+        elif m_deg3:
             out["axis_deg"] = _parse_signed_deg(m_deg3.group(2))
         elif m_qrst:
             out["axis_deg"] = _parse_signed_deg(m_qrst.group(1))
@@ -3428,6 +3529,8 @@ def fastapi_app():
                 ocr_anchors=ocr_anchors,
                 speed_12lead=float(o.get("speed_mm_s") or 25.0),
                 speed_rhythm=float(o.get("rhythm_speed_mm_s") or o.get("speed_mm_s") or 25.0),
+                header_hr_bpm=(float(o["hr_bpm"]) if o.get("hr_bpm") is not None else None),
+                header_speed_printed=bool(o.get("speed_printed")),
             )
             return o, lr_p, lr_a, st_mm_map, st_dep_leads, twi_leads, st_conf_map, st_meas, limb_amps, grid_meas, ocr_anchors
 
@@ -3632,7 +3735,14 @@ def fastapi_app():
             "layout_mode": "12_lead",
             "bypass_clinical_cards": False,
             "elapsed_sec": round(time.time() - t0, 2),
-            "detected_speed_mm_s": ocr_info["speed_mm_s"],
+            # The speed the reported rate was computed on. When the paper prints its own speed that is the
+            # number; when it does not, this reads the speed the strip measurement actually used instead of
+            # reporting the 25 mm/s textbook default over a rate computed at another scale.
+            "detected_speed_mm_s": (
+                ocr_info["speed_mm_s"]
+                if ocr_info.get("speed_printed")
+                else ((grid_measurements or {}).get("hr_speed_mm_s") or ocr_info["speed_mm_s"])
+            ),
             "detected_gain_mm_mv": ocr_info["gain_mm_mv"],
             # Where each of the two came from, and whether it was measured at all. assumed_default means nothing
             # on the paper was read, so the number is the textbook 25 / 10 and not this print's own scale.
