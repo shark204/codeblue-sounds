@@ -231,7 +231,18 @@ def fastapi_app():
     MODEL_EFF = None
     PLATT_A = None
     PLATT_B = None
-    MODEL_DESC = os.path.basename(CKPT_PATH)
+    def _ckpt_tag(path: str) -> str:
+        """Short tag for a checkpoint, read off its own filename.
+
+        The engine string the API reports used to be a hand-written literal ("effnetv2s_v18", "v6real"), so it
+        could name a file that was not the one loaded. Every tag below comes from the path that was loaded.
+        """
+        base = os.path.basename(str(path or "")).rsplit(".", 1)[0]
+        base = re.sub(r"^ecg_", "", base)
+        base = re.sub(r"_(512x768|256x768|384x512|512x512|256x1024)$", "", base)
+        return base or "unknown"
+
+    MODEL_DESC = _ckpt_tag(CKPT_PATH)
     if os.path.exists(EFF_PATH):
         ckpt_ef = torch.load(EFF_PATH, map_location=DEVICE, weights_only=False)
         CLASSES = list(ckpt_ef["classes"])
@@ -251,11 +262,7 @@ def fastapi_app():
                 k: (max(0.35, float(v)) if k in ("BRUGADA_TYPE_1", "SINUS_BRADYCARDIA") else max(0.25, float(v)) if k in LOW_N_CLASSES else float(v))
                 for k, v in ckpt_ef["thresholds"].items()
             }
-        MODEL_DESC = (
-            "ens_v8_rare19(0.60)+densenet121_v6real(0.40)"
-            if EFF_PATH == V8_PATH
-            else "ens_effnetv2s_v7(0.60)+densenet121_v6real(0.40)"
-        )
+        MODEL_DESC = f"ens_{_ckpt_tag(EFF_PATH)}(0.60)+{_ckpt_tag(CKPT_PATH)}(0.40)"
     else:
         CALIB_TEMP = max(1.0, float(ckpt.get("calib_temp", 1.0)))
         CALIB_BIAS = max(0.0, float(ckpt.get("calib_bias", 1.447)))
@@ -284,8 +291,9 @@ def fastapi_app():
         MODEL_CNX.eval()
         CNX_PA = np.array(ckpt_cnx["platt_a"], dtype=np.float32)
         CNX_PB = np.array(ckpt_cnx["platt_b"], dtype=np.float32)
-        cnx_tag = "v22cal" if CNX_PATH == CNX_V22_PATH else ("v21real" if CNX_PATH == CNX_V21_PATH else "v20")
-        MODEL_DESC = f"ens3_{cnx_tag}_convnext50m(0.50)+effnetv2s_v18(0.35)+densenet121_v6real(0.15)"
+        MODEL_DESC = f"ens3_{_ckpt_tag(CNX_PATH)}(0.50)+{_ckpt_tag(EFF_PATH)}(0.35)+{_ckpt_tag(CKPT_PATH)}(0.15)"
+    # The reported engine name is the description of what is actually loaded, not a fixed label.
+    ENGINE_NAME = f"densenet121-v2-gradcam[{MODEL_DESC}]"
     DN_IDX = [DN_CLASSES.index(c) if c in DN_CLASSES else -1 for c in CLASSES]
     DN_TEMP = max(1.0, float(ckpt.get("calib_temp", 1.1721)))
     DN_BIAS = float(ckpt.get("calib_bias", 1.447))
@@ -384,6 +392,7 @@ def fastapi_app():
         SL_PA = np.array(ck_sl["platt_a"], dtype=np.float32)
         SL_PB = np.array(ck_sl["platt_b"], dtype=np.float32)
         SL_THR = dict(ck_sl.get("thresholds", {}))
+        SL_ENGINE_NAME = f"single-lead-deep[{_ckpt_tag(SL_PATH)}]"
         logger.info(f"Loaded Dedicated Single-Lead Educational Model ({len(SL_CLASSES)} classes, 256x768)")
 
     # --- Load RapidOCR once ---
@@ -438,17 +447,27 @@ def fastapi_app():
 
 
     def _find_ocr_lead_anchors(img_bgr: np.ndarray) -> Dict[str, Tuple[int, int, int, int]]:
-        """Locate 12-lead label boxes (I, II, III, aVR, aVL, aVF, V1..V6) via RapidOCR on grid-removed ink."""
+        """Locate 12-lead label boxes (I, II, III, aVR, aVL, aVF, V1..V6) via RapidOCR on grid-removed ink.
+
+        Two things used to lose leads here. The scan was cropped to the left 58% of the page, so the fourth
+        column of a 3x4 print (V4-V6, whose labels sit at x ~ 0.74 W) was never read at all; and the box text
+        was stripped of punctuation and then matched whole, so a box in which OCR merged several labels
+        ("aVR V1 V4") matched nothing and every lead inside it was thrown away. The scan now covers the whole
+        page, the box text is tokenised before any stripping, and each token is placed at its own x inside the
+        box so two labels read from one box cannot land on the same anchor.
+        """
         anchors: Dict[str, Tuple[int, int, int, int]] = {}
         if OCR_ENGINE is None:
             return anchors
         try:
             H, W = img_bgr.shape[:2]
-            # Scan left 58% in 2 overlapping horizontal bands (prevents dense full-page waveforms from hiding tiny labels)
-            crop_w = max(120, int(W * 0.58))
-            sub_bgr = img_bgr[:, :crop_w]
-            scale = min(1.0, 1000.0 / float(max(1, crop_w)))
-            rs = cv2.resize(sub_bgr, (int(round(crop_w * scale)), int(round(H * scale))), interpolation=cv2.INTER_AREA) if scale < 1.0 else sub_bgr
+            # Whole page width: the right-hand precordial column is printed past 58% of the width.
+            scale = min(1.0, 1000.0 / float(max(1, W)))
+            rs = (
+                cv2.resize(img_bgr, (int(round(W * scale)), int(round(H * scale))), interpolation=cv2.INTER_AREA)
+                if scale < 1.0
+                else img_bgr
+            )
             b, g, r = cv2.split(rs.astype(np.float32))
             pink = np.clip((r - np.minimum(g, b)) - 12.0, 0.0, 255.0)
             luma = 0.55 * r + 0.35 * g + 0.10 * b
@@ -466,34 +485,101 @@ def fastapi_app():
             if not res:
                 return anchors
             canon_map = {
-                "I": "I", "II": "II", "III": "III",
                 "AVR": "aVR", "AVL": "aVL", "AVF": "aVF", "AVE": "aVF",
                 "V1": "V1", "V2": "V2", "V3": "V3", "V4": "V4", "V5": "V5", "V6": "V6",
             }
-            cands: Dict[str, List[Tuple[int, int, int, int]]] = {}
+
+            def _lead_of(tok: str) -> Optional[str]:
+                """Lead name for one OCR token, or None.
+
+                I, II and III are matched case-sensitively: a lower-case "i" or an "l" is how OCR reads a digit
+                or the bare stroke of the numeral, and a lower-case "i" inside a sentence is the pronoun.
+                """
+                if tok in ("I", "II", "III"):
+                    return tok
+                return canon_map.get(tok.upper())
+
+            cands: Dict[str, List[Tuple[int, int, int, int, float, float]]] = {}
+            y_head = int(H * 0.12)  # printed header block: patient, date, speed, gain
+            y_foot = int(H * 0.95)  # stock footer and crop marks
             for item in res:
                 if not item or len(item) < 2 or not item[0] or not item[1]:
                     continue
-                txt = re.sub(r"[^A-Za-z0-9]", "", str(item[1]).strip()).upper()
-                if txt in ("1", "L"):
+                raw = str(item[1])
+                if not raw.strip():
                     continue
-                lname = canon_map.get(txt)
-                if not lname:
-                    continue
+                conf = float(item[2]) if len(item) > 2 and item[2] is not None else 1.0
                 pts = item[0]
                 xs = [int(round(p[0] / scale)) for p in pts]
                 ys = [int(round(p[1] / scale)) for p in pts]
                 x1, x2, y1, y2 = min(xs), max(xs), min(ys), max(ys)
-                # Ignore tiny header-band tokens in the very top 6% unless clearly a lead
-                if y2 < int(H * 0.05):
+                if y2 < y_head or y1 > y_foot:
                     continue
-                cands.setdefault(lname, []).append((x1, y1, x2, y2))
-            # For II (often appears twice: row 2 and bottom rhythm strip), pick upper one for limb lead II
+                tokens = [(m.group(0), m.start(), m.end()) for m in re.finditer(r"[A-Za-z0-9]+", raw)]
+                if not tokens:
+                    continue
+                # "I" is a lead only on a label row: a box carrying three or more other words is running text
+                # (a header sentence, a report line) and its "I" is the pronoun.
+                n_words = sum(
+                    1 for tk, _, _ in tokens if _lead_of(tk) is None and any(ch.isalpha() for ch in tk)
+                )
+                span = float(max(1, x2 - x1))
+                n_chars = float(max(1, len(raw)))
+                for tok, t_s, t_e in tokens:
+                    lname = _lead_of(tok)
+                    if not lname:
+                        continue
+                    if lname == "I" and n_words >= 3:
+                        continue
+                    # Each token keeps its own x inside the box. Handing every token the box centre is what
+                    # made the anchors of a merged box land on top of each other.
+                    xc = x1 + span * ((t_s + t_e) / 2.0) / n_chars
+                    half = max(4.0, span * (t_e - t_s) / n_chars / 2.0)
+                    cands.setdefault(lname, []).append(
+                        (int(round(xc - half)), y1, int(round(xc + half)), y2, conf, xc)
+                    )
+            if not cands:
+                return anchors
+            # A 3x4 print keeps its four column groups in a fixed left-to-right order. A candidate whose group
+            # is not to the right of the group before it is a mis-read (a "V1" inside a printed sentence, a
+            # label picked off the rhythm strip) and is dropped rather than allowed to move a lead into
+            # another column.
+            groups = [("I", "II", "III"), ("aVR", "aVL", "aVF"), ("V1", "V2", "V3"), ("V4", "V5", "V6")]
+            group_x: Dict[int, float] = {}
+            for gi, names in enumerate(groups):
+                gxs = [c[5] for nm in names for c in cands.get(nm, [])]
+                if gxs:
+                    group_x[gi] = float(np.median(gxs))
+            present = sorted(group_x)
+            is_3x4 = len(present) >= 3 and all(
+                group_x[present[i]] < group_x[present[i + 1]] - W * 0.08 for i in range(len(present) - 1)
+            )
+            if is_3x4:
+                floor_x: Optional[float] = None
+                for gi, names in enumerate(groups):
+                    if floor_x is not None:
+                        for nm in names:
+                            kept = [c for c in cands.get(nm, []) if c[5] >= floor_x - W * 0.02]
+                            if kept:
+                                cands[nm] = kept
+                            else:
+                                cands.pop(nm, None)
+                    gxs = [c[5] for nm in names for c in cands.get(nm, [])]
+                    if gxs:
+                        gmed = float(np.median(gxs))
+                        floor_x = gmed if floor_x is None else max(floor_x, gmed)
+            # One label per lead enters the twelve-lead grid: the highest on the page, and on a tie the most
+            # confident OCR token. A duplicate printed below 0.72 H is the rhythm strip, which is where the
+            # long RR series comes from, so it is kept under its own key instead of being discarded.
             for lname, boxes in cands.items():
-                boxes.sort(key=lambda b_: b_[1])
-                anchors[lname] = boxes[0]
-            if "II" in cands and len(cands["II"]) >= 2:
-                anchors["II_RHYTHM"] = cands["II"][-1]
+                if not boxes:
+                    continue
+                boxes.sort(key=lambda c: (c[1], -c[4]))
+                anchors[lname] = (boxes[0][0], boxes[0][1], boxes[0][2], boxes[0][3])
+                for dup in boxes[1:]:
+                    if dup[1] > int(H * 0.72):
+                        anchors[lname + "_RHYTHM"] = (dup[0], dup[1], dup[2], dup[3])
+                        break
         except Exception as _oe:
             logger.warning(f"OCR lead anchor scan skipped: {_oe}")
         return anchors
@@ -531,14 +617,15 @@ def fastapi_app():
             if ac[0] <= 1e-6:
                 return None
             ac = ac / ac[0]
-            # First search for strong 5mm large-box lag (15..110 px) — much cleaner on phone photos!
-            # Physical 5mm large-box bounds for a standard 10s (250mm) 12-lead ECG: px_per_mm in [W/340, W/165]
-            lo_5mm = max(10, int(round(5.0 * float(full_img_w) / 340.0)))
-            hi_5mm = min(115, n // 2, int(round(5.0 * float(full_img_w) / 165.0)) + 2)
+            # Search the 5mm large-box lag over the range the printed grid can physically occupy (1 mm between
+            # 1.6 and 30 px, so 5 mm between 8 and 150 px), bounded by the patch itself. The old bounds came
+            # from an assumed 250 mm page width (5 mm <= W/165 px), which capped px_per_mm at W/165 + 0.4 and
+            # made every resolution check above that unreachable on any print narrower than ~1250 px.
+            lo_5mm = 8
+            hi_5mm = min(150, n // 2)
             if hi_5mm <= lo_5mm + 2:
                 return None
-            best_5mm = None
-            best_score = 0.10
+            lag_scores: List[Tuple[float, float]] = []
             for lag in range(lo_5mm, hi_5mm):
                 if ac[lag] > ac[lag - 1] and ac[lag] >= ac[lag + 1 if lag + 1 < len(ac) else lag]:
                     # Check harmonic reinforcement at 2*lag and 1/5*lag
@@ -548,9 +635,17 @@ def fastapi_app():
                     sub = int(round(lag / 5.0))
                     if 3 <= sub < len(ac):
                         sc += 0.35 * max(0.0, float(ac[sub]))
-                    if sc > best_score:
-                        best_score = sc
-                        best_5mm = float(lag)
+                    if sc > 0.10:
+                        lag_scores.append((float(lag), sc))
+            # The reinforcement term also rewards 2x and 3x the true lag, so among near-equal peaks the
+            # smallest lag wins: that is the fundamental, not a multiple of it.
+            best_5mm = None
+            if lag_scores:
+                top_score = max(sc for _, sc in lag_scores)
+                for lag, sc in lag_scores:
+                    if sc >= 0.90 * top_score:
+                        best_5mm = lag
+                        break
             if best_5mm is not None:
                 # Parabolic sub-pixel refinement around best_5mm
                 li = int(round(best_5mm))
@@ -566,6 +661,7 @@ def fastapi_app():
     def extract_limb_lead_amplitudes(
         img_bgr: np.ndarray,
         ocr_anchors: Optional[Dict[str, Tuple[int, int, int, int]]] = None,
+        speed_mm_s: float = 25.0,
     ) -> Optional[Dict[str, Any]]:
         """OCR-anchored per-lead QRS amplitude & polarity for (I, II, III, aVR, aVL, aVF) + explicit net_I.
         Uses RapidOCR lead-label coordinates first so 6x2 / 3x4+3 / header rows never shift lead indices.
@@ -587,7 +683,7 @@ def fastapi_app():
             found_limb = {k: anchors[k] for k in limb_names if k in anchors}
 
             # Infer layout from OCR anchor X positions if >= 2 limb/precordial anchors exist
-            all_xs = sorted([v[0] for k, v in anchors.items() if k != "II_RHYTHM"])
+            all_xs = sorted([v[0] for k, v in anchors.items() if not str(k).endswith("_RHYTHM")])
             col_clusters: List[int] = []
             for xv in all_xs:
                 if not col_clusters or abs(xv - col_clusters[-1]) > int(W * 0.12):
@@ -718,8 +814,22 @@ def fastapi_app():
                     grid = "local"
                 if len(peaks) < 2:
                     return None
-                q_half = max(3, int(round(n_cols * 0.035)))
-                base_off = max(q_half + 2, int(round(n_cols * 0.06)))
+                # A fixed time window, not a fraction of the box. At 3.5% of the box width the QRS window was
+                # 0.42 W on a 6x2 column and 0.21 W on a 3x4 column, so the same complex was integrated over
+                # different durations per lead and II = I + III could not hold. 50 ms half-window (100 ms of
+                # QRS) and a PR-segment baseline that ends at the QRS onset, both converted through the ROI's
+                # own px_per_mm.
+                _ppm_roi = _estimate_local_px_per_mm(
+                    img_bgr[max(0, y1):min(H, max(0, y2)), max(0, x1):min(W, max(0, x2))],
+                    full_img_w=W,
+                )
+                if _ppm_roi is not None and 1.0 <= float(_ppm_roi) <= 40.0:
+                    _ms_px = float(_ppm_roi) * float(speed_mm_s) / 1000.0
+                    q_half = min(max(3, int(round(50.0 * _ms_px))), max(3, n_cols // 4))
+                    base_off = min(max(q_half + 2, int(round(110.0 * _ms_px))), max(q_half + 2, n_cols // 2))
+                else:
+                    q_half = max(3, int(round(n_cols * 0.035)))
+                    base_off = max(q_half + 2, int(round(n_cols * 0.06)))
                 nets: List[float] = []
                 ups: List[float] = []
                 dns: List[float] = []
@@ -743,6 +853,8 @@ def fastapi_app():
                     "up_px": round(up_px, 2),
                     "down_px": round(dn_px, 2),
                     "net_px": round(net_px, 2),
+                    # Width of the integration window, so a signed area can be turned back into a voltage.
+                    "qrs_window_px": int(2 * q_half + 1),
                     "polarity": round(pol, 3),
                     "n_beats": len(nets),
                     "baseline": "pr_segment_per_beat",
@@ -776,7 +888,7 @@ def fastapi_app():
                 rx1 = int(lb[2]) + max(6, int(W * 0.008))
                 rx2 = min(W - 8, rx1 + trace_span_w)
                 for other_k, (ox1, oy1, ox2, oy2) in anchors.items():
-                    if other_k in (nm, "II_RHYTHM"):
+                    if other_k == nm or str(other_k).endswith("_RHYTHM"):
                         continue
                     oyc = (oy1 + oy2) // 2
                     if abs(oyc - yc) < row_half and ox1 > rx1 + 30:
@@ -884,16 +996,30 @@ def fastapi_app():
                         out["layout"] = "6x2_fallback" if fb_6x2 else "3x4_fallback"
                     fb_half = max(20, min(int(H * 0.10), int((r_peaks[1] - r_peaks[0]) * 0.42)))
                     coords = (
-                        {"I": (0, 0, 2), "II": (1, 0, 2), "III": (2, 0, 2), "aVR": (3, 0, 2), "aVL": (4, 0, 2), "aVF": (5, 0, 2)}
+                        {"I": (0, 0, 2), "II": (1, 0, 2), "III": (2, 0, 2), "aVR": (3, 0, 2), "aVL": (4, 0, 2), "aVF": (5, 0, 2),
+                         "V1": (0, 1, 2), "V2": (1, 1, 2), "V3": (2, 1, 2), "V4": (3, 1, 2), "V5": (4, 1, 2), "V6": (5, 1, 2)}
                         if fb_6x2 else
-                        {"I": (0, 0, 4), "II": (1, 0, 4), "III": (2, 0, 4), "aVR": (0, 1, 4), "aVL": (1, 1, 4), "aVF": (2, 1, 4)}
+                        {"I": (0, 0, 4), "II": (1, 0, 4), "III": (2, 0, 4), "aVR": (0, 1, 4), "aVL": (1, 1, 4), "aVF": (2, 1, 4),
+                         "V1": (0, 2, 4), "V2": (1, 2, 4), "V3": (2, 2, 4), "V4": (0, 3, 4), "V5": (1, 3, 4), "V6": (2, 3, 4)}
                     )
+                    # All twelve slots, not only the six limb leads. Chest amplitudes are what Sokolow-Lyon
+                    # needs, and with the precordial slots missing chest_lead_amplitudes was always empty while
+                    # lead_boxes stayed partial, which sent the waveform pass to the fixed 3x4 page layout even
+                    # on a 6x2 print.
                     for nm, (ri, ci, nc) in coords.items():
                         if out.get(nm) is None and ri < len(r_peaks):
                             cw = W / float(nc)
                             rx1 = int(ci * cw + cw * 0.16)
                             rx2 = int((ci + 1) * cw - cw * 0.05)
-                            out[nm] = _measure_roi(rx1, r_peaks[ri] - fb_half, rx2, r_peaks[ri] + fb_half, "grid_fallback")
+                            fb_y1 = max(0, r_peaks[ri] - fb_half)
+                            fb_y2 = min(H, r_peaks[ri] + fb_half)
+                            fb_meas = _measure_roi(rx1, fb_y1, rx2, fb_y2, "grid_fallback")
+                            if fb_meas is None:
+                                continue
+                            fb_meas["column"] = ci
+                            fb_meas["box_used"] = "grid_fallback"
+                            out[nm] = fb_meas
+                            out["lead_boxes"][nm] = [int(rx1), int(fb_y1), int(rx2), int(fb_y2)]
             try:
                 _ppm_est = _estimate_local_px_per_mm(img_bgr, full_img_w=W)
             except Exception:
@@ -964,7 +1090,10 @@ def fastapi_app():
                     nm: {
                         "r_mm": round(float(out[nm]["up_px"]) / float(_ppm), 2),
                         "s_mm": round(float(out[nm]["down_px"]) / float(_ppm), 2),
-                        "net_mm": round(float(out[nm]["net_px"]) / float(_ppm), 2),
+                        # net_px is a signed area in px*columns. Dividing by the integration window gives the
+                        # mean signed deflection in px, then in mm. Dividing the area by px_per_mm alone gave
+                        # mm*samples, which is not a voltage and was shipped next to r_mm/s_mm.
+                        "net_mm": round(float(out[nm]["net_px"]) / float(out[nm].get("qrs_window_px") or 1) / float(_ppm), 2),
                         "n_beats": int(out[nm].get("n_beats") or 0),
                         "source": "pixel_trace",
                     }
@@ -1027,7 +1156,7 @@ def fastapi_app():
                     rx1 = bx2 + 8
                     rx2 = min(W - 10, rx1 + int(W * 0.44))
                     for ok, (ox1, oy1, ox2, oy2) in geom.items():
-                        if ok == lname or ok == "II_RHYTHM":
+                        if ok == lname or str(ok).endswith("_RHYTHM"):
                             continue
                         if abs(((oy1 + oy2) // 2) - yc) < rh and ox1 > rx1 + 40:
                             rx2 = min(rx2, ox1 - 8)
@@ -1038,6 +1167,13 @@ def fastapi_app():
             # and ectopy. It used to be built only when the lead list came out empty, which on any page with one
             # resolvable label meant it was never built at all, so no RR series and no ectopy could exist.
             rois.append(("BOTTOM_STRIP", int(W * 0.06), int(H * 0.78), int(W * 0.96), int(H * 0.96), float(speed_rhythm)))
+
+            # The bottom strip and the rhythm-strip II are the only long single-lead series on the page, and
+            # they were appended last, so the eight-ROI cap below cut exactly them: on any page with eight lead
+            # ROIs there was no RR series and no ectopy, and HR came from two-second windows only. They go to
+            # the front of the list instead.
+            _long_rois = [r for r in rois if r[0] in ("II_RHYTHM", "BOTTOM_STRIP")]
+            rois = _long_rois + [r for r in rois if r[0] not in ("II_RHYTHM", "BOTTOM_STRIP")]
 
             hr_estimates, qrs_estimates, px_mm_list, details = [], [], [], []
             ectopy_detected: Optional[str] = None
@@ -1222,26 +1358,33 @@ def fastapi_app():
                 if ppm is not None and 2.0 <= float(ppm) <= 30.0:
                     ppms.append(float(ppm))
                 patches[str(lead)] = np.clip(255.0 - sub_gray.astype(np.float32), 0.0, 255.0)
+            used_boxes: Dict[str, Tuple[int, int, int, int]] = {
+                str(k): (int(v[0]), int(v[1]), int(v[2]), int(v[3])) for k, v in ocr_anchors.items()
+            }
+            _n_ocr_boxes = len(patches)
+            _used_geometry = False
             if len(patches) < GEOMETRIC_FALLBACK_MIN_LEADS:
                 # A photo of a print defeats the lead-label OCR (blur, rotation, uneven light), and without
                 # boxes the waveform block comes back empty: on 29 photographed prints it produced ST on 3.
-                # The sheet's own geometry still holds, so the twelve ROIs are placed from it instead.
-                _geo = _geometric_lead_boxes(img_bgr)
-                if len(_geo) > len(patches):
-                    patches = {}
-                    ppms = []
-                    for lead, box in _geo.items():
-                        x1, y1, x2, y2 = int(box[0]), int(box[1]), int(box[2]), int(box[3])
-                        sub_gray = gray[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
-                        sub_bgr = img_bgr[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
-                        if sub_gray.size < 200:
-                            continue
-                        ppm = _estimate_local_px_per_mm(sub_bgr, full_img_w=img_bgr.shape[1])
-                        if ppm is not None and 2.0 <= float(ppm) <= 30.0:
-                            ppms.append(float(ppm))
-                        patches[str(lead)] = np.clip(255.0 - sub_gray.astype(np.float32), 0.0, 255.0)
-                    if patches:
-                        anchor_source = "geometric_grid"
+                # The sheet's own geometry still holds, so the missing ROIs are placed from it. The boxes the
+                # OCR did resolve are kept: three to five correct boxes are better than twelve placed ones, and
+                # emptying the dict measured every lead on a region that might not be its own.
+                for lead, box in _geometric_lead_boxes(img_bgr).items():
+                    if str(lead) in patches:
+                        continue
+                    x1, y1, x2, y2 = int(box[0]), int(box[1]), int(box[2]), int(box[3])
+                    sub_gray = gray[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
+                    sub_bgr = img_bgr[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
+                    if sub_gray.size < 200:
+                        continue
+                    ppm = _estimate_local_px_per_mm(sub_bgr, full_img_w=img_bgr.shape[1])
+                    if ppm is not None and 2.0 <= float(ppm) <= 30.0:
+                        ppms.append(float(ppm))
+                    patches[str(lead)] = np.clip(255.0 - sub_gray.astype(np.float32), 0.0, 255.0)
+                    used_boxes[str(lead)] = (x1, y1, x2, y2)
+                    _used_geometry = True
+                if _used_geometry:
+                    anchor_source = "geometric_grid" if _n_ocr_boxes == 0 else "ocr_anchors+geometric_grid"
             if not patches:
                 return {}
             ppm_med = float(np.median(ppms)) if ppms else 10.0
@@ -1249,7 +1392,7 @@ def fastapi_app():
             # rhythm. Group the boxes into rows and hand each row to the strip measurer, which detects the
             # beats inside each column and places them on one time axis for the whole width.
             row_groups: List[Dict[str, object]] = []
-            for lead, box in ocr_anchors.items():
+            for lead, box in used_boxes.items():
                 if str(lead) not in patches:
                     continue
                 bx = [int(v) for v in box]
@@ -1307,7 +1450,7 @@ def fastapi_app():
             if out:
                 out["rhythm_source"] = rhythm_source
                 out["anchor_source"] = anchor_source
-                if anchor_source == "geometric_grid":
+                if _used_geometry:
                     # The RR series from a placed layout is coarser than the one from fitted boxes: on the
                     # photographed prints rr_cv came out 0.46-0.60 against 0.12-0.25 clean. The rules read
                     # rr_cv, max_rr_ratio and n_beats by name with no source check, so an approximate series
@@ -2136,9 +2279,14 @@ def fastapi_app():
                         else:
                             p_vec[j] = (0.50 * p_cnx[j] + 0.35 * p_ef[j]) / 0.85
                 elif logit_ef is not None:
+                    # logit_ef is in CLASSES order and logit_dn is in DN_CLASSES order. Blending them
+                    # positionally summed different classes together; the DenseNet logits are placed on the
+                    # CLASSES axis through DN_IDX first, and a class the DenseNet does not carry keeps the
+                    # EffNet logit alone instead of being summed with a stranger.
                     blended = logit_ef.copy()
-                    n_common = min(len(logit_ef), len(logit_dn))
-                    blended[:n_common] = 0.60 * logit_ef[:n_common] + 0.40 * logit_dn[:n_common]
+                    for _j, _di in enumerate(DN_IDX):
+                        if 0 <= _di < len(logit_dn):
+                            blended[_j] = 0.60 * logit_ef[_j] + 0.40 * logit_dn[_di]
                     if PLATT_A is not None and PLATT_B is not None:
                         p_vec = 1.0 / (1.0 + np.exp(-np.clip(blended * PLATT_A + PLATT_B, -30.0, 30.0)))
                     else:
@@ -2165,36 +2313,47 @@ def fastapi_app():
         target_layer = MODEL.features[-1]
         h1 = target_layer.register_forward_hook(_fwd)
         h2 = target_layer.register_full_backward_hook(_bwd)
+        gradcam_url = ""
+        focus_region = ""
         try:
             logits = MODEL(x)
-            top_cls = int(np.argmax(mean_p[:len(DN_CLASSES)]))
-            MODEL.zero_grad()
-            logits[0, top_cls].backward()
-            w = grads["g"].mean(dim=(2, 3), keepdim=True)
-            cam = torch.relu((w * feats["a"]).sum(dim=1)).squeeze().detach().numpy()
-            cam = cv2.resize(cam / (cam.max() + 1e-8), (IMG_W, IMG_H))
-            heat = cv2.cvtColor(cv2.applyColorMap(np.uint8(255 * cam), cv2.COLORMAP_JET), cv2.COLOR_BGR2RGB)
-            orig_rgb = cv2.cvtColor(cv2.resize(img_bgr, (IMG_W, IMG_H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
-            overlay = (0.64 * orig_rgb + 0.36 * heat).astype(np.uint8)
-            buf = io.BytesIO()
-            Image.fromarray(overlay).save(buf, format="JPEG", quality=82)
-            gradcam_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
-            cy, cx = np.unravel_index(int(np.argmax(cam)), cam.shape)
-            rx, ry = cx / float(IMG_W), cy / float(IMG_H)
-            if ry > 0.74:
-                focus_region = (
-                    "Lower-Right Zone (V6 / Rhythm Strip)"
-                    if rx >= 0.50
-                    else "Lower-Left Zone (Inferior Leads / Rhythm Strip)"
-                )
-            elif rx < 0.28:
-                focus_region = "Left Zone — Limb Leads (I, II, III / aVR–aVF)"
-            elif rx < 0.52:
-                focus_region = "Center-Left Zone — Limb / Augmented Leads"
-            elif rx < 0.76:
-                focus_region = "Center-Right Zone — Precordial Leads (V1–V4)"
+            # mean_p is in CLASSES order and the DenseNet head is in DN_CLASSES order, so the class index has
+            # to go through DN_IDX. Taking argmax over a positional prefix of mean_p and using it on the
+            # DenseNet logits drew the heatmap of a different class than the one named in the response.
+            top_j = int(np.argmax(mean_p))
+            top_cls = int(DN_IDX[top_j]) if 0 <= top_j < len(DN_IDX) else -1
+            if top_cls < 0:
+                # A class the DenseNet head does not carry has no CAM, and no map is drawn rather than the map
+                # of another class.
+                logger.warning("Grad-CAM skipped: top class is not in the DenseNet head")
             else:
-                focus_region = "Right Zone — Precordial Leads (V4–V6)"
+                MODEL.zero_grad()
+                logits[0, top_cls].backward()
+                w = grads["g"].mean(dim=(2, 3), keepdim=True)
+                cam = torch.relu((w * feats["a"]).sum(dim=1)).squeeze().detach().numpy()
+                cam = cv2.resize(cam / (cam.max() + 1e-8), (IMG_W, IMG_H))
+                heat = cv2.cvtColor(cv2.applyColorMap(np.uint8(255 * cam), cv2.COLORMAP_JET), cv2.COLOR_BGR2RGB)
+                orig_rgb = cv2.cvtColor(cv2.resize(img_bgr, (IMG_W, IMG_H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
+                overlay = (0.64 * orig_rgb + 0.36 * heat).astype(np.uint8)
+                buf = io.BytesIO()
+                Image.fromarray(overlay).save(buf, format="JPEG", quality=82)
+                gradcam_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+                cy, cx = np.unravel_index(int(np.argmax(cam)), cam.shape)
+                rx, ry = cx / float(IMG_W), cy / float(IMG_H)
+                if ry > 0.74:
+                    focus_region = (
+                        "Lower-Right Zone (V6 / Rhythm Strip)"
+                        if rx >= 0.50
+                        else "Lower-Left Zone (Inferior Leads / Rhythm Strip)"
+                    )
+                elif rx < 0.28:
+                    focus_region = "Left Zone — Limb Leads (I, II, III / aVR–aVF)"
+                elif rx < 0.52:
+                    focus_region = "Center-Left Zone — Limb / Augmented Leads"
+                elif rx < 0.76:
+                    focus_region = "Center-Right Zone — Precordial Leads (V1–V4)"
+                else:
+                    focus_region = "Right Zone — Precordial Leads (V4–V6)"
         finally:
             h1.remove()
             h2.remove()
@@ -2367,7 +2526,7 @@ def fastapi_app():
             "code": sl_code_map.get(c, c), "prob": round(p, 4), "uncertainty": 0.14,
         } for p, c in passed[:3]]
         return {
-            "ok": True, "engine": "single-lead-deep-v1", "layout_mode": "single_lead",
+            "ok": True, "engine": SL_ENGINE_NAME, "layout_mode": "single_lead",
             "invalid_ecg_image": True, "invalid_reason": "single_lead_strip_not_12_lead",
             "bypass_clinical_cards": True, "educational_only": True, "elapsed_sec": round(time.time() - t0, 2),
             "detected_speed_mm_s": ocr_info["speed_mm_s"], "detected_gain_mm_mv": ocr_info["gain_mm_mv"],
@@ -2402,7 +2561,7 @@ def fastapi_app():
         is_valid_ecg, invalid_reason, layout_mode = validate_ecg_image(img_bgr)
         if not is_valid_ecg:
             return {
-                "ok": True, "engine": "densenet121-v2-gradcam", "layout_mode": layout_mode, "elapsed_sec": round(time.time() - t0, 2),
+                "ok": True, "engine": ENGINE_NAME, "layout_mode": layout_mode, "elapsed_sec": round(time.time() - t0, 2),
                 "detected_speed_mm_s": 25, "detected_gain_mm_mv": 10, "low_confidence": True,
                 "invalid_ecg_image": True, "invalid_reason": invalid_reason,
                 "measurements": {"hr_bpm": None, "pr_ms": None, "qrs_ms": None, "qt_ms": None, "qtc_ms": None, "axis_deg": None},
@@ -2483,7 +2642,11 @@ def fastapi_app():
                 except Exception as _ste:
                     logger.warning(f"Per-lead ST regressor skipped: {_ste}")
             ocr_anchors = _find_ocr_lead_anchors(img_bgr)
-            limb_amps = extract_limb_lead_amplitudes(img_bgr, ocr_anchors=ocr_anchors)
+            limb_amps = extract_limb_lead_amplitudes(
+                img_bgr,
+                ocr_anchors=ocr_anchors,
+                speed_mm_s=float(o.get("speed_mm_s") or 25.0),
+            )
             grid_meas = measure_grid_hr_qrs(
                 img_bgr,
                 ocr_anchors=ocr_anchors,
@@ -2517,16 +2680,21 @@ def fastapi_app():
         # and aVR = -(I+II)/2 must not feed Sokolow-Lyon or the tall-R checks, so those fields are dropped
         # with the reason rather than shipped from a trace that disagrees with itself. ST at J+60, the RR
         # series and the ectopy pattern do not depend on the limb identity and stay.
+        # The Einthoven gate is computed from the limb-lead amplitude path, and the amplitudes below come from
+        # the waveform path, measured on its own boxes. One path's gate must not delete the other path's
+        # numbers: the waveform block keeps what it measured and the limb gate is reported beside it. The gate
+        # still owns amplitude_inputs_mm, which is the path it was computed from.
         _amp_gate = (limb_lead_amplitudes or {}).get("einthoven_gate") if isinstance(limb_lead_amplitudes, dict) else None
         if isinstance(waveform_metrics, dict) and waveform_metrics:
-            if not (isinstance(_amp_gate, dict) and _amp_gate.get("reliable")):
-                for _amp_key in ("r_mm", "s_mm", "v1_r_to_s_ratio"):
-                    waveform_metrics.pop(_amp_key, None)
-                waveform_metrics["amplitude_abstain_reason"] = (
-                    (_amp_gate or {}).get("reason") if isinstance(_amp_gate, dict) else None
-                ) or "einthoven_gate_unavailable"
-            else:
-                waveform_metrics["amplitude_abstain_reason"] = None
+            waveform_metrics["limb_amplitude_gate"] = (
+                _amp_gate if isinstance(_amp_gate, dict) else {"reliable": False, "reason": "einthoven_gate_unavailable"}
+            )
+            _wf_has_amp = waveform_metrics.get("r_mm") is not None or waveform_metrics.get("s_mm") is not None
+            waveform_metrics["amplitude_abstain_reason"] = (
+                None
+                if _wf_has_amp
+                else ((_amp_gate or {}).get("reason") if isinstance(_amp_gate, dict) else None) or "waveform_amplitudes_unavailable"
+            )
 
 
         # Per-class frozen threshold filtering (Fold-9 selected, N=1000 pristine verified)
@@ -2542,15 +2710,24 @@ def fastapi_app():
 
         low_conf = (len(passed) == 0) or (passed[0][3] > 0.22)
         has_any_ocr = any(ocr_info.get(k) is not None for k in ("hr_bpm", "pr_ms", "qrs_ms", "qt_ms"))
+        has_grid_meas = isinstance(grid_measurements, dict) and grid_measurements.get("hr_bpm") is not None
+        has_waveform = isinstance(waveform_metrics, dict) and bool(waveform_metrics)
+        # "No model class passed and the printed header was unreadable" is not the same finding as "this is not
+        # an ECG". The grid and the waveform are measured from the paper itself, so when either produced
+        # something the record is answered with its own measurements and an explicit low confidence instead of
+        # being thrown away as an invalid image.
+        low_conf_reason: Optional[str] = None
         if low_conf and len(passed) == 0 and not has_any_ocr:
-            return {
-                "ok": True, "engine": "densenet121-v2-gradcam", "layout_mode": "12_lead",
-                "elapsed_sec": round(time.time() - t0, 2), "detected_speed_mm_s": 25, "detected_gain_mm_mv": 10,
-                "low_confidence": True, "invalid_ecg_image": True, "invalid_reason": "low_confidence_no_ecg_signal",
-                "measurements": {"hr_bpm": None, "pr_ms": None, "qrs_ms": None, "qt_ms": None, "qtc_ms": None, "axis_deg": None},
-                "ai_diagnoses": [], "ai_intervals": None, "gradcam_data_url": None, "gradcam_focus_region": None,
-                "lead_reversal_prob": 0.0, "lead_reversal_alert": False,
-            }
+            if not (has_grid_meas or has_waveform):
+                return {
+                    "ok": True, "engine": ENGINE_NAME, "layout_mode": "12_lead",
+                    "elapsed_sec": round(time.time() - t0, 2), "detected_speed_mm_s": 25, "detected_gain_mm_mv": 10,
+                    "low_confidence": True, "invalid_ecg_image": True, "invalid_reason": "low_confidence_no_ecg_signal",
+                    "measurements": {"hr_bpm": None, "pr_ms": None, "qrs_ms": None, "qt_ms": None, "qtc_ms": None, "axis_deg": None},
+                    "ai_diagnoses": [], "ai_intervals": None, "gradcam_data_url": None, "gradcam_focus_region": None,
+                    "lead_reversal_prob": 0.0, "lead_reversal_alert": False,
+                }
+            low_conf_reason = "model_below_threshold_header_unreadable"
         ai_diagnoses = []
         for norm_p, raw_p, thr, sd, cname in passed[:4]:
             ai_diagnoses.append({
@@ -2613,11 +2790,20 @@ def fastapi_app():
                     "label": ect_labels.get(ect_type, ect_type),
                     "raw_class": ect_type,
                     "code": ect_type,
-                    "prob": 0.72,
-                    "raw_prob": 0.72,
-                    "threshold_used": 0.50,
-                    "uncertainty_std": 0.08,
-                    "uncertainty": 0.20,
+                    # A deterministic finding from the rhythm-strip beat detector. No model produced it, so it
+                    # reports no probability, no threshold and no uncertainty: the constants that used to sit
+                    # here (0.72 / 0.50 / 0.08) were measured by nothing.
+                    "prob": None,
+                    "raw_prob": None,
+                    "threshold_used": None,
+                    "uncertainty_std": None,
+                    "uncertainty": None,
+                    "deterministic": True,
+                    "source": "rhythm_strip_ectopy_detector",
+                    "evidence": {
+                        k: (grid_measurements.get(k) if isinstance(grid_measurements, dict) else None)
+                        for k in ("ectopy_type", "hr_bpm", "qrs_ms", "hr_lead_spread_bpm", "hr_leads_agree")
+                    },
                 })
 
         # Reversal alert strictly from dedicated detector (NEVER from extreme axis, which is a real VT/RVH finding)
@@ -2627,13 +2813,14 @@ def fastapi_app():
 
         return {
             "ok": True,
-            "engine": "densenet121-v2-gradcam",
+            "engine": ENGINE_NAME,
             "layout_mode": "12_lead",
             "bypass_clinical_cards": False,
             "elapsed_sec": round(time.time() - t0, 2),
             "detected_speed_mm_s": ocr_info["speed_mm_s"],
             "detected_gain_mm_mv": ocr_info["gain_mm_mv"],
             "low_confidence": low_conf,
+            "low_confidence_reason": low_conf_reason,
             "measurements": {
                 "hr_bpm": ocr_info["hr_bpm"],
                 "pr_ms": ocr_info["pr_ms"],
