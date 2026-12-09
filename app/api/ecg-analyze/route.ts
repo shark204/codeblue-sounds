@@ -8,6 +8,26 @@ import { stLeadLists } from "@/lib/ecgWaveformMetrics";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+// Time budget for the backend call.
+//
+// Measured on the live backend: a warm analysis reports 23-26 s of compute and 25-29 s of wall clock, and
+// the route still has to run the hybrid diagnosis pass and serialise the payload before it answers. The
+// previous fixed pair of 26 s / 22 s attempts spent 49.4 s waiting and then threw away two analyses the
+// backend had already finished, so the route returned its own 504 (and Vercel would have killed it anyway).
+//
+// Every attempt now draws from one deadline that ends before maxDuration, so a single slow analysis can
+// finish, and a retry can only run when the first attempt died early and can never take the whole budget.
+const ROUTE_BUDGET_MS = 60_000; // maxDuration: the platform ceiling this has to fit inside
+const POST_BACKEND_RESERVE_MS = 8_000; // hybrid pass, serialising a ~5.5 MB body and delivering it
+const BACKEND_DEADLINE_MS = ROUTE_BUDGET_MS - POST_BACKEND_RESERVE_MS; // 52 s for the backend phase
+const FIRST_ATTEMPT_MS = 40_000; // one slow analysis (~27 s wall) with room to spare
+// A retry gets the same cap, because anything shorter cannot return a ~25 s analysis. It is not "retrying
+// harder": it only runs when the first attempt died early, and the deadline below always leaves 12 s unspent.
+const RETRY_ATTEMPT_MS = 40_000;
+const RETRY_GAP_MS = 1_400;
+const MIN_ATTEMPT_MS = 12_000; // shorter than this cannot return a ~25 s analysis
+const HEALTH_PROBE_MS = 1_500; // /health answers in ~0.1 s when the service is up
+
 // The Modal address this used to fall back to is gone: its workspace is disabled and every request
 // returns 404, so an environment that forgot the variable went dark instead of degrading. The default is
 // now the Cloud Run service that answers /health 200.
@@ -782,16 +802,43 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   }
 }
 
+// A timeout on its own does not say which failure this is: a container that is still starting and an
+// analysis that is genuinely too slow look identical from here. /health is cheap and answers in ~0.1 s
+// once the service is up, so one call separates the two after the fact.
+async function probeBackendState(): Promise<"warm" | "cold" | "unknown"> {
+  try {
+    const resp = await fetch(`${DENSENET_BACKEND_URL}/health`, {
+      method: "GET",
+      cache: "no-store",
+      signal: AbortSignal.timeout(HEALTH_PROBE_MS),
+    });
+    return resp.ok ? "warm" : "unknown";
+  } catch {
+    return "cold";
+  }
+}
+
 async function callModalWithRetry(
   fileBytes: ArrayBuffer,
   fileName: string,
   fileType: string,
-  layoutHint: string | null
+  layoutHint: string | null,
+  startedAt: number
 ): Promise<{ resp: Response; attempts: number }> {
-  const timeouts = [26_000, 22_000];
+  const deadline = startedAt + BACKEND_DEADLINE_MS;
+  const remaining = () => deadline - Date.now();
   let lastErr: unknown = null;
+  let attempts = 0;
 
-  for (let i = 0; i < timeouts.length; i++) {
+  for (let i = 0; i < 2; i++) {
+    if (i > 0) {
+      if (remaining() - RETRY_GAP_MS < MIN_ATTEMPT_MS) break;
+      await new Promise((r) => setTimeout(r, RETRY_GAP_MS));
+    }
+    const budget = Math.min(i === 0 ? FIRST_ATTEMPT_MS : RETRY_ATTEMPT_MS, remaining());
+    if (budget < MIN_ATTEMPT_MS) break;
+
+    attempts = i + 1;
     try {
       const outForm = new FormData();
       const blob = new Blob([fileBytes], { type: fileType || "image/png" });
@@ -801,26 +848,23 @@ async function callModalWithRetry(
       const resp = await fetch(`${DENSENET_BACKEND_URL}/analyze-ecg`, {
         method: "POST",
         body: outForm,
-        signal: AbortSignal.timeout(timeouts[i]),
+        signal: AbortSignal.timeout(budget),
       });
 
+      // A client error is the backend's verdict on this file: return it without a retry.
       if (resp.ok || (resp.status >= 400 && resp.status < 500)) {
-        return { resp, attempts: i + 1 };
+        return { resp, attempts };
       }
-      if (i === 0 && (resp.status === 502 || resp.status === 503 || resp.status === 504)) {
-        await new Promise((r) => setTimeout(r, 1400));
+      if (resp.status === 502 || resp.status === 503 || resp.status === 504) {
+        lastErr = new Error(`Analysis backend answered ${resp.status}`);
         continue;
       }
-      return { resp, attempts: i + 1 };
+      return { resp, attempts };
     } catch (err) {
       lastErr = err;
-      if (i === 0) {
-        await new Promise((r) => setTimeout(r, 1400));
-        continue;
-      }
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error("Modal backend timeout");
+  throw lastErr instanceof Error ? lastErr : new Error("Analysis backend did not answer inside the route budget");
 }
 
 async function refundDailyQuotaOnce(
@@ -985,7 +1029,7 @@ export async function POST(req: NextRequest) {
     const cardMode: CardMode = req.nextUrl.searchParams.get("cards") === "legacy" ? "legacy" : "scoped";
     const { cards: cardsParsed, ignored: ignoredCardTokens } = parseCardsFromForm(form.get("cards"));
 
-    const { resp, attempts } = await callModalWithRetry(fileBuf, fileName, declaredType, layoutHint);
+    const { resp, attempts } = await callModalWithRetry(fileBuf, fileName, declaredType, layoutHint, startedAt);
     const elapsedMs = Date.now() - startedAt;
 
     if (!resp.ok) {
@@ -1062,20 +1106,40 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(data);
   } catch (err) {
     if (quotaConsumedForUser) await refundDailyQuotaOnce(getSupabaseAdmin(), quotaConsumedForUser, usageDateUtc, refundState);
-    const elapsedMs = Date.now() - startedAt;
     const isTimeout = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
-    console.error(JSON.stringify({ event: "ecg_analyze_exception", isTimeout, ms: elapsedMs, msg: err instanceof Error ? err.message : "unknown" }));
+    const backendState = isTimeout ? await probeBackendState() : "unknown";
+    const elapsedMs = Date.now() - startedAt;
+    console.error(
+      JSON.stringify({
+        event: "ecg_analyze_exception",
+        isTimeout,
+        backend_state: backendState,
+        ms: elapsedMs,
+        msg: err instanceof Error ? err.message : "unknown",
+      })
+    );
+    const coldStart = isTimeout && backendState === "cold";
+    const slowBackend = isTimeout && backendState === "warm";
     return NextResponse.json(
       {
         ok: false,
         timeout: isTimeout,
+        backend_state: backendState,
         error: isTimeout
-          ? "The analysis service is warming up. Please tap Analyze again."
+          ? coldStart
+            ? "The analysis service was starting up and did not answer in time. Tap Analyze again — the next attempt should go through."
+            : slowBackend
+            ? "The analysis service is answering, but this analysis took longer than we can wait. Please try again."
+            : "The analysis service did not answer in time. Tap Analyze again."
           : err instanceof Error
           ? err.message
           : "Failed to reach the analysis backend.",
         error_ar: isTimeout
-          ? "خدمة التحليل كانت في وضع السكون ويجري تشغيلها الآن — أعد المحاولة خلال ثوانٍ."
+          ? coldStart
+            ? "خدمة التحليل كانت قيد التشغيل ولم تُجب في الوقت المتاح. اضغط تحليل مرة أخرى — المحاولة التالية غالبًا ستنجح."
+            : slowBackend
+            ? "خدمة التحليل تعمل، لكن هذه الصورة استغرقت وقتًا أطول من المتاح. حاول مرة أخرى."
+            : "خدمة التحليل لم تُجب في الوقت المتاح. اضغط تحليل مرة أخرى."
           : "تعذر الاتصال بمحرك تحليل رسم القلب حاليًا. حاول مرة أخرى.",
       },
       { status: isTimeout ? 504 : 502 }
