@@ -683,7 +683,9 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         computed_primary_ms: rm.qtc_primary_ms ?? null,
         withheld_reason: hrSourceMismatch
           ? `QTc was computed on HR ${Math.round(qtcHrMs as number)} (${qtcSource}) while the rate shown is ${hrBpmDisplay != null ? Math.round(hrBpmDisplay) : "absent"} bpm, so the two would not describe the same beat`
-          : null,
+          : ((rm as { qtc_withheld_reason?: string | null }).qtc_withheld_reason ?? null),
+        // Shown on the card, not withheld: the rate is estimated and the QTc sits within 5 bpm of the 450 limit.
+        near_threshold: Boolean((rm as { qtc_near_threshold?: boolean }).qtc_near_threshold),
         formula: rm.qtc_primary_formula ?? null,
         wide_qrs_adjusted: Boolean((qtcQrsMs ?? rm.qrs_ms) != null && (qtcQrsMs ?? rm.qrs_ms)! >= 120 && rm.qt_ms != null),
         qt_ms_in: rm.qt_ms ?? null,

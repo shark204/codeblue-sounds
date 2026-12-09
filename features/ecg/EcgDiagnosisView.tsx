@@ -790,6 +790,21 @@ export function EcgResultsPanel({
                   : "ℹ️ QTc computed from the printed QT"}
           </p>
         )}
+        {m.qtc_near_threshold && (
+          <p className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
+            {isAr ? (m.qtc_near_threshold_note_ar ?? "QTc على الحد — النبض مقدّر.") : (m.qtc_near_threshold_note_en ?? "QTc near the threshold - the rate is estimated.")}
+          </p>
+        )}
+        {m.qtc_withheld_reason && (
+          <p className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
+            {isAr ? `ℹ️ ${m.qtc_withheld_reason_ar ?? m.qtc_withheld_reason}` : `ℹ️ ${m.qtc_withheld_reason}`}
+          </p>
+        )}
+        {result.standaloneWarnings?.filter((w) => w.code.startsWith("HR_NEAR_")).map((w) => (
+          <p key={w.code} className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
+            {isAr ? w.text_ar : w.text_en}
+          </p>
+        ))}
         {result.standaloneWarnings?.filter((w) => w.code === "AI_QTC_ALERT_SUPPRESSED").map((w) => (
           <p key={w.code} className="text-[11px] px-2 py-1.5 rounded-lg bg-sky-500/10 border border-sky-400/30 text-sky-200 font-semibold">
             ℹ️ {isAr ? w.text_ar : w.text_en}

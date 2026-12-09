@@ -324,8 +324,14 @@ export function EcgDiagnosticStudio() {
             const hasManual = Object.values(man).some((v) => v != null);
             const pickIv = (k: "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg", autoVal: number | null | undefined, prevVal: number | null) =>
               man[k] != null ? man[k]! : (autoVal ?? prevVal);
+            // The server resolves provenance per field (a card can mix a printed HR with a model QT), so its answer
+            // wins over the single page-level kind: the rate-threshold rule reads this to know whether the rate is
+            // printed or estimated.
+            const serverProv = (j.measurement_provenance ?? {}) as Partial<Record<MeasurementValueKey, { value?: number | null; source?: string | null }>>;
             const pickProv = (k: "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg", autoVal: number | null | undefined) =>
-              man[k] != null ? makeProvenanced(man[k]!, "manual", k) : makeProvenanced(autoVal ?? null, provKind, k);
+              man[k] != null
+                ? makeProvenanced(man[k]!, "manual", k)
+                : makeProvenanced(autoVal ?? null, (serverProv[k]?.source ?? provKind) as Parameters<typeof makeProvenanced>[1], k);
             const jDemo = (j.demographics || {}) as { age?: number | null; age_band?: WizardFeatures["age_band"]; sex?: "male" | "female" | "unknown" | null };
             setFeatures((prev) => ({
               ...prev, age: prev.age ?? jDemo.age ?? null, age_band: prev.age_band ?? jDemo.age_band ?? null, sex: (prev.sex && prev.sex !== "unknown") ? prev.sex : (jDemo.sex ?? prev.sex ?? "unknown"), paper_speed_mm_s: fused ? fused.detected_speed_mm_s : detSpeed, gain_mm_mv: fused ? fused.detected_gain_mm_mv : detGain,

@@ -1335,6 +1335,53 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       });
     }
   }
+  // An estimated rate is allowed to be off by 5 bpm. The numbers only have to be good enough to make the right
+  // call, not perfect. What an estimate may not do is carry a diagnosis across a threshold, and two thresholds
+  // sit close enough to matter: the 100/60 rate limits, and the QTc limit at 450 ms, where 5 bpm of rate moves a
+  // Bazett QTc by about 29 ms.
+  const hrEstSource = f.measurement_provenance?.hr_bpm?.source ?? null;
+  const hrEstimated = hrEstSource !== "device_ocr";
+  const hrNow = rulesResult.measurements.hr_bpm;
+  const nearTachy = hrEstimated && hrNow != null && hrNow >= 95 && hrNow <= 105;
+  const nearBrady = hrEstimated && hrNow != null && hrNow >= 55 && hrNow <= 65;
+  if (nearTachy || nearBrady) {
+    const limit = nearTachy ? 100 : 60;
+    const call = nearTachy ? "tachycardia" : "bradycardia";
+    // Every rate-based call, whatever its exact code (SINUS_TACHYCARDIA, TACHYCARDIA_UNSPECIFIED, BRADYCARDIA,
+    // ...): the call a 5 bpm error can flip is the one that names the rate itself, not the rhythm.
+    const isRateThresholdCall = (code: string) => /TACHYCARDIA|BRADYCARDIA/.test(code);
+    const movedRate = rankedActive.filter((x) => isRateThresholdCall(x.code));
+    if (movedRate.length > 0) {
+      rankedActive = rankedActive.filter((x) => !isRateThresholdCall(x.code));
+      demotedMerged.push(
+        ...movedRate.map((x) => ({
+          ...x,
+          isDemoted: true,
+          tier: 3 as const,
+          demotionReason: `the rate is estimated at ${Math.round(hrNow!)} bpm, within 5 bpm of the ${limit} threshold, so the ${call} call is withheld until the printed rate is read`,
+        }))
+      );
+    }
+    if (!scopedStandaloneWarnings.some((w) => w.code.startsWith("HR_NEAR_"))) {
+      scopedStandaloneWarnings.push({
+        code: nearTachy ? "HR_NEAR_TACHY_THRESHOLD_ESTIMATED" : "HR_NEAR_BRADY_THRESHOLD_ESTIMATED",
+        text_en: `The rate is estimated at ${Math.round(hrNow!)} bpm, within 5 bpm of the ${limit} threshold, so this record is neither called ${call} nor cleared of it. Read the rate printed on the record.`,
+        text_ar: `النبض مقدّر ${Math.round(hrNow!)} نبضة، على بُعد 5 نبضات من حد ${limit}، فالسجل ده مش بيتقال عليه ${nearTachy ? "تسارع" : "بطء"} ومش بيتم تطمينه. اقرأ النبض المطبوع على الورق.`,
+      });
+    }
+  }
+  // A QTc built on an estimated rate and landing within 15 ms of the 450 ms limit is shown, with a note. The
+  // allowed error on the rate moves it across the limit in both directions, so the reader has to know the
+  // number sits on the line: withdrawing it would be worse than the problem, hiding a real long QT as well as
+  // a false one.
+  const qtcComputed = rulesResult.measurements.qtc_primary_ms ?? null;
+  if (hrEstimated && qtcComputed != null && qtcComputed >= 435 && qtcComputed <= 465) {
+    rulesResult.measurements.qtc_near_threshold = true;
+    rulesResult.measurements.qtc_near_threshold_note_en =
+      "QTc near the threshold - the rate is estimated, so this could read either side of 450.";
+    rulesResult.measurements.qtc_near_threshold_note_ar =
+      "QTc على الحد — النبض مقدّر، فالرقم ممكن يقع على أي ناحية من 450.";
+  }
   const finalFindings = [...rankedActive, ...demotedMerged];
   const topActive = rankedActive[0] ?? finalFindings[0];
   const baseFinalUrgency: UrgencyLevel = topActive ? topActive.urgency : "NORMAL";
