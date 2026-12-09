@@ -8,6 +8,8 @@ export interface EcgApiError {
   quotaExceeded?: boolean;
   rateLimited?: boolean;
   timeout?: boolean;
+  /** The route's own read on the backend it could not get an answer from, when it reports one. */
+  backendState?: "cold" | "warm";
   message: string;
 }
 
@@ -134,6 +136,7 @@ export async function postEcgAnalyze(
       quotaExceeded: Boolean(j?.quota_exceeded),
       rateLimited: Boolean(j?.rate_limited),
       timeout: Boolean(j?.timeout || resp.status === 504),
+      backendState: j?.backend_state === "cold" || j?.backend_state === "warm" ? j.backend_state : undefined,
       message,
     },
   };

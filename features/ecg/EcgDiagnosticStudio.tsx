@@ -3,7 +3,7 @@ import { postEcgAnalyze, formatUtcResetCountdown } from "@/lib/ecgApiClient";
 import { useAppAuth } from "@/components/AuthGate";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
-  ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, FileText, HeartPulse, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, ZoomIn, ZoomOut, Crop, Columns2, X } from "lucide-react";
+  AlertTriangle, ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, FileText, HeartPulse, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, ZoomIn, ZoomOut, Crop, Columns2, X } from "lucide-react";
 import { INITIAL_WIZARD_FEATURES, WizardFeatures, HybridDiagnosisResult, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
 import { EcgResultsPanel, EcgGradCamPanel } from "@/features/ecg/EcgDiagnosisView";
@@ -159,6 +159,11 @@ export function EcgDiagnosticStudio() {
   // Holds either a full local analysis or a short user-facing message (quota, auth, image
   // quality). The renders below already tell them apart with `typeof imgAnalysis === "string"`.
   const [imgAnalysis, setImgAnalysis] = useState<LocalECGAnalysisResult | string | null>(null);
+  // The request lifecycle, held as one value so the banner, the status pill and the number fields cannot
+  // disagree: a failed or timed-out request lands on "failed" and never on "ready".
+  const [analysisPhase, setAnalysisPhase] = useState<"idle" | "analyzing" | "ready" | "failed">("idle");
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [analysisBackendState, setAnalysisBackendState] = useState<"cold" | "warm" | null>(null);
   // Non-blocking quality note: the analyzer read the file but flagged its quality. It never replaces
   // a diagnosis, it only sits next to it.
   const [imageQualityNote, setImageQualityNote] = useState<string | null>(null);
@@ -188,9 +193,58 @@ export function EcgDiagnosticStudio() {
       return next;
     });
   };
+  // A header number is only shown once a request actually produced it, or the clinician typed it.
+  // While the analysis is idle, running or failed the field stays empty.
+  const displayHeaderNumber = (key: "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg") => {
+    const v = features[key];
+    if (v == null) return "";
+    if (analysisPhase === "ready" || manualIvRef.current[key] != null) return v;
+    return "";
+  };
+  /**
+   * Drops every number this page derived from a request that did not finish. Only what the clinician
+   * typed by hand survives, because that is the only number on screen that something actually measured.
+   */
+  const clearDerivedNumbers = () => {
+    const man = manualIvRef.current;
+    setFeatures((prev) => ({
+      ...prev,
+      hr_bpm: man.hr_bpm ?? null,
+      pr_ms: man.pr_ms ?? null,
+      qrs_ms: man.qrs_ms ?? null,
+      qt_ms: man.qt_ms ?? null,
+      axis_deg: man.axis_deg ?? null,
+      ai_predictions: [],
+      lead_reversal_alert: false,
+      lead_reversal_prob: 0,
+      measurement_provenance: {
+        hr_bpm: makeProvenanced(man.hr_bpm ?? null, "manual", "hr_bpm"),
+        pr_ms: makeProvenanced(man.pr_ms ?? null, "manual", "pr_ms"),
+        qrs_ms: makeProvenanced(man.qrs_ms ?? null, "manual", "qrs_ms"),
+        qt_ms: makeProvenanced(man.qt_ms ?? null, "manual", "qt_ms"),
+        axis_deg: makeProvenanced(man.axis_deg ?? null, "manual", "axis_deg"),
+      },
+    }));
+    setRemoteAnalysis(null);
+    setImgAnalysis(null);
+    setImageQualityNote(null);
+    setGradcamUrl(null);
+    setGradcamFocusRegion(null);
+    setShowResults(false);
+    setMeasurementSource(null);
+    setBackendSource(null);
+  };
+  /** The only way this page is allowed to say an analysis failed: no result, no numbers, and the reason. */
+  const failAnalysis = (message: string, dropImageId?: string | null, backendState?: "cold" | "warm" | null) => {
+    setAnalysisPhase("failed");
+    setAnalysisError(message);
+    setAnalysisBackendState(backendState ?? null);
+    clearDerivedNumbers();
+    if (dropImageId) dropImage(dropImageId);
+  };
   const runImageExtraction = async (dataUrl: string, rawFile?: File, layoutOverride?: "12_lead" | "single_lead", imageId?: string, reqSeq?: number, kind: "image" | "pdf" = "image") => {
     const mySeq = reqSeq ?? ++uploadSeqRef.current;
-    setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setLayoutMode("12_lead");
+    setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setLayoutMode("12_lead"); setAnalysisPhase("analyzing"); setAnalysisError(null); setAnalysisBackendState(null);
     try {
       try {
         const blob = rawFile ?? (await dataUrlToBlob(dataUrl)); if (mySeq !== uploadSeqRef.current) return;
@@ -201,13 +255,19 @@ export function EcgDiagnosticStudio() {
         if (Object.keys(cardPayload).length > 0) fd.append("cards", JSON.stringify(cardPayload));
         const apiRes = await postEcgAnalyze(fd, isAr); if (mySeq !== uploadSeqRef.current) return;
         if (!apiRes.ok) {
-          if (apiRes.err.quotaExceeded) { setImgAnalysis(`⚠️ ${apiRes.err.message} (${formatUtcResetCountdown(isAr)})`); setFeatures((prev) => ({ ...prev, ai_predictions: [], lead_reversal_alert: false })); openPricingModal(); return; }
-          if (apiRes.err.authRequired || apiRes.err.rateLimited || apiRes.err.status === 413 || apiRes.err.status === 415) {
-            setImgAnalysis(`⚠️ ${apiRes.err.message}`); setFeatures((prev) => ({ ...prev, ai_predictions: [], lead_reversal_alert: false }));
-            if (apiRes.err.status === 413 || apiRes.err.status === 415) dropImage(imageId);
+          // Every non-2xx answer is a failure, including the route's own 504 after both backend attempts
+          // time out. Its message is the only truthful account of why the request failed, so it goes on
+          // screen. It used to be thrown into the fallback below, which then ran the in-browser estimator
+          // and presented its rate as a finished analysis.
+          const msg = apiRes.err.message;
+          const dropId = apiRes.err.status === 413 || apiRes.err.status === 415 ? imageId : null;
+          if (apiRes.err.quotaExceeded) {
+            failAnalysis(`⚠️ ${msg} (${formatUtcResetCountdown(isAr)})`, dropId, apiRes.err.backendState ?? null);
+            openPricingModal();
             return;
           }
-          throw new Error(apiRes.err.message);
+          failAnalysis(`⚠️ ${msg}`, dropId, apiRes.err.backendState ?? null);
+          return;
         }
         { // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const j: any = apiRes.data; if (j && j.ok) {
@@ -242,15 +302,16 @@ export function EcgDiagnosticStudio() {
               hasNumber(j.grid_measurements);
             const clarityFlagged = Boolean(j.invalid_ecg_image) || Boolean(j.low_confidence);
             if (!isSingleEarly && clarityFlagged && !engineReadTheFile) {
-              setImgAnalysis(
+              const retakeMsg =
                 kind === "pdf"
                   ? pdfNotEcgMessage(isAr)
                   : isAr
                     ? "⚠️ الصورة لا تبدو تخطيط ECG واضحاً (ورقة فارغة أو ضوضاء أو طمس شديد) — أعد التصوير بوضوح."
-                    : "⚠️ Image does not appear to be a readable ECG (blank, noisy, or too blurry) — please retake clearly."
-              );
+                    : "⚠️ Image does not appear to be a readable ECG (blank, noisy, or too blurry) — please retake clearly.";
+              setImgAnalysis(retakeMsg);
               setImageQualityNote(null);
               setFeatures(INITIAL_WIZARD_FEATURES); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false);
+              setAnalysisPhase("failed"); setAnalysisError(retakeMsg); setAnalysisBackendState(null);
               dropImage(imageId);
               return;
             }
@@ -344,53 +405,42 @@ export function EcgDiagnosticStudio() {
             const hasFallbackNum = aiIv.hr_bpm != null || aiIv.qrs_ms != null || aiIv.qt_ms != null || fallbackM.hr_bpm != null;
             setMeasurementSource(hasManual ? "manual" : hasOcrNum ? "device_ocr" : hasFallbackNum ? "auto_waveform" : null);
             setImgAnalysis(null);
+            setAnalysisPhase("ready");
+            setAnalysisError(null);
+            setAnalysisBackendState(null);
             return;
           }
         }
-      } catch {
-        // Fallback to local browser quality/grid analyzer if backend is offline
+      } catch (err) {
+        if (mySeq !== uploadSeqRef.current) return;
+        // A request that produced no response is a failure, not a reading. This is where the page used to
+        // fall back to the in-browser estimator and show its rate as a finished analysis: on a 504 the
+        // record printed 78 bpm and the field showed 137 bpm under a green "ECG Analyzed & Ready" banner.
+        // Nothing on that path measures the tracing against the print, so it no longer runs and the route's
+        // own message is what the user sees.
+        const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+        failAnalysis(
+          timedOut
+            ? isAr
+              ? "انتهت مدة طلب التحليل قبل وصول أي نتيجة. الصورة لم تُحلَّل — أعد المحاولة."
+              : "The analysis request timed out before any result came back. The image was not analyzed — please retry."
+            : err instanceof Error && err.message
+              ? err.message
+              : isAr
+                ? "تعذر إتمام تحليل رسم القلب حاليًا. حاول مرة أخرى."
+                : "Unable to complete ECG analysis right now. Please retry."
+        );
       }
-      if (mySeq !== uploadSeqRef.current || !dataUrl.startsWith("data:image/")) return;
-      setBackendSource("local");
-      const res = await analyzeEcgImageLocally(dataUrl, { paperSpeedMmS: 25, gainMmMv: 10 }); if (mySeq !== uploadSeqRef.current) return;
-      setImgAnalysis(res);
-      setMeasurementSource("auto_waveform");
-      const m = res.interpretation.measurements;
-      const morph = res.extracted_morphology;
-      const rrPat = res.extracted_input.rr_pattern;
-      // Only HR may use approximate visual estimate; PR/QRS/QT require printed header or manual entry
-      const offHr = m.hr_bpm != null ? Math.round(m.hr_bpm) : null;
-      const offPr = null, offQrs = null, offQt = null;
-      setFeatures((prev) => ({
-        ...prev,
-        paper_speed_mm_s: 25,
-        gain_mm_mv: 10,
-        hr_bpm: offHr ?? prev.hr_bpm,
-        pr_ms: offPr ?? prev.pr_ms,
-        qrs_ms: offQrs ?? prev.qrs_ms,
-        qt_ms: offQt ?? prev.qt_ms,
-        measurement_provenance: {
-          hr_bpm: makeProvenanced(offHr, "pixel_estimate", "hr_bpm"),
-          pr_ms: makeProvenanced(offPr, "pixel_estimate", "pr_ms"),
-          qrs_ms: makeProvenanced(offQrs, "pixel_estimate", "qrs_ms"),
-          qt_ms: makeProvenanced(offQt, "pixel_estimate", "qt_ms"),
-        },
-        rhythm_class:
-          rrPat === "regular" || rrPat === "irregularly_irregular" || rrPat === "pauses"
-            ? rrPat
-            : prev.rhythm_class,
-        st_elevation_leads: morph.st_elevation_leads,
-        st_elevation_mm: morph.st_elevation_mm,
-        st_provenance: "pixel_estimate",
-        st_depression_leads: morph.st_depression_leads,
-        t_wave_inversion_leads: morph.t_wave_inversion_leads,
-        peaked_t_waves: morph.peaked_t_waves,
-        pacing_spikes: morph.pacing_spikes,
-        brugada_pattern: morph.brugada_pattern,
-        ai_predictions: [], lead_reversal_alert: false,
-      }));
-    } catch {
-      if (mySeq === uploadSeqRef.current) { setImgAnalysis(null); setRemoteAnalysis(null); }
+    } catch (err) {
+      if (mySeq === uploadSeqRef.current) {
+        failAnalysis(
+          err instanceof Error && err.message
+            ? err.message
+            : isAr
+              ? "تعذر إتمام تحليل رسم القلب حاليًا. حاول مرة أخرى."
+              : "Unable to complete ECG analysis right now. Please retry."
+        );
+      }
     } finally {
       if (mySeq === uploadSeqRef.current) setAnalyzingImg(false);
     }
@@ -429,7 +479,7 @@ export function EcgDiagnosticStudio() {
       if (fused) { setFeatures((f) => ({ ...f, ai_predictions: fused.ai_diagnoses, lead_reversal_alert: fused.lead_reversal_alert })); }
       const nextIdx = Math.max(0, Math.min(activeImgIdx, next.length - 1));
       setActiveImgIdx(nextIdx);
-      if (next.length === 0) { setAnalyzingImg(false); setImgAnalysis(null); setRemoteAnalysis(null); setBackendSource(null); setGradcamUrl(null); setGradcamFocusRegion(null); }
+      if (next.length === 0) { setAnalyzingImg(false); setImgAnalysis(null); setRemoteAnalysis(null); setBackendSource(null); setGradcamUrl(null); setGradcamFocusRegion(null); setAnalysisPhase("idle"); setAnalysisError(null); setAnalysisBackendState(null); }
       return next;
     });
   };
@@ -497,6 +547,9 @@ export function EcgDiagnosticStudio() {
     setGradcamUrl(null);
     setGradcamFocusRegion(null);
     setMeasurementSource(null);
+    setAnalysisPhase("idle");
+    setAnalysisError(null);
+    setAnalysisBackendState(null);
   };
   const parseOptNum = (val: string): number | null => {
     const trimmed = val.trim();
@@ -594,9 +647,9 @@ export function EcgDiagnosticStudio() {
             </h1>
           </div>
           <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-2">
-            <div className={`inline-flex items-center gap-1.5 min-h-[34px] sm:min-h-[38px] px-3 py-1 rounded-full text-[11px] font-extrabold border truncate ${showResults ? (isLight ? "bg-emerald-100 border-emerald-400 text-emerald-900" : "bg-emerald-500/15 border-emerald-400/40 text-emerald-300") : imgAnalysis ? (isLight ? "bg-amber-100 border-amber-400 text-amber-900" : "bg-amber-500/15 border-amber-400/40 text-amber-200") : hasAnalyzedImage ? (isLight ? "bg-teal-100 border-teal-400 text-teal-900" : "bg-teal-500/15 border-teal-400/40 text-teal-200") : (isLight ? "bg-slate-100 border-slate-300 text-slate-700" : "bg-white/5 border-white/10 text-slate-300")}`}>
-              {analyzingImg ? <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" /> : <Activity className="w-3.5 h-3.5 shrink-0" />}
-              <span className="truncate">{showResults ? (isAr ? "تم التشخيص" : "Diagnosis Ready") : analyzingImg ? (isAr ? "جاري التحليل..." : "Analyzing ECG...") : hasAnalyzedImage ? (isAr ? "تمت القراءة — أكمل البطاقات" : "ECG Read — Complete Cards") : (isAr ? "بانتظار صورة الـ ECG" : "Awaiting ECG Image")}</span>
+            <div className={`inline-flex items-center gap-1.5 min-h-[34px] sm:min-h-[38px] px-3 py-1 rounded-full text-[11px] font-extrabold border truncate ${analysisPhase === "failed" ? (isLight ? "bg-rose-100 border-rose-400 text-rose-900" : "bg-rose-500/15 border-rose-400/45 text-rose-200") : analysisPhase === "analyzing" ? (isLight ? "bg-amber-100 border-amber-400 text-amber-900" : "bg-amber-500/15 border-amber-400/40 text-amber-200") : showResults ? (isLight ? "bg-emerald-100 border-emerald-400 text-emerald-900" : "bg-emerald-500/15 border-emerald-400/40 text-emerald-300") : analysisPhase === "ready" && hasAnalyzedImage ? (isLight ? "bg-teal-100 border-teal-400 text-teal-900" : "bg-teal-500/15 border-teal-400/40 text-teal-200") : (isLight ? "bg-slate-100 border-slate-300 text-slate-700" : "bg-white/5 border-white/10 text-slate-300")}`}>
+              {analysisPhase === "analyzing" ? <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" /> : analysisPhase === "failed" ? <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> : <Activity className="w-3.5 h-3.5 shrink-0" />}
+              <span className="truncate">{analysisPhase === "analyzing" ? (isAr ? "جاري التحليل..." : "Analyzing ECG...") : analysisPhase === "failed" ? (isAr ? "فشل التحليل" : "Analysis Failed") : showResults ? (isAr ? "تم التشخيص" : "Diagnosis Ready") : hasAnalyzedImage ? (isAr ? "تمت القراءة — أكمل البطاقات" : "ECG Read — Complete Cards") : (isAr ? "بانتظار صورة الـ ECG" : "Awaiting ECG Image")}</span>
             </div>
             <button
               type="button"
@@ -723,7 +776,7 @@ export function EcgDiagnosticStudio() {
                   <span>{imageQualityNote}</span>
                 </div>
               )}
-              {activeImage && !analyzingImg && (remoteAnalysis || (imgAnalysis && typeof imgAnalysis !== "string")) && (
+              {activeImage && analysisPhase === "ready" && remoteAnalysis && (
                 <div className="rounded-xl bg-emerald-500/12 border border-emerald-400/35 px-3 py-2 text-xs font-bold text-emerald-300 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
@@ -735,6 +788,20 @@ export function EcgDiagnosticStudio() {
                         ? "تم تحليل التخطيط بنجاح"
                         : "ECG Analyzed & Ready"}
                   </span>
+                </div>
+              )}
+              {analysisPhase === "failed" && analysisError && (
+                <div role="alert" className="rounded-xl bg-rose-500/12 border border-rose-400/40 px-3 py-2 text-xs font-bold text-rose-200 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5 min-w-0">
+                    <div>{isAr ? "فشل التحليل — لا توجد نتيجة" : "Analysis failed — no result"}</div>
+                    <div className="font-semibold text-rose-100/90 break-words">{analysisError}</div>
+                    {analysisBackendState && (
+                      <div className="text-[11px] font-semibold text-rose-200/80">
+                        {isAr ? "حالة الخدمة" : "Service state"}: {analysisBackendState === "cold" ? (isAr ? "بدء بارد" : "cold start") : (isAr ? "جاهزة" : "warm")}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -784,7 +851,7 @@ export function EcgDiagnosticStudio() {
                       <input
                         type="number"
                         placeholder={fld.ph}
-                        value={(features[fld.key as keyof WizardFeatures] as number | null) ?? ""}
+                        value={displayHeaderNumber(fld.key as "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg")}
                         onChange={(e) => {
                             const v = parseOptNum(e.target.value);
                             const mk = fld.key as "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg";
@@ -817,6 +884,31 @@ export function EcgDiagnosticStudio() {
           {/* RIGHT: ONLY 3 Patient Clinical Context Cards OR Hybrid Results */}
           <div ref={cardsSectionRef} className="lg:col-span-8 space-y-3">
             {!showResults && !smartConfirmOpen && awaitingImage ? (
+              analysisPhase === "failed" ? (
+                <div className={`rounded-2xl border p-8 flex flex-col items-center justify-center text-center space-y-4 min-h-[280px] ${cardCls}`}>
+                  <AlertTriangle className="w-10 h-10 text-rose-400" />
+                  <div className="space-y-1.5 max-w-md">
+                    <h3 className="text-base font-black">{isAr ? "لم يكتمل تحليل الصورة" : "The image was not analyzed"}</h3>
+                    <p className="text-xs leading-relaxed text-rose-200/90 break-words">{analysisError}</p>
+                    <p className={`text-[11px] leading-relaxed ${isLight ? "text-slate-600" : "text-slate-400"}`}>
+                      {isAr ? "لا توجد أرقام ولا تشخيص لهذه الصورة — لم يُقس شيء." : "No numbers and no diagnosis exist for this image — nothing was measured."}
+                    </p>
+                    {analysisBackendState && (
+                      <p className={`text-[11px] font-semibold ${isLight ? "text-slate-600" : "text-slate-400"}`}>
+                        {isAr ? "حالة الخدمة" : "Service state"}: {analysisBackendState === "cold" ? (isAr ? "بدء بارد" : "cold start") : (isAr ? "جاهزة" : "warm")}
+                      </p>
+                    )}
+                  </div>
+                  {activeImage && (
+                    <button type="button" onClick={() => void runImageExtraction(activeImage.dataUrl, undefined, undefined, activeImage.id, undefined, activeImage.kind)} className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold border border-rose-400/40 bg-rose-500/15 hover:bg-rose-500/25 text-rose-100 cursor-pointer">
+                      {isAr ? "إعادة المحاولة" : "Try again"}
+                    </button>
+                  )}
+                  <button type="button" onClick={() => { setAwaitingImage(false); setStep(2); }} className="px-4 py-2 rounded-xl text-xs font-bold border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">
+                    {isAr ? "تعديل الأعراض" : "Edit Symptoms"}
+                  </button>
+                </div>
+              ) : (
               <div className={`rounded-2xl border p-8 flex flex-col items-center justify-center text-center space-y-4 min-h-[280px] ${cardCls}`}>
                 <Loader2 className="w-10 h-10 text-rose-400 animate-spin" />
                 <div className="space-y-1.5 max-w-md">
@@ -831,6 +923,7 @@ export function EcgDiagnosticStudio() {
                   {isAr ? "الرجوع لتعديل الأعراض" : "Back to Edit Symptoms"}
                 </button>
               </div>
+              )
             ) : selectedLayout === "single_lead" && !showResults ? (
               <div className={`rounded-2xl border p-6 sm:p-8 flex flex-col items-center justify-center text-center gap-3 min-h-[260px] ${cardCls}`}>
                 {analyzingImg ? <Loader2 className="w-9 h-9 text-cyan-400 animate-spin" /> : <Activity className="w-9 h-9 text-cyan-400/80" />}
