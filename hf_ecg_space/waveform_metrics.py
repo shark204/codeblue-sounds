@@ -684,7 +684,7 @@ P_WAVE_FS = 250
 P_WAVE_SAMPLES = 2500
 
 
-def leads_matrix_250hz(leads_mm, fs, target_fs=P_WAVE_FS, n=P_WAVE_SAMPLES, lead_ii=None):
+def leads_matrix_250hz(leads_mm, fs, target_fs=P_WAVE_FS, n=P_WAVE_SAMPLES, lead_ii=None, gain_mm_mv=10.0):
     """The 12 x 2500 array (in mV) the P-wave model expects, built from the digitised leads.
 
     The leads arrive at the print's own sampling rate (px_per_mm x paper speed, about 150 Hz here) and at
@@ -705,7 +705,7 @@ def leads_matrix_250hz(leads_mm, fs, target_fs=P_WAVE_FS, n=P_WAVE_SAMPLES, lead
     for i, name in enumerate(_LEAD_ORDER):
         if name not in names:
             continue
-        sig = np.asarray(leads_mm[name], dtype=np.float64)[:n_common] * 0.1  # mm -> mV
+        sig = np.asarray(leads_mm[name], dtype=np.float64)[:n_common] / max(1.0, float(gain_mm_mv or 10.0))  # mm -> mV
         res = np.interp(t_dst, t_src, sig)
         res[t_dst > t_src[-1]] = sig[-1]
         mat[i] = res.astype(np.float32)
@@ -950,6 +950,7 @@ def measure_leads_from_ink(
     strip: Optional[Dict[str, object]] = None,
     with_matrix: bool = False,
     lead_ii_250hz: Optional[Sequence[float]] = None,
+    gain_mm_mv: float = 10.0,
 ) -> Dict[str, object]:
     """Ink patches -> per-lead traces -> the full measurement block.
 
@@ -988,7 +989,7 @@ def measure_leads_from_ink(
         names = [str(k) for k in leads_mm.keys()]
         n_common = min(int(np.asarray(leads_mm[k]).size) for k in names)
         if len(names) >= 2 and n_common >= int(0.5 * fs):
-            sig_mv = np.stack([np.asarray(leads_mm[k], dtype=np.float64)[:n_common] * 0.1 for k in names], axis=1)
+            sig_mv = np.stack([np.asarray(leads_mm[k], dtype=np.float64)[:n_common] / max(1.0, float(gain_mm_mv or 10.0)) for k in names], axis=1)
             av = grade_av_block(analyze_av_multilead(sig_mv, fs, names))
             out["av_block"] = {
                 "measurable": bool(av.get("measurable")),
@@ -1022,7 +1023,7 @@ def measure_leads_from_ink(
                 out[k] = strip[k]
     if with_matrix:
         # For the P-wave model. Popped by the caller so the raw array never reaches the JSON response.
-        mat = leads_matrix_250hz(leads_mm, fs, lead_ii=lead_ii_250hz)
+        mat = leads_matrix_250hz(leads_mm, fs, lead_ii=lead_ii_250hz, gain_mm_mv=gain_mm_mv)
         if mat is not None:
             out["leads_250hz"] = mat
     # Can the rules trust the two beat-relationship findings from this strip? Same shape as st_quality.

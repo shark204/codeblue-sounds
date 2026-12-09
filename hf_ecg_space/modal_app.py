@@ -1474,12 +1474,8 @@ def fastapi_app():
                 # already answered, and the guess overrode it: on a 25 mm/s strip whose header prints 78 bpm,
                 # RR 10.45 mm read as 143.6 bpm entered this branch, the 12.5 mm/s reading of 71.8 bpm passed
                 # the 45-115 window, and the response carried a sinus rate the print does not show.
-                if (rname in ("BOTTOM_STRIP", "II_RHYTHM") and eff_spd == 25.0 and len(peaks) >= 14
-                        and hr_val >= 125.0 and header_hr_bpm is None and not header_speed_printed):
-                    hr_half = 60.0 / (rr_mm / 12.5)
-                    if 45.0 <= hr_half <= 115.0:
-                        eff_spd = 12.5
-                        hr_val = hr_half
+                # Auto half-speed (12.5 mm/s) guessing removed: real tachycardia (>=125 bpm) must NEVER be
+                # silently halved to a normal sinus rate; 12.5 mm/s is only honored when printed or calibrated.
                 hr_estimates.append(hr_val)
                 hr_speeds.append(float(eff_spd))
                 px_mm_list.append(px_per_mm)
@@ -1631,6 +1627,7 @@ def fastapi_app():
         speed_mm_s: float = 25.0,
         qrs_ms: Optional[float] = None,
         prefer_bottom_strip: bool = False,
+            gain_mm_mv: float = 10.0,
     ) -> Dict[str, Any]:
         """Per-lead ST at J+60, chest voltages, the RR series and the premature-beat pattern.
 
@@ -1742,10 +1739,11 @@ def fastapi_app():
                 _fs_strip = float(ppm_med) * float(speed_mm_s or 25.0)
                 _t_src = np.arange(len(_ii_mm), dtype=np.float64) / _fs_strip
                 _t_dst = np.arange(2500, dtype=np.float64) / 250.0
-                _ii250 = (np.interp(_t_dst, _t_src, np.asarray(_ii_mm, dtype=np.float64)) * 0.1).tolist()
+                _eff_gain = max(1.0, float(gain_mm_mv or 10.0))
+                _ii250 = (np.interp(_t_dst, _t_src, np.asarray(_ii_mm, dtype=np.float64)) / _eff_gain).tolist()
             strip.pop("_strip_mm", None)
             out = measure_leads_from_ink(patches, ppm_med, float(speed_mm_s or 25.0), qrs_ms, strip=strip or None,
-                                         with_matrix=True, lead_ii_250hz=_ii250)
+                                         with_matrix=True, lead_ii_250hz=_ii250, gain_mm_mv=float(gain_mm_mv or 10.0))
             if out:
                 out["rhythm_source"] = rhythm_source
                 out["anchor_source"] = anchor_source
@@ -2717,8 +2715,10 @@ def fastapi_app():
             rr = np.diff(np.array(peaks, dtype=np.float32))
             rr_mean = float(np.mean(rr))
             rr_cv = float(np.std(rr) / max(1.0, rr_mean))
+            _sl_ppm = _estimate_grid_px_per_mm(rs) if "_estimate_grid_px_per_mm" in globals() else None
+            _sl_spd = float(ocr_info.get("speed_mm_s") or 25.0)
+            px_per_sec = float(_sl_ppm) * _sl_spd if (_sl_ppm is not None and _sl_ppm > 1.0) else (sw / 6.0)
             if est_hr is None:
-                px_per_sec = sw / 6.0
                 est_hr = int(round(max(28.0, min(240.0, 60.0 * px_per_sec / max(10.0, rr_mean)))))
             # Measure mean half-height width of QRS peaks
             widths = []
@@ -2730,7 +2730,7 @@ def fastapi_app():
                 while r_i < sw - 1 and pos_sig[r_i] > half_h:
                     r_i += 1
                 widths.append(r_i - l_i)
-            mean_w_ms = (float(np.mean(widths)) / (sw / 6.0)) * 1000.0
+            mean_w_ms = (float(np.mean(widths)) / max(10.0, px_per_sec)) * 1000.0
             qrs_wide = mean_w_ms >= 135.0
         # Build visual Grad-CAM-style attention overlay highlighting detected QRS complexes
         heat_map = np.zeros((sh, sw), dtype=np.float32)
@@ -2759,20 +2759,20 @@ def fastapi_app():
         # Classify single-lead rhythm pattern
         diagnoses: List[Dict[str, Any]] = []
         if len(peaks) < 2 and float(np.std(sig)) > 10.0:
-            diagnoses.append({"label": "Ventricular Fibrillation / Polymorphic VT", "raw_class": "VF_OR_POLYMORPHIC_VT", "code": "VF_OR_POLYMORPHIC_VT", "prob": 0.78, "uncertainty": 0.18})
+            diagnoses.append({"label": "Ventricular Fibrillation / Polymorphic VT", "raw_class": "VF_OR_POLYMORPHIC_VT", "code": "VF_OR_POLYMORPHIC_VT", "prob": None, "deterministic": True})
         elif qrs_wide and (est_hr or 0) >= 120:
-            diagnoses.append({"label": "Monomorphic Ventricular Tachycardia (VT)", "raw_class": "VT_MONOMORPHIC", "code": "VT_MONOMORPHIC", "prob": 0.80, "uncertainty": 0.16})
+            diagnoses.append({"label": "Monomorphic Ventricular Tachycardia (VT)", "raw_class": "VT_MONOMORPHIC", "code": "VT_MONOMORPHIC", "prob": None, "deterministic": True})
         elif has_dropped_beat:
-            diagnoses.append({"label": "2nd-Degree AV Block (Mobitz I / II — Dropped Beat Detected)", "raw_class": "HIGH_GRADE_AV_BLOCK", "code": "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "prob": 0.82, "uncertainty": 0.15})
+            diagnoses.append({"label": "2nd-Degree AV Block (Mobitz I / II — Dropped Beat Detected)", "raw_class": "HIGH_GRADE_AV_BLOCK", "code": "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "prob": None, "deterministic": True})
         elif rr_cv >= 0.17:
-            diagnoses.append({"label": "Atrial Fibrillation", "raw_class": "ATRIAL_FIBRILLATION", "code": "ATRIAL_FIBRILLATION", "prob": 0.76, "uncertainty": 0.18})
+            diagnoses.append({"label": "Atrial Fibrillation", "raw_class": "ATRIAL_FIBRILLATION", "code": "ATRIAL_FIBRILLATION", "prob": None, "deterministic": True})
         elif (est_hr or 75) >= 145:
-            diagnoses.append({"label": "SVT / Rapid Regular Tachycardia", "raw_class": "SVT_TACHYCARDIA", "code": "SVT_NARROW", "prob": 0.74, "uncertainty": 0.18})
-            diagnoses.append({"label": "Atrial Flutter (2:1 Suspect)", "raw_class": "ATRIAL_FLUTTER", "code": "ATRIAL_FLUTTER", "prob": 0.42, "uncertainty": 0.22})
+            diagnoses.append({"label": "SVT / Rapid Regular Tachycardia", "raw_class": "SVT_TACHYCARDIA", "code": "SVT_NARROW", "prob": None, "deterministic": True})
+            diagnoses.append({"label": "Atrial Flutter (2:1 Suspect)", "raw_class": "ATRIAL_FLUTTER", "code": "ATRIAL_FLUTTER", "prob": None, "deterministic": True})
         elif (est_hr or 75) < 55:
-            diagnoses.append({"label": "Sinus Bradycardia / AV Block", "raw_class": "SINUS_BRADYCARDIA", "code": "BRADYCARDIA", "prob": 0.75, "uncertainty": 0.18})
+            diagnoses.append({"label": "Sinus Bradycardia / AV Block", "raw_class": "SINUS_BRADYCARDIA", "code": "BRADYCARDIA", "prob": None, "deterministic": True})
         else:
-            diagnoses.append({"label": "Normal Sinus Rhythm (Single-Lead Strip)", "raw_class": "NORMAL_SINUS_RHYTHM", "code": "NORMAL_SINUS_RHYTHM", "prob": 0.78, "uncertainty": 0.16})
+            diagnoses.append({"label": "Normal Sinus Rhythm (Single-Lead Strip)", "raw_class": "NORMAL_SINUS_RHYTHM", "code": "NORMAL_SINUS_RHYTHM", "prob": None, "deterministic": True})
         focus = f"Single-Lead Rhythm Strip ({len(peaks)} QRS complexes, {'Irregular' if rr_cv >= 0.17 else 'Regular'}, {'Wide QRS' if qrs_wide else 'Narrow QRS'})"
         return {
             "ok": True, "engine": "single-lead-1d-strip-analyzer", "layout_mode": "single_lead",
@@ -2884,6 +2884,12 @@ def fastapi_app():
         if re.search(r"(?<!\d)5\s*mm\s*/\s*m[vV]", joined):
             out["gain_mm_mv"] = 5
             out["gain_ocr_mm_mv"] = 5.0
+        elif re.search(r"(?<!\d)20\s*mm\s*/\s*m[vV]", joined):
+            out["gain_mm_mv"] = 20
+            out["gain_ocr_mm_mv"] = 20.0
+        elif re.search(r"(?<!\d)10\s*mm\s*/\s*m[vV]", joined):
+            out["gain_mm_mv"] = 10
+            out["gain_ocr_mm_mv"] = 10.0
 
         def _to_ms(val_s: str, lo: int, hi: int) -> Optional[int]:
             # Normalize OCR '8.368' -> '0.368' or '.404' -> '0.404'
@@ -3623,7 +3629,7 @@ def fastapi_app():
         waveform_metrics = measure_12lead_waveform(
             img_bgr,
             _lead_boxes or ocr_lead_anchors,
-            speed_mm_s=float(ocr_info.get("speed_mm_s") or 25.0),
+            speed_mm_s=float(ocr_info.get("speed_mm_s", gain_mm_mv=float(ocr_info.get("gain_mm_mv") or 10.0)) or 25.0),
             qrs_ms=ocr_info.get("qrs_ms") or (grid_measurements or {}).get("qrs_ms"),
         )
         # The Einthoven gate owns the amplitude fields. A record whose limb leads disagree with II = I + III

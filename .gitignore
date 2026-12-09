@@ -15,3 +15,6 @@ desktop.ini
 hf_ecg_space/weights/
 hf_ecg_space/__pycache__/
 _eval_20.ts
+
+models_v2/
+*.bak

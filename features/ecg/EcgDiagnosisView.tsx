@@ -59,6 +59,8 @@ interface Props {
   /** The paper scale the analysis ran on. A page read at the wrong gain puts every millivolt on it out by that
    *  factor, so the card says which gain it used and whether the record actually printed one. */
   paperScale?: { speed_mm_s?: number | null; gain_mm_mv?: number | null; gain_source?: string | null; gain_assumed_default?: boolean } | null;
+  /** Evaluated V2 ONNX neural heads that fired on this ECG (surfaced transparently as model signals). */
+  v2FiredSignals?: { head: string; code: string; label: string; prob: number; evaluated: boolean; reason?: string | null; source?: string }[] | null;
 }
 
 /** Short, localized labels for the four engine urgency levels (display only — engine order untouched). */
@@ -119,6 +121,7 @@ export function EcgResultsPanel({
   qtcSource = null,
   headerPrintState = null,
   paperScale = null,
+  v2FiredSignals = null,
 }: Props) {
   const [exportingSlide, setExportingSlide] = useState(false);
   // Expandable inline Inv/TTT drawer for each Co-Existing Confirmed Diagnosis inside the main panel
@@ -476,7 +479,26 @@ export function EcgResultsPanel({
             </div>
           )}
 
-          {leadReversalAlert && (
+          {v2FiredSignals && v2FiredSignals.some((s) => s.evaluated) && (
+        <div className={`rounded-xl border p-2.5 space-y-1.5 ${isLight ? "bg-indigo-50/80 border-indigo-300 text-indigo-950" : "bg-indigo-500/10 border-indigo-400/35 text-indigo-100"}`}>
+          <div className="flex items-center justify-between gap-2 text-[11px] font-black">
+            <span>{isAr ? "⚡ إشارات موديل v2 ONNX العصبي (للمراجعة والتأكيد)" : "⚡ V2 ONNX Neural Signals (For Clinical Confirmation)"}</span>
+            <span className="text-[10px] font-mono opacity-80">{v2FiredSignals.filter((s) => s.evaluated).length}</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {v2FiredSignals.filter((s) => s.evaluated).map((sig) => (
+              <span
+                key={sig.head}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${isLight ? "bg-white border-indigo-300 text-indigo-900" : "bg-indigo-950/60 border-indigo-400/40 text-indigo-100"}`}
+              >
+                <span>{sig.label}</span>
+                <span className="font-mono text-cyan-400">{Math.round(sig.prob * 100)}%</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      {leadReversalAlert && (
             <div className={`rounded-xl border px-3.5 py-2.5 text-xs font-extrabold flex items-start gap-2 ${isLight ? "bg-amber-100 border-amber-500 text-amber-950" : "bg-amber-950/60 border-amber-400/70 text-amber-100"}`}>
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
               <span>
@@ -781,12 +803,12 @@ export function EcgResultsPanel({
               ? headerPrintState?.qt_ms === "printed_but_unreadable"
                 ? "ℹ️ قيمة QT مطبوعة على هذا السجل ولم يتم قراءتها — الـQTc المعروض تقدير من الموديل، راجع الـQTc المطبوع بعينك"
                 : headerPrintState?.qt_ms === "not_printed"
-                  ? "ℹ️ قيمة QTc مقدّرة من الموديل المُدرَّب — هذا السجل لا يطبع QT"
+                  ? "ℹ️ قيمة QTc مقدّرة من الموديل المُدرَّب — لم يُقرأ QT من الترويسة (قد يكون غير مطبوع أو خارج القص)"
                   : "ℹ️ قيمة QTc محسوبة من QT المطبوع"
               : headerPrintState?.qt_ms === "printed_but_unreadable"
                 ? "ℹ️ QT is printed on this record but could not be read — the QTc shown is a model estimate, check the printed QTc by eye"
                 : headerPrintState?.qt_ms === "not_printed"
-                  ? "ℹ️ QTc from the Fine-Tuned Model estimate — this record does not print a QT"
+                  ? "ℹ️ QTc from the Fine-Tuned Model estimate — QT was not read from the printed header (may be unprinted or cropped)"
                   : "ℹ️ QTc computed from the printed QT"}
           </p>
         )}

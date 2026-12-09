@@ -407,6 +407,22 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         reason: unreliableReason,
         source: "v2_onnx_head",
       });
+      // Wire reliable, calibrated V2 ONNX heads into the fusion pipeline as tagged neural signals
+      // (keep y_OLD_MI_WIDE and unreliable heads like y_ACUTE_STEMI out of NSR suppression / aiList).
+      if (unreliableReason === null && head !== "y_OLD_MI_WIDE") {
+        v2SignalCodes.add(info.code);
+        const alreadyInAi = aiList.some((d) => String(d.code) === info.code);
+        if (!alreadyInAi && headProb >= 0.55) {
+          aiList.push({
+            label: info.label,
+            code: info.code,
+            prob: headProb,
+            source: "v2_onnx_head",
+            signal_only: true,
+            requires_confirmation: true,
+          });
+        }
+      }
     }
   }
 
@@ -904,6 +920,23 @@ async function refundDailyQuotaOnce(
     }
   } catch (e) {
     console.error(JSON.stringify({ event: "ecg_quota_refund_err", user: userId.slice(0, 8), msg: e instanceof Error ? e.message : "err" }));
+  }
+}
+
+/** Free Cloud Run cold-start pre-warmer: called silently when the ECG studio mounts. */
+export async function GET(req: NextRequest) {
+  if (req.nextUrl.searchParams.get("warmup") !== "1") {
+    return NextResponse.json({ ok: true, service: "ecg-analyze" });
+  }
+  try {
+    const resp = await fetch(`${DENSENET_BACKEND_URL}/health`, {
+      method: "GET",
+      cache: "no-store",
+      signal: AbortSignal.timeout(6000),
+    });
+    return NextResponse.json({ ok: true, warmed: resp.ok, status: resp.status });
+  } catch {
+    return NextResponse.json({ ok: true, warmed: false });
   }
 }
 

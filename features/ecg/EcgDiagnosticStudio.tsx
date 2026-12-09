@@ -88,6 +88,8 @@ interface RemoteAnalysisSummary {
   printed_abnormal?: boolean;
   /** The paper scale the analysis ran on, and where the gain came from: printed, the service, or a default. */
   paper_scale?: { speed_mm_s?: number | null; gain_mm_mv?: number | null; gain_source?: string | null; gain_assumed_default?: boolean } | null;
+  v2_fired_signals?: { head: string; code: string; label: string; prob: number; evaluated: boolean; reason?: string | null; source?: string }[] | null;
+  nsr_suppression?: { blocked: boolean; reason: string | null } | null;
 }
 async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   const res = await fetch(dataUrl);
@@ -110,6 +112,7 @@ export function EcgDiagnosticStudio() {
   const [pasteMenu, setPasteMenu] = useState<{ x: number; y: number } | null>(null);
   const [pasteHint, setPasteHint] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState<boolean>(false); const [cropOpen, setCropOpen] = useState(false); const [compareOpen, setCompareOpen] = useState(false);
+  useEffect(() => { fetch("/api/ecg-analyze?warmup=1").catch(() => {}); }, []);
   const handlePasteFromClipboard = async () => {
     setPasteMenu(null);
     setPasteHint(null);
@@ -369,11 +372,14 @@ export function EcgDiagnosticStudio() {
               paper_scale: j.paper_scale ?? j.hybrid_diagnosis?.paper_scale ?? null,
               ai_qtc_suppressed: Boolean(j.hybrid_diagnosis?.rules_qtc?.ai_alert_suppressed),
               ai_qtc_suppressed_reason: typeof j.hybrid_diagnosis?.rules_qtc?.ai_alert_suppressed_reason === "string" ? j.hybrid_diagnosis.rules_qtc.ai_alert_suppressed_reason : null,
+              v2_fired_signals: Array.isArray(j.hybrid_diagnosis?.v2_fired_signals) ? j.hybrid_diagnosis.v2_fired_signals : null,
+              nsr_suppression: j.hybrid_diagnosis?.nsr_suppression ?? null,
             });
-            // FIX A: keep full localRes morphology (st_elevation_mm, leads, rr_pattern) on the server path too
+            // Only run the in-browser pixel fallback when the server returned no HR at all (avoids wasted CPU / dead work)
             let fallbackM: { hr_bpm?: number | null; pr_ms?: number | null; qrs_ms?: number | null; qt_ms?: number | null } = {};
             let localFull: LocalECGAnalysisResult | null = null;
-            if (!isSingle && dataUrl.startsWith("data:image/")) {
+            const serverHasHr = bm.hr_bpm != null || (j.ai_intervals?.hr_bpm != null);
+            if (!isSingle && !serverHasHr && dataUrl.startsWith("data:image/")) {
               try {
                 localFull = await analyzeEcgImageLocally(dataUrl, { paperSpeedMmS: detSpeed, gainMmMv: detGain }); if (mySeq !== uploadSeqRef.current) return;
                 const lm = localFull.interpretation.measurements;
@@ -586,49 +592,82 @@ export function EcgDiagnosticStudio() {
     // so it is shown only when the record prints nothing more specific. Same rule as the server's.
     const printedSpecific = printedAll.filter((p) => p.code !== "PRINTED_ABNORMAL_ECG");
     const printed = printedSpecific.length > 0 ? printedSpecific : printedAll;
-    if (printed.length === 0) return base;
     const NSR_CODES = new Set(["NORMAL_SINUS_RHYTHM", "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS"]);
-    const printedFindings = printed.map((p, i) => ({
-      code: p.code,
-      urgency: p.urgency,
-      priority: i,
-      urgency_label_en: p.urgency,
-      urgency_label_ar: p.urgency,
-      name_en: p.label,
-      name_ar: p.label,
-      evidence: [],
-      explanation_ar: "",
-      explanation_en: "",
-      immediate_action_ar: "",
-      immediate_action_en: "",
-      confidence: "high",
-      source: "printed_interpretation",
-      sourceLabel: "Device Reading (printed on the record)",
-      canonicalParent: p.code,
-      fusionConfidence: 1,
-      rankScore: 1,
-      tier: 2,
-      nStrongSources: 1,
-      isDemoted: false,
-      concordanceLevel: "strong",
-      concordanceLabelEn: "Printed by the device",
-      concordanceLabelAr: "مطبوع على الجهاز",
-      isConfirmed: true,
-      certaintyTier: "confirmed",
-      sourceBreakdown: [],
-    })) as unknown as HybridDiagnosisResult["primaryFindings"];
-    const printedWorst = printed.reduce<PrintedUrgency>((worst, p) => (URGENCY_ORDER[p.urgency] < URGENCY_ORDER[worst] ? p.urgency : worst), "NORMAL");
-    const lifted = URGENCY_ORDER[printedWorst] < URGENCY_ORDER[base.finalUrgency as PrintedUrgency] ? printedWorst : base.finalUrgency;
-    const findings = base.primaryFindings.map((f) => {
-      if (!remoteAnalysis?.printed_abnormal || !NSR_CODES.has(String(f.code))) return f;
+    const serverNsrBlocked = Boolean(remoteAnalysis?.nsr_suppression?.blocked || remoteAnalysis?.printed_abnormal);
+    const serverNsrReason = remoteAnalysis?.nsr_suppression?.reason ?? "the interpretation printed on the record reads abnormal";
+    const printedClinicalDetail = (code: string, label: string) => {
+      switch (code) {
+        case "PRINTED_STEMI":
+          return {
+            expEn: `Device printed "${label}". Correlate immediately with clinical symptoms, ST elevation distribution, and serial ECGs.`,
+            expAr: `عبارة مطبوعة من جهاز الـ ECG («${label}»). قارنها فورًا بالأعراض السريرية وتوزيع ارتفاع ST وتخطيطات متتابعة.`,
+            actEn: "Immediate bedside evaluation, serial 12-lead ECGs, troponin, and urgent cardiology/cath-lab activation if clinically concordant.",
+            actAr: "تقييم طارئ فورًا مع تخطيطات متتابعة وتروبونين وتفعيل مسار القسطرة القلبية عند التوافق السريري.",
+          };
+        case "PRINTED_ST_T_ABNORMALITY":
+        case "PRINTED_ISCHEMIA":
+          return {
+            expEn: `Device printed "${label}". Non-specific or regional ST-T changes require correlation with symptoms, prior ECGs, and electrolytes.`,
+            expAr: `عبارة مطبوعة من الجهاز («${label}»). تغيرات ST-T تستدعي المقارنة بالأعراض والتخطيطات السابقة والشوارد.`,
+            actEn: "Compare with prior ECG, assess chest pain/ischemic equivalents, and order serial ECGs + troponin if acute ischemia is suspected.",
+            actAr: "قارن بتخطيط سابق، قيّم أعراض نقص التروية، واطلب تخطيطات متتابعة وتروبونين عند الاشتباه الإقفاري.",
+          };
+        default:
+          return {
+            expEn: `Automated reading printed directly on the ECG paper ("${label}"). Verify visually against the waveform before acting.`,
+            expAr: `قراءة آلية مطبوعة على ورقة الـ ECG («${label}»). تحقّق منها بصريًا على الموجة قبل اتخاذ قرار علاجي.`,
+            actEn: "Correlate with waveform morphology, lead placement, and clinical context; automated machine statements can occasionally over- or under-call.",
+            actAr: "اربطها بشكل الموجة وتركيب الأقطاب والسياق السريري لأن قراءة الجهاز الآلية قد تخطئ أحيانًا.",
+          };
+      }
+    };
+    const syncedBaseFindings = base.primaryFindings.map((f) => {
+      if (!serverNsrBlocked || !NSR_CODES.has(String(f.code))) return f;
       return {
         ...f,
         isDemoted: true,
         tier: 3 as const,
-        demotionReason: "Normal Sinus Rhythm withheld: the interpretation printed on the record reads abnormal",
+        demotionReason: `Normal Sinus Rhythm withheld: ${serverNsrReason}`,
       } as HybridDiagnosisResult["primaryFindings"][number];
     });
-    return { ...base, finalUrgency: lifted as HybridDiagnosisResult["finalUrgency"], primaryFindings: [...printedFindings, ...findings] };
+    if (printed.length === 0) {
+      return serverNsrBlocked ? { ...base, primaryFindings: syncedBaseFindings } : base;
+    }
+    const printedFindings = printed.map((p, i) => {
+      const det = printedClinicalDetail(p.code, p.label);
+      return {
+        code: p.code,
+        urgency: p.urgency,
+        priority: i,
+        urgency_label_en: p.urgency,
+        urgency_label_ar: p.urgency,
+        name_en: p.label,
+        name_ar: p.label,
+        evidence: [`Device OCR: ${p.label}`],
+        explanation_ar: det.expAr,
+        explanation_en: det.expEn,
+        immediate_action_ar: det.actAr,
+        immediate_action_en: det.actEn,
+        confidence: "high",
+        source: "printed_interpretation",
+        sourceLabel: "Device Reading (printed on the record)",
+        canonicalParent: p.code,
+        fusionConfidence: 1,
+        rankScore: 1,
+        tier: 2,
+        nStrongSources: 1,
+        isDemoted: false,
+        concordanceLevel: "strong",
+        concordanceLabelEn: "Printed by the device",
+        concordanceLabelAr: "مطبوع على الجهاز",
+        isConfirmed: true,
+        certaintyTier: "confirmed",
+        sourceBreakdown: [],
+      };
+    }) as unknown as HybridDiagnosisResult["primaryFindings"];
+    const printedWorst = printed.reduce<PrintedUrgency>((worst, p) => (URGENCY_ORDER[p.urgency] < URGENCY_ORDER[worst] ? p.urgency : worst), "NORMAL");
+    const lifted = URGENCY_ORDER[printedWorst] < URGENCY_ORDER[base.finalUrgency as PrintedUrgency] ? printedWorst : base.finalUrgency;
+    return { ...base, finalUrgency: lifted as HybridDiagnosisResult["finalUrgency"], primaryFindings: [...printedFindings, ...syncedBaseFindings] };
   }, [showResults, features, layoutMode, remoteAnalysis]);
   const cardCls = isLight
     ? "cb-glass-card text-slate-900"
@@ -1256,7 +1295,7 @@ export function EcgDiagnosticStudio() {
             ) : layoutMode === "single_lead" ? (
               <EcgSingleLeadCard predictions={remoteAnalysis?.ai_diagnoses ?? features.ai_predictions ?? []} measurements={{ hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }} focusRegion={gradcamFocusRegion} isAr={isAr} isLight={isLight} cardCls={cardCls} onNewCase={resetAll} />
             ) : (
-              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => setShowResults(false)} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} />
+              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => setShowResults(false)} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} v2FiredSignals={remoteAnalysis?.v2_fired_signals ?? null} />
             )}
           </div>
         </div>

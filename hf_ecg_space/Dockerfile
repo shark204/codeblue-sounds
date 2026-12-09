@@ -1,23 +1,34 @@
 FROM python:3.11-slim
 
-WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    OMP_NUM_THREADS=4 \
+    MKL_NUM_THREADS=4 \
+    ORT_LOG_SEVERITY_LEVEL=3
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgl1 libglib2.0-0 && \
-    rm -rf /var/lib/apt/lists/*
+    libgl1 \
+    libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
 
-# Install lightweight CPU-only PyTorch first (5x smaller & faster Docker build)
+WORKDIR /app
+
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
-    torch torchvision
+    torch torchvision && \
+    pip install --no-cache-dir \
+    fastapi \
+    "uvicorn[standard]" \
+    python-multipart \
+    pillow \
+    numpy \
+    scipy \
+    timm \
+    opencv-python-headless \
+    pymupdf \
+    rapidocr-onnxruntime \
+    onnxruntime
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY modal_app.py onnx_v2_engine.py cloudrun_app.py ./
 
-COPY app.py .
-COPY weights/ecg_densenet121_v2.pt ./weights/ecg_densenet121_v2.pt
-
-ENV PORT=7860
-ENV TORCH_THREADS=2
-EXPOSE 7860
-
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "7860"]
+EXPOSE 8080
+CMD ["sh", "-c", "uvicorn cloudrun_app:app --host 0.0.0.0 --port ${PORT:-8080} --workers 1"]

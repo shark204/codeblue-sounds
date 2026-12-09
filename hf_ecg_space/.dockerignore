@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.git/
+.venv/
+node_modules/
+*.pt
+*.pth
+*.onnx
+*.zip
+*.png
+*.jpg
+*.pdf
+
+eval_images*/
+weights/
