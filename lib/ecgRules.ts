@@ -177,6 +177,15 @@ export interface ECGInterpretationResult {
     qtc_hodges_ms: number | null;
     qtc_primary_ms?: number | null;
     qtc_primary_formula?: "bazett" | "fridericia" | "hodges" | null;
+    /** Why a computed QTc is not shown: the rate it was computed on is estimated, and the allowed error on it
+     *  moves the QTc across the 450 ms limit. */
+    qtc_withheld_reason?: string | null;
+    qtc_withheld_reason_ar?: string | null;
+    /** The QTc is on the line: the rate it was computed on is estimated, so 5 bpm of error reads either side of
+     *  450. The number stays on the card and this note sits beside it. */
+    qtc_near_threshold?: boolean;
+    qtc_near_threshold_note_en?: string | null;
+    qtc_near_threshold_note_ar?: string | null;
     axis_deg: number | null;
     axis_classification: string | null;
   };
@@ -1201,8 +1210,10 @@ export function getPrimaryQtcDisplay(meas?: {
    *  next to a rate it does not belong to. */
   qtc_hr_mismatch?: boolean | null;
   qtc_hr_bpm?: number | null;
+  qtc_withheld_reason?: string | null;
 } | null): { label: string; valueMs: number | null; formatted: string } {
   if (!meas) return { label: "QTc (Baz)", valueMs: null, formatted: "—" };
+  if (meas.qtc_withheld_reason) return { label: "QTc (withheld)", valueMs: null, formatted: "—" };
   if (meas.qtc_hr_mismatch) {
     const used = meas.qtc_hr_bpm != null ? `${Math.round(meas.qtc_hr_bpm)} bpm` : "another rate";
     return { label: `QTc (not measured, computed on ${used})`, valueMs: null, formatted: "—" };
