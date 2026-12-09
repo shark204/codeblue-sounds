@@ -594,7 +594,8 @@ def fastapi_app():
         P is the 5 mm box period: the largest raw autocorrelation peak in 10..min(160, W/20), where W is the
         length of the axis being scored. A sub-harmonic at P/2, P/3 or P/4 replaces it when it carries at
         least 85% of that peak, and a period shorter than 25 px is promoted to 5*P when five of it is a strong
-        period, because that winner is the 1 mm line rather than the 5 mm box. There is no 2P term: it
+        period, because that winner is the 1 mm line rather than the 5 mm box, and only when the promoted
+        period is itself within the W/20 cap. There is no 2P term: it
         rewarded any multiple of the true box, which is how a 3x period used to win.
 
         The two projections are scored separately and the axis with the higher peak-to-median ratio is used:
@@ -631,7 +632,11 @@ def fastapi_app():
             def _period(a: np.ndarray) -> Optional[Tuple[int, float]]:
                 """(P, peak/median ratio) for one axis, or None when the axis carries no usable period."""
                 lo = 10
-                hi = min(160, len(a) // 20)
+                # W/20 is the cap on the period that is actually used, and it is applied to the final
+                # period, not only to the search window: `cap` bounds the search and also holds the
+                # promoted 5*P below.
+                cap = min(160, len(a) // 20)
+                hi = cap
                 if hi <= lo:
                     return None
                 window = np.asarray(a[lo:hi + 1], dtype=np.float64)
@@ -652,11 +657,11 @@ def fastapi_app():
                 if subs:
                     p_best = min(subs)
                 # A winner shorter than 25 px is the 1 mm line when five of it is a strong period. The
-                # promotion cannot leave the allowed range, so the W/20 cap holds for the period that is
-                # actually used, not only for the search window.
+                # promotion happens only if the promoted period is itself inside the W/20 cap, so the cap
+                # binds the value that is used and not just the search window.
                 if (
                     p_best < 25
-                    and 5 * p_best <= hi
+                    and 5 * p_best <= cap
                     and 5 * p_best < len(a)
                     and float(a[5 * p_best]) >= 0.85 * float(a[p_best])
                 ):
