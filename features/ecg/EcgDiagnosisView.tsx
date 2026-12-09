@@ -305,6 +305,7 @@ export function EcgResultsPanel({
   const formatDxTitle = (code: string, nameEn: string) => FULL_MED_TITLES[code] || nameEn;
 
   const sourceLabel = (src: string) => {
+    if (src === "printed_interpretation") return isAr ? "قراءة الجهاز (مطبوع على الورق)" : "Device Reading (printed on the record)";
     if (src === "context_override") return isAr ? "سياق المريض والفايتلز" : "Vitals & Context";
     if (src === "ai_model") return isAr ? "النموذج المُدرَّب" : "Fine-Tuned Model";
     if (src === "case_kb") return isAr ? "حالة مرجعية" : "Reference Case";
@@ -363,10 +364,10 @@ export function EcgResultsPanel({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                   <span
-                    className={`inline-flex items-baseline gap-1 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded border whitespace-nowrap ${urgencyBadgeCls(result.finalUrgency, isLight)}`}
+                    className={`inline-flex items-baseline gap-1 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded border whitespace-nowrap ${urgencyBadgeCls(allDemoted ? "ABNORMAL" : result.finalUrgency, isLight)}`}
                   >
-                    <span className="font-mono">{result.finalUrgency}</span>
-                    <span className="font-bold normal-case tracking-normal">· {urgencyShortLabel(result.finalUrgency, isAr)}</span>
+                    <span className="font-mono">{allDemoted ? (isAr ? "محبوس" : "WITHHELD") : result.finalUrgency}</span>
+                    <span className="font-bold normal-case tracking-normal">· {allDemoted ? (isAr ? "لا تشخيص مؤكد" : "no confirmed finding") : urgencyShortLabel(result.finalUrgency, isAr)}</span>
                   </span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white/15 whitespace-nowrap">
                     {sourceLabel(primary.source)}
@@ -388,6 +389,7 @@ export function EcgResultsPanel({
                   </div>
                 )}
                 {/* Explicit severity ranking so the level is readable, not just a raw code */}
+                {!allDemoted && (
                 <div
                   className="flex flex-wrap items-center gap-1 mt-1.5"
                   role="list"
@@ -413,6 +415,7 @@ export function EcgResultsPanel({
                     );
                   })}
                 </div>
+                )}
               </div>
             </div>
 

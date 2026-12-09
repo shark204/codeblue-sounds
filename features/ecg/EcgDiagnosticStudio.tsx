@@ -4,7 +4,7 @@ import { useAppAuth } from "@/components/AuthGate";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
   ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, FileText, HeartPulse, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, ZoomIn, ZoomOut, Crop, Columns2, X } from "lucide-react";
-import { INITIAL_WIZARD_FEATURES, WizardFeatures, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
+import { INITIAL_WIZARD_FEATURES, WizardFeatures, HybridDiagnosisResult, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
 import { EcgResultsPanel, EcgGradCamPanel } from "@/features/ecg/EcgDiagnosisView";
 import { EcgSingleLeadCard } from "@/features/ecg/EcgSingleLeadCard";
@@ -54,6 +54,9 @@ const MEDICAL_CONTEXT_CHIPS: { key: keyof WizardFeatures; labelAr: string; label
   { key: "syncope_or_family_scd", labelAr: "تاريخ عائلي لموت مفاجئ أو إغماء متكرر", labelEn: "Recurrent Syncope / Family SCD" },
   { key: "post_emotional_stress", labelAr: "صدمة عاطفية أو ضغط نفسي/جسدي شديد", labelEn: "Severe Emotional / Physical Stress" },
 ];
+type PrintedUrgency = "CRITICAL" | "URGENT" | "ABNORMAL" | "NORMAL";
+const URGENCY_ORDER: Record<PrintedUrgency, number> = { CRITICAL: 0, URGENT: 1, ABNORMAL: 2, NORMAL: 3 };
+
 interface RemoteAnalysisSummary {
   hr_bpm: number | null;
   pr_ms: number | null;
@@ -79,6 +82,10 @@ interface RemoteAnalysisSummary {
   ai_qtc_suppressed_reason?: string | null;
   /** Per field, what the record prints: read, printed but unreadable, or not printed at all. */
   header_print_state?: Record<string, "printed_and_read" | "printed_but_unreadable" | "not_printed"> | null;
+  /** The interpretation the device printed on the record, read on the server. This is the diagnosis the card
+   *  shows: the machine that made the trace wrote its own reading on the paper, and no model outranks it. */
+  printed_statements?: { code: string; urgency: PrintedUrgency; label: string }[] | null;
+  printed_abnormal?: boolean;
 }
 async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   const res = await fetch(dataUrl);
@@ -274,6 +281,12 @@ export function EcgDiagnosticStudio() {
               header_print_state: (j.hybrid_diagnosis?.header_print_state as Record<string, "printed_and_read" | "printed_but_unreadable" | "not_printed"> | undefined) ?? null,
               measurement_provenance: j.measurement_provenance ?? null,
               ai_intervals: j.ai_intervals ?? null,
+              printed_statements: Array.isArray(j.hybrid_diagnosis?.printed_interpretation?.statements)
+                ? (j.hybrid_diagnosis.printed_interpretation.statements as { code?: unknown; urgency?: unknown; label?: unknown }[])
+                    .filter((x) => typeof x?.code === "string" && typeof x?.label === "string")
+                    .map((x) => ({ code: String(x.code), label: String(x.label), urgency: (x.urgency === "URGENT" ? "URGENT" : x.urgency === "ABNORMAL" ? "ABNORMAL" : "ABNORMAL") as PrintedUrgency }))
+                : null,
+              printed_abnormal: Boolean(j.hybrid_diagnosis?.printed_interpretation?.abnormal),
               ai_qtc_suppressed: Boolean(j.hybrid_diagnosis?.rules_qtc?.ai_alert_suppressed),
               ai_qtc_suppressed_reason: typeof j.hybrid_diagnosis?.rules_qtc?.ai_alert_suppressed_reason === "string" ? j.hybrid_diagnosis.rules_qtc.ai_alert_suppressed_reason : null,
             });
@@ -485,8 +498,56 @@ export function EcgDiagnosticStudio() {
   const hybridResult = useMemo(() => {
     if (!showResults || layoutMode === "single_lead") return null;
     const cm = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("cards") === "legacy" ? "legacy" : "scoped";
-    try { return runHybridEcgDiagnosis(features, { cardMode: cm }); } catch (err) { console.error("Hybrid ECG diagnosis error:", err); return null; }
-  }, [showResults, features, layoutMode]);
+    let base: ReturnType<typeof runHybridEcgDiagnosis>;
+    try { base = runHybridEcgDiagnosis(features, { cardMode: cm }); } catch (err) { console.error("Hybrid ECG diagnosis error:", err); return null; }
+    // The engine reads the trace; only the server sees the interpretation printed on the record. Paper that
+    // says "ST & T wave abnormality, consider lateral ischemia" is a diagnosis the device already made, so it
+    // is shown as one, above the engine's own findings, and the urgency follows the words the paper printed.
+    const printed = remoteAnalysis?.printed_statements ?? [];
+    if (printed.length === 0) return base;
+    const NSR_CODES = new Set(["NORMAL_SINUS_RHYTHM", "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS"]);
+    const printedFindings = printed.map((p, i) => ({
+      code: p.code,
+      urgency: p.urgency,
+      priority: i,
+      urgency_label_en: p.urgency,
+      urgency_label_ar: p.urgency,
+      name_en: p.label,
+      name_ar: p.label,
+      evidence: [],
+      explanation_ar: "",
+      explanation_en: "",
+      immediate_action_ar: "",
+      immediate_action_en: "",
+      confidence: "high",
+      source: "printed_interpretation",
+      sourceLabel: "Device Reading (printed on the record)",
+      canonicalParent: p.code,
+      fusionConfidence: 1,
+      rankScore: 1,
+      tier: 2,
+      nStrongSources: 1,
+      isDemoted: false,
+      concordanceLevel: "strong",
+      concordanceLabelEn: "Printed by the device",
+      concordanceLabelAr: "مطبوع على الجهاز",
+      isConfirmed: true,
+      certaintyTier: "confirmed",
+      sourceBreakdown: [],
+    })) as unknown as HybridDiagnosisResult["primaryFindings"];
+    const printedWorst = printed.reduce<PrintedUrgency>((worst, p) => (URGENCY_ORDER[p.urgency] < URGENCY_ORDER[worst] ? p.urgency : worst), "NORMAL");
+    const lifted = URGENCY_ORDER[printedWorst] < URGENCY_ORDER[base.finalUrgency as PrintedUrgency] ? printedWorst : base.finalUrgency;
+    const findings = base.primaryFindings.map((f) => {
+      if (!remoteAnalysis?.printed_abnormal || !NSR_CODES.has(String(f.code))) return f;
+      return {
+        ...f,
+        isDemoted: true,
+        tier: 3 as const,
+        demotionReason: "Normal Sinus Rhythm withheld: the interpretation printed on the record reads abnormal",
+      } as HybridDiagnosisResult["primaryFindings"][number];
+    });
+    return { ...base, finalUrgency: lifted as HybridDiagnosisResult["finalUrgency"], primaryFindings: [...printedFindings, ...findings] };
+  }, [showResults, features, layoutMode, remoteAnalysis]);
   const cardCls = isLight
     ? "cb-glass-card text-slate-900"
     : "cb-glass-card text-slate-100";
