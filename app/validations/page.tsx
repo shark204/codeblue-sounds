@@ -36,10 +36,13 @@ export default function ValidationsPage() {
       `}</style>
       <main
         id="cb-validations-scroll"
-        dir={isAr ? "rtl" : "ltr"}
+        dir="ltr"
         className="h-[100dvh] w-full px-4 py-8 sm:py-10 text-slate-100"
       >
-      <div className="mx-auto max-w-5xl rounded-3xl border border-white/15 bg-slate-950/85 p-5 sm:p-10 shadow-2xl backdrop-blur-xl space-y-8">
+      <div
+        dir={isAr ? "rtl" : "ltr"}
+        className="mx-auto max-w-5xl rounded-3xl border border-white/15 bg-slate-950/85 p-5 sm:p-10 shadow-2xl backdrop-blur-xl space-y-8"
+      >
         {/* Header */}
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-6">
           <div>

@@ -441,28 +441,32 @@ div,
 section,
 aside,
 [class*=overflow-] {
-  scrollbar-width: none !important; /* Firefox */
-  -ms-overflow-style: none !important; /* IE & Edge */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(244, 63, 94, 0.55) rgba(15, 23, 42, 0.25);
 }
 
 *::-webkit-scrollbar {
-  display: none !important; /* Chrome, Safari, Edge, Opera */
-  width: 0 !important;
-  height: 0 !important;
+  width: 8px;
+  height: 8px;
 }
 
 *::-webkit-scrollbar-button {
-  display: none !important; /* إخفاء زرار السكرول داون والسكرول أب */
+  display: none !important;
   width: 0 !important;
   height: 0 !important;
 }
 
 *::-webkit-scrollbar-thumb {
-  display: none !important;
+  background: rgba(244, 63, 94, 0.55);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(251, 113, 133, 0.85);
 }
 
 *::-webkit-scrollbar-track {
-  display: none !important;
+  background: rgba(15, 23, 42, 0.18);
 }
 
 /* ============================================================================

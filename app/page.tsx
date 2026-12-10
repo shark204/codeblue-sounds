@@ -149,13 +149,13 @@ export default function SoundsLabPage() {
     return (
       <div
         id="cb-landing-scroll"
-        dir={isAr ? "rtl" : "ltr"}
+        dir="ltr"
         style={{ scrollbarWidth: "thin", scrollbarColor: isLight ? "rgba(190,18,60,0.45) transparent" : "rgba(244,63,94,0.5) transparent" }}
         className={`h-[100dvh] w-full overflow-y-scroll overflow-x-hidden bg-transparent flex flex-col [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-rose-500/50 hover:[&::-webkit-scrollbar-thumb]:bg-rose-400/80 ${
           isLight ? "text-slate-900" : "text-slate-100"
         }`}
       >
-        <header className="shrink-0 mx-2 sm:mx-4 lg:mx-6 mt-2 sm:mt-2.5 cb-glass-pill min-h-[46px] sm:min-h-[54px] px-2 sm:px-4 lg:px-6 py-1.5 flex items-center justify-between gap-1.5 sm:gap-3 z-40 max-w-full overflow-x-clip">
+        <header dir={isAr ? "rtl" : "ltr"} className="shrink-0 mx-2 sm:mx-4 lg:mx-6 mt-2 sm:mt-2.5 cb-glass-pill min-h-[46px] sm:min-h-[54px] px-2 sm:px-4 lg:px-6 py-1.5 flex items-center justify-between gap-1.5 sm:gap-3 z-40 max-w-full overflow-x-clip">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
             <img
               src="/icon.png"
@@ -238,7 +238,7 @@ export default function SoundsLabPage() {
           </div>
         </header>
 
-        <main className="shrink-0 min-h-[calc(100dvh-78px)] w-full max-w-[1440px] mx-auto px-4 md:px-8 lg:px-10 py-3 flex items-center">
+        <main dir={isAr ? "rtl" : "ltr"} className="shrink-0 min-h-[calc(100dvh-78px)] w-full max-w-[1440px] mx-auto px-4 md:px-8 lg:px-10 py-3 flex items-center">
           <div className="w-full grid grid-cols-1 lg:grid-cols-12 items-center gap-4 lg:gap-6 xl:gap-8">
             {/* Start Column: Entry / Launch Controls + Unmodified ECG Monitor Directly Below */}
             <div className="lg:col-span-4 flex flex-col gap-3">
@@ -314,6 +314,7 @@ export default function SoundsLabPage() {
           </div>
         </main>
 
+        <div dir={isAr ? "rtl" : "ltr"} className="w-full">
         <CloudDiagnosticFlow
           isAr={isAr}
           isLight={isLight}
@@ -321,6 +322,7 @@ export default function SoundsLabPage() {
           onLaunchBreath={() => launchMode("breath")}
           onLaunchHeart={() => launchMode("heart")}
         />
+        </div>
       </div>
     );
   }
