@@ -487,6 +487,18 @@ export function AccountMenuModals({
               </button>
 
               <a
+                href="/validations"
+                onClick={onClose}
+                className="flex w-full items-center justify-between px-3.5 py-3 hover:bg-white/5"
+              >
+                <span className="flex items-center gap-2.5 font-semibold text-emerald-200">
+                  <BookOpen className="h-4 w-4 text-emerald-400" />
+                  <span>{isAr ? "التحقق العلمي (STARD-AI)" : "Clinical Validations (STARD-AI)"}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
+              </a>
+
+              <a
                 href="/privacy"
                 onClick={onClose}
                 className="flex w-full items-center justify-between px-3.5 py-3 hover:bg-white/5"

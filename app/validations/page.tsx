@@ -9,7 +9,8 @@ export default function ValidationsPage() {
   return (
     <main
       dir={isAr ? "rtl" : "ltr"}
-      className="h-[100dvh] w-full overflow-y-auto px-4 py-8 sm:py-10 text-slate-100"
+      style={{ scrollbarWidth: "thin", scrollbarColor: "#fb7185 #0f172a" }}
+      className="h-[100dvh] w-full overflow-y-scroll px-4 py-8 sm:py-10 text-slate-100 [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-track]:bg-slate-900/90 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-rose-500/70 hover:[&::-webkit-scrollbar-thumb]:bg-rose-400"
     >
       <div className="mx-auto max-w-5xl rounded-3xl border border-white/15 bg-slate-950/85 p-5 sm:p-10 shadow-2xl backdrop-blur-xl space-y-8">
         {/* Header */}

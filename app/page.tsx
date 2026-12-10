@@ -189,6 +189,17 @@ export default function SoundsLabPage() {
             <InstallAppButton isAr={isAr} isLight={isLight} />
             <AuthHeaderButton isAr={isAr} isLight={isLight} onToggleLocale={() => setLocale(isAr ? "en" : "ar")} onToggleTheme={handleToggleTheme} />
             <a
+              href="/validations"
+              title={isAr ? "التحقق العلمي (STARD-AI)" : "Clinical Validations (STARD-AI)"}
+              className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-xl border font-bold whitespace-nowrap shrink-0 transition ${
+                isLight
+                  ? "bg-emerald-50/90 hover:bg-emerald-100 text-emerald-800 border-emerald-300/80"
+                  : "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border-emerald-400/35"
+              }`}
+            >
+              <span>{isAr ? "التحقق العلمي" : "Validations"}</span>
+            </a>
+            <a
               href={MAIN_URL}
               title={isAr ? "بنك الأسئلة" : "Main Bank"}
               aria-label={isAr ? "بنك الأسئلة" : "Main Bank"}
@@ -396,6 +407,17 @@ export default function SoundsLabPage() {
               )}</span>
             </button>
           )}
+          <a
+            href="/validations"
+            title={isAr ? "التحقق العلمي (STARD-AI)" : "Clinical Validations (STARD-AI)"}
+            className={`hidden sm:inline-flex items-center px-2.5 py-1.5 rounded-lg border font-bold whitespace-nowrap transition ${
+              isLight
+                ? "bg-emerald-50/90 hover:bg-emerald-100 text-emerald-800 border-emerald-300/80"
+                : "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border-emerald-400/35"
+            }`}
+          >
+            {isAr ? "التحقق العلمي" : "Validations"}
+          </a>
           <button
             type="button"
             onClick={() => setLocale(isAr ? "en" : "ar")}

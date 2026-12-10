@@ -754,6 +754,22 @@ export function CloudDiagnosticFlow({
           }`}
         >
           <span>© 2026 Code Blue Bank · M.SHARKAWY</span>
+          <div className="flex flex-wrap items-center gap-3 font-bold">
+            <a
+              href="/validations"
+              className={`hover:underline ${isLight ? "text-emerald-700" : "text-emerald-300"}`}
+            >
+              {isAr ? "التحقق العلمي (STARD-AI)" : "Clinical Validations (STARD-AI)"}
+            </a>
+            <span className="opacity-35">•</span>
+            <a href="/privacy" className="hover:underline">
+              {isAr ? "الخصوصية" : "Privacy"}
+            </a>
+            <span className="opacity-35">•</span>
+            <a href="/contact" className="hover:underline">
+              {isAr ? "تواصل معنا" : "Contact"}
+            </a>
+          </div>
           <span>{isAr ? "للتعليم الطبي والتدريب السريري فقط" : "For medical education & clinical training only"}</span>
         </div>
       </footer>
