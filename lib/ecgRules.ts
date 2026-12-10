@@ -803,7 +803,7 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
 
   // ---- ST / ischemia (only when per-lead ST values were supplied) ---------
   const stMap = ecg.st_elevation_mm || {};
-  const hasStData = Object.keys(stMap).length > 0 || catElev.size > 0 || catDep.size > 0;
+  const hasStData = Object.keys(stMap).length > 0 || catElev.size > 0 || catDep.size > 0 || Boolean(ecg.wellens_pattern) || (ecg.t_wave_inversion_leads?.length ?? 0) > 0;
   if (hasLbbb || isPaced) {
     const sg = stCfg.sgarbossa_lbbb_or_paced;
     let score = 0;

@@ -3467,33 +3467,61 @@ def fastapi_app():
 
 
     def _detect_and_fix_upside_down(pil_img):
-        """Fast upright-vs-180deg OCR token check. Zero second-pass cost on upright ECGs."""
+        """Detect 180-deg upside-down ECGs via (a) use_cls=False OCR orientation score and (b) header vertical position."""
         try:
             if OCR_ENGINE is None:
                 return pil_img, False
             _w, _h = pil_img.size
-            _scale = min(1.0, 768.0 / float(max(_w, _h)))
-            _small = pil_img.resize(
-                (max(1, int(round(_w * _scale))), max(1, int(round(_h * _scale)))),
-                Image.Resampling.BILINEAR,
-            )
-            _pat = re.compile(
-                r"\b(AVR|AVL|AVF|V1|V2|V3|V4|V5|V6|HR|BPM|QRS|QT|QTC|PR|RR|25MM|10MM|MM/S|MM/MV|SINUS|NORMAL|VENT|AXIS|II|III)\b",
+            _scale = min(1.0, 960.0 / float(max(_w, _h)))
+            _sw, _sh = max(1, int(round(_w * _scale))), max(1, int(round(_h * _scale)))
+            _small = pil_img.resize((_sw, _sh), Image.Resampling.BILINEAR)
+            _pat_any = re.compile(
+                r"\b(AVR|AVL|AVF|V1|V2|V3|V4|V5|V6|HR|BPM|QRS|QT|QTC|PR|RR|25MM|10MM|MM/S|MM/MV|SINUS|NORMAL|VENT|AXIS|RATE|LEAD|HZ)\b",
                 re.I,
             )
-            def _score(im):
-                arr = cv2.cvtColor(np.array(im), cv2.COLOR_RGB2BGR)
-                res, _ = OCR_ENGINE(arr)
-                if not res:
-                    return 0
-                txt = " ".join(str(r[1]) for r in res if len(r) >= 2 and r[1])
-                return len(_pat.findall(txt))
+            _pat_hdr = re.compile(
+                r"\b(HR|BPM|PR|QRS|QT|QTC|RR|VENT|RATE|AXIS|SINUS|NORMAL|25MM|10MM|MM/S|MM/MV|ID|AGE|SEX|DATE)\b",
+                re.I,
+            )
 
-            up_hits = _score(_small)
-            if up_hits >= 2:
+            def _ocr_stats(im):
+                arr = cv2.cvtColor(np.array(im), cv2.COLOR_RGB2BGR)
+                try:
+                    res, _ = OCR_ENGINE(arr, use_cls=False)
+                except TypeError:
+                    res, _ = OCR_ENGINE(arr)
+                if not res:
+                    return 0, 0, 0
+                hits = 0
+                hdr_top = 0
+                hdr_bot = 0
+                for item in res:
+                    if len(item) < 2 or not item[1]:
+                        continue
+                    txt = str(item[1])
+                    n_any = len(_pat_any.findall(txt))
+                    hits += n_any
+                    if _pat_hdr.search(txt):
+                        box = item[0]
+                        yc = sum(float(pt[1]) for pt in box) / max(1.0, float(len(box)))
+                        y_rel = yc / float(_sh)
+                        if y_rel <= 0.35:
+                            hdr_top += 1
+                        elif y_rel >= 0.65:
+                            hdr_bot += 1
+                return hits, hdr_top, hdr_bot
+
+            up_hits, up_top, up_bot = _ocr_stats(_small)
+            # Strong upright signal: header tokens are clearly at top and not at bottom
+            if up_top >= 2 and up_bot == 0:
                 return pil_img, False
-            flip_hits = _score(_small.transpose(Image.Transpose.ROTATE_180))
-            if (flip_hits >= 3 and flip_hits >= up_hits + 2) or (up_hits == 0 and flip_hits >= 2):
+            # Strong upside-down signal: header tokens sit at the bottom >= 2 and none at top
+            if up_bot >= 2 and up_top == 0:
+                return pil_img.transpose(Image.Transpose.ROTATE_180), True
+
+            # Otherwise compare against 180-deg rotated image with use_cls=False
+            fl_hits, fl_top, fl_bot = _ocr_stats(_small.transpose(Image.Transpose.ROTATE_180))
+            if (fl_top >= 2 and up_top == 0) or (fl_hits >= up_hits + 2 and fl_hits >= 2):
                 return pil_img.transpose(Image.Transpose.ROTATE_180), True
         except Exception:
             pass
