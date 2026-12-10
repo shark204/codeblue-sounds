@@ -757,6 +757,18 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     ttt_ar:
       "ابدأ بالمناورات المبهمية، ثم الأدينوزين تحت المراقبة للمريض المستقر، والتقويم الكهربائي المتزامن عند عدم الاستقرار. النوبات المتكررة أو المعيقة: إحالة قلبية لبحث حاصر بيتا أو حاصر قنوات الكالسيوم أو القسطرة العلاجية.",
   }),
+  IVCD: mk({
+    title_en: "Non-Specific Intraventricular Conduction Delay (IVCD)",
+    title_ar: "تأخر توصيل داخل البطينين غير نوعي (IVCD)",
+    explanation_en:
+      "QRS duration >=110–120 ms without classic LBBB or RBBB morphology, reflecting diffuse intraventricular conduction slowing from myocardial scar, hypertrophy, cardiomyopathy, or drug/electrolyte effects.",
+    explanation_ar:
+      "اتساع مركب QRS (>=110–120 مللي ثانية) دون نمط LBBB أو RBBB كلاسيكي، مما يعكس بطء توصيل منتشر داخل البطينين بسبب تليّف عضلي أو تضخّم أو اعتلال عضلة القلب أو أدوية/شوارد.",
+    action_en:
+      "Compare with prior ECGs, check electrolytes (K+) and sodium-channel blocking drugs, and consider echocardiography if newly discovered or symptomatic.",
+    action_ar:
+      "قارن بتخطيط سابق، وافحص الشوارد (البوتاسيوم) والأدوية المثبطة لقنوات الصوديوم، وفكّر في عمل Echo إذا كان الاكتشاف حديثاً أو مصحوباً بأعراض.",
+  }),
   ATRIAL_ECTOPY: mk({
     title_en: "Premature Atrial Complexes (PAC)",
     title_ar: "نبضات أذينية مبكرة (Premature Atrial Complexes, PAC)",

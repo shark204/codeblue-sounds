@@ -319,7 +319,11 @@ export function buildEcgInputFromWizard(f: WizardFeatures): ECGInput {
     qt_ms: qt,
     qtc_hr_bpm: f.qtc_hr_bpm ?? undefined,
     qtc_qrs_ms: f.qtc_qrs_ms ?? undefined,
-    qtc_source: f.qtc_source ?? undefined,
+    qtc_source: f.qtc_source ?? (
+      ["model_fallback", "ai_regressor", "pixel_estimate", "auto_waveform"].includes(String(f.measurement_provenance?.qt_ms?.source ?? ""))
+        ? "ai_intervals"
+        : undefined
+    ),
     qtc_ai_unreliable: f.qtc_ai_unreliable ?? undefined,
     age: f.age ?? undefined,
     age_band: f.age_band ?? undefined,
@@ -1030,9 +1034,23 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const normalAiCodes = new Set(["NORMAL_SINUS_RHYTHM"]);
 
   for (const pred of aiPreds) {
-    const isInfMi = pred?.code === "STEMI" && /inferior|posterior/i.test(pred?.label || "");
+    const isAiMiCode =
+      pred?.code === "STEMI" ||
+      pred?.code === "ANTERIOR_SEPTAL_MI" ||
+      pred?.code === "INFERIOR_POSTERIOR_MI" ||
+      pred?.code === "LATERAL_MI";
+    const isAiBrugada = pred?.code === "BRUGADA_TYPE_1";
     const isHypertrophyClass = pred?.code === "LVH" || pred?.code === "LVH_RVH";
-    const minAiProb = isHypertrophyClass ? 0.18 : (isInfMi ? 0.22 : FUSION_CONSTANTS.MIN_AI_PROB);
+    const hasStOrPainSupport =
+      Boolean(f.chest_pain_or_shock) ||
+      (f.st_provenance !== "pixel_estimate" && Object.keys(f.st_elevation_mm || {}).length > 0);
+    const minAiProb = isHypertrophyClass
+      ? 0.18
+      : isAiMiCode
+        ? (hasStOrPainSupport ? 0.30 : 0.48)
+        : isAiBrugada
+          ? (f.brugada_pattern === "type_1" ? 0.30 : 0.58)
+          : FUSION_CONSTANTS.MIN_AI_PROB;
     if (!pred || typeof pred.prob !== "number" || pred.prob < minAiProb) continue;
     // SHORT_QT from the visual model is fail-closed: at HR > 150 a short QTc is rate-related, and with
     // no known HR the claim cannot be checked at all. Never assert it without a known HR <= 150.
@@ -1052,9 +1070,12 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       if (hrForShortQt == null || hrForShortQt > 150) continue;
     }
     const pct = Math.round(pred.prob * 100);
-    const urg: UrgencyLevel = criticalAiCodes.has(code)
+    // Uncorroborated AI-only MI/STEMI signals below 0.72 stay URGENT (Tier 2) so they never falsely
+    // hijack the red CRITICAL primary card ahead of high-confidence AFib, WPW, AFLT, LVH, or Normal ECGs.
+    const aiCriticalAllowed = !isAiMiCode || hasStOrPainSupport || pred.prob >= 0.72;
+    const urg: UrgencyLevel = (criticalAiCodes.has(code) && aiCriticalAllowed)
       ? "CRITICAL"
-      : urgentAiCodes.has(code)
+      : (criticalAiCodes.has(code) || urgentAiCodes.has(code))
         ? "URGENT"
         : normalAiCodes.has(code) || isAiDerivedNormalCode(code)
           ? "NORMAL"
@@ -1257,6 +1278,24 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     if (x.code === "LONG_QT" && activeCodeSet.has("LONG_QT_CRITICAL")) return false;
     if (x.code === "WELLENS_SYNDROME" && x.source === "rules" && (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN"))) return false;
     if (x.code === "DEXTROCARDIA_LEAD_REVERSAL" && (activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM"))) return false;
+    // Suppress uncorroborated AI-only STEMI/MI mimic when LBBB, WPW, or Pacemaker rhythm explains secondary ST changes
+    const isAiOnlyStemi =
+      x.source === "ai_model" &&
+      (x.code === "STEMI" || x.code === "ANTERIOR_SEPTAL_MI" || x.code === "INFERIOR_POSTERIOR_MI" || x.code === "LATERAL_MI") &&
+      !f.chest_pain_or_shock &&
+      (x.fusionConfidence ?? 0) < 0.78;
+    const hasPrimaryStemiMimic =
+      activeCodeSet.has("LBBB") || activeCodeSet.has("WPW_PATTERN") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM");
+    if (isAiOnlyStemi && hasPrimaryStemiMimic) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Secondary ST-T repolarization mimic expected in LBBB / WPW / Pacemaker — verify Sgarbossa criteria before diagnosing acute STEMI",
+          suppressedReasonAr: "تغيّرات ST ثانوية متوقّعة مع LBBB أو WPW أو Pacemaker — راجع معايير Sgarbossa قبل تشخيص STEMI حاد",
+        });
+      }
+      return false;
+    }
     if (x.code === "NSTEMI_ISCHEMIA" && x.source === "rules" && !aiCalledNstemi && (hasSecondaryStConfounder || hasRbbbSecondaryOnly)) {
       if (!postSuppressed.some((s) => s.code === "NSTEMI_ISCHEMIA")) {
         postSuppressed.push({

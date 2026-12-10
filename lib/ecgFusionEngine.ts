@@ -28,7 +28,7 @@ export const FUSION_CONSTANTS = {
   /** Minimum per-rule availability floor when OCR misses required numeric header fields */
   MIN_OCR_AVAILABILITY_FLOOR: 0.2,
   /** Production Gate (D2 = 0.30): Chosen over D1 (0.40) after peer review — gains +10.1% STEMI sensitivity (73.0% vs 62.9%) for a statistically non-significant 1-case False Critical delta (4/100 vs 3/100, overlapping 95% CIs) */
-  AI_CRITICAL_TIER1_THRESHOLD: 0.30,
+  AI_CRITICAL_TIER1_THRESHOLD: 0.72,
   /** Upper bound for Confidence and RankScore */
   MAX_SCORE: 1.0,
   /** Production Certainty Gate (D2 = 0.30): minimum effective calibrated AI evidence (eff = p * A_ai) & MC availability */
@@ -179,6 +179,7 @@ export const CANONICAL_HIERARCHY: Record<string, CanonicalNode> = {
   CUSHING_REFLEX_BRADYCARDIA: { parent: "BRADYCARDIA", specificity: 3 },
 
   // Bundle Branch Block families
+  IVCD: { parent: "IVCD", specificity: 2 },
   RBBB: { parent: "RBBB", specificity: 2 },
   COMPLETE_RBBB: { parent: "RBBB", specificity: 3 },
   INCOMPLETE_RBBB: { parent: "RBBB", specificity: 2 },
@@ -539,7 +540,15 @@ export function fuseHybridFindings(
     const hasConfirmedAi = verifiedGroup.some(
       (c) =>
         c.source === "ai_model" &&
-        c.strength * c.availability >= (c.code === "LVH" ? 0.15 : (c.code === "STEMI" ? 0.20 : FUSION_CONSTANTS.CERTAINTY_MIN_AI_EFF)) &&
+        c.strength * c.availability >= (
+          c.code === "LVH"
+            ? 0.15
+            : (c.code === "STEMI" || c.code === "ANTERIOR_SEPTAL_MI" || c.code === "INFERIOR_POSTERIOR_MI" || c.code === "LATERAL_MI")
+              ? 0.50
+              : c.code === "BRUGADA_TYPE_1"
+                ? 0.58
+                : FUSION_CONSTANTS.CERTAINTY_MIN_AI_EFF
+        ) &&
         c.availability >= FUSION_CONSTANTS.CERTAINTY_MIN_AI_AVAIL
     );
     const isConfirmed =

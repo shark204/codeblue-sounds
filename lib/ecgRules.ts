@@ -992,7 +992,15 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
       : sexNorm === "male"
         ? (isAdolescent ? 455 : Math.max(450, qtCfg.normal_upper_male_ms))
         : Math.max(460, qtCfg.normal_upper_female_ms);
-    const isAiQtc = ecg.qtc_source === "ai_intervals";
+    const qtProvSrc = (ecg as { measurement_provenance?: { qt_ms?: { source?: string | null } } }).measurement_provenance?.qt_ms?.source ?? null;
+    const isEstimatedQtProv =
+      qtProvSrc === "model_fallback" ||
+      qtProvSrc === "ai_regressor" ||
+      qtProvSrc === "pixel_estimate" ||
+      qtProvSrc === "auto_waveform";
+    const isAiQtc =
+      ecg.qtc_source === "ai_intervals" ||
+      (ecg.qtc_source !== "printed_header" && ecg.qtc_source !== "manual" && isEstimatedQtProv);
     const aiWideQrsBlock = isAiQtc && qtcQrs != null && qtcQrs >= 120;
     const suppressAiQtAlert = isAiQtc && (aiWideQrsBlock || Boolean(ecg.qtc_ai_unreliable));
     const effUpper = isAiQtc ? Math.max(upper, 480) : upper;

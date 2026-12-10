@@ -371,6 +371,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       y_WPW: { code: "WPW_PATTERN", label: "WPW Pre-excitation" },
       y_AFIB: { code: "ATRIAL_FIBRILLATION", label: "Atrial Fibrillation" },
       y_AFLT: { code: "ATRIAL_FLUTTER", label: "Atrial Flutter" },
+      y_IVCD: { code: "IVCD", label: "Non-Specific Intraventricular Conduction Delay (IVCD)" },
+      y_STACH: { code: "SINUS_TACHYCARDIA", label: "Sinus Tachycardia (STach)" },
       // The three the map never carried. They fired and were dropped between the model and the response, so
       // an ischemia signal the printed interpretation itself agrees with never reached the page.
       y_ACUTE_STEMI: { code: "STEMI", label: "Acute Myocardial Infarction / STEMI pattern (model signal, needs confirmation)" },
