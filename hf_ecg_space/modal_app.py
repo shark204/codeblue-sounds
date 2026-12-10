@@ -100,7 +100,7 @@ def fastapi_app():
 
     logging.basicConfig(level=logging.INFO)
     logger = logging.getLogger("codeblue-densenet-v2")
-    torch.set_num_threads(2)
+    torch.set_num_threads(4)
     DEVICE = torch.device("cpu")
     try:
         from onnx_v2_engine import CodeBlueOnnxV2Engine
@@ -3184,6 +3184,13 @@ def fastapi_app():
         out["header_ocr_unreadable"] = bool(ocr_status == "unreadable")
         return out
 
+    def _bgr_to_rgb_tensor(img_bgr: np.ndarray, hw: Tuple[int, int] = (512, 768)) -> torch.Tensor:
+        _rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+        _rgb = cv2.resize(_rgb, (hw[1], hw[0]), interpolation=cv2.INTER_AREA)
+        _arr = _rgb.astype(np.float32) / 255.0
+        _arr = (_arr - np.array([0.485, 0.456, 0.406], dtype=np.float32)) / np.array([0.229, 0.224, 0.225], dtype=np.float32)
+        return torch.from_numpy(_arr.transpose(2, 0, 1))
+
     def run_mc_and_gradcam(img_bgr: np.ndarray, n_passes: int = 1):
         x_single, _ = normalize_ecg_to_clean_ink(img_bgr)
         x = x_single.unsqueeze(0).to(DEVICE)
@@ -3207,8 +3214,9 @@ def fastapi_app():
                 else None
             )
             if p_cnx is not None and MODEL_CNX_V23 is not None:
-                _p_cnx23 = 1.0 / (1.0 + np.exp(-np.clip(MODEL_CNX_V23(x).numpy()[0] - 0.24, -30.0, 30.0)))
-                p_cnx = 0.35 * p_cnx + 0.65 * _p_cnx23
+                _x_rgb23 = _bgr_to_rgb_tensor(img_bgr, (IMG_H, IMG_W)).unsqueeze(0).to(DEVICE)
+                _p_cnx23 = 1.0 / (1.0 + np.exp(-np.clip(MODEL_CNX_V23(_x_rgb23).numpy()[0] - 0.85, -30.0, 30.0)))
+                p_cnx = 0.50 * p_cnx + 0.50 * _p_cnx23
             x_mc = x.repeat(n_passes, 1, 1, 1)
             # FIX 7: Deterministic RNG seed per request so repeat uploads are byte-identical while keeping 2 distinct MC passes
             with torch.random.fork_rng(devices=[]):
@@ -3802,7 +3810,7 @@ def fastapi_app():
         if MODEL_INT is not None:
             try:
                 import math as _math
-                x_int = _x_clean_shared if _x_clean_shared is not None else normalize_ecg_to_clean_ink(img_bgr)[0]
+                x_int = _bgr_to_rgb_tensor(img_bgr, (IMG_H, IMG_W))
                 with torch.no_grad():
                     iv = MODEL_INT(x_int.unsqueeze(0).to(DEVICE)).cpu().numpy()[0]
                 has_af_afl = any(d.get("raw_class") in ("ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER") for d in ai_diagnoses) or bool(ocr_info.get("pr_absent"))
