@@ -15,59 +15,59 @@ interface NeuralStep {
 const LEFT_STEPS: NeuralStep[] = [
   {
     num: "01",
-    titleAr: "التقاط ذكي",
-    bodyAr: "فحص الوضوح، وتنظيف الورق والشبكة، وتنبيه لو الأقطاب متبدلة (LA–RA / LA–LL / RA–LL).",
-    titleEn: "Smart capture",
-    bodyEn: "Clarity check, paper/grid cleaning, and alert if limb leads are reversed (LA–RA, LA–LL, RA–LL).",
+    titleAr: "التقاط ذكي ومعالجة واقعية",
+    bodyAr: "قلب شاشات المونيتور السوداء، فرد الورق المايل والمقلوب 180°، وكشف تبديل الأقطاب (LA–RA) والليدز الجزئية تلقائيًا.",
+    titleEn: "Smart real-world capture",
+    bodyEn: "Auto-inverts dark ICU monitors, dewarps tilted or 180°-flipped scans, and detects LA–RA reversal & partial leads.",
   },
   {
     num: "03",
-    titleAr: "التحليل العصبي الثلاثي",
-    bodyAr: "3 شبكات عصبية (ConvNeXt-Small + EfficientNetV2-S + DenseNet121) ",
-    highlightAr: "مُدرّبة على +75,800 تخطيط (منها +3,660 صورة مستشفى حقيقية بالموبايل) من 5 قواعد عالمية.",
-    titleEn: "Triple deep ensemble",
-    bodyEn: "Three neural networks (ConvNeXt-Small + EfficientNetV2-S + DenseNet121) ",
-    highlightEn: "trained on 75,800+ real ECGs (incl. 3,660+ hospital phone photos) from 5 global databases.",
+    titleAr: "محرك Code Blue v3 الموحّد",
+    bodyAr: "شبكة ConvNeXt-Small متعددة المهام (4 رؤوس بـ INT8 ONNX) ",
+    highlightAr: "مُدرّبة على +22,000 رسم قلب حقيقي (شاملة Brugada-HUCA وحالات أطفال) مع صور موبايل ومونيتور متعددة البيئات.",
+    titleEn: "Code Blue v3 unified engine",
+    bodyEn: "Unified 4-head ConvNeXt-Small Multi-Task engine (INT8 ONNX) ",
+    highlightEn: "trained on 22,000+ real clinical ECGs (incl. Brugada-HUCA & pediatric cases) across multi-domain photos.",
   },
   {
     num: "05",
     titleAr: "بطاقات سريرية تكيفية",
-    bodyAr: "علامات حيوية وأعراض تحسم المتشابهات (Pericarditis مقابل STEMI، Wellens، De Winter...).",
+    bodyAr: "علامات حيوية وأعراض تحسم المتشابهات (Pericarditis مقابل STEMI، Wellens، De Winter، Hyperkalemia).",
     titleEn: "Adaptive clinical cards",
-    bodyEn: "Vitals and symptoms resolve look-alikes (pericarditis vs STEMI, Wellens, De Winter, and others).",
+    bodyEn: "Vitals and symptoms resolve look-alikes (pericarditis vs STEMI, Wellens, De Winter, and hyperkalemia).",
   },
 ];
 
 const RIGHT_STEPS: NeuralStep[] = [
   {
     num: "02",
-    titleAr: "قراءة هيدر الجهاز (OCR)",
-    bodyAr: "HR وPR وQRS وQT وAxis، أو تحديدها بشكل ذكي وتلقائي.",
-    titleEn: "Device header OCR",
-    bodyEn: "HR, PR, QRS, QT, and axis read from machine header, or determined intelligently and automatically.",
+    titleAr: "قراءة هيدر الجهاز (OCR) والقياسات",
+    bodyAr: "قراءة HR وPR وQRS وQT وAxis من الهيدر، أو قياسها آليًا بدقة QRS لايف تصل إلى 9.07ms.",
+    titleEn: "Header OCR & intervals",
+    bodyEn: "Reads HR, PR, QRS, QT, and axis from machine header, or measures them automatically (live QRS MAE 9.07 ms).",
   },
   {
     num: "04",
-    titleAr: "معايرة وخريطة انتباه",
-    bodyAr: "معايرة الاحتمالات لكل فئة، وخريطة حرارية (Grad-CAM) توضّح مناطق التركيز.",
-    titleEn: "Calibration & Grad-CAM",
-    bodyEn: "Per-class calibrated probabilities and a Grad-CAM heatmap revealing model focus regions.",
+    titleAr: "معايرة وGrad-CAM تشخيصي",
+    bodyAr: "معايرة Temperature Scaling للاحتمالات، وGrad-CAM فعّال يحدد أعلى 3 ليدز ويكشف تركيز الهيدر الكاذب.",
+    titleEn: "Calibration & active Grad-CAM",
+    bodyEn: "Temperature-scaled probabilities plus active Grad-CAM mapping top-3 culprit leads and header shortcuts.",
   },
   {
     num: "06",
-    titleAr: "دمج وقواعد طوارئ",
-    bodyAr: "جمع الصورة وأرقام الجهاز والعلامات الحيوية في 68 حالة بضوابط سريرية مشددة.",
-    titleEn: "Fusion & emergency rules",
-    bodyEn: "Image, device numbers, and vitals fused across 68 cases under strict clinical controls.",
+    titleAr: "دمج وقواعد طوارئ حتمية",
+    bodyAr: "دمج الصورة والقياسات والعلامات الحيوية عبر محرك قواعد إكلينيكي مُختبَر بالكامل (40/40 حالة طوارئ حرجة).",
+    titleEn: "Fusion & deterministic rules",
+    bodyEn: "Fuses image, intervals, and vitals through a verified deterministic emergency rules engine (40/40 critical cases).",
   },
 ];
 
 const STEP_7: NeuralStep = {
   num: "07",
-  titleAr: "بوابة يقين وتقرير",
-  bodyAr: "رصد حتى 4 تشخيصات متواجدة في نفس الرسم.",
-  titleEn: "Certainty gate & report",
-  bodyEn: "Up to four concurrent diagnoses are detected within the same tracing.",
+  titleAr: "بوابة يقين وتقرير STARD-AI",
+  bodyAr: "رصد حتى 4 تشخيصات متزامنة مع بوابة يقين مختبرة خارجيًا (167 حالة حقيقية) — أداة مساعدة لـ 12-Lead للبالغين.",
+  titleEn: "STARD-AI certainty gate & report",
+  bodyEn: "Up to 4 concurrent diagnoses with an externally validated (167 real ECGs) certainty gate for adult 12-lead ECGs.",
 };
 
 export function NeuralDiagnosticTree({
