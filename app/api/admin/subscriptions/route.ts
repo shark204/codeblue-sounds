@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabaseAdmin, verifyBearerUser } from "@/lib/supabaseAdmin";
+import { findAuthUserByEmail, getSupabaseAdmin, verifyBearerUser } from "@/lib/supabaseAdmin";
 
 export const runtime = "nodejs";
 
@@ -57,11 +57,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "Email is required" }, { status: 400 });
     }
 
-    const { data: usersPage, error: listErr } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    if (listErr) {
-      return NextResponse.json({ ok: false, error: listErr.message }, { status: 500 });
-    }
-    const targetUser = usersPage?.users?.find((u) => (u.email || "").toLowerCase() === targetEmail);
+    const targetUser = await findAuthUserByEmail(admin, targetEmail);
     if (!targetUser) {
       return NextResponse.json(
         { ok: false, error: `No registered account found for ${targetEmail}. Ask user to Sign In once first.` },

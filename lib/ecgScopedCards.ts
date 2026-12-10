@@ -64,6 +64,7 @@ export const ISCHEMIA_INTERPRETABILITY: Record<string, IschemiaInterpretability>
   INSUFFICIENT_DATA: "uninterpretable",
   LBBB: "uninterpretable",
   PACEMAKER_RHYTHM: "uninterpretable",
+  PACED_RHYTHM: "uninterpretable",
   PACEMAKER_DEMAND_INHIBITION: "uninterpretable",
   VF_OR_ASYSTOLE: "uninterpretable",
   VF_OR_POLYMORPHIC_VT: "uninterpretable",
@@ -175,6 +176,7 @@ export const CARD_RELEVANT_ECG_CODES = new Set<string>([
   "SGARBOSSA_POSITIVE",
   "TAKOTSUBO_CARDIOMYOPATHY",
   "ATRIAL_FIBRILLATION",
+  "ATRIAL_FIBRILLATION_RVR",
   "ATRIAL_FLUTTER",
   "SVT_TACHYCARDIA",
   "SVT_NARROW",
@@ -273,6 +275,7 @@ function evaluateCardRule(code: string, c: WizardFeatures): CardRuleResult | nul
 
     // 6, 7, 8, 55: AFib / Flutter / SVT + unstable/shock
     case "ATRIAL_FIBRILLATION":
+    case "ATRIAL_FIBRILLATION_RVR":
     case "ATRIAL_FLUTTER":
     case "SVT_TACHYCARDIA":
     case "SVT_NARROW":
@@ -365,6 +368,7 @@ function evaluateCardRule(code: string, c: WizardFeatures): CardRuleResult | nul
 
     // 16: PACEMAKER_RHYTHM + chest pain
     case "PACEMAKER_RHYTHM":
+    case "PACED_RHYTHM":
       if (hasChestPain(c)) {
         return {
           urgencyDelta: "up_urgent",
@@ -572,7 +576,7 @@ export function collectStandaloneCardWarnings(cards: WizardFeatures, activeCodes
   const hasAny = (...codes: string[]) => codes.some((k) => activeCodes.includes(k));
   const hasIschemia = hasAny("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "RV_STEMI", "POSTERIOR_STEMI", "NSTEMI_ISCHEMIA", "WELLENS_SYNDROME", "DE_WINTER_T_WAVES", "LMCA_OCCLUSION", "SGARBOSSA_POSITIVE", "TAKOTSUBO_CARDIOMYOPATHY");
   const hasBrady = hasAny("BRADYCARDIA", "SINUS_BRADYCARDIA", "MARKED_BRADYCARDIA", "HIGH_GRADE_AV_BLOCK", "COMPLETE_HEART_BLOCK", "THIRD_DEGREE_COMPLETE_AV_BLOCK");
-  const hasTachy = hasAny("SINUS_TACHYCARDIA", "TACHYCARDIA_UNSPECIFIED", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "SVT_NARROW", "VENTRICULAR_TACHYCARDIA", "VT_MONOMORPHIC");
+  const hasTachy = hasAny("SINUS_TACHYCARDIA", "TACHYCARDIA_UNSPECIFIED", "ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "SVT_NARROW", "VENTRICULAR_TACHYCARDIA", "VT_MONOMORPHIC");
 
   if (cards.bp_status === "low" && !hasIschemia && !hasAny("CARDIAC_TAMPONADE_SUSPECTED") && !hasTachy) {
     out.push({
@@ -635,7 +639,7 @@ export function collectStandaloneCardWarnings(cards: WizardFeatures, activeCodes
     });
   }
   // Chest-pain ACS guard driven by ischemia_interpretability (never fires when an ischemic diagnosis or NSR/LBBB/LVH_STRAIN/PACEMAKER chest-pain rule already covers it)
-  const hasOwnChestPainRule = hasAny("NORMAL_SINUS_RHYTHM", "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS", "LBBB", "LVH_STRAIN", "PACEMAKER_RHYTHM", "WELLENS_SYNDROME");
+  const hasOwnChestPainRule = hasAny("NORMAL_SINUS_RHYTHM", "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS", "LBBB", "LVH_STRAIN", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WELLENS_SYNDROME");
   if (cards.chest_pain_or_shock && !hasIschemia && !hasOwnChestPainRule && activeCodes.length > 0) {
     const anyUninterpretable = activeCodes.some((c) => getIschemiaInterpretability(c) === "uninterpretable");
     if (anyUninterpretable) {
@@ -680,7 +684,7 @@ export function collectStandaloneCardWarnings(cards: WizardFeatures, activeCodes
         : "فترة راحة بعد ألم صدري حديث: لا تطمئن برسم واحد وممنوع اختبار المجهود — أعد التخطيط والتروبونين تسلسلياً وراقب تطور انقلاب T الأمامي (Wellens).",
     });
   }
-  if (cards.palpitations && !hasAny("WPW_PATTERN", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA", "VT_MONOMORPHIC", "VENTRICULAR_TACHYCARDIA", "PVC_BIGEMINY", "PVC_VENTRICULAR_ECTOPY", "PAC_ATRIAL_ECTOPY")) {
+  if (cards.palpitations && !hasAny("WPW_PATTERN", "ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA", "VT_MONOMORPHIC", "VENTRICULAR_TACHYCARDIA", "PVC_BIGEMINY", "PVC_VENTRICULAR_ECTOPY", "PAC_ATRIAL_ECTOPY")) {
     out.push({
       code: "PALPITATIONS_PAROXYSMAL_WORKUP",
       text_en: "Palpitations reported without a captured tachyarrhythmia on resting 12-lead — consider ambulatory rhythm monitoring (Holter/patch) and check electrolytes/TSH.",

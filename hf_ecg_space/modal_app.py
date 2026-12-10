@@ -3280,7 +3280,7 @@ def fastapi_app():
         _arr = (_arr - np.array([0.485, 0.456, 0.406], dtype=np.float32)) / np.array([0.229, 0.224, 0.225], dtype=np.float32)
         return torch.from_numpy(_arr.transpose(2, 0, 1))
 
-    def run_mc_and_gradcam(img_bgr: np.ndarray, n_passes: int = 1):
+    def run_mc_and_gradcam(img_bgr: np.ndarray, n_passes: int = 1, precomputed_v3: Optional[Dict[str, Any]] = None):
         x_single, _ = normalize_ecg_to_clean_ink(img_bgr)
         x = x_single.unsqueeze(0).to(DEVICE)
 
@@ -3289,7 +3289,7 @@ def fastapi_app():
         for m in MODEL.modules():
             if isinstance(m, nn.Dropout):
                 m.train()
-        _v3_res = _run_v3_unified(img_bgr)
+        _v3_res = precomputed_v3 if precomputed_v3 is not None else _run_v3_unified(img_bgr)
         ps = []
         if _v3_res is not None:
             _v3_map = _v3_res["prob_map"]
@@ -4015,14 +4015,15 @@ def fastapi_app():
             )
             return o, lr_p, lr_a, st_mm_map, st_dep_leads, twi_leads, st_conf_map, st_meas, limb_amps, grid_meas, ocr_anchors
 
+        _v3_shared = _run_v3_unified(img_bgr)
         with ThreadPoolExecutor(max_workers=3) as pool:
             fut_aux = pool.submit(_ocr_and_rev)
             fut_v2 = pool.submit(_run_v2_safe, img_bgr, rhythm_mode)
-            mean_p, std_p, gradcam_url, focus_region, _x_clean_shared, gradcam_diag = run_mc_and_gradcam(img_bgr, n_passes=1)
+            mean_p, std_p, gradcam_url, focus_region, _x_clean_shared, gradcam_diag = run_mc_and_gradcam(img_bgr, n_passes=1, precomputed_v3=_v3_shared)
             ocr_info, lead_rev_prob, lead_rev_alert, st_elevation_mm, st_depression_leads, t_wave_inversion_leads, st_lead_confidence, st_measurable, limb_lead_amplitudes, grid_measurements, ocr_lead_anchors = fut_aux.result()
             v2_onnx_result = fut_v2.result()
         lead_subset_info = _detect_lead_subset(ocr_info, ocr_lead_anchors)
-        _v3_sub_check = _run_v3_unified(img_bgr)
+        _v3_sub_check = _v3_shared
         if isinstance(lead_subset_info, dict) and lead_subset_info.get('mode') == 'full_12_lead' and isinstance(_v3_sub_check, dict):
             if _v3_sub_check.get('lead_subset') in ('limb_only', 'precordial_only') and _v3_sub_check.get('lead_subset_conf', 0) >= 0.65:
                 lead_subset_info['mode'] = _v3_sub_check['lead_subset']
@@ -4132,7 +4133,7 @@ def fastapi_app():
             for _d in ai_diagnoses:
                 _d["gradcam_artifact_warning"] = True
 
-        _v3_live = _run_v3_unified(img_bgr)
+        _v3_live = _v3_shared
         ai_intervals = None
         if MODEL_INT is not None:
             try:

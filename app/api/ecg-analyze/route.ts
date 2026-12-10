@@ -289,6 +289,15 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         fired_v2?: string[];
         st_j60_mm?: Record<string, number>;
         t_amp_mv?: Record<string, number>;
+        pwave?: {
+          p_present?: boolean;
+          p_rate?: number | null;
+          pr_median?: number | null;
+          pr_sd?: number | null;
+          p_qrs_ratio?: number | null;
+          av_dissociation?: boolean;
+          nonconducted_p_waves?: number;
+        };
       })
     : null;
 
@@ -325,9 +334,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     requires_confirmation?: boolean;
     v3_uncorroborated?: boolean;
   };
-  const aiList: AiListEntry[] = Array.isArray(modalData.ai_diagnoses)
-    ? (modalData.ai_diagnoses as AiListEntry[])
-    : [];
+  if (!Array.isArray(modalData.ai_diagnoses)) modalData.ai_diagnoses = [];
+  const aiList: AiListEntry[] = modalData.ai_diagnoses as AiListEntry[];
 
   // Heads whose own validation says they cannot separate positives from negatives. Their probability is
   // still reported, but it is reported as not evaluated rather than as a low risk: a 0.01 on this head is
@@ -590,12 +598,14 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     ectopy_pattern: wfEctopyAllowed
       ? ((wfRaw.ectopy_pattern as "bigeminy" | "trigeminy" | "frequent" | null | undefined) ?? null)
       : null,
-    // AV conduction measured from the digitised leads: the P:QRS ratio and AV dissociation are what the
-    // second- and third-degree rules read. The printed PR cannot separate the grades.
-    p_qrs_ratio: wfAvAllowed ? wfAvNum("p_qrs_ratio") : null,
-    atrial_rate_bpm: wfAvAllowed ? wfAvNum("p_rate_bpm") : null,
-    av_dissociation: wfAvAllowed && wfAv.av_dissociation === true,
-    nonconducted_p_waves: wfAvAllowed && (wfAvNum("p_qrs_ratio") ?? 0) >= 1.25,
+    // AV conduction measured from the digitised leads, falling back to the trained v2_onnx pwave_fp32.onnx
+    // head whenever the trace-level AV gate is unavailable.
+    p_qrs_ratio: wfAvAllowed ? wfAvNum("p_qrs_ratio") : (v2?.pwave?.p_present === true ? wfNum(v2.pwave.p_qrs_ratio) : null),
+    atrial_rate_bpm: wfAvAllowed ? wfAvNum("p_rate_bpm") : (v2?.pwave?.p_present === true ? wfNum(v2.pwave.p_rate) : null),
+    av_dissociation: wfAvAllowed ? wfAv.av_dissociation === true : Boolean(v2?.pwave?.p_present === true && v2.pwave.av_dissociation === true),
+    nonconducted_p_waves: wfAvAllowed
+      ? (wfAvNum("p_qrs_ratio") ?? 0) >= 1.25
+      : Boolean(v2?.pwave?.p_present === true && ((wfNum(v2.pwave.nonconducted_p_waves) ?? 0) >= 1 || (wfNum(v2.pwave.p_qrs_ratio) ?? 0) >= 1.25)),
     premature_beats_wide: wfEctopyAllowed && typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
     measurement_provenance: {
       hr_bpm: pickProv("hr_bpm"),

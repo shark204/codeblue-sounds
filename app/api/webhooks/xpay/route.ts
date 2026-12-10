@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
+import { findAuthUserByEmail, getSupabaseAdmin, safeEqualSecret } from "@/lib/supabaseAdmin";
 
 export const runtime = "nodejs";
 
@@ -13,12 +13,14 @@ export const runtime = "nodejs";
  */
 export async function POST(req: NextRequest) {
   const secret = process.env.XPAY_WEBHOOK_SECRET;
+  if (!secret) {
+    return NextResponse.json({ ok: false, error: "XPAY_WEBHOOK_SECRET is not configured" }, { status: 500 });
+  }
   const provided =
     req.headers.get("x-xpay-secret") ||
     req.headers.get("x-webhook-signature") ||
-    req.nextUrl.searchParams.get("secret") ||
     "";
-  if (secret && provided !== secret) {
+  if (!safeEqualSecret(provided, secret)) {
     return NextResponse.json({ ok: false, error: "Unauthorized XPay webhook" }, { status: 401 });
   }
 
@@ -39,10 +41,23 @@ export async function POST(req: NextRequest) {
       .trim()
       .toUpperCase();
 
-    const customFields = body?.custom_fields || body?.metadata || {};
-    const userId = String(customFields?.user_id || body?.user_id || "");
-    const email = String(body?.billing_data?.email || customFields?.email || body?.email || "").toLowerCase();
-    const planRaw = String(customFields?.plan || body?.plan || (grossAmount >= 600 || (paidCurrency === "USD" && grossAmount >= 50) ? "yearly" : "monthly")).toLowerCase();
+    const rawCf = body?.custom_fields || body?.metadata || {};
+    const customFields: Record<string, string> = {};
+    if (Array.isArray(rawCf)) {
+      for (const item of rawCf) {
+        const k = String(item?.field_label || item?.label || item?.key || "").trim();
+        const v = item?.field_value ?? item?.value;
+        if (k && v != null) customFields[k] = String(v);
+      }
+    } else if (rawCf && typeof rawCf === "object") {
+      for (const [k, v] of Object.entries(rawCf as Record<string, unknown>)) {
+        if (v != null) customFields[k] = String(v);
+      }
+    }
+    const userId = String(customFields.user_id || body?.user_id || "");
+    const email = String(body?.billing_data?.email || customFields.email || body?.email || "").toLowerCase();
+    const promoCodeUsed = String(customFields.promo_code || "").trim().toUpperCase();
+    const planRaw = String(customFields.plan || body?.plan || (grossAmount >= 600 || (paidCurrency === "USD" && grossAmount >= 50) ? "yearly" : "monthly")).toLowerCase();
     const plan = planRaw === "yearly" ? "yearly" : "monthly";
 
     if (!userId && !email) {
@@ -51,8 +66,7 @@ export async function POST(req: NextRequest) {
 
     let resolvedUserId = userId;
     if (!resolvedUserId && email) {
-      const { data: usersPage } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-      const found = usersPage?.users?.find((u) => (u.email || "").toLowerCase() === email);
+      const found = await findAuthUserByEmail(admin, email);
       if (found) resolvedUserId = found.id;
     }
     if (!resolvedUserId) {
@@ -110,6 +124,20 @@ export async function POST(req: NextRequest) {
           })
           .eq("referee_id", resolvedUserId)
           .eq("status", "applied");
+
+        if (promoCodeUsed && promoCodeUsed !== "NONE") {
+          const { data: pRow } = await admin
+            .from("promo_codes")
+            .select("code, used_count")
+            .eq("code", promoCodeUsed)
+            .maybeSingle();
+          if (pRow) {
+            await admin
+              .from("promo_codes")
+              .update({ used_count: Number(pRow.used_count || 0) + 1 })
+              .eq("code", promoCodeUsed);
+          }
+        }
       }
     } else if (txStatus === "REFUNDED" || txStatus === "VOIDED" || txStatus === "CHARGEBACK" || txStatus === "DISPUTED") {
       await admin

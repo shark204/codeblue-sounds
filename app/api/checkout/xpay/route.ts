@@ -20,10 +20,55 @@ function detectServerCurrency(req: NextRequest): { country: string; currency: "E
   return { country, currency: "USD" };
 }
 
-/** GET /api/checkout/xpay -> returns server-verified region currency without exposing a manual toggle */
+/** GET /api/checkout/xpay -> returns server-verified region currency and optional promo/referral validation */
 export async function GET(req: NextRequest) {
   const { country, currency } = detectServerCurrency(req);
-  return NextResponse.json({ ok: true, country, currency });
+  const rawPromo = (req.nextUrl.searchParams.get("promo_code") || "").trim().toUpperCase();
+  if (!rawPromo) {
+    return NextResponse.json({ ok: true, country, currency });
+  }
+  const admin = getSupabaseAdmin();
+  if (!admin || rawPromo.length < 4) {
+    return NextResponse.json({ ok: true, country, currency, promo_valid: false, discount_percent: 0 });
+  }
+  const authUser = await verifyBearerUser(req.headers.get("authorization"));
+  const { data: promo } = await admin
+    .from("promo_codes")
+    .select("code, active, max_uses, used_count, expires_at")
+    .eq("code", rawPromo)
+    .maybeSingle();
+  if (
+    promo &&
+    promo.active &&
+    (!promo.expires_at || new Date(promo.expires_at).getTime() > Date.now()) &&
+    (!promo.max_uses || promo.used_count < promo.max_uses)
+  ) {
+    return NextResponse.json({ ok: true, country, currency, promo_valid: true, discount_percent: 20, kind: "promo" });
+  }
+  const { data: refProf } = await admin
+    .from("referral_profiles")
+    .select("user_id, is_ambassador")
+    .eq("code", rawPromo)
+    .maybeSingle();
+  if (refProf && (!authUser || refProf.user_id !== authUser.id)) {
+    const { data: ownerSub } = await admin
+      .from("subscriptions")
+      .select("status, plan, email, expires_at")
+      .eq("user_id", refProf.user_id)
+      .maybeSingle();
+    const ownerIsActiveYearly = Boolean(
+      refProf.is_ambassador ||
+        (ownerSub?.email && ADMIN_EMAILS.has(ownerSub.email.toLowerCase())) ||
+        (ownerSub &&
+          ownerSub.status === "active" &&
+          ownerSub.plan === "yearly" &&
+          (!ownerSub.expires_at || new Date(ownerSub.expires_at).getTime() > Date.now()))
+    );
+    if (ownerIsActiveYearly) {
+      return NextResponse.json({ ok: true, country, currency, promo_valid: true, discount_percent: 20, kind: "ambassador" });
+    }
+  }
+  return NextResponse.json({ ok: true, country, currency, promo_valid: false, discount_percent: 0 });
 }
 
 /**
@@ -42,7 +87,6 @@ export async function POST(req: NextRequest) {
     const { country, currency } = detectServerCurrency(req);
     const promoCode = typeof body?.promo_code === "string" ? body.promo_code.trim().toUpperCase() : "";
     let hasYearlyDiscount = false;
-    let verifiedReferrerId: string | null = null;
 
     // Server-side verification: discount ONLY applies if code belongs to an active promo OR a Verified Pro Yearly Ambassador (never self-referral!)
     if (plan === "yearly" && promoCode.length >= 4) {
@@ -85,7 +129,6 @@ export async function POST(req: NextRequest) {
             );
             if (ownerIsActiveYearly) {
               hasYearlyDiscount = true;
-              verifiedReferrerId = refProf.user_id;
               await admin.from("referrals").upsert(
                 {
                   referrer_id: refProf.user_id,

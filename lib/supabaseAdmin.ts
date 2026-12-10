@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export const ADMIN_EMAILS = new Set(["mohama2468d@gmail.com"]);
@@ -31,4 +32,27 @@ export async function verifyBearerUser(authHeader: string | null) {
     email,
     isAdmin: ADMIN_EMAILS.has(email),
   };
+}
+
+/** Constant-time string comparison for webhook secrets (prevents timing leaks). */
+export function safeEqualSecret(provided: string, expected: string): boolean {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+/** Paginated Auth user lookup by email (never silently fails past 1,000 users). */
+export async function findAuthUserByEmail(admin: SupabaseClient, email: string) {
+  const target = email.trim().toLowerCase();
+  if (!target) return null;
+  for (let page = 1; page <= 20; page += 1) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error || !data?.users?.length) return null;
+    const hit = data.users.find((u) => (u.email || "").toLowerCase() === target);
+    if (hit) return hit;
+    if (data.users.length < 1000) return null;
+  }
+  return null;
 }

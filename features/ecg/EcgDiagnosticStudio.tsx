@@ -351,9 +351,9 @@ export function EcgDiagnosticStudio() {
               qt_ms: bm.qt_ms ?? null,
               axis_deg: bm.axis_deg ?? null,
               rhythm_class: null,
-              st_elevation_leads: [],
-              st_depression_leads: [],
-              t_wave_inversion_leads: [],
+              st_elevation_leads: j.st_elevation_mm && typeof j.st_elevation_mm === "object" ? Object.keys(j.st_elevation_mm) : [],
+              st_depression_leads: Array.isArray(j.st_depression_leads) ? (j.st_depression_leads as string[]) : [],
+              t_wave_inversion_leads: Array.isArray(j.t_wave_inversion_leads) ? (j.t_wave_inversion_leads as string[]) : [],
               peaked_t_waves: false,
               detected_speed_mm_s: detSpeed,
               detected_gain_mm_mv: detGain,
@@ -416,10 +416,54 @@ export function EcgDiagnosticStudio() {
                 ? makeProvenanced(man[k]!, "manual", k)
                 : makeProvenanced(autoVal ?? null, (serverProv[k]?.source ?? provKind) as Parameters<typeof makeProvenanced>[1], k);
             const jDemo = (j.demographics || {}) as { age?: number | null; age_band?: WizardFeatures["age_band"]; sex?: "male" | "female" | "unknown" | null };
+            const wfRaw = (j.waveform && typeof j.waveform === "object" ? j.waveform : {}) as Record<string, unknown>;
+            const wfNum = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+            const wfR = (wfRaw.r_mm && typeof wfRaw.r_mm === "object" ? wfRaw.r_mm : {}) as Record<string, unknown>;
+            const wfS = (wfRaw.s_mm && typeof wfRaw.s_mm === "object" ? wfRaw.s_mm : {}) as Record<string, unknown>;
+            const wfAv = (wfRaw.av_block && typeof wfRaw.av_block === "object" ? wfRaw.av_block : {}) as Record<string, unknown>;
+            const wfArr = (wfRaw.arrhythmia_quality && typeof wfRaw.arrhythmia_quality === "object" ? wfRaw.arrhythmia_quality : {}) as Record<string, unknown>;
+            const wfAvAllowed = wfArr.av_reliable === true;
+            const wfPauseAllowed = wfArr.rr_pause_reliable === true;
+            const wfEctopyAllowed = wfArr.ectopy_reliable === true;
+            const v2Pw = ((j.v2_onnx as { pwave?: Record<string, unknown> } | undefined)?.pwave && typeof (j.v2_onnx as { pwave?: Record<string, unknown> }).pwave === "object"
+              ? (j.v2_onnx as { pwave: Record<string, unknown> }).pwave
+              : null);
+            const pwRatio = wfAvAllowed ? wfNum(wfAv.p_qrs_ratio) : (v2Pw && v2Pw.p_present === true ? wfNum(v2Pw.p_qrs_ratio) : null);
+            const pwRate = wfAvAllowed ? wfNum(wfAv.p_rate_bpm) : (v2Pw && v2Pw.p_present === true ? wfNum(v2Pw.p_rate) : null);
+            const pwDissoc = wfAvAllowed ? wfAv.av_dissociation === true : Boolean(v2Pw && v2Pw.p_present === true && v2Pw.av_dissociation === true);
+            const pwNoncond = wfAvAllowed
+              ? (wfNum(wfAv.p_qrs_ratio) ?? 0) >= 1.25
+              : Boolean(v2Pw && v2Pw.p_present === true && ((wfNum(v2Pw.nonconducted_p_waves) ?? 0) >= 1 || (wfNum(v2Pw.p_qrs_ratio) ?? 0) >= 1.25));
+            const nextStElev = !isSingle && j.st_measurable && j.st_elevation_mm && Object.keys(j.st_elevation_mm).length > 0 ? (j.st_elevation_mm as Record<string, number>) : {};
+            const nextStDep = !isSingle && j.st_measurable && Array.isArray(j.st_depression_leads) ? (j.st_depression_leads as string[]) : [];
+            const nextTwi = !isSingle && j.st_measurable && Array.isArray(j.t_wave_inversion_leads) ? (j.t_wave_inversion_leads as string[]) : [];
+            const hasAnyAiSt = Object.keys(nextStElev).length > 0 || nextStDep.length > 0 || nextTwi.length > 0;
             setFeatures((prev) => ({
               ...prev, age: prev.age ?? jDemo.age ?? null, age_band: prev.age_band ?? jDemo.age_band ?? null, sex: (prev.sex && prev.sex !== "unknown") ? prev.sex : (jDemo.sex ?? prev.sex ?? "unknown"), paper_speed_mm_s: fused ? fused.detected_speed_mm_s : detSpeed, gain_mm_mv: fused ? fused.detected_gain_mm_mv : detGain,
               hr_bpm: pickIv("hr_bpm", fm.hr_bpm, prev.hr_bpm), pr_ms: pickIv("pr_ms", fm.pr_ms, prev.pr_ms), qrs_ms: pickIv("qrs_ms", fm.qrs_ms, prev.qrs_ms), qt_ms: pickIv("qt_ms", fm.qt_ms, prev.qt_ms), qtc_hr_bpm: (bm.qt_ms == null && aiIv.qt_ms != null && aiIv.hr_bpm != null) ? aiIv.hr_bpm : null, qtc_qrs_ms: (bm.qt_ms == null && aiIv.qt_ms != null && aiIv.qrs_ms != null) ? aiIv.qrs_ms : null, qtc_source: man.qt_ms != null ? "manual" : (j.hybrid_diagnosis?.rules_qtc?.source ?? (bm.qt_ms != null ? "printed_header" : (fm.qt_ms != null ? "ai_intervals" : null))), qtc_ai_unreliable: man.qt_ms != null ? false : Boolean(j.hybrid_diagnosis?.rules_qtc?.hr_source_mismatch || ((j.hybrid_diagnosis?.rules_qtc?.source === "ai_intervals" || (bm.qt_ms == null && fm.qt_ms != null)) && (fm.qrs_ms != null && fm.qrs_ms >= 120))), qtc_ai_suppressed_reason: man.qt_ms != null ? null : (j.hybrid_diagnosis?.rules_qtc?.withheld_reason ?? null), axis_deg: pickIv("axis_deg", fm.axis_deg, prev.axis_deg),
-              ...(!isSingle && j.st_measurable ? { ...(j.st_elevation_mm && Object.keys(j.st_elevation_mm).length > 0 ? { st_elevation_mm: j.st_elevation_mm as Record<string, number>, st_elevation_leads: Object.keys(j.st_elevation_mm), st_provenance: "ai_model" as const } : {}), ...(Array.isArray(j.st_depression_leads) && j.st_depression_leads.length > 0 ? { st_depression_leads: j.st_depression_leads as string[], st_provenance: "ai_model" as const } : {}), ...(Array.isArray(j.t_wave_inversion_leads) && j.t_wave_inversion_leads.length > 0 ? { t_wave_inversion_leads: j.t_wave_inversion_leads as string[], st_provenance: "ai_model" as const } : {}) } : {}),
+              st_measurable: !isSingle && typeof j.st_measurable === "boolean" ? j.st_measurable : undefined,
+              st_elevation_mm: nextStElev,
+              st_elevation_leads: Object.keys(nextStElev),
+              st_depression_leads: nextStDep,
+              t_wave_inversion_leads: nextTwi,
+              st_provenance: hasAnyAiSt ? ("ai_model" as const) : undefined,
+              s_v1_mm: !isSingle ? wfNum(wfS.V1) : null,
+              r_v1_mm: !isSingle ? wfNum(wfR.V1) : null,
+              r_v5_mm: !isSingle ? wfNum(wfR.V5) : null,
+              r_v6_mm: !isSingle ? wfNum(wfR.V6) : null,
+              s_v3_mm: !isSingle ? wfNum(wfS.V3) : null,
+              r_avl_mm: !isSingle ? wfNum(wfR.aVL) : null,
+              v1_r_to_s_ratio: !isSingle ? wfNum(wfRaw.v1_r_to_s_ratio) : null,
+              tall_r_v1_v2: !isSingle && ((wfNum(wfR.V1) ?? 0) >= 7 || (wfNum(wfR.V2) ?? 0) >= 7) ? true : undefined,
+              rr_cv: !isSingle ? wfNum(wfRaw.rr_cv) : null,
+              max_rr_ratio: !isSingle && wfPauseAllowed && wfAvAllowed ? wfNum(wfRaw.max_rr_ratio) : null,
+              n_beats: !isSingle ? wfNum(wfRaw.n_beats) : null,
+              ectopy_pattern: !isSingle && wfEctopyAllowed ? ((wfRaw.ectopy_pattern as "bigeminy" | "trigeminy" | "frequent" | null | undefined) ?? null) : null,
+              p_qrs_ratio: !isSingle ? pwRatio : null,
+              atrial_rate_bpm: !isSingle ? pwRate : null,
+              av_dissociation: !isSingle ? pwDissoc : false,
+              nonconducted_p_waves: !isSingle ? pwNoncond : false,
+              premature_beats_wide: !isSingle && wfEctopyAllowed && typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
               measurement_provenance: { hr_bpm: pickProv("hr_bpm", fm.hr_bpm), pr_ms: pickProv("pr_ms", fm.pr_ms), qrs_ms: pickProv("qrs_ms", fm.qrs_ms), qt_ms: pickProv("qt_ms", fm.qt_ms), axis_deg: pickProv("axis_deg", fm.axis_deg) },
               ai_predictions: finalAi, lead_reversal_alert: fused ? fused.lead_reversal_alert : lrAlert, lead_reversal_prob: fused ? (fused.lead_reversal_prob ?? lrProb) : lrProb,
             }));
@@ -479,7 +523,7 @@ export function EcgDiagnosticStudio() {
     }
     if (rejected.length > 0) setPasteHint(unsupportedUploadMessage(rejected.map((f) => f.name).join(", "), isAr));
     // FIX B + FIX 4: Reset prior case state and stamp monotonic request ID so the last upload always wins
-    const batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; const keepPre = images.length === 0 ? featuresRef.current : null; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(keepPre ? { age: keepPre.age, age_band: keepPre.age_band, sex: keepPre.sex, bp_status: keepPre.bp_status, glucose_status: keepPre.glucose_status, spo2_status: keepPre.spo2_status, temp_status: keepPre.temp_status, symptom_onset: keepPre.symptom_onset, chest_pain_or_shock: keepPre.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: keepPre.pleuritic_or_dehydration_or_bleed, palpitations: keepPre.palpitations, pulse_absent: keepPre.pulse_absent, pain_free_window: keepPre.pain_free_window, hemodynamic_unstable: keepPre.hemodynamic_unstable, dka_ckd_or_high_k: keepPre.dka_ckd_or_high_k, fever_or_cocaine_or_sodium_blocker: keepPre.fever_or_cocaine_or_sodium_blocker, has_pacemaker: keepPre.has_pacemaker, tremor_or_nebulizer_or_loose_lead: keepPre.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: keepPre.syncope_or_family_scd, post_emotional_stress: keepPre.post_emotional_stress, is_competitive_athlete: keepPre.is_competitive_athlete, asymptomatic_nocturnal: keepPre.asymptomatic_nocturnal } : {}), ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setImageQualityNote(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false); setSmartConfirmOpen(false); setSymptomChoice(null); setStep(1); setImages([]);
+    const batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; const keepPre = images.length === 0 ? featuresRef.current : null; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(keepPre ? { age: keepPre.age, age_band: keepPre.age_band, sex: keepPre.sex, bp_status: keepPre.bp_status, glucose_status: keepPre.glucose_status, spo2_status: keepPre.spo2_status, temp_status: keepPre.temp_status, symptom_onset: keepPre.symptom_onset, chest_pain_or_shock: keepPre.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: keepPre.pleuritic_or_dehydration_or_bleed, palpitations: keepPre.palpitations, pulse_absent: keepPre.pulse_absent, pain_free_window: keepPre.pain_free_window, hemodynamic_unstable: keepPre.hemodynamic_unstable, dka_ckd_or_high_k: keepPre.dka_ckd_or_high_k, fever_or_cocaine_or_sodium_blocker: keepPre.fever_or_cocaine_or_sodium_blocker, has_pacemaker: keepPre.has_pacemaker, tremor_or_nebulizer_or_loose_lead: keepPre.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: keepPre.syncope_or_family_scd, post_emotional_stress: keepPre.post_emotional_stress, is_competitive_athlete: keepPre.is_competitive_athlete, asymptomatic_nocturnal: keepPre.asymptomatic_nocturnal } : {}), ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setImageQualityNote(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false); setSmartConfirmOpen(false); if (!keepPre) setSymptomChoice(null); setStep(1); setImages([]);
     valid.slice(0, selectedLayout === "single_lead" ? 1 : 10).forEach((file) => {
       const reader = new FileReader();
       reader.onload = () => { if (batchSeq !== uploadSeqRef.current) return;
@@ -501,7 +545,7 @@ export function EcgDiagnosticStudio() {
       if (fused) { setFeatures((f) => ({ ...f, ai_predictions: fused.ai_diagnoses, lead_reversal_alert: fused.lead_reversal_alert })); }
       const nextIdx = Math.max(0, Math.min(activeImgIdx, next.length - 1));
       setActiveImgIdx(nextIdx);
-      if (next.length === 0) { setAnalyzingImg(false); setImgAnalysis(null); setRemoteAnalysis(null); setBackendSource(null); setGradcamUrl(null); setGradcamFocusRegion(null); setAnalysisPhase("idle"); setAnalysisError(null); setAnalysisBackendState(null); }
+      if (next.length === 0) { setAnalyzingImg(false); setImgAnalysis(null); setRemoteAnalysis(null); setBackendSource(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false); setAnalysisPhase("idle"); setAnalysisError(null); setAnalysisBackendState(null); setFeatures((f) => ({ ...INITIAL_WIZARD_FEATURES, age: f.age, age_band: f.age_band, sex: f.sex, bp_status: f.bp_status, glucose_status: f.glucose_status, spo2_status: f.spo2_status, temp_status: f.temp_status, symptom_onset: f.symptom_onset, chest_pain_or_shock: f.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: f.pleuritic_or_dehydration_or_bleed, palpitations: f.palpitations, pulse_absent: f.pulse_absent, pain_free_window: f.pain_free_window, hemodynamic_unstable: f.hemodynamic_unstable, dka_ckd_or_high_k: f.dka_ckd_or_high_k, fever_or_cocaine_or_sodium_blocker: f.fever_or_cocaine_or_sodium_blocker, has_pacemaker: f.has_pacemaker, tremor_or_nebulizer_or_loose_lead: f.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: f.syncope_or_family_scd, post_emotional_stress: f.post_emotional_stress, is_competitive_athlete: f.is_competitive_athlete, asymptomatic_nocturnal: f.asymptomatic_nocturnal })); }
       return next;
     });
   };

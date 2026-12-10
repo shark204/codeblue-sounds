@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
+import { getSupabaseAdmin, safeEqualSecret } from "@/lib/supabaseAdmin";
 
 export const runtime = "nodejs";
 
@@ -12,8 +12,12 @@ const seenEventIds = new Set<string>();
  */
 export async function POST(req: NextRequest) {
   const secret = process.env.REVENUECAT_WEBHOOK_SECRET;
+  if (!secret) {
+    return NextResponse.json({ ok: false, error: "REVENUECAT_WEBHOOK_SECRET is not configured" }, { status: 500 });
+  }
   const auth = req.headers.get("authorization") || "";
-  if (secret && auth !== `Bearer ${secret}` && auth !== secret) {
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : auth;
+  if (!safeEqualSecret(token, secret)) {
     return NextResponse.json({ ok: false, error: "Unauthorized webhook" }, { status: 401 });
   }
 
@@ -86,15 +90,20 @@ export async function POST(req: NextRequest) {
         { onConflict: "user_id" }
       );
 
-      // Put any applied referral for this user into 14-day verification hold
+      // Put any applied referral for this user into 14-day verification hold with real net commission
       const priceUsd = Number(ev.price || 0);
+      const fxRate = Number(process.env.USD_TO_EGP_RATE || 50);
+      const paidEgp = Number((priceUsd * fxRate).toFixed(2));
+      const storeFeeRate = source === "google_play" ? 0.15 : 0.05;
+      const netEgp = Math.max(0, Number((paidEgp * (1 - storeFeeRate)).toFixed(2)));
       const holdUntil = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
       await admin
         .from("referrals")
         .update({
           status: "pending_hold",
           payment_source: source,
-          paid_amount_egp: Math.round(priceUsd * 50),
+          paid_amount_egp: netEgp,
+          commission_egp: Number((netEgp * 0.2).toFixed(2)),
           hold_until: holdUntil,
         })
         .eq("referee_id", userId)

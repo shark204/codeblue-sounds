@@ -144,7 +144,7 @@ export function PricingModal({
     : yearlyList;
   const showUnit = unit && !(isNativeAndroid && (nativePrices.monthlyPrice || nativePrices.yearlyPrice));
 
-  const handleApplyCode = (e: React.FormEvent) => {
+  const handleApplyCode = async (e: React.FormEvent) => {
     e.preventDefault();
     const c = promoCode.trim().toUpperCase();
     if (c.length < 4) {
@@ -154,16 +154,39 @@ export function PricingModal({
       });
       return;
     }
-    setAppliedCode(c);
     try {
-      localStorage.setItem("codeblue_pending_promo", c);
-    } catch {}
-    setStatusMsg({
-      ok: true,
-      text: isAr
-        ? `تم تفعيل خصم 20% بالكود ${c} — سعر السنوي أصبح ${isEgp ? "999 ج.م" : "$71.99"}!`
-        : `20% off applied with ${c} — Yearly Pro is now ${isEgp ? "999 EGP" : "$71.99"}!`,
-    });
+      const { data: sess } = await supabase.auth.getSession();
+      const token = sess?.session?.access_token;
+      const res = await fetch(`/api/checkout/xpay?promo_code=${encodeURIComponent(c)}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.promo_valid) {
+        setAppliedCode("");
+        setStatusMsg({
+          ok: false,
+          text: isAr
+            ? `الكود ${c} غير صالح أو منتهي الصلاحية.`
+            : `Code ${c} is invalid, expired, or ineligible.`,
+        });
+        return;
+      }
+      setAppliedCode(c);
+      try {
+        localStorage.setItem("codeblue_pending_promo", c);
+      } catch {}
+      setStatusMsg({
+        ok: true,
+        text: isAr
+          ? `تم تفعيل خصم 20% بالكود ${c} — سعر السنوي أصبح ${isEgp ? "999 ج.م" : "$71.99"}!`
+          : `20% off applied with ${c} — Yearly Pro is now ${isEgp ? "999 EGP" : "$71.99"}!`,
+      });
+    } catch {
+      setStatusMsg({
+        ok: false,
+        text: isAr ? "تعذر التحقق من الكود حالياً. حاول مرة أخرى." : "Unable to verify promo code right now. Please retry.",
+      });
+    }
   };
 
   const startCheckout = async (plan: PlanId) => {
