@@ -7,11 +7,38 @@ export default function ValidationsPage() {
   const [isAr, setIsAr] = useState<boolean>(false);
 
   return (
-    <main
-      dir={isAr ? "rtl" : "ltr"}
-      style={{ scrollbarWidth: "thin", scrollbarColor: "#fb7185 #0f172a" }}
-      className="h-[100dvh] w-full overflow-y-scroll px-4 py-8 sm:py-10 text-slate-100 [&::-webkit-scrollbar]:w-2.5 [&::-webkit-scrollbar-track]:bg-slate-900/90 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-rose-500/70 hover:[&::-webkit-scrollbar-thumb]:bg-rose-400"
-    >
+    <>
+      <style>{`
+        #cb-validations-scroll {
+          overflow-y: scroll !important;
+          scrollbar-width: auto !important;
+          scrollbar-color: #fb7185 #0f172a !important;
+          -ms-overflow-style: auto !important;
+        }
+        #cb-validations-scroll::-webkit-scrollbar {
+          display: block !important;
+          width: 11px !important;
+          height: 11px !important;
+        }
+        #cb-validations-scroll::-webkit-scrollbar-track {
+          display: block !important;
+          background: rgba(15, 23, 42, 0.92) !important;
+        }
+        #cb-validations-scroll::-webkit-scrollbar-thumb {
+          display: block !important;
+          background: rgba(244, 63, 94, 0.78) !important;
+          border-radius: 9999px !important;
+          border: 2px solid rgba(15, 23, 42, 0.92) !important;
+        }
+        #cb-validations-scroll::-webkit-scrollbar-thumb:hover {
+          background: rgba(251, 113, 133, 0.98) !important;
+        }
+      `}</style>
+      <main
+        id="cb-validations-scroll"
+        dir={isAr ? "rtl" : "ltr"}
+        className="h-[100dvh] w-full px-4 py-8 sm:py-10 text-slate-100"
+      >
       <div className="mx-auto max-w-5xl rounded-3xl border border-white/15 bg-slate-950/85 p-5 sm:p-10 shadow-2xl backdrop-blur-xl space-y-8">
         {/* Header */}
         <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-6">
@@ -361,6 +388,7 @@ export default function ValidationsPage() {
           </div>
         </footer>
       </div>
-    </main>
+      </main>
+    </>
   );
 }
