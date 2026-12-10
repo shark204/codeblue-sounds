@@ -1,5 +1,5 @@
 import { mergeCompositeFindings } from "@/lib/ecgCompositeRules";
-import { applyContext, collectStandaloneCardWarnings, CONTEXT_ONLY_CODES, type CardMode, type ScopedFinding, type StandaloneCardWarning } from "@/lib/ecgScopedCards";
+import { applyContext, collectStandaloneCardWarnings, CONTEXT_ONLY_CODES, ecgFindingsNeedClinicalCards, type CardMode, type ScopedFinding, type StandaloneCardWarning } from "@/lib/ecgScopedCards";
 import rawCasesKb from "@/ecg_engine/ecg_cases_kb_v2.json";
 import {
   ECGInput,
@@ -258,6 +258,7 @@ export interface HybridDiagnosisResult {
   lookAlikeWarnings: { code: string; label_en: string; label_ar: string }[];
   sourceConflict?: SourceConflictWarning | null;
   cardMode?: CardMode;
+  cardsAutoDisabled?: boolean;
   standaloneWarnings?: StandaloneCardWarning[];
 }
 
@@ -934,10 +935,23 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const candidates: FusionCandidate[] = [];
   const ctxAvailability = computeContextAvailability(f);
 
-  // Stream A: Patient Vitals & Clinical Context Adjustments (legacy mode only; scoped mode applies cards strictly post-ECG via applyContext)
+  // Stream A: Patient Vitals & Clinical Context Adjustments.
+  // In scoped mode, allow ONLY ECG-corroborated clinical trap overrides (each already gated on matching ECG findings,
+  // so they can never invent a diagnosis on a normal ECG) plus composite conduction syndromes.
+  const SCOPED_ALLOWED_OVERRIDES = new Set([
+    "BIFASCICULAR_BLOCK",
+    "TRIFASCICULAR_BLOCK_PATTERN",
+    "HYPERKALEMIA_SEVERE",
+    "VAGAL_AV_BLOCK_BENIGN",
+    "BRUGADA_PATTERN_DRUG_INDUCED",
+    "ARTIFACT_LEAD_FAULT",
+    "PACEMAKER_DEMAND_INHIBITION",
+    "HCM_PATTERN",
+    "TAKOTSUBO_CARDIOMYOPATHY",
+  ]);
   const streamAAdjustments = cardMode === "legacy"
     ? adjustments
-    : adjustments.filter((a) => a.code === "BIFASCICULAR_BLOCK" || a.code === "TRIFASCICULAR_BLOCK_PATTERN");
+    : adjustments.filter((a) => SCOPED_ALLOWED_OVERRIDES.has(a.code));
   for (const adj of streamAAdjustments) {
     const urgMeta = URGENCY_LABELS[adj.urgency]; const ctxStrength = adj.urgency === "CRITICAL" ? 0.85 : adj.urgency === "URGENT" ? 0.72 : 0.65;
     candidates.push({
@@ -1039,7 +1053,6 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       pred?.code === "ANTERIOR_SEPTAL_MI" ||
       pred?.code === "INFERIOR_POSTERIOR_MI" ||
       pred?.code === "LATERAL_MI";
-    const isAiBrugada = pred?.code === "BRUGADA_TYPE_1";
     const isHypertrophyClass = pred?.code === "LVH" || pred?.code === "LVH_RVH";
     const hasStOrPainSupport =
       Boolean(f.chest_pain_or_shock) ||
@@ -1048,9 +1061,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       ? 0.18
       : isAiMiCode
         ? (hasStOrPainSupport ? 0.30 : 0.48)
-        : isAiBrugada
-          ? (f.brugada_pattern === "type_1" ? 0.30 : 0.58)
-          : FUSION_CONSTANTS.MIN_AI_PROB;
+        : FUSION_CONSTANTS.MIN_AI_PROB;
     if (!pred || typeof pred.prob !== "number" || pred.prob < minAiProb) continue;
     // SHORT_QT from the visual model is fail-closed: at HR > 150 a short QTc is rate-related, and with
     // no known HR the claim cannot be checked at all. Never assert it without a known HR <= 150.
@@ -1328,20 +1339,31 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     return (b.rankScore ?? 0) - (a.rankScore ?? 0);
   });
   let scopedStandaloneWarnings: StandaloneCardWarning[] = [];
+  let cardsAutoDisabled = false;
   if (cardMode === "scoped") {
     rankedActive = rankedActive.filter((x) => !CONTEXT_ONLY_CODES.has(x.code));
-    // Type-only: applyContext is generic over ScopedFinding, which declares an index signature that
-    // FusedECGFinding does not. The intersection satisfies both; applyContext maps the same objects.
-    rankedActive = applyContext(rankedActive as (FusedECGFinding & ScopedFinding)[], f);
-    rankedActive = [...rankedActive].sort((a, b) => {
-      const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
-      if (uDiff !== 0) return uDiff;
-      return (b.rankScore ?? 0) - (a.rankScore ?? 0);
-    });
-    scopedStandaloneWarnings = collectStandaloneCardWarnings(
-      f,
-      rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code)
-    );
+    const activeCodesPreCards = rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code);
+    cardsAutoDisabled = activeCodesPreCards.length > 0 && !ecgFindingsNeedClinicalCards(activeCodesPreCards);
+    if (cardsAutoDisabled) {
+      scopedStandaloneWarnings = [{
+        code: "CLINICAL_CARDS_AUTO_DISABLED",
+        text_en: "Self-contained ECG diagnosis: this finding does not require clinical cards — any clinical card selections were automatically disabled.",
+        text_ar: "تشخيص مكتمل من التخطيط وحده: هذه النتيجة لا تحتاج بطاقات سريرية — تم تعطيل أثر اختيارات البطاقات تلقائياً.",
+      }];
+    } else {
+      // Type-only: applyContext is generic over ScopedFinding, which declares an index signature that
+      // FusedECGFinding does not. The intersection satisfies both; applyContext maps the same objects.
+      rankedActive = applyContext(rankedActive as (FusedECGFinding & ScopedFinding)[], f);
+      rankedActive = [...rankedActive].sort((a, b) => {
+        const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
+        if (uDiff !== 0) return uDiff;
+        return (b.rankScore ?? 0) - (a.rankScore ?? 0);
+      });
+      scopedStandaloneWarnings = collectStandaloneCardWarnings(
+        f,
+        rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code)
+      );
+    }
     if (f.qtc_ai_unreliable && rulesResult.measurements.qtc_primary_ms != null) {
       const qVal = rulesResult.measurements.qtc_primary_ms;
       const why = f.qtc_ai_suppressed_reason || "wide QRS or HR mismatch";
@@ -1424,7 +1446,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const finalFindings = [...rankedActive, ...demotedMerged];
   const topActive = rankedActive[0] ?? finalFindings[0];
   const baseFinalUrgency: UrgencyLevel = topActive ? topActive.urgency : "NORMAL";
-  const computedFinalUrgency: UrgencyLevel = (f.hemodynamic_unstable || f.bp_status === "low") ? "CRITICAL" : baseFinalUrgency;
+  const computedFinalUrgency: UrgencyLevel = (!cardsAutoDisabled && (f.hemodynamic_unstable || f.bp_status === "low")) ? "CRITICAL" : baseFinalUrgency;
 
   // Defect 5: Conditional pitfall checks strictly read the finalized primary findings
   const activePrimaryCodes = new Set(rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code));
@@ -1458,6 +1480,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     lookAlikeWarnings,
     sourceConflict,
     cardMode,
+    cardsAutoDisabled,
     standaloneWarnings: scopedStandaloneWarnings,
   };
 }

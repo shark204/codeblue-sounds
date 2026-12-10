@@ -579,6 +579,20 @@ export function EcgDiagnosticStudio() {
     const n = Number(trimmed);
     return Number.isFinite(n) ? n : null;
   };
+  const ecgAutoDisablesCards = useMemo(() => {
+    if (!hasAnalyzedImage || layoutMode === "single_lead") return false;
+    try {
+      return Boolean(runHybridEcgDiagnosis(features, { cardMode: "scoped" }).cardsAutoDisabled);
+    } catch {
+      return false;
+    }
+  }, [hasAnalyzedImage, layoutMode, features]);
+  useEffect(() => {
+    if (!hasAnalyzedImage || showResults || smartConfirmOpen || smartConfirmGroup) return;
+    if (ecgAutoDisablesCards) {
+      setShowResults(true);
+    }
+  }, [hasAnalyzedImage, showResults, smartConfirmOpen, smartConfirmGroup, ecgAutoDisablesCards]);
   const hybridResult = useMemo(() => {
     if (!showResults || layoutMode === "single_lead") return null;
     const cm = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("cards") === "legacy" ? "legacy" : "scoped";

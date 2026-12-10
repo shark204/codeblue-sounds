@@ -153,6 +153,82 @@ function isSafeAthlete(c: WizardFeatures): boolean {
   return Boolean(c.is_competitive_athlete) && !hasUnstable(c) && !hasSyncope(c) && !hasChestPain(c);
 }
 
+/**
+ * ECG codes whose management, urgency, or differential genuinely depends on clinical cards.
+ * Any tracing whose active findings contain NONE of these codes (purely electrocardiographic
+ * findings such as RBBB, LAFB, LPFB, IVCD, axis deviation, atrial enlargement, lead reversal,
+ * ectopy, RVH, Short QT, etc.) automatically disables clinical card effects.
+ */
+export const CARD_RELEVANT_ECG_CODES = new Set<string>([
+  "NORMAL_SINUS_RHYTHM",
+  "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS",
+  "STEMI",
+  "ANTERIOR_SEPTAL_MI",
+  "INFERIOR_POSTERIOR_MI",
+  "LATERAL_MI",
+  "RV_STEMI",
+  "POSTERIOR_STEMI",
+  "NSTEMI_ISCHEMIA",
+  "WELLENS_SYNDROME",
+  "DE_WINTER_T_WAVES",
+  "LMCA_OCCLUSION",
+  "SGARBOSSA_POSITIVE",
+  "TAKOTSUBO_CARDIOMYOPATHY",
+  "ATRIAL_FIBRILLATION",
+  "ATRIAL_FLUTTER",
+  "SVT_TACHYCARDIA",
+  "SVT_NARROW",
+  "SINUS_BRADYCARDIA",
+  "BRADYCARDIA",
+  "MARKED_BRADYCARDIA",
+  "FIRST_DEGREE_AV_BLOCK",
+  "MOBITZ_I_AV_BLOCK",
+  "MOBITZ_TYPE_1_WENCKEBACH",
+  "VAGAL_AV_BLOCK_BENIGN",
+  "EARLY_REPOLARIZATION",
+  "HIGH_GRADE_AV_BLOCK",
+  "COMPLETE_HEART_BLOCK",
+  "THIRD_DEGREE_COMPLETE_AV_BLOCK",
+  "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+  "MOBITZ_II_AV_BLOCK",
+  "MOBITZ_TYPE_2_AV_BLOCK",
+  "TRIFASCICULAR_BLOCK_PATTERN",
+  "BIFASCICULAR_BLOCK",
+  "PAUSES_POSSIBLE_AV_BLOCK",
+  "LBBB",
+  "LVH_STRAIN",
+  "PACEMAKER_RHYTHM",
+  "PACED_RHYTHM",
+  "PACEMAKER_DEMAND_INHIBITION",
+  "LONG_QT",
+  "LONG_QT_CRITICAL",
+  "BRUGADA_TYPE_1",
+  "BRUGADA_TYPE_2",
+  "BRUGADA_PATTERN_DRUG_INDUCED",
+  "WPW_PATTERN",
+  "ACUTE_PERICARDITIS",
+  "PULMONARY_EMBOLISM_S1Q3T3",
+  "PULMONARY_EMBOLISM",
+  "VENTRICULAR_TACHYCARDIA",
+  "VT_MONOMORPHIC",
+  "VENTRICULAR_FIBRILLATION",
+  "VF_OR_POLYMORPHIC_VT",
+  "TORSADES_DE_POINTES",
+  "CARDIAC_TAMPONADE_SUSPECTED",
+  "HYPOTHERMIA_OSBORN",
+  "SINUS_TACHYCARDIA",
+  "TACHYCARDIA_UNSPECIFIED",
+  "HCM_PATTERN",
+  "HYPERKALEMIA",
+  "HYPERKALEMIA_SEVERE",
+]);
+
+export function ecgFindingsNeedClinicalCards(activeCodes: string[]): boolean {
+  const realCodes = activeCodes.filter((c) => c && c !== "INSUFFICIENT_DATA");
+  if (realCodes.length === 0) return true;
+  return realCodes.some((c) => CARD_RELEVANT_ECG_CODES.has(c));
+}
+
 /** Exact 46 ECG-only codes allowed to be touched by cards (absent = forbidden). */
 function evaluateCardRule(code: string, c: WizardFeatures): CardRuleResult | null {
   switch (code) {

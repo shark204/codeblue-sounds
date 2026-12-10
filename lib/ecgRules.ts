@@ -1008,7 +1008,12 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
       // Guards #1 & #2: QTc is computed & reported, but wide-QRS (>=120ms) or HR mismatch (>15 bpm vs header) suppresses AI LONG_QT alert
     } else if (qtc.primary >= qtCfg.critical_torsades_risk_ms) {
       if (isAiQtc) {
-        findings.push(makeFinding("LONG_QT", [`Estimated QTc (${qtc.formula}, Clinical Fine-Tuned Model intervals) = ${qtc.primary} ms (>= ${qtCfg.critical_torsades_risk_ms} ms — verify manually; a model estimate alone does not trigger CRITICAL)`]));
+        const aiEstQt = makeFinding("LONG_QT", [`Estimated QTc (${qtc.formula}, Clinical Fine-Tuned Model intervals) = ${qtc.primary} ms (>= ${qtCfg.critical_torsades_risk_ms} ms — verify manually; a model estimate alone does not trigger CRITICAL)`]);
+        aiEstQt.urgency = "ABNORMAL";
+        aiEstQt.priority = 2;
+        aiEstQt.urgency_label_en = "ABNORMAL";
+        aiEstQt.urgency_label_ar = "غير طبيعي";
+        findings.push(aiEstQt);
       } else {
         findings.push(makeFinding("LONG_QT_CRITICAL", [`QTc (${qtc.formula}) = ${qtc.primary} ms (>= ${qtCfg.critical_torsades_risk_ms} ms CRITICAL threshold)`]));
       }

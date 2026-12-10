@@ -545,9 +545,7 @@ export function fuseHybridFindings(
             ? 0.15
             : (c.code === "STEMI" || c.code === "ANTERIOR_SEPTAL_MI" || c.code === "INFERIOR_POSTERIOR_MI" || c.code === "LATERAL_MI")
               ? 0.50
-              : c.code === "BRUGADA_TYPE_1"
-                ? 0.58
-                : FUSION_CONSTANTS.CERTAINTY_MIN_AI_EFF
+              : FUSION_CONSTANTS.CERTAINTY_MIN_AI_EFF
         ) &&
         c.availability >= FUSION_CONSTANTS.CERTAINTY_MIN_AI_AVAIL
     );
@@ -616,6 +614,11 @@ export function fuseHybridFindings(
     const ca = isDirectCardiac(a) ? 0 : 1;
     const cb = isDirectCardiac(b) ? 0 : 1;
     if (ca !== cb) return ca - cb;
+    // Within the same tier, non-critical LONG_QT (especially AI-estimated) must not outrank a primary rhythm/conduction finding
+    const isSecondaryQt = (code: string) => code === "LONG_QT" || code === "PROLONGED_QTC";
+    if (isSecondaryQt(a.code) !== isSecondaryQt(b.code)) {
+      return isSecondaryQt(a.code) ? 1 : -1;
+    }
     if (Math.abs(b.rankScore - a.rankScore) > 1e-6) return b.rankScore - a.rankScore;
     return URGENCY_SEVERITY[b.urgency] - URGENCY_SEVERITY[a.urgency];
   });
