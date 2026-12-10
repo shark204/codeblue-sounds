@@ -274,6 +274,7 @@ def fastapi_app():
                 for k, v in fz_thr.items()
             }
     MODEL_CNX = None
+    MODEL_CNX_V23 = None
     CNX_PA, CNX_PB = None, None
     CNX_V22_PATH = "/vol/outputs/ecg_convnext_small_v22_cal_512x768.pt"
     CNX_V21_PATH = "/vol/outputs/ecg_convnext_small_v21_realphoto_512x768.pt"
@@ -292,6 +293,20 @@ def fastapi_app():
         CNX_PA = np.array(ckpt_cnx["platt_a"], dtype=np.float32)
         CNX_PB = np.array(ckpt_cnx["platt_b"], dtype=np.float32)
         MODEL_DESC = f"ens3_{_ckpt_tag(CNX_PATH)}(0.50)+{_ckpt_tag(EFF_PATH)}(0.35)+{_ckpt_tag(CKPT_PATH)}(0.15)"
+        CNX_V23_PATH = "/vol/outputs/ecg_convnext_small_v23_realphoto_adapted.pt"
+        if os.path.exists(CNX_V23_PATH):
+            _ck23 = torch.load(CNX_V23_PATH, map_location=DEVICE, weights_only=False)
+            _sd23 = _ck23.get("state_dict", _ck23.get("model_state_dict", _ck23))
+            _sd23 = {k.replace("module.", ""): v for k, v in _sd23.items()}
+            MODEL_CNX_V23 = timm.create_model(
+                _ck23.get("arch", ckpt_cnx.get("arch", "convnext_small.fb_in22k_ft_in1k_384")),
+                pretrained=False,
+                num_classes=len(CLASSES),
+                drop_rate=0.2,
+            ).to(DEVICE)
+            MODEL_CNX_V23.load_state_dict(_sd23, strict=False)
+            MODEL_CNX_V23.eval()
+            MODEL_DESC = f"ens4_cnx_v22(0.175)+cnx_v23(0.325)+{_ckpt_tag(EFF_PATH)}(0.35)+{_ckpt_tag(CKPT_PATH)}(0.15)"
     # The reported engine name is the description of what is actually loaded, not a fixed label.
     ENGINE_NAME = f"densenet121-v2-gradcam[{MODEL_DESC}]"
     DN_IDX = [DN_CLASSES.index(c) if c in DN_CLASSES else -1 for c in CLASSES]
@@ -3191,6 +3206,9 @@ def fastapi_app():
                 if MODEL_CNX is not None
                 else None
             )
+            if p_cnx is not None and MODEL_CNX_V23 is not None:
+                _p_cnx23 = 1.0 / (1.0 + np.exp(-np.clip(MODEL_CNX_V23(x).numpy()[0] - 0.24, -30.0, 30.0)))
+                p_cnx = 0.35 * p_cnx + 0.65 * _p_cnx23
             x_mc = x.repeat(n_passes, 1, 1, 1)
             # FIX 7: Deterministic RNG seed per request so repeat uploads are byte-identical while keeping 2 distinct MC passes
             with torch.random.fork_rng(devices=[]):
