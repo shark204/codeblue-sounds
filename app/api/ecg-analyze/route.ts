@@ -248,8 +248,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     return makeProvenanced(val, sourceFromEffective(k, val), k);
   };
 
-  const stMap = modalData.st_elevation_mm && typeof modalData.st_elevation_mm === "object"
-    ? (modalData.st_elevation_mm as Record<string, number>)
+  const stMap: Record<string, number> = modalData.st_elevation_mm && typeof modalData.st_elevation_mm === "object"
+    ? { ...(modalData.st_elevation_mm as Record<string, number>) }
     : {};
   // Waveform measurements from the analyzer: per-lead ST at J+60, chest voltages, the RR series and the
   // premature-beat pattern. They are measured from the trace itself, so they stand even when the ST head
@@ -277,11 +277,12 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   // and is merged in regardless.
   const wfStQuality = (wfRaw.st_quality && typeof wfRaw.st_quality === "object" ? wfRaw.st_quality : {}) as Record<string, unknown>;
   const wfStAllowed = wfStQuality.reliable === true;
-  const stSigned: Record<string, number> = { ...stMap, ...(wfStAllowed ? wfSt : {}) };
-  const stLists = stLeadLists(stSigned);
-  const stDep = Array.isArray(modalData.st_depression_leads) ? (modalData.st_depression_leads as string[]) : [];
-  const twi = Array.isArray(modalData.t_wave_inversion_leads) ? (modalData.t_wave_inversion_leads as string[]) : [];
+  const stDep: string[] = Array.isArray(modalData.st_depression_leads) ? [...(modalData.st_depression_leads as string[])] : [];
+  const twi: string[] = Array.isArray(modalData.t_wave_inversion_leads) ? [...(modalData.t_wave_inversion_leads as string[])] : [];
   // --- V2_ONNX_MERGE ---
+  // Populate stMap/stDep/twi from v2_onnx BEFORE building stSigned & stLists, and do not gate v2_onnx on
+  // legacy PyTorch modalData.st_measurable (which is false whenever legacy .pt ST models are absent even
+  // though v2_onnx.st_j60_mm and t_amp_mv are live on Cloud Run).
   const v2 = modalData.v2_onnx && typeof modalData.v2_onnx === "object"
     ? (modalData.v2_onnx as {
         probs_v2?: Record<string, number>;
@@ -291,21 +292,29 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       })
     : null;
 
-  if (v2?.st_j60_mm && modalData.st_measurable !== false && Object.keys(stMap).length === 0 && stDep.length === 0) {
-    for (const [ld, val] of Object.entries(v2.st_j60_mm)) {
-      if (typeof val !== "number" || !Number.isFinite(val)) continue;
+  const v2StEntries = v2?.st_j60_mm && typeof v2.st_j60_mm === "object"
+    ? Object.entries(v2.st_j60_mm).filter(([, val]) => typeof val === "number" && Number.isFinite(val))
+    : [];
+  const v2HasSt = v2StEntries.length > 0;
+
+  if (v2HasSt && Object.keys(stMap).length === 0 && stDep.length === 0) {
+    for (const [ld, val] of v2StEntries) {
       const steFloor = (ld === "V2" || ld === "V3") ? 2.0 : 1.0;
       if (ld !== "aVR" && val >= steFloor) stMap[ld] = Number(val.toFixed(2));
       if (ld !== "aVR" && val <= -0.8) stDep.push(ld);
     }
   }
-  if (v2?.t_amp_mv && modalData.st_measurable !== false && twi.length === 0) {
+  if (v2?.t_amp_mv && typeof v2.t_amp_mv === "object" && twi.length === 0) {
     for (const [ld, val] of Object.entries(v2.t_amp_mv)) {
       if (typeof val !== "number" || !Number.isFinite(val)) continue;
       if (ld !== "aVR" && ld !== "V1" && ld !== "III" && val <= -0.15) twi.push(ld);
     }
   }
-  const hasStModel = (modalData.st_measurable !== false) && (Object.keys(stMap).length > 0 || stDep.length > 0 || twi.length > 0);
+  const stSigned: Record<string, number> = { ...stMap, ...(wfStAllowed ? wfSt : {}) };
+  const stLists = stLeadLists(stSigned);
+  const mergedStDep = Array.from(new Set([...stDep, ...stLists.depressionLeads]));
+  const effectiveStMeasurable = modalData.st_measurable === true || v2HasSt || (hasWaveform && wfStAllowed);
+  const hasStModel = (modalData.st_measurable === true || v2HasSt) && (Object.keys(stMap).length > 0 || stDep.length > 0 || twi.length > 0);
   type AiListEntry = {
     label: string;
     code: string | null;
@@ -552,12 +561,12 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     qtc_ai_unreliable: aiHrMismatch || aiWideQrsSuppressed,
     qtc_ai_suppressed_reason: aiSuppressedReason,
     axis_deg: pickNum("axis_deg"),
-    st_measurable: typeof modalData.st_measurable === "boolean" ? modalData.st_measurable : undefined,
+    st_measurable: effectiveStMeasurable,
     ...(hasStModel || (hasWaveform && wfStAllowed)
       ? {
           st_elevation_mm: stSigned,
           st_elevation_leads: stLists.elevationLeads,
-          st_depression_leads: Array.from(new Set([...stDep, ...stLists.depressionLeads])),
+          st_depression_leads: mergedStDep,
           t_wave_inversion_leads: twi,
           ...(hasStModel ? { st_provenance: "ai_model" as const } : {}),
         }
@@ -858,6 +867,19 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         gain_source: gainSource,
         gain_assumed_default: gainSource === "assumed_default",
         gain_printed_raw: gainHeaderHit ? gainHeaderHit[0] : null,
+      },
+      resolved_st: {
+        st_measurable: effectiveStMeasurable,
+        st_elevation_mm: Object.keys(stMap).length > 0
+          ? stMap
+          : (Object.keys(stSigned).length > 0
+              ? Object.fromEntries(Object.entries(stSigned).filter(([, v]) => v > 0))
+              : null),
+        st_depression_leads: mergedStDep,
+        t_wave_inversion_leads: twi,
+        source: v2HasSt
+          ? "v2_onnx"
+          : (modalData.st_measurable === true ? "legacy_st_model" : (hasWaveform && wfStAllowed ? "waveform" : null)),
       },
       printed_interpretation: {
         present: printedRaw.trim().length > 0,
@@ -1166,6 +1188,18 @@ export async function POST(req: NextRequest) {
       data.measurement_provenance = serverHybrid.measurement_provenance;
       data.header_bridge = serverHybrid.header_bridge;
       data.paper_scale = serverHybrid.paper_scale;
+      if (serverHybrid.resolved_st) {
+        data.st_measurable = serverHybrid.resolved_st.st_measurable;
+        if (serverHybrid.resolved_st.st_elevation_mm && Object.keys(serverHybrid.resolved_st.st_elevation_mm).length > 0) {
+          data.st_elevation_mm = serverHybrid.resolved_st.st_elevation_mm;
+        }
+        if (serverHybrid.resolved_st.st_depression_leads.length > 0) {
+          data.st_depression_leads = serverHybrid.resolved_st.st_depression_leads;
+        }
+        if (serverHybrid.resolved_st.t_wave_inversion_leads.length > 0) {
+          data.t_wave_inversion_leads = serverHybrid.resolved_st.t_wave_inversion_leads;
+        }
+      }
       const stUninterpCodes = new Set(["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN", "RBBB", "DEXTROCARDIA_LEAD_REVERSAL"]);
       const stUninterpHit = serverHybrid.primaryFindings?.find((f) => stUninterpCodes.has(f.code));
       if (stUninterpHit) {
