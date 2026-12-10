@@ -1053,15 +1053,38 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       pred?.code === "ANTERIOR_SEPTAL_MI" ||
       pred?.code === "INFERIOR_POSTERIOR_MI" ||
       pred?.code === "LATERAL_MI";
+    const isAiNstemi = pred?.code === "NSTEMI_ISCHEMIA";
+    const isAiSvt = pred?.code === "SVT_NARROW" || pred?.code === "SVT_TACHYCARDIA";
     const isHypertrophyClass = pred?.code === "LVH" || pred?.code === "LVH_RVH";
     const hasStOrPainSupport =
       Boolean(f.chest_pain_or_shock) ||
       (f.st_provenance !== "pixel_estimate" && Object.keys(f.st_elevation_mm || {}).length > 0);
+    const hasIschemiaSupport =
+      hasStOrPainSupport ||
+      (f.st_provenance !== "pixel_estimate" &&
+        ((f.st_depression_leads?.length ?? 0) > 0 || (f.t_wave_inversion_leads?.length ?? 0) > 0));
+    // Physiological HR guard for AI-only SVT: SVT cannot be diagnosed when measured HR < 110 bpm
+    const hrForSvt = rulesResult.measurements.hr_bpm ?? f.hr_bpm;
+    if (isAiSvt && hrForSvt != null && hrForSvt < 110) {
+      continue;
+    }
+    // If AI strongly predicts NORMAL_SINUS_RHYTHM (>= 0.70, outscoring NSTEMI) and there is no chest pain
+    // and no measured ST depression/TWI, do not let an uncorroborated NSTEMI_ISCHEMIA (< 0.72) override NSR.
+    if (
+      isAiNstemi &&
+      !hasIschemiaSupport &&
+      pred.prob < 0.72 &&
+      aiPreds.some((p) => p?.code === "NORMAL_SINUS_RHYTHM" && typeof p.prob === "number" && p.prob >= 0.70 && p.prob > pred.prob)
+    ) {
+      continue;
+    }
     const minAiProb = isHypertrophyClass
       ? 0.18
       : isAiMiCode
         ? (hasStOrPainSupport ? 0.30 : 0.48)
-        : FUSION_CONSTANTS.MIN_AI_PROB;
+        : isAiNstemi
+          ? (hasIschemiaSupport ? 0.30 : 0.58)
+          : FUSION_CONSTANTS.MIN_AI_PROB;
     if (!pred || typeof pred.prob !== "number" || pred.prob < minAiProb) continue;
     // If legacy v1 STEMI is NOT corroborated by Code Blue v3 Unified ONNX, AND there is no chest pain
     // and no measured ST elevation, suppress it from entering the active fusion pool (prevents false
@@ -1091,9 +1114,12 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     // stay URGENT (Tier 2) — never red CRITICAL — so an unverified visual MI pattern cannot falsely hijack
     // CRITICAL ahead of non-MI rhythms, AV block, or asymptomatic athlete tracings.
     const aiCriticalAllowed = !isAiMiCode || hasStOrPainSupport;
+    // Uncorroborated AI-only NSTEMI_ISCHEMIA (no chest pain AND no measured ST depression/TWI)
+    // stays ABNORMAL so a weak visual ST-T signal never hijacks URGENT ahead of NSR, RBBB, LVH, AFLT, LAFB, or PVCs.
+    const aiUrgentAllowed = !isAiNstemi || hasIschemiaSupport;
     const urg: UrgencyLevel = (criticalAiCodes.has(code) && aiCriticalAllowed)
       ? "CRITICAL"
-      : (criticalAiCodes.has(code) || urgentAiCodes.has(code))
+      : ((criticalAiCodes.has(code) || (urgentAiCodes.has(code) && aiUrgentAllowed)))
         ? "URGENT"
         : normalAiCodes.has(code) || isAiDerivedNormalCode(code)
           ? "NORMAL"
@@ -1316,6 +1342,82 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
           ...x,
           suppressedReasonEn: "Secondary ST-T repolarization mimic expected in LBBB / WPW / Pacemaker — verify Sgarbossa criteria before diagnosing acute STEMI",
           suppressedReasonAr: "تغيّرات ST ثانوية متوقّعة مع LBBB أو WPW أو Pacemaker — راجع معايير Sgarbossa قبل تشخيص STEMI حاد",
+        });
+      }
+      return false;
+    }
+    // Suppress physiologically conflicting AI-only SVT when Pacemaker or AV Block / Vagal AVB is active
+    if (
+      x.source === "ai_model" &&
+      (x.code === "SVT_NARROW" || x.code === "SVT_TACHYCARDIA") &&
+      (activeCodeSet.has("PACEMAKER_RHYTHM") ||
+        activeCodeSet.has("PACED_RHYTHM") ||
+        activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN") ||
+        activeCodeSet.has("COMPLETE_HEART_BLOCK") ||
+        activeCodeSet.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
+        activeCodeSet.has("SECOND_DEGREE_AV_BLOCK"))
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Suppressed conflicting AI-only SVT signal in the presence of pacemaker or AV block rhythm",
+          suppressedReasonAr: "تم كتم إشارة SVT المتعارضة في وجود ناظم قلب أو إحصار أذيني بطيني",
+        });
+      }
+      return false;
+    }
+    // Suppress uncorroborated AI-only WPW when PR >= 130 ms and a primary bundle branch block (RBBB/LBBB) explains wide QRS
+    const prVal = rulesResult.measurements.pr_ms ?? f.pr_ms;
+    if (
+      x.source === "ai_model" &&
+      x.code === "WPW_PATTERN" &&
+      (x.fusionConfidence ?? 0) < 0.75 &&
+      prVal != null &&
+      prVal >= 130 &&
+      (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("IVCD"))
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Uncorroborated AI-only WPW suppressed: PR interval is not short and bundle branch block explains QRS widening",
+          suppressedReasonAr: "تم كتم إشارة WPW غير المؤكدة: مسافة PR ليست قصيرة وإحصار الحزمة يفسّر اتساع QRS",
+        });
+      }
+      return false;
+    }
+    // Suppress uncorroborated AI-only NSTEMI_ISCHEMIA (no chest pain AND no measured ST depression/TWI)
+    // when a primary non-ischemic diagnosis or Normal Sinus Rhythm is already established (prevents NSTEMI from hijacking
+    // NSR, RBBB, LAFB, PVCs, LVH, IVCD, AFLT and allows auto-card-disable on pure ECG-only findings).
+    const hasMeasuredIschemia =
+      f.st_provenance !== "pixel_estimate" &&
+      ((f.st_depression_leads?.length ?? 0) > 0 || (f.t_wave_inversion_leads?.length ?? 0) > 0 || Object.keys(f.st_elevation_mm || {}).length > 0);
+    const hasNonIschemicPrimary =
+      activeCodeSet.has("NORMAL_SINUS_RHYTHM") ||
+      activeCodeSet.has("RBBB") ||
+      activeCodeSet.has("LAFB") ||
+      activeCodeSet.has("LPFB") ||
+      activeCodeSet.has("IVCD") ||
+      activeCodeSet.has("LVH") ||
+      activeCodeSet.has("VENTRICULAR_ECTOPY") ||
+      activeCodeSet.has("PVC_VENTRICULAR_ECTOPY") ||
+      activeCodeSet.has("ATRIAL_ECTOPY") ||
+      activeCodeSet.has("PAC_ATRIAL_ECTOPY") ||
+      activeCodeSet.has("ATRIAL_FLUTTER") ||
+      activeCodeSet.has("ATRIAL_FIBRILLATION") ||
+      activeCodeSet.has("PACEMAKER_RHYTHM");
+    if (
+      x.source === "ai_model" &&
+      x.code === "NSTEMI_ISCHEMIA" &&
+      !f.chest_pain_or_shock &&
+      !hasMeasuredIschemia &&
+      (x.fusionConfidence ?? 0) < 0.72 &&
+      hasNonIschemicPrimary
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Uncorroborated AI-only ST-T / NSTEMI signal without chest pain or measured ST depression — verify ST-T segments manually",
+          suppressedReasonAr: "إشارة NSTEMI من الموديل بدون ألم صدر أو قياس انخفاض ST — تحقّق من شريحة ST-T يدوياً",
         });
       }
       return false;

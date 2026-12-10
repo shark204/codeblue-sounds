@@ -190,6 +190,7 @@ export const CARD_RELEVANT_ECG_CODES = new Set<string>([
   "COMPLETE_HEART_BLOCK",
   "THIRD_DEGREE_COMPLETE_AV_BLOCK",
   "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+  "SECOND_DEGREE_AV_BLOCK",
   "MOBITZ_II_AV_BLOCK",
   "MOBITZ_TYPE_2_AV_BLOCK",
   "TRIFASCICULAR_BLOCK_PATTERN",
@@ -316,6 +317,7 @@ function evaluateCardRule(code: string, c: WizardFeatures): CardRuleResult | nul
     case "COMPLETE_HEART_BLOCK":
     case "THIRD_DEGREE_COMPLETE_AV_BLOCK":
     case "HIGH_GRADE_OR_2_TO_1_AV_BLOCK":
+    case "SECOND_DEGREE_AV_BLOCK":
     case "MOBITZ_II_AV_BLOCK":
     case "MOBITZ_TYPE_2_AV_BLOCK":
       if (hasSyncope(c)) {
