@@ -1087,9 +1087,10 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       if (hrForShortQt == null || hrForShortQt > 150) continue;
     }
     const pct = Math.round(pred.prob * 100);
-    // Uncorroborated AI-only MI/STEMI signals below 0.72 stay URGENT (Tier 2) so they never falsely
-    // hijack the red CRITICAL primary card ahead of high-confidence AFib, WPW, AFLT, LVH, or Normal ECGs.
-    const aiCriticalAllowed = !isAiMiCode || hasStOrPainSupport || pred.prob >= 0.72;
+    // Uncorroborated AI-only MI/STEMI signals (no chest pain/shock AND no measured per-lead ST elevation)
+    // stay URGENT (Tier 2) — never red CRITICAL — so an unverified visual MI pattern cannot falsely hijack
+    // CRITICAL ahead of non-MI rhythms, AV block, or asymptomatic athlete tracings.
+    const aiCriticalAllowed = !isAiMiCode || hasStOrPainSupport;
     const urg: UrgencyLevel = (criticalAiCodes.has(code) && aiCriticalAllowed)
       ? "CRITICAL"
       : (criticalAiCodes.has(code) || urgentAiCodes.has(code))
@@ -1295,14 +1296,20 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     if (x.code === "LONG_QT" && activeCodeSet.has("LONG_QT_CRITICAL")) return false;
     if (x.code === "WELLENS_SYNDROME" && x.source === "rules" && (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN"))) return false;
     if (x.code === "DEXTROCARDIA_LEAD_REVERSAL" && (activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM"))) return false;
-    // Suppress uncorroborated AI-only STEMI/MI mimic when LBBB, WPW, or Pacemaker rhythm explains secondary ST changes
+    // Suppress uncorroborated AI-only STEMI/MI mimic when LBBB, WPW, Pacemaker, or benign asymptomatic athlete vagal pattern explains secondary ST changes
+    const hasMeasuredStElev = f.st_provenance !== "pixel_estimate" && Object.keys(f.st_elevation_mm || {}).length > 0;
     const isAiOnlyStemi =
       x.source === "ai_model" &&
       (x.code === "STEMI" || x.code === "ANTERIOR_SEPTAL_MI" || x.code === "INFERIOR_POSTERIOR_MI" || x.code === "LATERAL_MI") &&
       !f.chest_pain_or_shock &&
-      (x.fusionConfidence ?? 0) < 0.78;
+      !hasMeasuredStElev &&
+      ((x.fusionConfidence ?? 0) < 0.78 || activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN"));
     const hasPrimaryStemiMimic =
-      activeCodeSet.has("LBBB") || activeCodeSet.has("WPW_PATTERN") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM");
+      activeCodeSet.has("LBBB") ||
+      activeCodeSet.has("WPW_PATTERN") ||
+      activeCodeSet.has("PACEMAKER_RHYTHM") ||
+      activeCodeSet.has("PACED_RHYTHM") ||
+      activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN");
     if (isAiOnlyStemi && hasPrimaryStemiMimic) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
