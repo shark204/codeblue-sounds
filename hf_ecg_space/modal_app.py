@@ -3465,6 +3465,40 @@ def fastapi_app():
             "lead_reversal_prob": 0.0, "lead_reversal_alert": False, "ai_intervals": None,
         }
 
+
+    def _detect_and_fix_upside_down(pil_img):
+        """Fast upright-vs-180deg OCR token check. Zero second-pass cost on upright ECGs."""
+        try:
+            if OCR_ENGINE is None:
+                return pil_img, False
+            _w, _h = pil_img.size
+            _scale = min(1.0, 768.0 / float(max(_w, _h)))
+            _small = pil_img.resize(
+                (max(1, int(round(_w * _scale))), max(1, int(round(_h * _scale)))),
+                Image.Resampling.BILINEAR,
+            )
+            _pat = re.compile(
+                r"\b(AVR|AVL|AVF|V1|V2|V3|V4|V5|V6|HR|BPM|QRS|QT|QTC|PR|RR|25MM|10MM|MM/S|MM/MV|SINUS|NORMAL|VENT|AXIS|II|III)\b",
+                re.I,
+            )
+            def _score(im):
+                arr = cv2.cvtColor(np.array(im), cv2.COLOR_RGB2BGR)
+                res, _ = OCR_ENGINE(arr)
+                if not res:
+                    return 0
+                txt = " ".join(str(r[1]) for r in res if len(r) >= 2 and r[1])
+                return len(_pat.findall(txt))
+
+            up_hits = _score(_small)
+            if up_hits >= 2:
+                return pil_img, False
+            flip_hits = _score(_small.transpose(Image.Transpose.ROTATE_180))
+            if (flip_hits >= 3 and flip_hits >= up_hits + 2) or (up_hits == 0 and flip_hits >= 2):
+                return pil_img.transpose(Image.Transpose.ROTATE_180), True
+        except Exception:
+            pass
+        return pil_img, False
+
     @api.post("/analyze-ecg")
     async def analyze_ecg(file: UploadFile = File(...), layout_hint: str = Form("auto"),
                           rhythm_mode: str = Form("auto")):
@@ -3483,13 +3517,20 @@ def fastapi_app():
             pil_img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
             doc.close()
         else:
-            pil_img = Image.open(io.BytesIO(raw)).convert("RGB")
+            from PIL import ImageOps as _ImageOps
+            pil_img = _ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+            # Auto-rotate portrait mobile photos of 12-lead ECGs to landscape before gate/OCR/models
+            if layout_hint != "single_lead" and pil_img.height > int(pil_img.width * 1.15):
+                pil_img = pil_img.transpose(Image.Transpose.ROTATE_270)
 
         # Cap extreme image resolutions (>1400px) to keep Cloud Run latency safely under Vercel's 60s timeout
         _pw, _ph = pil_img.size
         if max(_pw, _ph) > 1400:
             _sc = 1400.0 / float(max(_pw, _ph))
             pil_img = pil_img.resize((max(1, int(round(_pw * _sc))), max(1, int(round(_ph * _sc)))), Image.Resampling.LANCZOS)
+        auto_rotated_180 = False
+        if layout_hint != "single_lead":
+            pil_img, auto_rotated_180 = _detect_and_fix_upside_down(pil_img)
         img_bgr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
         is_valid_ecg, invalid_reason, layout_mode = validate_ecg_image(img_bgr)
         if not is_valid_ecg:
@@ -3737,10 +3778,30 @@ def fastapi_app():
         grid_qrs = grid_measurements.get("qrs_ms") if isinstance(grid_measurements, dict) else None
         mod_hr = ai_intervals.get("hr_bpm") if isinstance(ai_intervals, dict) else None
         mod_qrs = ai_intervals.get("qrs_ms") if isinstance(ai_intervals, dict) else None
-        if grid_hr is not None and mod_hr is not None and abs(grid_hr - mod_hr) / max(1.0, float(grid_hr)) > 0.10:
-            interval_disagreement_flags.append(f"hr_grid({grid_hr})_vs_model({mod_hr})_gt_10pct")
-        if grid_qrs is not None and mod_qrs is not None and abs(grid_qrs - mod_qrs) / max(1.0, float(grid_qrs)) > 0.10:
-            interval_disagreement_flags.append(f"qrs_grid({grid_qrs})_vs_model({mod_qrs})_gt_10pct")
+        # Smart Grid vs MODEL_INT gate: prevent mis-scaled mobile-photo grid from overriding MODEL_INT
+        _hr_boundary_zone = False
+        _hr_tolerance_bpm = 5
+        if grid_hr is not None and mod_hr is not None:
+            _hr_diff_pct = abs(grid_hr - mod_hr) / max(1.0, float(mod_hr))
+            if _hr_diff_pct > 0.10:
+                interval_disagreement_flags.append(f"hr_grid({grid_hr})_vs_model({mod_hr})_gt_10pct")
+            if _hr_diff_pct > 0.25:
+                interval_disagreement_flags.append(f"grid_hr_rejected_vs_model({grid_hr}_vs_{mod_hr})")
+                grid_hr = None
+        if grid_qrs is not None and mod_qrs is not None:
+            _qrs_diff_pct = abs(grid_qrs - mod_qrs) / max(1.0, float(mod_qrs))
+            if _qrs_diff_pct > 0.10:
+                interval_disagreement_flags.append(f"qrs_grid({grid_qrs})_vs_model({mod_qrs})_gt_10pct")
+            if abs(grid_qrs - mod_qrs) > 25 or (grid_qrs >= 135 and mod_qrs < 115):
+                interval_disagreement_flags.append(f"grid_qrs_rejected_vs_model({grid_qrs}_vs_{mod_qrs})")
+                grid_qrs = None
+        _cand_hr = ocr_info.get("hr_bpm") if ocr_info.get("hr_bpm") is not None else (grid_hr if grid_hr is not None else mod_hr)
+        if _cand_hr is not None and ((55 <= _cand_hr <= 65) or (95 <= _cand_hr <= 105)):
+            _hr_boundary_zone = True
+            _hr_tolerance_bpm = 2
+            if ocr_info.get("hr_bpm") is None and grid_hr is not None and mod_hr is not None and abs(grid_hr - mod_hr) > 2:
+                interval_disagreement_flags.append(f"hr_boundary_zone_prefer_model({grid_hr}_vs_{mod_hr})")
+                grid_hr = None
         # Physiological prior for the paper speed, only when nothing measured it: the pulse was clipped and the
         # header was unreadable. Everything above was measured under 25 mm/s, so a 50 mm/s print doubled every
         # interval and halved the rate, and the measured numbers are rescaled instead of measured again.
@@ -3884,6 +3945,9 @@ def fastapi_app():
             "grid_measurements": grid_measurements,
             "frontal_axis": _frontal_axis,
             "interval_disagreement_flags": interval_disagreement_flags,
+            "hr_boundary_zone": _hr_boundary_zone,
+            "hr_tolerance_bpm": _hr_tolerance_bpm,
+            "auto_rotated_180": bool(auto_rotated_180),
             "header_ocr_seen": bool(ocr_info.get("header_ocr_seen", False)),
             "header_ocr_unreadable": bool(ocr_info.get("header_ocr_unreadable", False)),
             "demographics": (lambda _a, _s: {
