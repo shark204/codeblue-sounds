@@ -632,11 +632,12 @@ export function EcgDiagnosticStudio() {
     }
   }, [hasAnalyzedImage, layoutMode, features]);
   useEffect(() => {
-    if (!hasAnalyzedImage || showResults || smartConfirmOpen || smartConfirmGroup) return;
+    if (!hasAnalyzedImage || showResults) return;
     if (ecgAutoDisablesCards) {
+      setSmartConfirmOpen(false);
       setShowResults(true);
     }
-  }, [hasAnalyzedImage, showResults, smartConfirmOpen, smartConfirmGroup, ecgAutoDisablesCards]);
+  }, [hasAnalyzedImage, showResults, ecgAutoDisablesCards]);
   const hybridResult = useMemo(() => {
     if (!showResults || layoutMode === "single_lead") return null;
     const cm = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("cards") === "legacy" ? "legacy" : "scoped";
@@ -1316,8 +1317,8 @@ export function EcgDiagnosticStudio() {
                   </div>
                 )}
 
-                {visibleSteps.length > 1 && (
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-800/70">
+                {(visibleSteps.length > 1 || hasAnalyzedImage) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/70">
                     <button
                       type="button"
                       disabled={stepIdx <= 0}
@@ -1327,16 +1328,28 @@ export function EcgDiagnosticStudio() {
                       {isAr ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
                       <span>{isAr ? "السابق" : "Back"}</span>
                     </button>
-                    {stepIdx < visibleSteps.length - 1 && (
-                      <button
-                        type="button"
-                        onClick={() => setStep(visibleSteps[Math.min(visibleSteps.length - 1, stepIdx + 1)] ?? 1)}
-                        className="cb-btn-primary flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl text-xs font-black cursor-pointer"
-                      >
-                        <span>{step === 1 ? (isAr ? "التالي: الأعراض الحالية" : "Next: Current Symptoms") : (isAr ? "التالي" : "Next")}</span>
-                        {isAr ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                      </button>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-none justify-end">
+                      {hasAnalyzedImage && step !== 4 && (
+                        <button
+                          type="button"
+                          onClick={() => { setSmartConfirmOpen(false); setShowResults(true); }}
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl text-xs font-black border border-teal-400/50 bg-teal-500/20 hover:bg-teal-500/30 text-teal-100 cursor-pointer"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>{isAr ? "اعرض التشخيص الآن" : "Show Diagnosis"}</span>
+                        </button>
+                      )}
+                      {stepIdx < visibleSteps.length - 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setStep(visibleSteps[Math.min(visibleSteps.length - 1, stepIdx + 1)] ?? 1)}
+                          className="cb-btn-primary inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl text-xs font-black cursor-pointer"
+                        >
+                          <span>{step === 1 ? (isAr ? "التالي: الأعراض الحالية" : "Next: Current Symptoms") : (isAr ? "التالي" : "Next")}</span>
+                          {isAr ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

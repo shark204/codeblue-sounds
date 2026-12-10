@@ -307,11 +307,45 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   const v2HasSt = v2StEntries.length > 0;
 
   if (v2HasSt && Object.keys(stMap).length === 0 && stDep.length === 0) {
+    const rawAiList = Array.isArray(modalData.ai_diagnoses) ? (modalData.ai_diagnoses as { code?: string | null; prob?: number }[]) : [];
+    const v3FiredRaw = Array.isArray((modalData.v3_unified as { fired?: unknown[] } | undefined)?.fired)
+      ? ((modalData.v3_unified as { fired: unknown[] }).fired.map((x) => String(x)))
+      : [];
+    const v2FiredRaw = Array.isArray(v2?.fired_v2) ? v2.fired_v2 : [];
+    const ISCH_CODES = new Set(["STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "NSTEMI_ISCHEMIA", "POSTERIOR_STEMI"]);
+    const aiHasIschemiaOrMi =
+      rawAiList.some((d) => d?.code && ISCH_CODES.has(String(d.code)) && (d.prob ?? 0) >= 0.35) ||
+      v3FiredRaw.some((c) => ISCH_CODES.has(c)) ||
+      v2FiredRaw.some((h) => h === "y_ACUTE_STEMI" || h === "y_ISCHEMIA_ST");
+    const aiDominantNsr = rawAiList.some((d) => d?.code === "NORMAL_SINUS_RHYTHM" && (d.prob ?? 0) >= 0.70);
+    const aiHasLvh =
+      rawAiList.some((d) => (d?.code === "LVH" || d?.code === "LVH_RVH") && (d.prob ?? 0) >= 0.40) ||
+      v3FiredRaw.includes("LVH") ||
+      v2FiredRaw.includes("y_LVH");
+
+    const candSte: Record<string, number> = {};
+    const candDep: string[] = [];
     for (const [ld, val] of v2StEntries) {
       const steFloor = (ld === "V2" || ld === "V3") ? 2.0 : 1.0;
-      if (ld !== "aVR" && val >= steFloor) stMap[ld] = Number(val.toFixed(2));
-      if (ld !== "aVR" && val <= -0.8) stDep.push(ld);
+      if (ld !== "aVR" && val >= steFloor) candSte[ld] = Number(val.toFixed(2));
+      if (ld !== "aVR" && val <= -0.8) candDep.push(ld);
     }
+    const candSteEntries = Object.entries(candSte);
+    const hasReciprocalDep = candSteEntries.length >= 2 && candDep.length >= 1;
+    const hasMarkedSte =
+      candSteEntries.length >= 2 &&
+      candSteEntries.some(([ld, val]) => ((ld === "V2" || ld === "V3") ? val >= 3.0 : val >= 2.0));
+    // Promote v2_onnx ST elevations into hard STEMI rules only when corroborated by reciprocal ST depression,
+    // marked ST elevation, or an ischemia/MI classifier signal without dominant NSR or isolated LVH mimic.
+    const steCorroborated =
+      hasReciprocalDep ||
+      hasMarkedSte ||
+      (aiHasIschemiaOrMi && !aiDominantNsr && !aiHasLvh);
+
+    if (steCorroborated) {
+      for (const [ld, val] of candSteEntries) stMap[ld] = val;
+    }
+    for (const ld of candDep) stDep.push(ld);
   }
   if (v2?.t_amp_mv && typeof v2.t_amp_mv === "object" && twi.length === 0) {
     for (const [ld, val] of Object.entries(v2.t_amp_mv)) {
