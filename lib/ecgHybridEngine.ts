@@ -137,7 +137,7 @@ export interface WizardFeatures {
   /** Posterior-injury morphology: tall R or upright T in V1-V2/V1-V3 (mirror of the posterior wall). */
   tall_r_v1_v2?: boolean;
   upright_t_v1_v3?: boolean;
-  ai_predictions?: { label: string; code: string | null; prob: number; uncertainty?: number }[]; lead_reversal_alert?: boolean; lead_reversal_prob?: number;
+  ai_predictions?: { label: string; code: string | null; prob: number; uncertainty?: number; source?: string; v3_uncorroborated?: boolean }[]; lead_reversal_alert?: boolean; lead_reversal_prob?: number;
   measurement_provenance?: Partial<MeasurementProvenanceMap>;
 }
 export const INITIAL_WIZARD_FEATURES: WizardFeatures = {
@@ -1063,6 +1063,12 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
         ? (hasStOrPainSupport ? 0.30 : 0.48)
         : FUSION_CONSTANTS.MIN_AI_PROB;
     if (!pred || typeof pred.prob !== "number" || pred.prob < minAiProb) continue;
+    // If legacy v1 STEMI is NOT corroborated by Code Blue v3 Unified ONNX, AND there is no chest pain
+    // and no measured ST elevation, suppress it from entering the active fusion pool (prevents false
+    // STEMI CRITICAL hijacking non-MI rhythms like Sinus Tachycardia or AV Block).
+    if (isAiMiCode && pred.v3_uncorroborated && !hasStOrPainSupport) {
+      continue;
+    }
     // SHORT_QT from the visual model is fail-closed: at HR > 150 a short QTc is rate-related, and with
     // no known HR the claim cannot be checked at all. Never assert it without a known HR <= 150.
     // Normalised code first: the model may return the class in `label` only, in which case the code below

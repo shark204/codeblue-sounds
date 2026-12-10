@@ -373,8 +373,27 @@ function evaluateCardRule(code: string, c: WizardFeatures): CardRuleResult | nul
       return null;
 
     // 19: LONG_QT + syncope / family SCD / drugs
-    case "LONG_QT":
-      if (hasSyncope(c) || hasDrugsOrFever(c)) {
+    case "LONG_QT": {
+      const qtProv = (c.measurement_provenance as { qt_ms?: { source?: string | null } } | undefined)?.qt_ms?.source ?? null;
+      const isAiEstimatedQt =
+        c.qtc_source === "ai_intervals" ||
+        (c.qtc_source !== "printed_header" &&
+          c.qtc_source !== "manual" &&
+          ["model_fallback", "ai_regressor", "pixel_estimate", "auto_waveform"].includes(String(qtProv ?? "")));
+      if (hasSyncope(c)) {
+        return {
+          urgencyDelta: "up_critical",
+          warningEn: "Syncope with prolonged QT: stop all QT-prolonging medications immediately and replete K+/Mg2+.",
+          warningAr: "إغماء مع تطاول QT: أوقف الأدوية المطوّلة للـ QT فوراً وعوّض البوتاسيوم والمغنيسيوم.",
+        };
+      }
+      if (hasDrugsOrFever(c)) {
+        if (isAiEstimatedQt) {
+          return {
+            warningEn: "QTc was estimated by the AI model — verify QT manually before escalating; review QT-prolonging medications if confirmed.",
+            warningAr: "قيمة QTc مقدّرة من الموديل — تحقّق من QT يدوياً قبل التصعيد وراجع الأدوية المطوّلة للـ QT عند التأكيد.",
+          };
+        }
         return {
           urgencyDelta: "up_critical",
           warningEn: "Stop all QT-prolonging medications immediately; avoid any QT-prolonging agents and replete K+/Mg2+.",
@@ -382,6 +401,7 @@ function evaluateCardRule(code: string, c: WizardFeatures): CardRuleResult | nul
         };
       }
       return null;
+    }
 
     // 21: WELLENS_SYNDROME + chest pain / pain-free window
     case "WELLENS_SYNDROME":

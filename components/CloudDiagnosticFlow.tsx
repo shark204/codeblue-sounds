@@ -753,7 +753,7 @@ export function CloudDiagnosticFlow({
             isLight ? "border-slate-200/80 text-slate-500" : "border-white/10 text-slate-400"
           }`}
         >
-          <span>© 2026 Code Blue Bank · M.SHARKAWY</span>
+          <span data-build-sha={(process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || "local").slice(0, 7)}>© 2026 Code Blue Bank · M.SHARKAWY{process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ? ` · build ${process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA.slice(0, 7)}` : ""}</span>
           <div className="flex flex-wrap items-center gap-3 font-bold">
             <a
               href="/validations"

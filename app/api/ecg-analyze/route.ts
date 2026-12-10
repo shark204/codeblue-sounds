@@ -314,6 +314,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     source?: string;
     signal_only?: boolean;
     requires_confirmation?: boolean;
+    v3_uncorroborated?: boolean;
   };
   const aiList: AiListEntry[] = Array.isArray(modalData.ai_diagnoses)
     ? (modalData.ai_diagnoses as AiListEntry[])
@@ -423,6 +424,59 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
             signal_only: true,
             requires_confirmation: true,
           });
+        }
+      }
+    }
+  }
+
+  // --- V3_UNIFIED_MERGE ---
+  const v3 = modalData.v3_unified && typeof modalData.v3_unified === "object"
+    ? (modalData.v3_unified as {
+        enabled?: boolean;
+        prob_map?: Record<string, number>;
+        fired_classes?: string[];
+        brugada_prob?: number;
+      })
+    : null;
+  if (v3?.enabled) {
+    const v3Fired = new Set(Array.isArray(v3.fired_classes) ? v3.fired_classes : []);
+    const v3Probs = v3.prob_map ?? {};
+    const V3_CLASS_MAP: Record<string, { code: string; label: string }> = {
+      BRUGADA_TYPE_1: { code: "BRUGADA_TYPE_1", label: "Brugada Pattern (Type 1)" },
+      ANTERIOR_SEPTAL_MI: { code: "STEMI", label: "Anterior / Septal MI (STEMI)" },
+      INFERIOR_POSTERIOR_MI: { code: "STEMI", label: "Inferior / Posterior MI (STEMI)" },
+      LATERAL_MI: { code: "STEMI", label: "Lateral MI (STEMI)" },
+      ACUTE_STEMI: { code: "STEMI", label: "Acute STEMI" },
+      HIGH_GRADE_AV_BLOCK: { code: "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", label: "High-Grade / Complete AV Block" },
+      SINUS_TACHYCARDIA: { code: "SINUS_TACHYCARDIA", label: "Sinus Tachycardia" },
+    };
+    for (const cls of v3Fired) {
+      const info = V3_CLASS_MAP[cls];
+      if (!info) continue;
+      const pr = Number((v3Probs[cls] ?? 0).toFixed(4));
+      if (pr <= 0) continue;
+      const existing = aiList.find((d) => String(d.code) === info.code);
+      if (!existing) {
+        aiList.push({
+          label: info.label,
+          code: info.code,
+          prob: pr,
+          source: "v3_unified_onnx",
+        });
+      } else if (pr > existing.prob) {
+        existing.prob = pr;
+        existing.source = "v3_unified_onnx";
+      }
+    }
+    const v3MiKeys = ["ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "ACUTE_STEMI"];
+    const v3HasMi = v3MiKeys.some((k) => v3Fired.has(k) || (v3Probs[k] ?? 0) >= 0.45);
+    if (!v3HasMi) {
+      for (const d of aiList) {
+        if (
+          d.source !== "v3_unified_onnx" &&
+          (d.code === "STEMI" || d.code === "ANTERIOR_SEPTAL_MI" || d.code === "INFERIOR_POSTERIOR_MI" || d.code === "LATERAL_MI")
+        ) {
+          d.v3_uncorroborated = true;
         }
       }
     }
