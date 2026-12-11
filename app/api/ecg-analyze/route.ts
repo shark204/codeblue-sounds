@@ -553,6 +553,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       for (const d of aiList) {
         if (
           d.source !== "v3_unified_onnx" &&
+          d.source !== "v4_stemi_specialist" &&
           (d.code === "STEMI" || d.code === "ANTERIOR_SEPTAL_MI" || d.code === "INFERIOR_POSTERIOR_MI" || d.code === "LATERAL_MI")
         ) {
           d.v3_uncorroborated = true;
@@ -560,6 +561,175 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       }
     }
   }
+
+  // --- V4_SPECIALISTS_MERGE (STEMI/NSTEMI + QT + Rhythm/AV-Block/Conduction) ---
+  type V4StemiPayload = {
+    probs_v4_stemi?: Record<string, number>;
+    fired_v4_stemi?: string[];
+    stemi_corroborated_territories?: string[];
+    st_j60_mm_v4?: Record<string, number>;
+    t_amp_mv_v4?: Record<string, number>;
+  };
+  type V4QtPayload = {
+    qt_ms?: number;
+    qtc_bazett_ms?: number;
+    qtc_fridericia_ms?: number;
+    hr_bpm?: number;
+    qrs_ms?: number;
+    qtc_sigma_ms?: number;
+    qtc_reliable?: boolean;
+    p_long_qt_480?: number;
+    p_long_qt_500?: number;
+    long_qt_480_fired?: boolean;
+    long_qt_500_fired?: boolean;
+  };
+  type V4RhythmPayload = {
+    probs_v4_rhythm?: Record<string, number>;
+    fired_v4_rhythm?: string[];
+  };
+  const v4 = modalData.v4_specialists && typeof modalData.v4_specialists === "object"
+    ? (modalData.v4_specialists as {
+        loaded?: Record<string, boolean>;
+        stemi?: V4StemiPayload | null;
+        qt?: V4QtPayload | null;
+        rhythm?: V4RhythmPayload | null;
+      })
+    : null;
+
+  const upsertV4Ai = (
+    code: string,
+    label: string,
+    prob: number,
+    source: string,
+    opts?: { signal_only?: boolean; requires_confirmation?: boolean }
+  ) => {
+    const existing = aiList.find((d) => String(d.code) === code);
+    if (!existing) {
+      aiList.push({
+        label,
+        code,
+        prob: Number(prob.toFixed(4)),
+        source,
+        ...(opts?.signal_only ? { signal_only: true } : {}),
+        ...(opts?.requires_confirmation ? { requires_confirmation: true } : {}),
+      });
+    } else if (prob > existing.prob || existing.v3_uncorroborated) {
+      existing.prob = Math.max(existing.prob, Number(prob.toFixed(4)));
+      existing.source = source;
+      if (!opts?.signal_only) {
+        delete existing.signal_only;
+        delete existing.v3_uncorroborated;
+      }
+    }
+  };
+
+  let v4HasSt = false;
+  if (v4?.stemi && typeof v4.stemi === "object") {
+    const stProbs = v4.stemi.probs_v4_stemi ?? {};
+    const stFired = new Set(Array.isArray(v4.stemi.fired_v4_stemi) ? v4.stemi.fired_v4_stemi : []);
+    const V4_STEMI_MAP: Record<string, { code: string; label: string; signal_only?: boolean }> = {
+      ACUTE_STEMI_ANTERIOR: { code: "STEMI", label: "Acute Anterior STEMI (v4 Specialist)" },
+      ACUTE_STEMI_INFERIOR: { code: "STEMI", label: "Acute Inferior STEMI (v4 Specialist)" },
+      ACUTE_STEMI_LATERAL: { code: "STEMI", label: "Acute Lateral STEMI (v4 Specialist)" },
+      ACUTE_STEMI_POSTERIOR: { code: "POSTERIOR_STEMI", label: "Acute Posterior STEMI (v4 Specialist)" },
+      NSTEMI_STD_TWI: { code: "NSTEMI_ISCHEMIA", label: "Subendocardial Ischemia / NSTEMI (v4 Specialist)" },
+      OLD_Q_WAVE_MI: { code: "OLD_MI_WIDE", label: "Old Q-Wave Myocardial Infarction (v4 Specialist)", signal_only: true },
+      MIMIC_LVH_STRAIN: { code: "LVH", label: "LVH with Strain Pattern (v4 Specialist)", signal_only: true },
+      MIMIC_LBBB: { code: "LBBB", label: "Left Bundle Branch Block (v4 Specialist)", signal_only: true },
+      MIMIC_RBBB: { code: "RBBB", label: "Right Bundle Branch Block (v4 Specialist)", signal_only: true },
+    };
+    const v4StemiFired =
+      stFired.has("ACUTE_STEMI_ANTERIOR") ||
+      stFired.has("ACUTE_STEMI_INFERIOR") ||
+      stFired.has("ACUTE_STEMI_LATERAL") ||
+      stFired.has("ACUTE_STEMI_POSTERIOR");
+    const v4NstemiFired = stFired.has("NSTEMI_STD_TWI");
+
+    for (const h of stFired) {
+      const info = V4_STEMI_MAP[h];
+      if (!info) continue;
+      const pr = Number((stProbs[h] ?? 0).toFixed(4));
+      if (pr <= 0) continue;
+      upsertV4Ai(info.code, info.label, pr, "v4_stemi_specialist", {
+        signal_only: info.signal_only,
+        requires_confirmation: info.signal_only,
+      });
+    }
+
+    // Populate per-lead ST/T measurements from v4's calibrated st_j60_mm_v4 (0.443mm Tail MAE)
+    // when v4 STEMI or NSTEMI fired and stMap/stDep are still empty.
+    const v4StEntries = v4.stemi.st_j60_mm_v4 && typeof v4.stemi.st_j60_mm_v4 === "object"
+      ? Object.entries(v4.stemi.st_j60_mm_v4).filter(([, val]) => typeof val === "number" && Number.isFinite(val))
+      : [];
+    if (v4StEntries.length > 0 && (v4StemiFired || v4NstemiFired)) {
+      v4HasSt = true;
+      if (v4StemiFired && Object.keys(stMap).length === 0) {
+        for (const [ld, val] of v4StEntries) {
+          const steFloor = (ld === "V2" || ld === "V3") ? 1.5 : 0.9;
+          if (ld !== "aVR" && val >= steFloor) {
+            stMap[ld] = Number(val.toFixed(2));
+            stSigned[ld] = Number(val.toFixed(2));
+          }
+        }
+      }
+      if ((v4StemiFired || v4NstemiFired) && stDep.length === 0) {
+        for (const [ld, val] of v4StEntries) {
+          if (ld !== "aVR" && val <= -0.8) {
+            stDep.push(ld);
+            if (!mergedStDep.includes(ld)) mergedStDep.push(ld);
+          }
+        }
+      }
+    }
+    if (v4.stemi.t_amp_mv_v4 && typeof v4.stemi.t_amp_mv_v4 === "object" && (v4StemiFired || v4NstemiFired) && twi.length === 0) {
+      for (const [ld, val] of Object.entries(v4.stemi.t_amp_mv_v4)) {
+        if (typeof val === "number" && Number.isFinite(val) && ld !== "aVR" && ld !== "V1" && ld !== "III" && val <= -0.15) {
+          twi.push(ld);
+        }
+      }
+    }
+  }
+
+  if (v4?.qt && typeof v4.qt === "object") {
+    const qt4 = v4.qt;
+    if (qt4.qtc_reliable === true) {
+      if (qt4.long_qt_500_fired) {
+        upsertV4Ai("LONG_QT", `Prolonged QTc >= 500 ms (v4 QT Specialist, QTcF ${qt4.qtc_fridericia_ms ?? "?"} ms)`, Math.max(qt4.p_long_qt_500 ?? 0.5, 0.70), "v4_qt_specialist");
+      } else if (qt4.long_qt_480_fired) {
+        upsertV4Ai("LONG_QT", `Prolonged QTc >= 480 ms (v4 QT Specialist, QTcF ${qt4.qtc_fridericia_ms ?? "?"} ms)`, Math.max(qt4.p_long_qt_480 ?? 0.5, 0.65), "v4_qt_specialist");
+      }
+    }
+  }
+
+  if (v4?.rhythm && typeof v4.rhythm === "object") {
+    const rProbs = v4.rhythm.probs_v4_rhythm ?? {};
+    const rFired = new Set(Array.isArray(v4.rhythm.fired_v4_rhythm) ? v4.rhythm.fired_v4_rhythm : []);
+    const V4_RHYTHM_MAP: Record<string, { code: string; label: string }> = {
+      VENTRICULAR_TACHYCARDIA: { code: "VENTRICULAR_TACHYCARDIA", label: "Ventricular Tachycardia (v4 Specialist)" },
+      COMPLETE_HEART_BLOCK: { code: "COMPLETE_HEART_BLOCK", label: "Complete Heart Block (3rd-Degree AV Block, v4 Specialist)" },
+      HIGH_GRADE_OR_MOBITZ_II: { code: "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", label: "High-Grade / Mobitz II AV Block (v4 Specialist)" },
+      MOBITZ_I_AV_BLOCK: { code: "MOBITZ_I_AV_BLOCK", label: "Mobitz Type I (Wenckebach) AV Block (v4 Specialist)" },
+      FIRST_DEGREE_AV_BLOCK: { code: "FIRST_DEGREE_AV_BLOCK", label: "First-Degree AV Block (v4 Specialist)" },
+      SVT_NARROW: { code: "SVT_NARROW", label: "Supraventricular Tachycardia (SVT, v4 Specialist)" },
+      ATRIAL_FIBRILLATION: { code: "ATRIAL_FIBRILLATION", label: "Atrial Fibrillation (v4 Specialist)" },
+      ATRIAL_FLUTTER: { code: "ATRIAL_FLUTTER", label: "Atrial Flutter (v4 Specialist)" },
+      RBBB: { code: "RBBB", label: "Right Bundle Branch Block (v4 Specialist)" },
+      LBBB: { code: "LBBB", label: "Left Bundle Branch Block (v4 Specialist)" },
+      LAFB: { code: "LAFB", label: "Left Anterior Fascicular Block (v4 Specialist)" },
+      WPW_PATTERN: { code: "WPW_PATTERN", label: "WPW Pre-excitation Pattern (v4 Specialist)" },
+      PACEMAKER_RHYTHM: { code: "PACEMAKER_RHYTHM", label: "Pacemaker Rhythm (v4 Specialist)" },
+      EARLY_REPOLARIZATION: { code: "EARLY_REPOLARIZATION", label: "Early Repolarization (v4 Specialist)" },
+      PVC_ECTOPY: { code: "VENTRICULAR_ECTOPY", label: "Premature Ventricular Contractions (PVCs, v4 Specialist)" },
+    };
+    for (const h of rFired) {
+      const info = V4_RHYTHM_MAP[h];
+      if (!info) continue;
+      const pr = Number((rProbs[h] ?? 0).toFixed(4));
+      if (pr <= 0) continue;
+      upsertV4Ai(info.code, info.label, pr, "v4_rhythm_specialist");
+    }
+  }
+
 
   const demo = (modalData.demographics || {}) as { age?: number | null; age_band?: WizardFeatures["age_band"]; sex?: "male" | "female" | "unknown" | null };
   const effAge = cards.age ?? demo.age ?? null;
@@ -575,20 +745,29 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   // are not "known" HRs — Number.isFinite(0) is true, so finiteness alone is not enough.
   const validQtcHr = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 20;
   const hasPrintedQtHr = !isCjkHeader && typeof ocr.qt_ms === "number" && Number.isFinite(ocr.qt_ms) && validQtcHr(ocr.hr_bpm);
-  const hasAiQtHr = typeof aiIv.qt_ms === "number" && Number.isFinite(aiIv.qt_ms) && validQtcHr(aiIv.hr_bpm);
+  const v4Qt = v4?.qt && v4.qt.qtc_reliable === true && typeof v4.qt.qt_ms === "number" && Number.isFinite(v4.qt.qt_ms) && validQtcHr(v4.qt.hr_bpm)
+    ? v4.qt
+    : null;
+  const hasAiQtHr = v4Qt !== null || (typeof aiIv.qt_ms === "number" && Number.isFinite(aiIv.qt_ms) && validQtcHr(aiIv.hr_bpm));
   const qtcSource: "printed_header" | "ai_intervals" | null = hasPrintedQtHr ? "printed_header" : (hasAiQtHr ? "ai_intervals" : null);
   const sameSourceQtHr = qtcSource !== null;
   const hdrHrForCheck = typeof ocr.hr_bpm === "number" && Number.isFinite(ocr.hr_bpm) ? ocr.hr_bpm : null;
-  const qtcHrMs = hasPrintedQtHr ? (ocr.hr_bpm as number) : (hasAiQtHr ? (aiIv.hr_bpm as number) : null);
+  const qtcHrMs = hasPrintedQtHr
+    ? (ocr.hr_bpm as number)
+    : (v4Qt ? (v4Qt.hr_bpm as number) : (hasAiQtHr ? (aiIv.hr_bpm as number) : null));
   const qtcQrsMs = hasPrintedQtHr
     ? (typeof ocr.qrs_ms === "number" && Number.isFinite(ocr.qrs_ms) ? ocr.qrs_ms : pickNum("qrs_ms"))
-    : (hasAiQtHr && typeof aiIv.qrs_ms === "number" && Number.isFinite(aiIv.qrs_ms) ? aiIv.qrs_ms : null);
+    : (v4Qt && typeof v4Qt.qrs_ms === "number" && Number.isFinite(v4Qt.qrs_ms)
+        ? v4Qt.qrs_ms
+        : (hasAiQtHr && typeof aiIv.qrs_ms === "number" && Number.isFinite(aiIv.qrs_ms) ? aiIv.qrs_ms : null));
   const aiHrMismatch = qtcSource === "ai_intervals" && hdrHrForCheck != null && qtcHrMs != null && Math.abs(qtcHrMs - hdrHrForCheck) > 15;
   const aiWideQrsSuppressed = qtcSource === "ai_intervals" && qtcQrsMs != null && qtcQrsMs >= 120;
   const aiSuppressedReason = aiWideQrsSuppressed
     ? `QRS ${Math.round(qtcQrsMs!)} ms >= 120`
     : (aiHrMismatch ? `HR diff ${Math.round(Math.abs(qtcHrMs! - hdrHrForCheck!))} bpm vs header` : null);
-  const safeQtMs = hasPrintedQtHr ? (ocr.qt_ms as number) : (hasAiQtHr ? (aiIv.qt_ms as number) : null);
+  const safeQtMs = hasPrintedQtHr
+    ? (ocr.qt_ms as number)
+    : (v4Qt ? (v4Qt.qt_ms as number) : (hasAiQtHr ? (aiIv.qt_ms as number) : null));
   // Reported alongside the diagnosis instead of the rules-facing map, so the UI can label each value
   // with its real source while the rules keep their own footing.
   const reportProvenance: Partial<MeasurementProvenanceMap> = {
@@ -631,14 +810,14 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     qtc_ai_unreliable: aiHrMismatch || aiWideQrsSuppressed,
     qtc_ai_suppressed_reason: aiSuppressedReason,
     axis_deg: pickNum("axis_deg"),
-    st_measurable: effectiveStMeasurable,
-    ...(hasStModel || (hasWaveform && wfStAllowed)
+    st_measurable: effectiveStMeasurable || v4HasSt,
+    ...(hasStModel || v4HasSt || (hasWaveform && wfStAllowed)
       ? {
           st_elevation_mm: stSigned,
-          st_elevation_leads: stLists.elevationLeads,
+          st_elevation_leads: stLeadLists(stSigned).elevationLeads,
           st_depression_leads: mergedStDep,
           t_wave_inversion_leads: twi,
-          ...(hasStModel ? { st_provenance: "ai_model" as const } : {}),
+          ...(hasStModel || v4HasSt ? { st_provenance: "ai_model" as const } : {}),
         }
       : {}),
     // Waveform-derived measurements, absent when the analyzer could not measure them.
@@ -926,6 +1105,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       // Fired heads, reported as model signals with their probability. Not diagnoses, no urgency, and not
       // part of the findings list.
       v2_fired_signals: v2FiredSignals,
+      v4_specialists: v4,
       header_bridge: {
         marker: "BRIDGE_STALE_BACKEND_HEADER_PARSE",
         active: headerBridgeFilled.length > 0,
@@ -950,9 +1130,9 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
               : null),
         st_depression_leads: mergedStDep,
         t_wave_inversion_leads: twi,
-        source: v2HasSt
-          ? "v2_onnx"
-          : (modalData.st_measurable === true ? "legacy_st_model" : (hasWaveform && wfStAllowed ? "waveform" : null)),
+        source: v4HasSt
+          ? "v4_stemi_specialist"
+          : (v2HasSt ? "v2_onnx" : (modalData.st_measurable === true ? "legacy_st_model" : (hasWaveform && wfStAllowed ? "waveform" : null))),
       },
       printed_interpretation: {
         present: printedRaw.trim().length > 0,

@@ -58,6 +58,7 @@ except Exception:  # older Modal SDK: ship the file with add_local_file instead
 
 
 image = image.add_local_python_source("onnx_v2_engine")
+image = image.add_local_python_source("onnx_v4_specialist_adapter")
 
 @app.function(
     image=image,
@@ -116,6 +117,23 @@ def fastapi_app():
         except Exception as _ve:
             logger.warning(f'V2_ENGINE inference error: {_ve}')
             return {'error': str(_ve)}
+
+    try:
+        from onnx_v4_specialist_adapter import CodeBlueV4SpecialistEngine
+        V4_ENGINE = CodeBlueV4SpecialistEngine("/vol/models_v4", threads=2)
+        logger.info(f"Loaded CodeBlueV4SpecialistEngine from /vol/models_v4 -> {V4_ENGINE.status()}")
+    except Exception as _v4e:
+        logger.warning(f"V4 Specialist ONNX engine unavailable: {_v4e}")
+        V4_ENGINE = None
+
+    def _run_v4_safe(_im):
+        if V4_ENGINE is None or _im is None or not V4_ENGINE.any_loaded():
+            return None
+        try:
+            return V4_ENGINE.predict_all(_im)
+        except Exception as _v4ie:
+            logger.warning(f"V4_ENGINE inference error: {_v4ie}")
+            return {"error": str(_v4ie)}
 
     from fastapi.encoders import ENCODERS_BY_TYPE
     def _enc_np_arr(v):
@@ -3441,6 +3459,7 @@ def fastapi_app():
             "interval_regressor": MODEL_INT is not None,
             "resolution": f"{IMG_H}x{IMG_W}",
             "v2_onnx_ready": V2_ENGINE is not None,
+            "v4_specialists_ready": V4_ENGINE.status() if V4_ENGINE is not None else None,
         }
 
     def analyze_single_lead_deep(img_bgr: np.ndarray, t0: float, ocr_info: Dict[str, Any]) -> Dict[str, Any]:
@@ -4016,12 +4035,14 @@ def fastapi_app():
             return o, lr_p, lr_a, st_mm_map, st_dep_leads, twi_leads, st_conf_map, st_meas, limb_amps, grid_meas, ocr_anchors
 
         _v3_shared = _run_v3_unified(img_bgr)
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        with ThreadPoolExecutor(max_workers=4) as pool:
             fut_aux = pool.submit(_ocr_and_rev)
             fut_v2 = pool.submit(_run_v2_safe, img_bgr, rhythm_mode)
+            fut_v4 = pool.submit(_run_v4_safe, img_bgr)
             mean_p, std_p, gradcam_url, focus_region, _x_clean_shared, gradcam_diag = run_mc_and_gradcam(img_bgr, n_passes=1, precomputed_v3=_v3_shared)
             ocr_info, lead_rev_prob, lead_rev_alert, st_elevation_mm, st_depression_leads, t_wave_inversion_leads, st_lead_confidence, st_measurable, limb_lead_amplitudes, grid_measurements, ocr_lead_anchors = fut_aux.result()
             v2_onnx_result = fut_v2.result()
+            v4_specialists_result = fut_v4.result()
         lead_subset_info = _detect_lead_subset(ocr_info, ocr_lead_anchors)
         _v3_sub_check = _v3_shared
         if isinstance(lead_subset_info, dict) and lead_subset_info.get('mode') == 'full_12_lead' and isinstance(_v3_sub_check, dict):
@@ -4390,6 +4411,7 @@ def fastapi_app():
                 ocr_info.get("ocr_raw_preview", ""),
                 ai_diagnoses,
             ),
+            "v4_specialists": v4_specialists_result if isinstance(v4_specialists_result, dict) else None,
             "waveform": waveform_metrics if waveform_metrics else None,
         }
 

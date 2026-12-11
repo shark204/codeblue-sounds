@@ -28,7 +28,7 @@ RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 
     rapidocr-onnxruntime \
     onnxruntime
 
-COPY modal_app.py onnx_v2_engine.py cloudrun_app.py ./
+COPY modal_app.py onnx_v2_engine.py onnx_v4_specialist_adapter.py cloudrun_app.py ./
 
 EXPOSE 8080
 CMD ["sh", "-c", "uvicorn cloudrun_app:app --host 0.0.0.0 --port ${PORT:-8080} --workers 1"]

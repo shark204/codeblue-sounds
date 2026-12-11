@@ -1,11 +1,15 @@
 """
-Code Blue ECG — v4 ONNX Runtime Specialist Adapter (STEMI/NSTEMI + QT/Long-QT)
+Code Blue ECG — v4 ONNX Runtime Specialist Adapter
+(1) STEMI / NSTEMI / Mimics + Per-Lead ST(J+60) & T-amp Specialist
+(2) QT / QTcF / Uncertainty (sigma) / Long-QT Specialist
+(3) Rhythm / AV-Block / Conduction Specialist (Chapman-Shaoxing-Ningbo 18 heads)
+
 Drop-in module for hf_ecg_space/modal_app.py and Cloud Run serving.
 Gracefully returns None for any v4 model file not yet present in models_dir.
 """
 import json
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import cv2
 import numpy as np
@@ -16,11 +20,12 @@ IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 LEADS_12 = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]
 
 
-def _sigmoid(x: np.ndarray) -> np.ndarray:
-    return 1.0 / (1.0 + np.exp(-np.clip(x, -20.0, 20.0)))
+def _sigmoid(x: float) -> float:
+    z = float(np.clip(float(x), -30.0, 30.0))
+    return float(1.0 / (1.0 + np.exp(-z)))
 
 
-def _ort_session(path: str, threads: int = 4) -> ort.InferenceSession:
+def _ort_session(path: str, threads: int = 2) -> ort.InferenceSession:
     so = ort.SessionOptions()
     so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     so.intra_op_num_threads = threads
@@ -28,7 +33,7 @@ def _ort_session(path: str, threads: int = 4) -> ort.InferenceSession:
 
 
 def _prep_clean_ink(img_bgr: np.ndarray, img_h: int, img_w: int) -> np.ndarray:
-    """Exact serve-parity clean-ink normalizer matching v4 training scripts."""
+    """Exact serve-parity clean-ink normalizer matching all v4 training scripts."""
     rs = cv2.resize(img_bgr, (img_w, img_h), interpolation=cv2.INTER_AREA)
     b, g, r = cv2.split(rs.astype(np.float32))
     pink = np.clip((r - np.minimum(g, b)) - 12.0, 0.0, 255.0)
@@ -45,27 +50,65 @@ def _prep_clean_ink(img_bgr: np.ndarray, img_h: int, img_w: int) -> np.ndarray:
     return x[None, :, :, :]
 
 
+def _st_territory_corroboration(st_map: Dict[str, float]) -> Dict[str, bool]:
+    """Check anatomical contiguous ST elevation/depression from v4's own st_j60_mm head."""
+    def _v(ld: str) -> float:
+        return float(st_map.get(ld, 0.0))
+
+    ant_hits = sum(1 for ld in ("V1", "V2", "V3", "V4") if _v(ld) >= (1.5 if ld in ("V2", "V3") else 1.0))
+    inf_hits = sum(1 for ld in ("II", "III", "aVF") if _v(ld) >= 0.85)
+    inf_recip = sum(1 for ld in ("I", "aVL") if _v(ld) <= -0.5)
+    lat_hits = sum(1 for ld in ("I", "aVL", "V5", "V6") if _v(ld) >= 0.85)
+    post_dep = sum(1 for ld in ("V1", "V2", "V3") if _v(ld) <= -0.8)
+
+    return {
+        "ACUTE_STEMI_ANTERIOR": ant_hits >= 2,
+        "ACUTE_STEMI_INFERIOR": (inf_hits >= 2) or (inf_hits >= 1 and max(_v("II"), _v("III"), _v("aVF")) >= 1.2 and inf_recip >= 1),
+        "ACUTE_STEMI_LATERAL": lat_hits >= 2,
+        "ACUTE_STEMI_POSTERIOR": post_dep >= 2,
+    }
+
+
 class CodeBlueV4SpecialistEngine:
-    def __init__(self, models_dir: str = "/vol/models_v4", threads: int = 4):
+    def __init__(self, models_dir: str = "/vol/models_v4", threads: int = 2):
         self.models_dir = models_dir
         self.st_sess: Optional[ort.InferenceSession] = None
         self.st_meta: Optional[Dict[str, Any]] = None
         self.qt_sess: Optional[ort.InferenceSession] = None
         self.qt_meta: Optional[Dict[str, Any]] = None
+        self.rhy_sess: Optional[ort.InferenceSession] = None
+        self.rhy_meta: Optional[Dict[str, Any]] = None
 
         st_onnx = os.path.join(models_dir, "codeblue_v4_stemi_nstemi_fp32.onnx")
         st_rep = os.path.join(models_dir, "v4_stemi_nstemi_report.json")
         if os.path.exists(st_onnx) and os.path.exists(st_rep):
             self.st_sess = _ort_session(st_onnx, threads)
-            with open(st_rep) as f:
+            with open(st_rep, "r", encoding="utf-8") as f:
                 self.st_meta = json.load(f)
 
         qt_onnx = os.path.join(models_dir, "codeblue_v4_qt_specialist_fp32.onnx")
         qt_rep = os.path.join(models_dir, "v4_qt_specialist_report.json")
         if os.path.exists(qt_onnx) and os.path.exists(qt_rep):
             self.qt_sess = _ort_session(qt_onnx, threads)
-            with open(qt_rep) as f:
+            with open(qt_rep, "r", encoding="utf-8") as f:
                 self.qt_meta = json.load(f)
+
+        rhy_onnx = os.path.join(models_dir, "codeblue_v4_rhythm_conduction_fp32.onnx")
+        rhy_rep = os.path.join(models_dir, "v4_rhythm_conduction_report.json")
+        if os.path.exists(rhy_onnx) and os.path.exists(rhy_rep):
+            self.rhy_sess = _ort_session(rhy_onnx, threads)
+            with open(rhy_rep, "r", encoding="utf-8") as f:
+                self.rhy_meta = json.load(f)
+
+    def status(self) -> Dict[str, bool]:
+        return {
+            "stemi_nstemi": self.st_sess is not None,
+            "qt_specialist": self.qt_sess is not None,
+            "rhythm_conduction": self.rhy_sess is not None,
+        }
+
+    def any_loaded(self) -> bool:
+        return any(self.status().values())
 
     def predict_stemi_nstemi(self, img_bgr: np.ndarray) -> Optional[Dict[str, Any]]:
         if self.st_sess is None or self.st_meta is None:
@@ -78,19 +121,59 @@ class CodeBlueV4SpecialistEngine:
         thrs = self.st_meta.get("thresholds", {})
 
         probs: Dict[str, float] = {}
-        fired = []
         for i, h in enumerate(heads):
             z = float(pa.get(h, 1.0)) * float(lg[0][i]) + float(pb.get(h, 0.0))
-            p = float(_sigmoid(np.array(z)))
-            probs[h] = round(p, 4)
-            if p >= float(thrs.get(h, 0.5)):
-                fired.append(h)
+            probs[h] = round(_sigmoid(z), 4)
+
+        st_j60_map = {ld: round(float(st_mm[0][i]), 3) for i, ld in enumerate(LEADS_12)}
+        t_amp_map = {ld: round(float(t_mv[0][i]), 3) for i, ld in enumerate(LEADS_12)}
+        corrob = _st_territory_corroboration(st_j60_map)
+
+        p_nsr = probs.get("PURE_NSR", 0.0)
+        p_lbbb = probs.get("MIMIC_LBBB", 0.0)
+        p_lvh = probs.get("MIMIC_LVH_STRAIN", 0.0)
+        strong_mimic = (p_lbbb >= 0.65) or (p_lvh >= 0.70)
+
+        fired: List[str] = []
+        corroborated_territories: List[str] = []
+        stemi_heads = {
+            "ACUTE_STEMI_ANTERIOR",
+            "ACUTE_STEMI_INFERIOR",
+            "ACUTE_STEMI_LATERAL",
+            "ACUTE_STEMI_POSTERIOR",
+        }
+
+        for h in heads:
+            p = probs[h]
+            thr = float(thrs.get(h, 0.5))
+            if h in stemi_heads:
+                has_st_support = corrob.get(h, False)
+                if has_st_support:
+                    corroborated_territories.append(h)
+                if p_nsr >= 0.70 and not (p >= 0.60 and has_st_support):
+                    continue
+                if strong_mimic and not (p >= 0.55 and has_st_support):
+                    continue
+                if h == "ACUTE_STEMI_INFERIOR":
+                    # Fold-10 AUC is 0.9790 but small Fold-9 N compressed Platt intercept (-2.80);
+                    # rescue with contiguous inferior ST elevation corroboration when NSR is low.
+                    if p >= thr or (p >= 0.06 and has_st_support and p_nsr < 0.40):
+                        fired.append(h)
+                else:
+                    # Tighten combined 4-territory STEMI FPR below 1.0% by requiring either
+                    # higher standalone probability (>=0.35) or ST-head anatomical corroboration.
+                    if (p >= max(thr, 0.35) and p_nsr < 0.55) or (p >= thr and has_st_support and p_nsr < 0.55):
+                        fired.append(h)
+            else:
+                if p >= thr:
+                    fired.append(h)
 
         return {
             "probs_v4_stemi": probs,
             "fired_v4_stemi": fired,
-            "st_j60_mm_v4": {ld: round(float(st_mm[0][i]), 3) for i, ld in enumerate(LEADS_12)},
-            "t_amp_mv_v4": {ld: round(float(t_mv[0][i]), 3) for i, ld in enumerate(LEADS_12)},
+            "stemi_corroborated_territories": corroborated_territories,
+            "st_j60_mm_v4": st_j60_map,
+            "t_amp_mv_v4": t_amp_map,
         }
 
     def predict_qt(self, img_bgr: np.ndarray) -> Optional[Dict[str, Any]]:
@@ -101,25 +184,70 @@ class CodeBlueV4SpecialistEngine:
         mean = np.array(self.qt_meta["reg_mean"], dtype=np.float32)
         std = np.array(self.qt_meta["reg_std"], dtype=np.float32)
         reg = reg_norm[0] * std + mean
-        sigma_qtcf = float(np.sqrt(np.exp(float(logvar[0][0]))) * std[2])
+        sigma_qtcf = float(np.sqrt(np.exp(float(np.clip(logvar[0][0], -10.0, 6.0)))) * std[2])
 
         platt = self.qt_meta.get("platt", {})
         thrs = self.qt_meta.get("thresholds", {})
-        p480 = float(_sigmoid(np.array(platt["LQT_480"]["a"] * cls_lg[0][0] + platt["LQT_480"]["b"])))
-        p500 = float(_sigmoid(np.array(platt["LQT_500"]["a"] * cls_lg[0][1] + platt["LQT_500"]["b"])))
+        p480 = _sigmoid(float(platt["LQT_480"]["a"]) * float(cls_lg[0][0]) + float(platt["LQT_480"]["b"]))
+        p500 = _sigmoid(float(platt["LQT_500"]["a"]) * float(cls_lg[0][1]) + float(platt["LQT_500"]["b"]))
         max_sigma = float(self.qt_meta.get("max_reliable_sigma_ms", 22.0))
         qtc_reliable = bool(sigma_qtcf <= max_sigma)
+        qtcf_ms = float(reg[2])
+
+        # Self-consistency between 7.67ms-MAE QTcF regression and Platt-calibrated LQT heads
+        lqt480_fired = bool(qtc_reliable and p480 >= float(thrs.get("LQT_480", 0.20)) and qtcf_ms >= 460.0)
+        lqt500_fired = bool(qtc_reliable and p500 >= float(thrs.get("LQT_500", 0.20)) and qtcf_ms >= 485.0)
 
         return {
             "qt_ms": round(float(reg[0]), 1),
             "qtc_bazett_ms": round(float(reg[1]), 1),
-            "qtc_fridericia_ms": round(float(reg[2]), 1),
+            "qtc_fridericia_ms": round(qtcf_ms, 1),
             "hr_bpm": round(float(reg[3]), 1),
             "qrs_ms": round(float(reg[4]), 1),
             "qtc_sigma_ms": round(sigma_qtcf, 1),
             "qtc_reliable": qtc_reliable,
             "p_long_qt_480": round(p480, 4),
             "p_long_qt_500": round(p500, 4),
-            "long_qt_480_fired": bool(qtc_reliable and p480 >= float(thrs.get("LQT_480", 0.70))),
-            "long_qt_500_fired": bool(qtc_reliable and p500 >= float(thrs.get("LQT_500", 0.75))),
+            "long_qt_480_fired": lqt480_fired,
+            "long_qt_500_fired": lqt500_fired,
+        }
+
+    def predict_rhythm_conduction(self, img_bgr: np.ndarray) -> Optional[Dict[str, Any]]:
+        if self.rhy_sess is None or self.rhy_meta is None:
+            return None
+        x = _prep_clean_ink(img_bgr, int(self.rhy_meta["img_h"]), int(self.rhy_meta["img_w"]))
+        (lg,) = self.rhy_sess.run(None, {"image": x})
+        heads = self.rhy_meta["heads"]
+        pa = self.rhy_meta.get("platt_a", {})
+        pb = self.rhy_meta.get("platt_b", {})
+        thrs = self.rhy_meta.get("thresholds", {})
+
+        probs: Dict[str, float] = {}
+        fired: List[str] = []
+        for i, h in enumerate(heads):
+            z = float(pa.get(h, 1.0)) * float(lg[0][i]) + float(pb.get(h, 0.0))
+            p = _sigmoid(z)
+            probs[h] = round(p, 4)
+            if p >= float(thrs.get(h, 0.5)):
+                fired.append(h)
+
+        # Suppress critical VT/CHB if PURE_NSR is overwhelmingly dominant
+        if probs.get("PURE_NSR", 0.0) >= 0.80:
+            fired = [
+                h for h in fired
+                if h not in ("VENTRICULAR_TACHYCARDIA", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_OR_MOBITZ_II")
+                or probs.get(h, 0.0) >= 0.70
+            ]
+
+        return {
+            "probs_v4_rhythm": probs,
+            "fired_v4_rhythm": fired,
+        }
+
+    def predict_all(self, img_bgr: np.ndarray) -> Dict[str, Any]:
+        return {
+            "loaded": self.status(),
+            "stemi": self.predict_stemi_nstemi(img_bgr),
+            "qt": self.predict_qt(img_bgr),
+            "rhythm": self.predict_rhythm_conduction(img_bgr),
         }
