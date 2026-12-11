@@ -177,6 +177,7 @@ export function EcgDiagnosticStudio() {
   const [showResults, setShowResults] = useState<boolean>(false);
   const [awaitingImage, setAwaitingImage] = useState(false);
   const [smartConfirmOpen, setSmartConfirmOpen] = useState<boolean>(false);
+  const userEditingInputsRef = useRef<boolean>(false);
   const cardsSectionRef = useRef<HTMLDivElement | null>(null);
   const [cardsInView, setCardsInView] = useState(false);
   useEffect(() => {
@@ -523,7 +524,7 @@ export function EcgDiagnosticStudio() {
     }
     if (rejected.length > 0) setPasteHint(unsupportedUploadMessage(rejected.map((f) => f.name).join(", "), isAr));
     // FIX B + FIX 4: Reset prior case state and stamp monotonic request ID so the last upload always wins
-    const batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; const keepPre = images.length === 0 ? featuresRef.current : null; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(keepPre ? { age: keepPre.age, age_band: keepPre.age_band, sex: keepPre.sex, bp_status: keepPre.bp_status, glucose_status: keepPre.glucose_status, spo2_status: keepPre.spo2_status, temp_status: keepPre.temp_status, symptom_onset: keepPre.symptom_onset, chest_pain_or_shock: keepPre.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: keepPre.pleuritic_or_dehydration_or_bleed, palpitations: keepPre.palpitations, pulse_absent: keepPre.pulse_absent, pain_free_window: keepPre.pain_free_window, hemodynamic_unstable: keepPre.hemodynamic_unstable, dka_ckd_or_high_k: keepPre.dka_ckd_or_high_k, fever_or_cocaine_or_sodium_blocker: keepPre.fever_or_cocaine_or_sodium_blocker, has_pacemaker: keepPre.has_pacemaker, tremor_or_nebulizer_or_loose_lead: keepPre.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: keepPre.syncope_or_family_scd, post_emotional_stress: keepPre.post_emotional_stress, is_competitive_athlete: keepPre.is_competitive_athlete, asymptomatic_nocturnal: keepPre.asymptomatic_nocturnal } : {}), ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setImageQualityNote(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false); setSmartConfirmOpen(false); if (!keepPre) setSymptomChoice(null); setStep(1); setImages([]);
+    const batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; const keepPre = images.length === 0 ? featuresRef.current : null; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(keepPre ? { age: keepPre.age, age_band: keepPre.age_band, sex: keepPre.sex, bp_status: keepPre.bp_status, glucose_status: keepPre.glucose_status, spo2_status: keepPre.spo2_status, temp_status: keepPre.temp_status, symptom_onset: keepPre.symptom_onset, chest_pain_or_shock: keepPre.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: keepPre.pleuritic_or_dehydration_or_bleed, palpitations: keepPre.palpitations, pulse_absent: keepPre.pulse_absent, pain_free_window: keepPre.pain_free_window, hemodynamic_unstable: keepPre.hemodynamic_unstable, dka_ckd_or_high_k: keepPre.dka_ckd_or_high_k, fever_or_cocaine_or_sodium_blocker: keepPre.fever_or_cocaine_or_sodium_blocker, has_pacemaker: keepPre.has_pacemaker, tremor_or_nebulizer_or_loose_lead: keepPre.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: keepPre.syncope_or_family_scd, post_emotional_stress: keepPre.post_emotional_stress, is_competitive_athlete: keepPre.is_competitive_athlete, asymptomatic_nocturnal: keepPre.asymptomatic_nocturnal } : {}), ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setImageQualityNote(null); setGradcamUrl(null); setGradcamFocusRegion(null); userEditingInputsRef.current = false; setShowResults(false); setSmartConfirmOpen(false); if (!keepPre) setSymptomChoice(null); setStep(1); setImages([]);
     valid.slice(0, selectedLayout === "single_lead" ? 1 : 10).forEach((file) => {
       const reader = new FileReader();
       reader.onload = () => { if (batchSeq !== uploadSeqRef.current) return;
@@ -570,11 +571,27 @@ export function EcgDiagnosticStudio() {
     .map(([k]) => k);
   const visibleSteps = useMemo(() => (hasAnalyzedImage ? getRelevantWizardSteps(features.ai_predictions, features.hr_bpm) : [1, 2]), [hasAnalyzedImage, features.ai_predictions, features.hr_bpm]);
   const stepIdx = Math.max(0, visibleSteps.indexOf(step));
+  const hasAnyClinicalCardInput =
+    symptomChoice !== null ||
+    features.bp_status !== "normal" ||
+    features.glucose_status !== "normal" ||
+    features.spo2_status !== "normal" ||
+    features.temp_status !== "normal" ||
+    Boolean(features.hemodynamic_unstable) ||
+    Boolean(features.chest_pain_or_shock) ||
+    Boolean(features.syncope_or_family_scd) ||
+    Boolean(features.palpitations) ||
+    Boolean(features.asymptomatic_nocturnal) ||
+    Boolean(features.pleuritic_or_dehydration_or_bleed) ||
+    Boolean(features.dka_ckd_or_high_k) ||
+    Boolean(features.fever_or_cocaine_or_sodium_blocker) ||
+    Boolean(features.is_competitive_athlete);
   const requestShowResults = () => {
     if (!hasAnalyzedImage) {
       setAwaitingImage(true);
       return;
     }
+    userEditingInputsRef.current = false;
     // Never trap the user in a redundant SmartConfirm screen once ECG analysis is ready
     setSmartConfirmOpen(false);
     setShowResults(true);
@@ -582,6 +599,7 @@ export function EcgDiagnosticStudio() {
   const advanceFrom = (cur: number) => {
     if (cur === 2) {
       if (!hasAnalyzedImage) { setAwaitingImage(true); return; }
+      userEditingInputsRef.current = false;
       // Step 2 (Symptoms) completes the core clinical flow: open results immediately without trapping on optional Steps 3/4
       setSmartConfirmOpen(false);
       setShowResults(true);
@@ -592,16 +610,19 @@ export function EcgDiagnosticStudio() {
   };
   useEffect(() => { if (!visibleSteps.includes(step)) setStep(visibleSteps[0] ?? 1); }, [visibleSteps, step]);
   useEffect(() => {
-    if (!awaitingImage || !hasAnalyzedImage) return;
-    setAwaitingImage(false);
-    setSmartConfirmOpen(false);
-    setShowResults(true);
-  }, [awaitingImage, hasAnalyzedImage]);
+    if (!hasAnalyzedImage || showResults || userEditingInputsRef.current) return;
+    if (awaitingImage || hasAnyClinicalCardInput) {
+      setAwaitingImage(false);
+      setSmartConfirmOpen(false);
+      setShowResults(true);
+    }
+  }, [awaitingImage, hasAnalyzedImage, hasAnyClinicalCardInput, showResults]);
   const resetAll = () => { uploadSeqRef.current += 1; manualIvRef.current = {};
     perImgRef.current = {};
     setFeatures(INITIAL_WIZARD_FEATURES);
     setSymptomChoice(null);
     setStep(1);
+    userEditingInputsRef.current = false;
     setShowResults(false);
     setSmartConfirmOpen(false); setAwaitingImage(false);
     setImages([]);
@@ -1331,7 +1352,7 @@ export function EcgDiagnosticStudio() {
                       {hasAnalyzedImage && step !== 4 && (
                         <button
                           type="button"
-                          onClick={() => { setSmartConfirmOpen(false); setShowResults(true); }}
+                          onClick={() => { userEditingInputsRef.current = false; setSmartConfirmOpen(false); setShowResults(true); }}
                           className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl text-xs font-black border border-teal-400/50 bg-teal-500/20 hover:bg-teal-500/30 text-teal-100 cursor-pointer"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
@@ -1365,7 +1386,7 @@ export function EcgDiagnosticStudio() {
             ) : layoutMode === "single_lead" ? (
               <EcgSingleLeadCard predictions={remoteAnalysis?.ai_diagnoses ?? features.ai_predictions ?? []} measurements={{ hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }} focusRegion={gradcamFocusRegion} isAr={isAr} isLight={isLight} cardCls={cardCls} onNewCase={resetAll} />
             ) : (
-              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => setShowResults(false)} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} v2FiredSignals={remoteAnalysis?.v2_fired_signals ?? null} />
+              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => { userEditingInputsRef.current = true; setShowResults(false); }} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} v2FiredSignals={remoteAnalysis?.v2_fired_signals ?? null} />
             )}
           </div>
         </div>

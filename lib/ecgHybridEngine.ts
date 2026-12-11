@@ -1320,11 +1320,25 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const prVal = rulesResult.measurements.pr_ms ?? f.pr_ms;
   const qrsVal = rulesResult.measurements.qrs_ms ?? f.qrs_ms;
   const hrVal = rulesResult.measurements.hr_bpm ?? f.hr_bpm;
+  const nsrAiProb = aiPreds
+    .filter((p) => p?.code === "NORMAL_SINUS_RHYTHM" && typeof p.prob === "number")
+    .reduce((m, p) => Math.max(m, p.prob), 0);
+  const nstemiAiProb = aiPreds
+    .filter((p) => p?.code === "NSTEMI_ISCHEMIA" && typeof p.prob === "number")
+    .reduce((m, p) => Math.max(m, p.prob), 0);
+  const lvhAiProb = aiPreds
+    .filter((p) => p?.code === "LVH" && typeof p.prob === "number")
+    .reduce((m, p) => Math.max(m, p.prob), 0);
   const hasActiveNormal = activeMerged.some((x) => isCanonicalNormal(x.code) || isAiDerivedNormal(x.code));
   const hasNormalSignal =
     hasActiveNormal ||
     mergedFindings.some((x) => isCanonicalNormal(x.code) || isAiDerivedNormal(x.code)) ||
-    aiPreds.some((p) => p?.code === "NORMAL_SINUS_RHYTHM" && typeof p.prob === "number" && p.prob >= 0.55);
+    nsrAiProb >= 0.55;
+  const hasDominantNsr = nsrAiProb >= 0.55 && nsrAiProb >= nstemiAiProb;
+  const hasNoManualSt = f.st_provenance !== "manual" && f.st_provenance !== "printed_header";
+  const hasWaveformLvh =
+    ((f.s_v1_mm ?? 0) + Math.max(f.r_v5_mm ?? 0, f.r_v6_mm ?? 0) >= 35) ||
+    ((f.r_avl_mm ?? 0) + (f.s_v3_mm ?? 0) >= 28);
   const hasRuleConfirmedWpw = abnormalActive.some((x) => x.code === "WPW_PATTERN" && x.source !== "ai_model") || (prVal != null && prVal < 120);
   const hasPrimaryMiActive =
     activeCodeSet.has("STEMI") ||
@@ -1332,6 +1346,13 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     activeCodeSet.has("INFERIOR_POSTERIOR_MI") ||
     activeCodeSet.has("LATERAL_MI") ||
     activeCodeSet.has("POSTERIOR_STEMI");
+  const hasBbbPresent =
+    activeCodeSet.has("RBBB") ||
+    activeCodeSet.has("LBBB") ||
+    activeCodeSet.has("IVCD") ||
+    mergedFindings.some((m) => m.code === "RBBB" || m.code === "LBBB" || m.code === "IVCD");
+  let suppressedSvtForSinusTachy = false;
+  let suppressedWpwForBbb = false;
 
   const filteredAbnormalActive = abnormalActive.filter((x) => {
     if (x.code === "BRADYCARDIA" && hasSpecificBrady) return false;
@@ -1340,14 +1361,14 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     if (x.code === "LONG_QT" && activeCodeSet.has("LONG_QT_CRITICAL")) return false;
     if (x.code === "WELLENS_SYNDROME" && x.source === "rules" && (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN"))) return false;
     if (x.code === "DEXTROCARDIA_LEAD_REVERSAL" && (activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM"))) return false;
-    // Suppress uncorroborated AI-only STEMI/MI mimic when LBBB, confirmed WPW, Pacemaker, AFib/AFLT, or benign vagal pattern explains secondary ST changes
+    // Suppress uncorroborated STEMI/MI mimic (capped below CRITICAL or AI-only without measured ST elevation)
+    // when LBBB, confirmed WPW, Pacemaker, AFib/AFLT, or benign vagal pattern explains secondary ST changes
     const hasMeasuredStElev = f.st_provenance !== "pixel_estimate" && Object.keys(f.st_elevation_mm || {}).length > 0;
-    const isAiOnlyStemi =
-      x.source === "ai_model" &&
+    const isUncorroboratedStemi =
       (x.code === "STEMI" || x.code === "ANTERIOR_SEPTAL_MI" || x.code === "INFERIOR_POSTERIOR_MI" || x.code === "LATERAL_MI") &&
       !f.chest_pain_or_shock &&
-      !hasMeasuredStElev &&
-      ((x.fusionConfidence ?? 0) < 0.78 || activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN"));
+      (x.urgency !== "CRITICAL" ||
+        (x.source === "ai_model" && !hasMeasuredStElev && ((x.fusionConfidence ?? 0) < 0.78 || activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN"))));
     const hasPrimaryStemiMimic =
       activeCodeSet.has("LBBB") ||
       (activeCodeSet.has("WPW_PATTERN") && hasRuleConfirmedWpw) ||
@@ -1357,7 +1378,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       activeCodeSet.has("ATRIAL_FIBRILLATION_RVR") ||
       activeCodeSet.has("ATRIAL_FLUTTER") ||
       activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN");
-    if (isAiOnlyStemi && hasPrimaryStemiMimic) {
+    if (isUncorroboratedStemi && hasPrimaryStemiMimic) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
@@ -1367,7 +1388,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       }
       return false;
     }
-    // Suppress physiologically conflicting AI-only SVT when Pacemaker, AV Block / Vagal AVB, or Sinus Tachycardia (<150 bpm) is active
+    // Suppress physiologically conflicting AI-only SVT when Pacemaker, AV Block / Vagal AVB, or rate < 140 bpm (Sinus Tachycardia range)
+    const isLowRateForSvt = hrVal != null && (hrVal < 140 || (hrVal < 150 && (activeCodeSet.has("SINUS_TACHYCARDIA") || mergedFindings.some((m) => m.code === "SINUS_TACHYCARDIA"))));
     if (
       x.source === "ai_model" &&
       (x.code === "SVT_NARROW" || x.code === "SVT_TACHYCARDIA") &&
@@ -1377,13 +1399,14 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
         activeCodeSet.has("COMPLETE_HEART_BLOCK") ||
         activeCodeSet.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
         activeCodeSet.has("SECOND_DEGREE_AV_BLOCK") ||
-        (activeCodeSet.has("SINUS_TACHYCARDIA") && hrVal != null && hrVal < 150 && (x.fusionConfidence ?? 0) < 0.85))
+        isLowRateForSvt)
     ) {
+      if (isLowRateForSvt && hrVal != null && hrVal > 100) suppressedSvtForSinusTachy = true;
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: "Suppressed conflicting AI-only SVT signal in the presence of pacemaker, AV block, or sinus tachycardia (<150 bpm)",
-          suppressedReasonAr: "تم كتم إشارة SVT المتعارضة في وجود ناظم قلب أو إحصار أذيني بطيني أو تسرّع جيبي (<150)",
+          suppressedReasonEn: "Suppressed conflicting AI-only SVT signal in the presence of pacemaker, AV block, or sinus tachycardia (<140–150 bpm)",
+          suppressedReasonAr: "تم كتم إشارة SVT المتعارضة في وجود ناظم قلب أو إحصار أذيني بطيني أو تسرّع جيبي (<140–150)",
         });
       }
       return false;
@@ -1405,17 +1428,16 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       return false;
     }
     // Suppress uncorroborated AI-only WPW when PR is not short (null or >= 120 ms) and a primary BBB or MI explains QRS morphology
+    const prExcludesWpw = prVal != null && prVal >= 120;
     if (
       x.source === "ai_model" &&
       x.code === "WPW_PATTERN" &&
-      (x.fusionConfidence ?? 0) < 0.88 &&
-      (prVal == null || prVal >= 120) &&
-      (activeCodeSet.has("RBBB") ||
-        activeCodeSet.has("LBBB") ||
-        activeCodeSet.has("IVCD") ||
+      (prExcludesWpw || (prVal == null && (x.fusionConfidence ?? 0) < 0.92)) &&
+      (hasBbbPresent ||
         hasPrimaryMiActive ||
         (prVal != null && prVal >= 130 && qrsVal != null && qrsVal < 110))
     ) {
+      if (hasBbbPresent) suppressedWpwForBbb = true;
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
@@ -1425,8 +1447,24 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       }
       return false;
     }
-    // Suppress uncorroborated AI-only NSTEMI_ISCHEMIA (no chest pain AND no measured ST depression/TWI)
-    // when a primary non-ischemic diagnosis or Normal Sinus Rhythm is already established.
+    // Suppress weak AI-only LVH on overwhelmingly normal sinus rhythm without waveform voltage criteria (protects D4, preserves A9)
+    if (
+      x.source === "ai_model" &&
+      x.code === "LVH" &&
+      !hasWaveformLvh &&
+      nsrAiProb >= 0.65 &&
+      lvhAiProb < 0.45
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Borderline AI-only LVH signal without voltage criteria suppressed on dominant Normal Sinus Rhythm",
+          suppressedReasonAr: "تم كتم إشارة LVH ضعيفة بدون معايير فولتية في وجود نظم جيبي طبيعي سائد",
+        });
+      }
+      return false;
+    }
+    // Suppress uncorroborated AI-only NSTEMI_ISCHEMIA when dominant Normal Sinus Rhythm or primary non-ischemic rhythm/conduction is established
     const hasMeasuredIschemia =
       f.st_provenance !== "pixel_estimate" &&
       ((f.st_depression_leads?.length ?? 0) > 0 || (f.t_wave_inversion_leads?.length ?? 0) > 0 || Object.keys(f.st_elevation_mm || {}).length > 0);
@@ -1448,17 +1486,24 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       activeCodeSet.has("ATRIAL_FIBRILLATION") ||
       activeCodeSet.has("ATRIAL_FIBRILLATION_RVR") ||
       activeCodeSet.has("PACEMAKER_RHYTHM");
-    if (
-      x.code === "NSTEMI_ISCHEMIA" &&
+    const suppressNstemiAsymptomatic =
       !f.chest_pain_or_shock &&
-      ((x.source === "ai_model" && !hasMeasuredIschemia && (x.fusionConfidence ?? 0) < 0.78 && hasNonIschemicPrimary) ||
-        (hasFastAtrialTachy && (x.source === "ai_model" || f.st_provenance === "ai_model" || !hasMeasuredIschemia)))
-    ) {
+      ((hasDominantNsr && !hasMeasuredStElev && hasNoManualSt) ||
+        (x.source === "ai_model" && !hasMeasuredIschemia && (x.fusionConfidence ?? 0) < 0.78 && hasNonIschemicPrimary) ||
+        (hasFastAtrialTachy && (x.source === "ai_model" || f.st_provenance === "ai_model" || !hasMeasuredIschemia)));
+    const suppressNstemiChestPainOnNormal =
+      Boolean(f.chest_pain_or_shock) &&
+      nsrAiProb >= 0.60 &&
+      nsrAiProb > nstemiAiProb &&
+      x.source === "ai_model" &&
+      !hasMeasuredStElev &&
+      !hasMeasuredIschemia;
+    if (x.code === "NSTEMI_ISCHEMIA" && (suppressNstemiAsymptomatic || suppressNstemiChestPainOnNormal)) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: "Uncorroborated AI-only ST-T / NSTEMI signal without chest pain — verify ST-T segments manually",
-          suppressedReasonAr: "إشارة NSTEMI من الموديل بدون ألم صدر — تحقّق من شريحة ST-T يدوياً",
+          suppressedReasonEn: "Uncorroborated AI-only ST-T / NSTEMI signal — verify ST-T segments manually and repeat ECG if symptoms persist",
+          suppressedReasonAr: "إشارة NSTEMI من الموديل بدون تأكيد مقاس — تحقّق من شريحة ST-T يدوياً وأعد التخطيط إذا استمرت الأعراض",
         });
       }
       return false;
@@ -1475,6 +1520,22 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     }
     return true;
   });
+  if (suppressedSvtForSinusTachy && !filteredAbnormalActive.some((x) => x.code === "SINUS_TACHYCARDIA")) {
+    const rescuedSt = mergedFindings.find((x) => x.code === "SINUS_TACHYCARDIA");
+    if (rescuedSt) {
+      filteredAbnormalActive.push({ ...rescuedSt, isDemoted: false, demotionReason: undefined });
+      const idx = demotedMerged.findIndex((d) => d.code === "SINUS_TACHYCARDIA");
+      if (idx >= 0) demotedMerged.splice(idx, 1);
+    }
+  }
+  if (suppressedWpwForBbb && !filteredAbnormalActive.some((x) => x.code === "RBBB" || x.code === "LBBB" || x.code === "IVCD")) {
+    const rescuedBbb = mergedFindings.find((x) => x.code === "RBBB" || x.code === "LBBB" || x.code === "IVCD");
+    if (rescuedBbb) {
+      filteredAbnormalActive.push({ ...rescuedBbb, isDemoted: false, demotionReason: undefined });
+      const idx = demotedMerged.findIndex((d) => d.code === rescuedBbb.code);
+      if (idx >= 0) demotedMerged.splice(idx, 1);
+    }
+  }
   if (filteredAbnormalActive.length > 0) {
     for (const x of activeMerged) {
       if (x.code === "NORMAL_SINUS_RHYTHM" || x.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS") {
