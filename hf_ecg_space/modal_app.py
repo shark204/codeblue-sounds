@@ -642,7 +642,7 @@ def fastapi_app():
                     _work = img_bgr[_y0:_y1, _x0:_x1]
                     _ox, _oy = _x0, _y0
             H, W = _work.shape[:2]
-            scale = min(1.0, 1200.0 / float(max(1, W)))
+            scale = min(1.0, 1100.0 / float(max(1, W, H)))
             rs = (
                 cv2.resize(_work, (int(round(W * scale)), int(round(H * scale))), interpolation=cv2.INTER_AREA)
                 if scale < 1.0
@@ -3067,7 +3067,7 @@ def fastapi_app():
                     if sorted_all:
                         lines.append(" ".join(str(it[1]) for it in sorted_all if len(it) >= 2 and it[1]))
                     # Only run 1 targeted top-header crop if image is high-res (>1500px) and unified pass found no header keywords
-                    if w > 1500 and not re.search(r"(?:[QO]RS|P-?R|QTC|BPM|mm\s*/\s*s|VENT)", " ".join(lines), re.I):
+                    if w > 1500 and w >= h and not re.search(r"(?:[QO]RS|P-?R|QTC|BPM|mm\s*/\s*s|VENT)", " ".join(lines), re.I):
                         _scan_crop(0, 0, w, max(80, int(h * 0.28)))
                 else:
                     for spec in primary_crops:
