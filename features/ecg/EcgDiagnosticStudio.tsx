@@ -700,8 +700,12 @@ export function EcgDiagnosticStudio() {
           };
       }
     };
+    const hasOtherActiveNonNsr = base.primaryFindings.some(
+      (f) => !NSR_CODES.has(String(f.code)) && !("isDemoted" in f && f.isDemoted)
+    );
+    const shouldWithholdNsr = serverNsrBlocked && (printed.length > 0 || hasOtherActiveNonNsr);
     const syncedBaseFindings = base.primaryFindings.map((f) => {
-      if (!serverNsrBlocked || !NSR_CODES.has(String(f.code))) return f;
+      if (!shouldWithholdNsr || !NSR_CODES.has(String(f.code))) return f;
       return {
         ...f,
         isDemoted: true,
@@ -710,7 +714,7 @@ export function EcgDiagnosticStudio() {
       } as HybridDiagnosisResult["primaryFindings"][number];
     });
     if (printed.length === 0) {
-      return serverNsrBlocked ? { ...base, primaryFindings: syncedBaseFindings } : base;
+      return shouldWithholdNsr ? { ...base, primaryFindings: syncedBaseFindings } : base;
     }
     const printedFindings = printed.map((p, i) => {
       const det = printedClinicalDetail(p.code, p.label);

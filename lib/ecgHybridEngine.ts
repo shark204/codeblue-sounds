@@ -1427,17 +1427,18 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       }
       return false;
     }
-    // Suppress uncorroborated AI-only WPW when PR is not short (null or >= 120 ms) and a primary BBB or MI explains QRS morphology
-    const prExcludesWpw = prVal != null && prVal >= 120;
+    // Suppress uncorroborated AI-only WPW when PR is clearly not short (>= 130 ms) or null (<0.92) AND an active RBBB/LBBB or primary MI explains QRS morphology (preserves A11 WPW where delta wave widens QRS/IVCD)
+    const hasActiveTrueBbb = activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB");
+    const prExcludesWpw = prVal != null && prVal >= 130;
     if (
       x.source === "ai_model" &&
       x.code === "WPW_PATTERN" &&
       (prExcludesWpw || (prVal == null && (x.fusionConfidence ?? 0) < 0.92)) &&
-      (hasBbbPresent ||
+      (hasActiveTrueBbb ||
         hasPrimaryMiActive ||
-        (prVal != null && prVal >= 130 && qrsVal != null && qrsVal < 110))
+        (prVal != null && prVal >= 140 && qrsVal != null && qrsVal < 110))
     ) {
-      if (hasBbbPresent) suppressedWpwForBbb = true;
+      if (hasActiveTrueBbb) suppressedWpwForBbb = true;
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
@@ -1603,8 +1604,16 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   let cardsAutoDisabled = false;
   if (cardMode === "scoped") {
     rankedActive = rankedActive.filter((x) => !CONTEXT_ONLY_CODES.has(x.code));
-    const activeCodesPreCards = rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code);
-    cardsAutoDisabled = activeCodesPreCards.length > 0 && !ecgFindingsNeedClinicalCards(activeCodesPreCards);
+    const activeFindingsPreCards = rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA");
+    const activeCodesPreCards = activeFindingsPreCards.map((x) => x.code);
+    const topCodePreCards = activeFindingsPreCards[0]?.code;
+    const hasUrgentOrCriticalCardNeed = activeFindingsPreCards.some(
+      (x) => (x.urgency === "CRITICAL" || x.urgency === "URGENT") && ecgFindingsNeedClinicalCards([x.code])
+    );
+    cardsAutoDisabled =
+      activeCodesPreCards.length > 0 &&
+      (!ecgFindingsNeedClinicalCards(activeCodesPreCards) ||
+        (Boolean(topCodePreCards) && !ecgFindingsNeedClinicalCards([topCodePreCards!]) && !hasUrgentOrCriticalCardNeed));
     if (cardsAutoDisabled) {
       scopedStandaloneWarnings = [{
         code: "CLINICAL_CARDS_AUTO_DISABLED",
