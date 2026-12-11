@@ -1306,7 +1306,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     activeCodeSet.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
     activeCodeSet.has("HIGH_GRADE_AV_BLOCK") ||
     activeCodeSet.has("COMPLETE_HEART_BLOCK") ||
-    activeCodeSet.has("THIRD_DEGREE_COMPLETE_AV_BLOCK");
+    activeCodeSet.has("THIRD_DEGREE_COMPLETE_AV_BLOCK") ||
+    activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN");
   const hasSpecificTachy =
     activeCodeSet.has("SINUS_TACHYCARDIA") ||
     activeCodeSet.has("SVT_NARROW") ||
@@ -1316,13 +1317,30 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     activeCodeSet.has("VT_MONOMORPHIC") ||
     activeCodeSet.has("VENTRICULAR_TACHYCARDIA") ||
     activeCodeSet.has("PRE_EXCITED_AFIB");
+  const prVal = rulesResult.measurements.pr_ms ?? f.pr_ms;
+  const qrsVal = rulesResult.measurements.qrs_ms ?? f.qrs_ms;
+  const hrVal = rulesResult.measurements.hr_bpm ?? f.hr_bpm;
+  const hasActiveNormal = activeMerged.some((x) => isCanonicalNormal(x.code) || isAiDerivedNormal(x.code));
+  const hasNormalSignal =
+    hasActiveNormal ||
+    mergedFindings.some((x) => isCanonicalNormal(x.code) || isAiDerivedNormal(x.code)) ||
+    aiPreds.some((p) => p?.code === "NORMAL_SINUS_RHYTHM" && typeof p.prob === "number" && p.prob >= 0.55);
+  const hasRuleConfirmedWpw = abnormalActive.some((x) => x.code === "WPW_PATTERN" && x.source !== "ai_model") || (prVal != null && prVal < 120);
+  const hasPrimaryMiActive =
+    activeCodeSet.has("STEMI") ||
+    activeCodeSet.has("ANTERIOR_SEPTAL_MI") ||
+    activeCodeSet.has("INFERIOR_POSTERIOR_MI") ||
+    activeCodeSet.has("LATERAL_MI") ||
+    activeCodeSet.has("POSTERIOR_STEMI");
+
   const filteredAbnormalActive = abnormalActive.filter((x) => {
     if (x.code === "BRADYCARDIA" && hasSpecificBrady) return false;
+    if (x.code === "FIRST_DEGREE_AV_BLOCK" && activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN")) return false;
     if (x.code === "TACHYCARDIA_UNSPECIFIED" && hasSpecificTachy) return false;
     if (x.code === "LONG_QT" && activeCodeSet.has("LONG_QT_CRITICAL")) return false;
     if (x.code === "WELLENS_SYNDROME" && x.source === "rules" && (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN"))) return false;
     if (x.code === "DEXTROCARDIA_LEAD_REVERSAL" && (activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM"))) return false;
-    // Suppress uncorroborated AI-only STEMI/MI mimic when LBBB, WPW, Pacemaker, or benign asymptomatic athlete vagal pattern explains secondary ST changes
+    // Suppress uncorroborated AI-only STEMI/MI mimic when LBBB, confirmed WPW, Pacemaker, AFib/AFLT, or benign vagal pattern explains secondary ST changes
     const hasMeasuredStElev = f.st_provenance !== "pixel_estimate" && Object.keys(f.st_elevation_mm || {}).length > 0;
     const isAiOnlyStemi =
       x.source === "ai_model" &&
@@ -1332,21 +1350,24 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       ((x.fusionConfidence ?? 0) < 0.78 || activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN"));
     const hasPrimaryStemiMimic =
       activeCodeSet.has("LBBB") ||
-      activeCodeSet.has("WPW_PATTERN") ||
+      (activeCodeSet.has("WPW_PATTERN") && hasRuleConfirmedWpw) ||
       activeCodeSet.has("PACEMAKER_RHYTHM") ||
       activeCodeSet.has("PACED_RHYTHM") ||
+      activeCodeSet.has("ATRIAL_FIBRILLATION") ||
+      activeCodeSet.has("ATRIAL_FIBRILLATION_RVR") ||
+      activeCodeSet.has("ATRIAL_FLUTTER") ||
       activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN");
     if (isAiOnlyStemi && hasPrimaryStemiMimic) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: "Secondary ST-T repolarization mimic expected in LBBB / WPW / Pacemaker — verify Sgarbossa criteria before diagnosing acute STEMI",
-          suppressedReasonAr: "تغيّرات ST ثانوية متوقّعة مع LBBB أو WPW أو Pacemaker — راجع معايير Sgarbossa قبل تشخيص STEMI حاد",
+          suppressedReasonEn: "Secondary ST-T repolarization mimic expected with primary rhythm/conduction pattern — verify ST elevation & Sgarbossa criteria before diagnosing acute STEMI",
+          suppressedReasonAr: "تغيّرات ST ثانوية متوقّعة مع الإيقاع/التوصيل الأساسي — راجع ارتفاع ST ومعايير Sgarbossa قبل تشخيص STEMI حاد",
         });
       }
       return false;
     }
-    // Suppress physiologically conflicting AI-only SVT when Pacemaker or AV Block / Vagal AVB is active
+    // Suppress physiologically conflicting AI-only SVT when Pacemaker, AV Block / Vagal AVB, or Sinus Tachycardia (<150 bpm) is active
     if (
       x.source === "ai_model" &&
       (x.code === "SVT_NARROW" || x.code === "SVT_TACHYCARDIA") &&
@@ -1355,44 +1376,65 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
         activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN") ||
         activeCodeSet.has("COMPLETE_HEART_BLOCK") ||
         activeCodeSet.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
-        activeCodeSet.has("SECOND_DEGREE_AV_BLOCK"))
+        activeCodeSet.has("SECOND_DEGREE_AV_BLOCK") ||
+        (activeCodeSet.has("SINUS_TACHYCARDIA") && hrVal != null && hrVal < 150 && (x.fusionConfidence ?? 0) < 0.85))
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: "Suppressed conflicting AI-only SVT signal in the presence of pacemaker or AV block rhythm",
-          suppressedReasonAr: "تم كتم إشارة SVT المتعارضة في وجود ناظم قلب أو إحصار أذيني بطيني",
+          suppressedReasonEn: "Suppressed conflicting AI-only SVT signal in the presence of pacemaker, AV block, or sinus tachycardia (<150 bpm)",
+          suppressedReasonAr: "تم كتم إشارة SVT المتعارضة في وجود ناظم قلب أو إحصار أذيني بطيني أو تسرّع جيبي (<150)",
         });
       }
       return false;
     }
-    // Suppress uncorroborated AI-only WPW when PR >= 130 ms and a primary bundle branch block (RBBB/LBBB) explains wide QRS
-    const prVal = rulesResult.measurements.pr_ms ?? f.pr_ms;
+    // Suppress conflicting AI-only Atrial Flutter when benign nocturnal/athlete Vagal AV Block is active without rapid atrial flutter rate
     if (
       x.source === "ai_model" &&
-      x.code === "WPW_PATTERN" &&
-      (x.fusionConfidence ?? 0) < 0.75 &&
-      prVal != null &&
-      prVal >= 130 &&
-      (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("IVCD"))
+      x.code === "ATRIAL_FLUTTER" &&
+      activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN") &&
+      (f.atrial_rate_bpm == null || f.atrial_rate_bpm < 240)
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: "Uncorroborated AI-only WPW suppressed: PR interval is not short and bundle branch block explains QRS widening",
-          suppressedReasonAr: "تم كتم إشارة WPW غير المؤكدة: مسافة PR ليست قصيرة وإحصار الحزمة يفسّر اتساع QRS",
+          suppressedReasonEn: "Suppressed conflicting AI-only Atrial Flutter signal in benign asymptomatic vagal AV block",
+          suppressedReasonAr: "تم كتم إشارة الرفرفة الأذينية المتعارضة في وجود إحصار ودي حميد بدون أعراض",
+        });
+      }
+      return false;
+    }
+    // Suppress uncorroborated AI-only WPW when PR is not short (null or >= 120 ms) and a primary BBB or MI explains QRS morphology
+    if (
+      x.source === "ai_model" &&
+      x.code === "WPW_PATTERN" &&
+      (x.fusionConfidence ?? 0) < 0.88 &&
+      (prVal == null || prVal >= 120) &&
+      (activeCodeSet.has("RBBB") ||
+        activeCodeSet.has("LBBB") ||
+        activeCodeSet.has("IVCD") ||
+        hasPrimaryMiActive ||
+        (prVal != null && prVal >= 130 && qrsVal != null && qrsVal < 110))
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Uncorroborated AI-only WPW suppressed: no short PR (<120 ms) and primary conduction/MI pattern explains QRS morphology",
+          suppressedReasonAr: "تم كتم إشارة WPW غير المؤكدة: لا توجد مسافة PR قصيرة (<120 ms) والنمط الأساسي يفسّر شكل QRS",
         });
       }
       return false;
     }
     // Suppress uncorroborated AI-only NSTEMI_ISCHEMIA (no chest pain AND no measured ST depression/TWI)
-    // when a primary non-ischemic diagnosis or Normal Sinus Rhythm is already established (prevents NSTEMI from hijacking
-    // NSR, RBBB, LAFB, PVCs, LVH, IVCD, AFLT and allows auto-card-disable on pure ECG-only findings).
+    // when a primary non-ischemic diagnosis or Normal Sinus Rhythm is already established.
     const hasMeasuredIschemia =
       f.st_provenance !== "pixel_estimate" &&
       ((f.st_depression_leads?.length ?? 0) > 0 || (f.t_wave_inversion_leads?.length ?? 0) > 0 || Object.keys(f.st_elevation_mm || {}).length > 0);
+    const hasFastAtrialTachy =
+      (activeCodeSet.has("ATRIAL_FLUTTER") || activeCodeSet.has("ATRIAL_FIBRILLATION") || activeCodeSet.has("ATRIAL_FIBRILLATION_RVR")) &&
+      (hrVal == null || hrVal >= 110);
     const hasNonIschemicPrimary =
-      activeCodeSet.has("NORMAL_SINUS_RHYTHM") ||
+      hasNormalSignal ||
       activeCodeSet.has("RBBB") ||
       activeCodeSet.has("LAFB") ||
       activeCodeSet.has("LPFB") ||
@@ -1404,20 +1446,19 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       activeCodeSet.has("PAC_ATRIAL_ECTOPY") ||
       activeCodeSet.has("ATRIAL_FLUTTER") ||
       activeCodeSet.has("ATRIAL_FIBRILLATION") ||
+      activeCodeSet.has("ATRIAL_FIBRILLATION_RVR") ||
       activeCodeSet.has("PACEMAKER_RHYTHM");
     if (
-      x.source === "ai_model" &&
       x.code === "NSTEMI_ISCHEMIA" &&
       !f.chest_pain_or_shock &&
-      !hasMeasuredIschemia &&
-      (x.fusionConfidence ?? 0) < 0.72 &&
-      hasNonIschemicPrimary
+      ((x.source === "ai_model" && !hasMeasuredIschemia && (x.fusionConfidence ?? 0) < 0.78 && hasNonIschemicPrimary) ||
+        (hasFastAtrialTachy && (x.source === "ai_model" || f.st_provenance === "ai_model" || !hasMeasuredIschemia)))
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: "Uncorroborated AI-only ST-T / NSTEMI signal without chest pain or measured ST depression — verify ST-T segments manually",
-          suppressedReasonAr: "إشارة NSTEMI من الموديل بدون ألم صدر أو قياس انخفاض ST — تحقّق من شريحة ST-T يدوياً",
+          suppressedReasonEn: "Uncorroborated AI-only ST-T / NSTEMI signal without chest pain — verify ST-T segments manually",
+          suppressedReasonAr: "إشارة NSTEMI من الموديل بدون ألم صدر — تحقّق من شريحة ST-T يدوياً",
         });
       }
       return false;
@@ -1434,7 +1475,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     }
     return true;
   });
-  if (abnormalActive.length > 0) {
+  if (filteredAbnormalActive.length > 0) {
     for (const x of activeMerged) {
       if (x.code === "NORMAL_SINUS_RHYTHM" || x.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS") {
         if (!postSuppressed.some((s) => s.code === x.code)) {
@@ -1447,6 +1488,50 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       }
     }
     rankedActive = filteredAbnormalActive;
+  } else if (hasNormalSignal) {
+    const activeNorm = activeMerged.filter((x) => isCanonicalNormal(x.code) || isAiDerivedNormal(x.code));
+    if (activeNorm.length > 0) {
+      rankedActive = activeNorm;
+    } else {
+      const rescued =
+        mergedFindings.find((x) => isCanonicalNormal(x.code) || isAiDerivedNormal(x.code)) ??
+        suppressedFindings.find((x) => isCanonicalNormal(x.code) || isAiDerivedNormal(x.code));
+      if (rescued) {
+        rankedActive = [{ ...rescued, code: "NORMAL_SINUS_RHYTHM", urgency: "NORMAL", isDemoted: false, demotionReason: undefined }];
+        const idx = demotedMerged.findIndex((d) => d.code === rescued.code);
+        if (idx >= 0) demotedMerged.splice(idx, 1);
+      } else {
+        rankedActive = [{
+          code: "NORMAL_SINUS_RHYTHM",
+          urgency: "NORMAL",
+          priority: URGENCY_PRIORITY.NORMAL,
+          urgency_label_en: URGENCY_LABELS.NORMAL.en,
+          urgency_label_ar: URGENCY_LABELS.NORMAL.ar,
+          name_en: "Normal Sinus Rhythm",
+          name_ar: "نظم جيبي طبيعي (Normal Sinus Rhythm)",
+          evidence: ["Normal sinus rhythm — no corroborated acute abnormality"],
+          explanation_en: "Sinus rhythm with normal rate and intervals; no corroborated ischemic or conduction abnormality.",
+          explanation_ar: "نظم جيبي بمعدل ومسافات طبيعية دون دليل مؤكد على نقص تروية أو اضطراب توصيل.",
+          immediate_action_en: "Correlate clinically; repeat ECG if symptoms develop or persist.",
+          immediate_action_ar: "اربط النتيجة بالحالة السريرية وأعد التخطيط إذا ظهرت أو استمرت أعراض.",
+          confidence: "moderate",
+          source: "rules",
+          sourceLabel: "Clinical Rules",
+          canonicalParent: "NORMAL",
+          fusionConfidence: 0.75,
+          rankScore: 0.75,
+          tier: 2,
+          nStrongSources: 1,
+          isDemoted: false,
+          concordanceLevel: "moderate",
+          concordanceLabelEn: "Moderate",
+          concordanceLabelAr: "متوسط",
+          isConfirmed: true,
+          certaintyTier: "confirmed",
+          sourceBreakdown: [],
+        } as unknown as FusedECGFinding];
+      }
+    }
   }
   rankedActive = [...rankedActive].sort((a, b) => {
     const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);

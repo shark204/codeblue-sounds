@@ -292,6 +292,13 @@ function evaluateCardRule(code: string, c: WizardFeatures): CardRuleResult | nul
     case "SINUS_BRADYCARDIA":
     case "MOBITZ_I_AV_BLOCK":
     case "VAGAL_AV_BLOCK_BENIGN":
+      if (hasSyncope(c)) {
+        return {
+          urgencyDelta: "up_critical",
+          warningEn: "Symptomatic AV block with syncope — evaluate immediately for pacing and exclude high-grade block.",
+          warningAr: "إحصار أذيني بطيني مع إغماء — تقييم فوري للـ pacing واستبعاد إحصار عالي الدرجة.",
+        };
+      }
       if (isSafeAthlete(c) && c.asymptomatic_nocturnal) {
         return {
           urgencyDelta: "down_normal",
@@ -317,12 +324,16 @@ function evaluateCardRule(code: string, c: WizardFeatures): CardRuleResult | nul
 
     // 11, 20, 33, 36, 45, 60, 63, 64, 120, 122: Conduction block / severe brady + syncope
     case "HIGH_GRADE_AV_BLOCK":
+    case "HIGH_GRADE_AVB":
     case "COMPLETE_HEART_BLOCK":
     case "THIRD_DEGREE_COMPLETE_AV_BLOCK":
+    case "THIRD_DEGREE_AV_BLOCK":
     case "HIGH_GRADE_OR_2_TO_1_AV_BLOCK":
     case "SECOND_DEGREE_AV_BLOCK":
+    case "SECOND_DEGREE_AVB":
     case "MOBITZ_II_AV_BLOCK":
     case "MOBITZ_TYPE_2_AV_BLOCK":
+    case "MOBITZ_TYPE_2":
       if (hasSyncope(c)) {
         return {
           urgencyDelta: "up_critical",
@@ -553,13 +564,23 @@ function applyUrgencyChange(current: UrgencyLevel, code: string, delta?: CardRul
  * Contract function: runs ONCE after ECG findings are finalized.
  * Never mutates `code`, `name_en`, or `name_ar`. Never adds or removes findings.
  */
+const URGENCY_TEXT_MAP: Record<UrgencyLevel, { en: string; ar: string }> = {
+  CRITICAL: { en: "CRITICAL — ACT NOW", ar: "حرج — تدخّل فوراً" },
+  URGENT: { en: "URGENT", ar: "عاجل" },
+  ABNORMAL: { en: "ABNORMAL", ar: "غير طبيعي" },
+  NORMAL: { en: "NORMAL", ar: "طبيعي" },
+};
+
 export function applyContext<T extends ScopedFinding>(findings: T[], cards: WizardFeatures): T[] {
   return findings.map((f) => {
     const rule = evaluateCardRule(f.code, cards);
     if (!rule) return f;
+    const nextUrg = applyUrgencyChange(f.urgency, f.code, rule.urgencyDelta);
     return {
       ...f,
-      urgency: applyUrgencyChange(f.urgency, f.code, rule.urgencyDelta),
+      urgency: nextUrg,
+      urgency_label_en: URGENCY_TEXT_MAP[nextUrg]?.en ?? f.urgency_label_en,
+      urgency_label_ar: URGENCY_TEXT_MAP[nextUrg]?.ar ?? f.urgency_label_ar,
       cardWarningEn: rule.warningEn ?? null,
       cardWarningAr: rule.warningAr ?? null,
       isPlainNote: Boolean(rule.plainNote),
