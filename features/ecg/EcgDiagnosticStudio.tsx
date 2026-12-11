@@ -575,17 +575,16 @@ export function EcgDiagnosticStudio() {
       setAwaitingImage(true);
       return;
     }
-    if (smartConfirmGroup) {
-      setSmartConfirmOpen(true);
-    } else {
-      setShowResults(true);
-    }
+    // Never trap the user in a redundant SmartConfirm screen once ECG analysis is ready
+    setSmartConfirmOpen(false);
+    setShowResults(true);
   };
   const advanceFrom = (cur: number) => {
     if (cur === 2) {
       if (!hasAnalyzedImage) { setAwaitingImage(true); return; }
-      const nextAfter2 = visibleSteps.find((n) => n > 2);
-      if (nextAfter2) setStep(nextAfter2); else requestShowResults();
+      // Step 2 (Symptoms) completes the core clinical flow: open results immediately without trapping on optional Steps 3/4
+      setSmartConfirmOpen(false);
+      setShowResults(true);
       return;
     }
     const i = visibleSteps.indexOf(cur);
@@ -595,9 +594,9 @@ export function EcgDiagnosticStudio() {
   useEffect(() => {
     if (!awaitingImage || !hasAnalyzedImage) return;
     setAwaitingImage(false);
-    const nextAfter2 = visibleSteps.find((n) => n > 2);
-    if (nextAfter2) setStep(nextAfter2); else requestShowResults();
-  }, [awaitingImage, hasAnalyzedImage, visibleSteps]);
+    setSmartConfirmOpen(false);
+    setShowResults(true);
+  }, [awaitingImage, hasAnalyzedImage]);
   const resetAll = () => { uploadSeqRef.current += 1; manualIvRef.current = {};
     perImgRef.current = {};
     setFeatures(INITIAL_WIZARD_FEATURES);
