@@ -212,7 +212,11 @@ class CodeBlueV4SpecialistEngine:
             "long_qt_500_fired": lqt500_fired,
         }
 
-    def predict_rhythm_conduction(self, img_bgr: np.ndarray) -> Optional[Dict[str, Any]]:
+    def predict_rhythm_conduction(
+        self,
+        img_bgr: np.ndarray,
+        p_nsr_external: Optional[float] = None,
+    ) -> Optional[Dict[str, Any]]:
         if self.rhy_sess is None or self.rhy_meta is None:
             return None
         x = _prep_clean_ink(img_bgr, int(self.rhy_meta["img_h"]), int(self.rhy_meta["img_w"]))
@@ -222,17 +226,61 @@ class CodeBlueV4SpecialistEngine:
         pb = self.rhy_meta.get("platt_b", {})
         thrs = self.rhy_meta.get("thresholds", {})
 
+        # Calibrated clinical floors derived from Chapman-Ningbo Test Report:
+        # - AFib/Flutter have high dataset prior (n_pos=1383 Flutter) -> raise floor to 0.65
+        # - PURE_NSR had n_pos=0 in Chapman-Ningbo -> rely on Model 1 PURE_NSR (AUC 0.961) as guard
+        # - HIGH_GRADE_OR_MOBITZ_II had strong Platt compression (b=-2.804) -> rescue >= 0.12 with AVB/brady context
+        min_floors = {
+            "ATRIAL_FIBRILLATION": 0.65,
+            "ATRIAL_FLUTTER": 0.65,
+            "SVT_NARROW": 0.40,
+            "FIRST_DEGREE_AV_BLOCK": 0.40,
+            "MOBITZ_I_AV_BLOCK": 0.35,
+            "VENTRICULAR_TACHYCARDIA": 0.20,
+            "COMPLETE_HEART_BLOCK": 0.25,
+            "HIGH_GRADE_OR_MOBITZ_II": 0.25,
+            "RBBB": 0.40,
+            "LBBB": 0.40,
+            "LAFB": 0.40,
+            "WPW_PATTERN": 0.40,
+            "PACEMAKER_RHYTHM": 0.40,
+            "EARLY_REPOLARIZATION": 0.40,
+            "PVC_ECTOPY": 0.40,
+        }
+
         probs: Dict[str, float] = {}
-        fired: List[str] = []
         for i, h in enumerate(heads):
             z = float(pa.get(h, 1.0)) * float(lg[0][i]) + float(pb.get(h, 0.0))
-            p = _sigmoid(z)
-            probs[h] = round(p, 4)
-            if p >= float(thrs.get(h, 0.5)):
+            probs[h] = round(_sigmoid(z), 4)
+
+        # Prefer Model 1 PURE_NSR (AUC 0.961, sens 98.9%) because Model 3 PURE_NSR had n_pos=0
+        p_nsr_eff = float(p_nsr_external) if p_nsr_external is not None else float(probs.get("PURE_NSR", 0.0))
+        fired: List[str] = []
+        for h in heads:
+            if h in ("PURE_NSR", "SINUS_TACHYCARDIA", "SINUS_BRADYCARDIA"):
+                continue
+            p = probs[h]
+            eff_thr = max(float(thrs.get(h, 0.40)), float(min_floors.get(h, 0.40)))
+            if p >= eff_thr:
                 fired.append(h)
 
-        # Suppress critical VT/CHB if PURE_NSR is overwhelmingly dominant
-        if probs.get("PURE_NSR", 0.0) >= 0.80:
+        # Rescue HIGH_GRADE_OR_MOBITZ_II (AUC 0.9703, Platt b=-2.80429) when brady/AVB corroborates & NSR is low
+        p_hg = probs.get("HIGH_GRADE_OR_MOBITZ_II", 0.0)
+        if (
+            "HIGH_GRADE_OR_MOBITZ_II" not in fired
+            and p_hg >= 0.12
+            and p_nsr_eff < 0.30
+            and (
+                probs.get("SINUS_BRADYCARDIA", 0.0) >= 0.30
+                or probs.get("COMPLETE_HEART_BLOCK", 0.0) >= 0.12
+                or probs.get("MOBITZ_I_AV_BLOCK", 0.0) >= 0.20
+                or probs.get("FIRST_DEGREE_AV_BLOCK", 0.0) >= 0.30
+            )
+        ):
+            fired.append("HIGH_GRADE_OR_MOBITZ_II")
+
+        # Strict NSR dominance guard for critical VT/CHB/High-Grade AVB (preserve 0 false CRITICALs)
+        if p_nsr_eff >= 0.35:
             fired = [
                 h for h in fired
                 if h not in ("VENTRICULAR_TACHYCARDIA", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_OR_MOBITZ_II")
@@ -242,12 +290,19 @@ class CodeBlueV4SpecialistEngine:
         return {
             "probs_v4_rhythm": probs,
             "fired_v4_rhythm": fired,
+            "nsr_guard_p": round(p_nsr_eff, 4),
         }
 
     def predict_all(self, img_bgr: np.ndarray) -> Dict[str, Any]:
+        stemi = self.predict_stemi_nstemi(img_bgr)
+        p_nsr_m1 = None
+        if isinstance(stemi, dict):
+            st_probs = stemi.get("probs_v4_stemi")
+            if isinstance(st_probs, dict) and "PURE_NSR" in st_probs:
+                p_nsr_m1 = float(st_probs["PURE_NSR"])
         return {
             "loaded": self.status(),
-            "stemi": self.predict_stemi_nstemi(img_bgr),
+            "stemi": stemi,
             "qt": self.predict_qt(img_bgr),
-            "rhythm": self.predict_rhythm_conduction(img_bgr),
+            "rhythm": self.predict_rhythm_conduction(img_bgr, p_nsr_external=p_nsr_m1),
         }
