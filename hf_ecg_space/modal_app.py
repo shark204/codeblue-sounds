@@ -656,8 +656,8 @@ def fastapi_app():
                     _work = img_bgr[_y0:_y1, _x0:_x1]
                     _ox, _oy = _x0, _y0
             H, W = _work.shape[:2]
-            # Whole page width: the right-hand precordial column is printed past 58% of the width.
-            scale = min(1.0, 2200.0 / float(max(1, W)))
+            # Whole page width at 1400px single pass (3x faster than 2x 2200px bands, labels remain ~18-24px tall).
+            scale = min(1.0, 1400.0 / float(max(1, W)))
             rs = (
                 cv2.resize(_work, (int(round(W * scale)), int(round(H * scale))), interpolation=cv2.INTER_AREA)
                 if scale < 1.0
@@ -667,16 +667,12 @@ def fastapi_app():
             pink = np.clip((r - np.minimum(g, b)) - 12.0, 0.0, 255.0)
             luma = 0.55 * r + 0.35 * g + 0.10 * b
             ng = np.clip(luma + pink * 0.95, 0.0, 255.0).astype(np.uint8)
-            nh = ng.shape[0]
-            mid = nh // 2
             res = []
-            for y_off, band in [(0, ng[:min(nh, mid + 30), :]), (max(0, mid - 30), ng[max(0, mid - 30):, :])]:
-                rb, _ = OCR_ENGINE(band)
-                if rb:
-                    for it in rb:
-                        if it and len(it) >= 2 and it[0]:
-                            shifted = [[p[0], p[1] + y_off] for p in it[0]]
-                            res.append([shifted, it[1], it[2] if len(it) > 2 else 1.0])
+            rb, _ = OCR_ENGINE(ng)
+            if rb:
+                for it in rb:
+                    if it and len(it) >= 2 and it[0]:
+                        res.append([it[0], it[1], it[2] if len(it) > 2 else 1.0])
             if not res:
                 return anchors
             canon_map = {
@@ -2993,24 +2989,27 @@ def fastapi_app():
         if OCR_ENGINE is not None:
             try:
                 w, h = pil_img.size
-                # Scan Top 32% (GE/Philips/Schiller), Right 38% (Kenz Cardico vertical table), Bottom 22% (footer), Left 28%
-                crop_specs = [
-                    (0, 0, w, max(80, int(h * 0.40))),
-                    (max(0, int(w * 0.42)), 0, w, max(80, int(h * 0.45))),
-                    (0, max(0, int(h * 0.78)), w, h),
-                    (0, 0, max(80, int(w * 0.28)), h),
+                # Primary crops: Top 30% (GE/Philips/Schiller) + Bottom 18% (footer).
+                # Fallback crops (Right/Left vertical tables) only run if primary crops found no HR/QRS/speed.
+                primary_crops = [
+                    (0, 0, w, max(80, int(h * 0.30))),
+                    (0, max(0, int(h * 0.82)), w, h),
                 ]
-                for (cx0, cy0, cx1, cy1) in crop_specs:
+                fallback_crops = [
+                    (max(0, int(w * 0.55)), 0, w, max(80, int(h * 0.45))),
+                    (0, 0, max(80, int(w * 0.26)), h),
+                ]
+                def _scan_crop(cx0, cy0, cx1, cy1):
+                    nonlocal qrs_anchor_orig
                     crop = pil_img.crop((cx0, cy0, cx1, cy1))
                     arr = np.array(crop)
                     sc = 1.0
-                    if arr.shape[1] > 1100:
-                        sc = 1100.0 / float(arr.shape[1])
+                    if arr.shape[1] > 1000:
+                        sc = 1000.0 / float(arr.shape[1])
                         arr = cv2.resize(arr, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
-                    elif arr.shape[1] < 1000:
-                        sc = min(2.4, 1500.0 / max(1.0, float(arr.shape[1])))
+                    elif arr.shape[1] < 800:
+                        sc = min(1.8, 1000.0 / max(1.0, float(arr.shape[1])))
                         arr = cv2.resize(arr, None, fx=sc, fy=sc, interpolation=cv2.INTER_CUBIC)
-                    # Single fast pink-grid-removed + mild CLAHE pass (fast on CPU & crisp on pink thermal paper)
                     if arr.ndim == 3:
                         r_c, g_c, b_c = arr[:, :, 0].astype(np.float32), arr[:, :, 1].astype(np.float32), arr[:, :, 2].astype(np.float32)
                         pk_c = np.clip((r_c - np.minimum(g_c, b_c)) - 12.0, 0.0, 255.0)
@@ -3036,6 +3035,12 @@ def fastapi_app():
                                     if re.search(r"[QO]RS", str(it[1]), re.I):
                                         break
                         lines.append(" ".join(str(it[1]) for it in sorted_res if len(it) >= 2 and it[1]))
+                for spec in primary_crops:
+                    _scan_crop(*spec)
+                _prim_txt = " ".join(lines)
+                if not re.search(r"(?:[QO]RS|P-?R|QTC|BPM|mm\s*/\s*s|VENT)", _prim_txt, re.I):
+                    for spec in fallback_crops:
+                        _scan_crop(*spec)
             except Exception as e:
                 logger.warning(f"OCR warning: {e}")
 
@@ -3358,7 +3363,7 @@ def fastapi_app():
         x_single = None
         x = None
         if _need_densenet:
-            _gc_size = (256, 384) if _v3_res is not None else (IMG_H, IMG_W)
+            _gc_size = (160, 240) if _v3_res is not None else (IMG_H, IMG_W)
             x_single, _ = normalize_ecg_to_clean_ink(img_bgr, _gc_size)
             x = x_single.unsqueeze(0).to(DEVICE)
             if MODEL is not None:
