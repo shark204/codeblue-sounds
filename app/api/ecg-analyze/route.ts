@@ -20,7 +20,7 @@ export const maxDuration = 60;
 const ROUTE_BUDGET_MS = 60_000; // maxDuration: the platform ceiling this has to fit inside
 const POST_BACKEND_RESERVE_MS = 8_000; // hybrid pass, serialising a ~5.5 MB body and delivering it
 const BACKEND_DEADLINE_MS = ROUTE_BUDGET_MS - POST_BACKEND_RESERVE_MS; // 52 s for the backend phase
-const FIRST_ATTEMPT_MS = 40_000; // one slow analysis (~27 s wall) with room to spare
+const FIRST_ATTEMPT_MS = 50_000; // one slow analysis (~27 s wall) with room to spare
 // A retry gets the same cap, because anything shorter cannot return a ~25 s analysis. It is not "retrying
 // harder": it only runs when the first attempt died early, and the deadline below always leaves 12 s unspent.
 const RETRY_ATTEMPT_MS = 40_000;

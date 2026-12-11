@@ -2,8 +2,8 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    OMP_NUM_THREADS=4 \
-    MKL_NUM_THREADS=4 \
+    OMP_NUM_THREADS=2 \
+    MKL_NUM_THREADS=2 \
     ORT_LOG_SEVERITY_LEVEL=3
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -28,7 +28,7 @@ RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 
     rapidocr-onnxruntime \
     onnxruntime
 
-COPY modal_app.py onnx_v2_engine.py onnx_v4_specialist_adapter.py cloudrun_app.py ./
+COPY modal_app.py waveform_metrics.py av_block_detector.py lead_layout.py onnx_v2_engine.py onnx_v4_specialist_adapter.py cloudrun_app.py ./
 
 EXPOSE 8080
 CMD ["sh", "-c", "uvicorn cloudrun_app:app --host 0.0.0.0 --port ${PORT:-8080} --workers 1"]
