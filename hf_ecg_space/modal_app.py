@@ -622,7 +622,51 @@ def fastapi_app():
         return img_bgr
 
 
-    def _find_ocr_lead_anchors(img_bgr: np.ndarray) -> Dict[str, Tuple[int, int, int, int]]:
+    def _run_unified_page_ocr(img_bgr: np.ndarray) -> List[Any]:
+        """Run RapidOCR ONCE on the ECG paper (1200px wide, pink-grid removed + mild CLAHE) and map boxes to full-frame coords."""
+        if OCR_ENGINE is None:
+            return []
+        try:
+            H0, W0 = img_bgr.shape[:2]
+            _ox, _oy, _work = 0, 0, img_bgr
+            try:
+                _bb = _find_ecg_paper_bbox(cv2.resize(img_bgr, (512, 340), interpolation=cv2.INTER_AREA))
+            except Exception:
+                _bb = None
+            if _bb is not None:
+                _sx, _sy = W0 / 512.0, H0 / 340.0
+                _px, _py, _pw, _ph = _bb
+                _x0, _y0 = int(_px * _sx), int(_py * _sy)
+                _x1, _y1 = int((_px + _pw) * _sx), int((_py + _ph) * _sy)
+                if (_x1 - _x0) >= int(0.4 * W0) and (_y1 - _y0) >= int(0.4 * H0):
+                    _work = img_bgr[_y0:_y1, _x0:_x1]
+                    _ox, _oy = _x0, _y0
+            H, W = _work.shape[:2]
+            scale = min(1.0, 1200.0 / float(max(1, W)))
+            rs = (
+                cv2.resize(_work, (int(round(W * scale)), int(round(H * scale))), interpolation=cv2.INTER_AREA)
+                if scale < 1.0
+                else _work
+            )
+            b, g, r = cv2.split(rs.astype(np.float32))
+            pink = np.clip((r - np.minimum(g, b)) - 12.0, 0.0, 255.0)
+            luma = 0.55 * r + 0.35 * g + 0.10 * b
+            ng = np.clip(luma + pink * 0.95, 0.0, 255.0).astype(np.uint8)
+            clahe = cv2.createCLAHE(clipLimit=1.6, tileGridSize=(8, 8)).apply(ng)
+            rb, _ = OCR_ENGINE(clahe)
+            out_items = []
+            if rb:
+                inv = 1.0 / scale
+                for it in rb:
+                    if it and len(it) >= 2 and it[0] and it[1]:
+                        pts = [[float(p[0]) * inv + _ox, float(p[1]) * inv + _oy] for p in it[0]]
+                        out_items.append([pts, str(it[1]), float(it[2]) if len(it) > 2 and it[2] is not None else 1.0])
+            return out_items
+        except Exception as _ue:
+            logger.warning(f"Unified page OCR warning: {_ue}")
+            return []
+
+    def _find_ocr_lead_anchors(img_bgr: np.ndarray, precomputed_ocr: Optional[List[Any]] = None) -> Dict[str, Tuple[int, int, int, int]]:
         """Locate 12-lead label boxes (I, II, III, aVR, aVL, aVF, V1..V6) via RapidOCR on grid-removed ink.
 
         Two things used to lose leads here. The scan was cropped to the left 58% of the page, so the fourth
@@ -637,42 +681,11 @@ def fastapi_app():
             return anchors
         try:
             H, W = img_bgr.shape[:2]
-            # Scan the sheet, not the frame. A phone photo is mostly table, and resizing the whole frame to
-            # 1000 px left the printed lead labels about ten pixels tall, below what the OCR detects: on six of
-            # the seven prints whose labels are plainly legible the scan came back with no anchors at all, so
-            # the whole twelve-lead path fell back to the bottom strip. Crop the paper first, scan it at
-            # 2200 px wide, and map every box back to full-frame coordinates.
-            _ox, _oy, _work = 0, 0, img_bgr
-            try:
-                _bb = _find_ecg_paper_bbox(cv2.resize(img_bgr, (512, 340), interpolation=cv2.INTER_AREA))
-            except Exception:
-                _bb = None
-            if _bb is not None:
-                _sx, _sy = W / 512.0, H / 340.0
-                _px, _py, _pw, _ph = _bb
-                _x0, _y0 = int(_px * _sx), int(_py * _sy)
-                _x1, _y1 = int((_px + _pw) * _sx), int((_py + _ph) * _sy)
-                if (_x1 - _x0) >= int(0.4 * W) and (_y1 - _y0) >= int(0.4 * H):
-                    _work = img_bgr[_y0:_y1, _x0:_x1]
-                    _ox, _oy = _x0, _y0
-            H, W = _work.shape[:2]
-            # Whole page width at 1400px single pass (3x faster than 2x 2200px bands, labels remain ~18-24px tall).
-            scale = min(1.0, 1400.0 / float(max(1, W)))
-            rs = (
-                cv2.resize(_work, (int(round(W * scale)), int(round(H * scale))), interpolation=cv2.INTER_AREA)
-                if scale < 1.0
-                else _work
-            )
-            b, g, r = cv2.split(rs.astype(np.float32))
-            pink = np.clip((r - np.minimum(g, b)) - 12.0, 0.0, 255.0)
-            luma = 0.55 * r + 0.35 * g + 0.10 * b
-            ng = np.clip(luma + pink * 0.95, 0.0, 255.0).astype(np.uint8)
-            res = []
-            rb, _ = OCR_ENGINE(ng)
-            if rb:
-                for it in rb:
-                    if it and len(it) >= 2 and it[0]:
-                        res.append([it[0], it[1], it[2] if len(it) > 2 else 1.0])
+            _ox, _oy, scale = 0, 0, 1.0
+            if precomputed_ocr is not None:
+                res = precomputed_ocr
+            else:
+                res = _run_unified_page_ocr(img_bgr)
             if not res:
                 return anchors
             canon_map = {
@@ -2973,7 +2986,7 @@ def fastapi_app():
         x = (clean_rgb.astype(np.float32) / 255.0 - IMAGENET_MEAN) / IMAGENET_STD
         return torch.from_numpy(x.transpose(2, 0, 1)), clean_rgb
 
-    def extract_header_ocr(pil_img: Image.Image, extra_pdf_text: str = "") -> Dict[str, Any]:
+    def extract_header_ocr(pil_img: Image.Image, extra_pdf_text: str = "", precomputed_ocr: Optional[List[Any]] = None) -> Dict[str, Any]:
         out: Dict[str, Any] = {
             "speed_mm_s": 25,
             "gain_mm_mv": 10,
@@ -3035,12 +3048,34 @@ def fastapi_app():
                                     if re.search(r"[QO]RS", str(it[1]), re.I):
                                         break
                         lines.append(" ".join(str(it[1]) for it in sorted_res if len(it) >= 2 and it[1]))
-                for spec in primary_crops:
-                    _scan_crop(*spec)
-                _prim_txt = " ".join(lines)
-                if not re.search(r"(?:[QO]RS|P-?R|QTC|BPM|mm\s*/\s*s|VENT)", _prim_txt, re.I):
-                    for spec in fallback_crops:
+                if precomputed_ocr is not None:
+                    # Reuse unified single-pass page OCR (0ms extra OCR cost!)
+                    sorted_all = sorted(
+                        precomputed_ocr,
+                        key=lambda it: (
+                            int((it[0][0][1] + it[0][2][1]) / 24) if it and len(it) >= 2 and it[0] else 0,
+                            float(it[0][0][0]) if it and len(it) >= 2 and it[0] else 0.0,
+                        ),
+                    )
+                    for it in sorted_all:
+                        if len(it) >= 2 and it[0] and it[1] and re.search(r"(?:[QO]RS|P-?R)", str(it[1]), re.I):
+                            xs = [float(pt[0]) for pt in it[0]]
+                            ys = [float(pt[1]) for pt in it[0]]
+                            qrs_anchor_orig = (min(xs), min(ys), max(xs), max(ys))
+                            if re.search(r"[QO]RS", str(it[1]), re.I):
+                                break
+                    if sorted_all:
+                        lines.append(" ".join(str(it[1]) for it in sorted_all if len(it) >= 2 and it[1]))
+                    # Only run 1 targeted top-header crop if image is high-res (>1500px) and unified pass found no header keywords
+                    if w > 1500 and not re.search(r"(?:[QO]RS|P-?R|QTC|BPM|mm\s*/\s*s|VENT)", " ".join(lines), re.I):
+                        _scan_crop(0, 0, w, max(80, int(h * 0.28)))
+                else:
+                    for spec in primary_crops:
                         _scan_crop(*spec)
+                    _prim_txt = " ".join(lines)
+                    if not re.search(r"(?:[QO]RS|P-?R|QTC|BPM|mm\s*/\s*s|VENT)", _prim_txt, re.I):
+                        for spec in fallback_crops:
+                            _scan_crop(*spec)
             except Exception as e:
                 logger.warning(f"OCR warning: {e}")
 
@@ -3363,7 +3398,7 @@ def fastapi_app():
         x_single = None
         x = None
         if _need_densenet:
-            _gc_size = (160, 240) if _v3_res is not None else (IMG_H, IMG_W)
+            _gc_size = (128, 192) if _v3_res is not None else (IMG_H, IMG_W)
             x_single, _ = normalize_ecg_to_clean_ink(img_bgr, _gc_size)
             x = x_single.unsqueeze(0).to(DEVICE)
             if MODEL is not None:
@@ -4008,7 +4043,8 @@ def fastapi_app():
         from concurrent.futures import ThreadPoolExecutor
 
         def _ocr_and_rev():
-            o = extract_header_ocr(pil_img, extra_pdf_text=pdf_text)
+            _unified_ocr = _run_unified_page_ocr(img_bgr)
+            o = extract_header_ocr(pil_img, extra_pdf_text=pdf_text, precomputed_ocr=_unified_ocr)
             # Paper scale: header OCR first, then the 1 mV x 0.20 s calibration pulse, then the default. The
             # pulse is measured, so on a print whose header is unreadable the speed and the gain still come off
             # the paper instead of falling back to 25 and 10.
@@ -4104,7 +4140,7 @@ def fastapi_app():
                             st_mm_map[lname] = round(m_val, 1)
                 except Exception as _ste:
                     logger.warning(f"Per-lead ST regressor skipped: {_ste}")
-            ocr_anchors = _find_ocr_lead_anchors(img_bgr)
+            ocr_anchors = _find_ocr_lead_anchors(img_bgr, precomputed_ocr=_unified_ocr)
             limb_amps = extract_limb_lead_amplitudes(
                 img_bgr,
                 ocr_anchors=ocr_anchors,
