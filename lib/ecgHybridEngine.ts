@@ -1354,8 +1354,16 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   let suppressedSvtForSinusTachy = false;
   let suppressedWpwForBbb = false;
 
+  const hasHighGradeAvBlock =
+    activeCodeSet.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
+    activeCodeSet.has("HIGH_GRADE_AV_BLOCK") ||
+    activeCodeSet.has("COMPLETE_HEART_BLOCK") ||
+    activeCodeSet.has("THIRD_DEGREE_COMPLETE_AV_BLOCK") ||
+    activeCodeSet.has("MOBITZ_II_AV_BLOCK") ||
+    activeCodeSet.has("MOBITZ_TYPE_2_AV_BLOCK");
   const filteredAbnormalActive = abnormalActive.filter((x) => {
     if (x.code === "BRADYCARDIA" && hasSpecificBrady) return false;
+    if ((x.code === "SINUS_BRADYCARDIA" || x.code === "MARKED_BRADYCARDIA") && hasHighGradeAvBlock) return false;
     if (x.code === "FIRST_DEGREE_AV_BLOCK" && activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN")) return false;
     if (x.code === "TACHYCARDIA_UNSPECIFIED" && hasSpecificTachy) return false;
     if (x.code === "LONG_QT" && activeCodeSet.has("LONG_QT_CRITICAL")) return false;
@@ -1624,9 +1632,20 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       // Type-only: applyContext is generic over ScopedFinding, which declares an index signature that
       // FusedECGFinding does not. The intersection satisfies both; applyContext maps the same objects.
       rankedActive = applyContext(rankedActive as (FusedECGFinding & ScopedFinding)[], f);
+      const isHighGradeAvbCode = (c: string) =>
+        c === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" ||
+        c === "HIGH_GRADE_AV_BLOCK" ||
+        c === "COMPLETE_HEART_BLOCK" ||
+        c === "THIRD_DEGREE_COMPLETE_AV_BLOCK" ||
+        c === "MOBITZ_II_AV_BLOCK" ||
+        c === "MOBITZ_TYPE_2_AV_BLOCK";
+      const isGenericBradyCode = (c: string) =>
+        c === "BRADYCARDIA" || c === "SINUS_BRADYCARDIA" || c === "MARKED_BRADYCARDIA";
       rankedActive = [...rankedActive].sort((a, b) => {
         const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
         if (uDiff !== 0) return uDiff;
+        if (isHighGradeAvbCode(a.code) && isGenericBradyCode(b.code)) return -1;
+        if (isHighGradeAvbCode(b.code) && isGenericBradyCode(a.code)) return 1;
         return (b.rankScore ?? 0) - (a.rankScore ?? 0);
       });
       scopedStandaloneWarnings = collectStandaloneCardWarnings(

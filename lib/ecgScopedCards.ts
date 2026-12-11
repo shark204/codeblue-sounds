@@ -233,7 +233,7 @@ export function ecgFindingsNeedClinicalCards(activeCodes: string[]): boolean {
 }
 
 /** Exact 46 ECG-only codes allowed to be touched by cards (absent = forbidden). */
-function evaluateCardRule(code: string, c: WizardFeatures): CardRuleResult | null {
+function evaluateCardRule(code: string, c: WizardFeatures, finding?: ScopedFinding): CardRuleResult | null {
   switch (code) {
     // 1 & 121: Normal ECG + symptoms -> single plain warning line, NOT a red banner, no urgency change
     case "NORMAL_SINUS_RHYTHM":
@@ -257,13 +257,37 @@ function evaluateCardRule(code: string, c: WizardFeatures): CardRuleResult | nul
       }
       return null;
 
-    // 3 & 50: Inferior/Posterior MI or RV STEMI + hypotension
+    // 3 & 50: Inferior/Posterior MI, RV STEMI, or generic STEMI + hypotension
     case "INFERIOR_POSTERIOR_MI":
     case "RV_STEMI":
       if (hasHypotensionOrShock(c)) {
         return {
-          warningEn: "Suspected RV involvement: withhold nitrates; give cautious IV fluid bolus first.",
-          warningAr: "اشتباه RV: ممنوع nitrates، سوائل الأول.",
+          warningEn: "Suspected RV involvement: obtain V4R immediately, withhold nitrates, and give cautious IV fluid bolus first.",
+          warningAr: "اشتباه امتداد للبطين الأيمن (RV): اعمل V4R فوراً، ممنوع النيترات، وأعطِ سوائل وريدية بحذر أولاً.",
+        };
+      }
+      return null;
+
+    case "STEMI":
+      if (hasHypotensionOrShock(c)) {
+        const stLeads = [
+          ...(c.st_elevation_leads || []),
+          ...Object.entries(c.st_elevation_mm || {})
+            .filter(([, v]) => typeof v === "number" && v >= 0.8)
+            .map(([k]) => k),
+        ].map((l) => l.toUpperCase());
+        const isInferior =
+          /inferior|posterior|rv/i.test(finding?.name_en || "") ||
+          stLeads.filter((l) => l === "II" || l === "III" || l === "AVF").length >= 2;
+        if (isInferior) {
+          return {
+            warningEn: "Suspected RV involvement (inferior STEMI + hypotension): obtain V4R immediately, withhold nitrates, and give cautious IV fluid bolus first.",
+            warningAr: "اشتباه امتداد للبطين الأيمن (STEMI سفلي مع هبوط ضغط): اعمل V4R فوراً، ممنوع النيترات، وأعطِ سوائل وريدية بحذر أولاً.",
+          };
+        }
+        return {
+          warningEn: "Hypotension with acute STEMI signals cardiogenic shock — do not delay reperfusion/support.",
+          warningAr: "هبوط ضغط مع STEMI حاد = صدمة قلبية؛ لا تؤخر إعادة التروية والدعم.",
         };
       }
       return null;
@@ -573,7 +597,7 @@ const URGENCY_TEXT_MAP: Record<UrgencyLevel, { en: string; ar: string }> = {
 
 export function applyContext<T extends ScopedFinding>(findings: T[], cards: WizardFeatures): T[] {
   return findings.map((f) => {
-    const rule = evaluateCardRule(f.code, cards);
+    const rule = evaluateCardRule(f.code, cards, f);
     if (!rule) return f;
     const nextUrg = applyUrgencyChange(f.urgency, f.code, rule.urgencyDelta);
     return {

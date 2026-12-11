@@ -525,13 +525,29 @@ export function EcgResultsPanel({
             )
           )}
 
-          {result.standaloneWarnings && result.standaloneWarnings.length > 0 && (
+          {(result.cardsAutoDisabled || result.standaloneWarnings?.some((sw) => sw.code === "CLINICAL_CARDS_AUTO_DISABLED")) && (
+            <div
+              data-testid="cards-auto-disabled-banner"
+              className={`rounded-xl border px-3.5 py-2.5 text-xs font-bold flex items-start gap-2 ${isLight ? "bg-sky-50 border-sky-300 text-sky-950" : "bg-sky-950/50 border-sky-400/50 text-sky-100"}`}
+            >
+              <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-sky-400" />
+              <span>
+                {isAr
+                  ? "تشخيص مكتمل من التخطيط وحده: هذه النتيجة لا تحتاج بطاقات سريرية — تم تعطيل أثر اختيارات البطاقات تلقائياً."
+                  : "Self-contained ECG diagnosis: this finding does not require clinical cards — clinical card selections were automatically disabled."}
+              </span>
+            </div>
+          )}
+
+          {result.standaloneWarnings && result.standaloneWarnings.filter((sw) => sw.code !== "CLINICAL_CARDS_AUTO_DISABLED").length > 0 && (
             <div className="space-y-1">
-              {result.standaloneWarnings.map((sw) => (
-                <p key={sw.code} className={`text-xs leading-relaxed ${isLight ? "text-slate-700" : "text-slate-200"}`}>
-                  • {isAr ? sw.text_ar : sw.text_en}
-                </p>
-              ))}
+              {result.standaloneWarnings
+                .filter((sw) => sw.code !== "CLINICAL_CARDS_AUTO_DISABLED")
+                .map((sw) => (
+                  <p key={sw.code} className={`text-xs leading-relaxed ${isLight ? "text-slate-700" : "text-slate-200"}`}>
+                    • {isAr ? sw.text_ar : sw.text_en}
+                  </p>
+                ))}
             </div>
           )}
 

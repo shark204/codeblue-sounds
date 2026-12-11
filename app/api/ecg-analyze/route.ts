@@ -843,6 +843,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     const isWithheld = (code: string) => qtcWithheld && QTC_DERIVED_CODES.has(code);
     return {
       cardMode: res.cardMode ?? cardMode,
+      cardsAutoDisabled: Boolean(res.cardsAutoDisabled),
       finalUrgency: printedForFindings.some((x) => x.urgency === "URGENT")
         ? "URGENT"
         : printedForFindings.length > 0 && res.finalUrgency === "NORMAL"
