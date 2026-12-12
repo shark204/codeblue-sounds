@@ -374,45 +374,6 @@ const EXTRA_KB: Record<
     immediate_action_ar:
       "سجّل شريط إيقاع كامل، وافحص البوتاسيوم والمغنيسيوم والتروبونين، وراجع الديجوكسين والمنبهات، وقِس QTc لتقييم خطر R-on-T. عالج السبب، ولا تكبت النبضات إلا عند الأعراض أو ارتفاع الخطورة.",
   },
-  ANTERIOR_SEPTAL_MI: {
-    urgency: "CRITICAL",
-    name_en: "Acute Anterior / Septal STEMI (LAD Territory)",
-    name_ar: "احتشاء عضلة القلب الحاد الأمامي / الحاجزي (Anterior / Septal STEMI)",
-    explanation_en:
-      "ST-segment elevation in precordial leads V1–V4 indicates acute transmural injury of the anterior/septal wall, typically due to Left Anterior Descending (LAD) coronary artery occlusion.",
-    explanation_ar:
-      "ارتفاع قطعة ST في الأقطاب الصدرية V1–V4 يشير إلى احتشاء حاد في الجدار الأمامي/الحاجزي غالباً بسبب انسداد الشريان التاجي الأمامي النازل (LAD).",
-    immediate_action_en:
-      "Activate the cath lab immediately (primary PCI target < 90 min). Give aspirin 300 mg + P2Y12 inhibitor + anticoagulation and place on continuous telemetry with defibrillator ready.",
-    immediate_action_ar:
-      "فعّل معمل القسطرة فوراً. أعطِ أسبرين 300 مجم + مثبط P2Y12 + مضاد تخثر مع مراقبة قلبية مستمرة وجهاز صدمات جاهز.",
-  },
-  INFERIOR_POSTERIOR_MI: {
-    urgency: "CRITICAL",
-    name_en: "Acute Inferior / Posterior STEMI (RCA / LCx Territory)",
-    name_ar: "احتشاء عضلة القلب الحاد السفلي / الخلفي (Inferior / Posterior STEMI)",
-    explanation_en:
-      "ST-segment elevation in II, III, and aVF (often with reciprocal depression in I and aVL) indicates acute inferior myocardial infarction, usually from RCA (STE III > II) or LCx occlusion.",
-    explanation_ar:
-      "ارتفاع قطعة ST في II وIII وaVF (غالباً مع انخفاض عكسي في I وaVL) يشير إلى احتشاء حاد في الجدار السفلي، غالباً بسبب الشريان التاجي الأيمن (RCA) أو المحيطي (LCx).",
-    immediate_action_en:
-      "Activate the cath lab immediately. Obtain right-sided V4R lead before giving nitrates (avoid nitrates/morphine if RV infarction or hypotension is present); give aspirin + P2Y12 + heparin and monitor for AV block/bradycardia.",
-    immediate_action_ar:
-      "فعّل معمل القسطرة فوراً. سجّل القطب الأيمن V4R قبل النيترات (تجنب النيترات عند امتداد البطين الأيمن أو هبوط الضغط)، وأعطِ أسبرين + P2Y12 + هيبارين وراقب إحصار القلب.",
-  },
-  LATERAL_MI: {
-    urgency: "CRITICAL",
-    name_en: "Acute Lateral STEMI (LCx / Diagonal Territory)",
-    name_ar: "احتشاء عضلة القلب الحاد الجانبي (Lateral STEMI)",
-    explanation_en:
-      "ST-segment elevation in lateral leads (I, aVL and/or V5, V6) with reciprocal inferior depression indicates acute lateral wall myocardial infarction.",
-    explanation_ar:
-      "ارتفاع قطعة ST في الأقطاب الجانبية (I وaVL و/أو V5–V6) مع انخفاض عكسي في الأقطاب السفلية يشير إلى احتشاء حاد في الجدار الجانبي.",
-    immediate_action_en:
-      "Activate the cath lab immediately for primary PCI. Give aspirin 300 mg + P2Y12 inhibitor + anticoagulation and monitor on telemetry.",
-    immediate_action_ar:
-      "فعّل معمل القسطرة فوراً للتدخل التاجي الأولي. أعطِ أسبرين 300 مجم + مثبط P2Y12 + مضاد تخثر مع المراقبة القلبية.",
-  },
   INFERIOR_POSTEROLATERAL_MI: {
     urgency: "CRITICAL",
     name_en: "Inferoposterolateral STEMI (inferior, posterior and lateral walls)",
@@ -940,17 +901,7 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
           );
         }
       }
-      if (stEv.length > 0 && !brugadaOnly) {
-        const hasInf = stHits.includes("inferior");
-        const hasAnt = stHits.includes("anterior") || stHits.includes("septal");
-        const hasLat = stHits.includes("lateral_low_apical") || stHits.includes("lateral_high");
-        const stemiCode =
-          hasInf && !hasAnt ? "INFERIOR_POSTERIOR_MI"
-          : hasAnt && !hasInf ? "ANTERIOR_SEPTAL_MI"
-          : hasLat && !hasInf && !hasAnt ? "LATERAL_MI"
-          : "STEMI";
-        findings.push(makeFinding(stemiCode, stEv));
-      }
+      if (stEv.length > 0 && !brugadaOnly) findings.push(makeFinding("STEMI", stEv));
 
       // Posterior extension: ST depression in V1-V3 mirrors posterior injury. Combined with inferior
       // and/or lateral elevation it names the territory (inferoposterior, inferoposterolateral)

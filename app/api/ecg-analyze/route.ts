@@ -628,9 +628,9 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     const stProbs = v4.stemi.probs_v4_stemi ?? {};
     const stFired = new Set(Array.isArray(v4.stemi.fired_v4_stemi) ? v4.stemi.fired_v4_stemi : []);
     const V4_STEMI_MAP: Record<string, { code: string; label: string; signal_only?: boolean }> = {
-      ACUTE_STEMI_ANTERIOR: { code: "ANTERIOR_SEPTAL_MI", label: "Acute Anterior / Septal STEMI (v4 Specialist)" },
-      ACUTE_STEMI_INFERIOR: { code: "INFERIOR_POSTERIOR_MI", label: "Acute Inferior / Posterior STEMI (v4 Specialist)" },
-      ACUTE_STEMI_LATERAL: { code: "LATERAL_MI", label: "Acute Lateral STEMI (v4 Specialist)" },
+      ACUTE_STEMI_ANTERIOR: { code: "STEMI", label: "Acute Anterior STEMI (v4 Specialist)" },
+      ACUTE_STEMI_INFERIOR: { code: "STEMI", label: "Acute Inferior STEMI (v4 Specialist)" },
+      ACUTE_STEMI_LATERAL: { code: "STEMI", label: "Acute Lateral STEMI (v4 Specialist)" },
       ACUTE_STEMI_POSTERIOR: { code: "POSTERIOR_STEMI", label: "Acute Posterior STEMI (v4 Specialist)" },
       NSTEMI_STD_TWI: { code: "NSTEMI_ISCHEMIA", label: "Subendocardial Ischemia / NSTEMI (v4 Specialist)" },
       OLD_Q_WAVE_MI: { code: "OLD_MI_WIDE", label: "Old Q-Wave Myocardial Infarction (v4 Specialist)", signal_only: true },
@@ -645,36 +645,14 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       stFired.has("ACUTE_STEMI_POSTERIOR");
     const v4NstemiFired = stFired.has("NSTEMI_STD_TWI");
 
-    const v4RhyFiredSet = new Set(Array.isArray(v4?.rhythm?.fired_v4_rhythm) ? v4.rhythm.fired_v4_rhythm : []);
-    const hasPrimaryRhythmOrConduction =
-      v4RhyFiredSet.has("ATRIAL_FIBRILLATION") ||
-      v4RhyFiredSet.has("ATRIAL_FLUTTER") ||
-      v4RhyFiredSet.has("SVT_NARROW") ||
-      v4RhyFiredSet.has("VENTRICULAR_TACHYCARDIA") ||
-      v4RhyFiredSet.has("COMPLETE_HEART_BLOCK") ||
-      v4RhyFiredSet.has("HIGH_GRADE_OR_MOBITZ_II") ||
-      v4RhyFiredSet.has("MOBITZ_I_AV_BLOCK") ||
-      v4RhyFiredSet.has("FIRST_DEGREE_AV_BLOCK") ||
-      v4RhyFiredSet.has("RBBB") ||
-      v4RhyFiredSet.has("LBBB") ||
-      v4RhyFiredSet.has("LAFB") ||
-      v4RhyFiredSet.has("WPW_PATTERN") ||
-      v4RhyFiredSet.has("PACEMAKER_RHYTHM") ||
-      v4RhyFiredSet.has("PVC_ECTOPY") ||
-      aiList.some((d) => ["ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "FIRST_DEGREE_AV_BLOCK", "ACUTE_PERICARDITIS", "RBBB", "LBBB", "LAFB_LPFB", "PACEMAKER_RHYTHM"].includes(String(d.code)));
-
     for (const h of stFired) {
       const info = V4_STEMI_MAP[h];
       if (!info) continue;
       const pr = Number((stProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;
-      // Keep non-specific NSTEMI_STD_TWI secondary when a primary rhythm/conduction diagnosis is active without chest pain
-      const forceSecondaryNstemi =
-        h === "NSTEMI_STD_TWI" && !v4StemiFired && !cards.chest_pain_or_shock && hasPrimaryRhythmOrConduction && pr < 0.85;
-      const isSigOnly = Boolean(info.signal_only || forceSecondaryNstemi);
       upsertV4Ai(info.code, info.label, pr, "v4_stemi_specialist", {
-        signal_only: isSigOnly,
-        requires_confirmation: isSigOnly,
+        signal_only: info.signal_only,
+        requires_confirmation: info.signal_only,
       });
     }
 
@@ -687,8 +665,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       v4HasSt = true;
       if (v4StemiFired && Object.keys(stMap).length === 0) {
         for (const [ld, val] of v4StEntries) {
-          const steFloor = (ld === "V2" || ld === "V3") ? 1.5 : (ld === "aVR" ? 1.0 : 0.9);
-          if (val >= steFloor) {
+          const steFloor = (ld === "V2" || ld === "V3") ? 1.5 : 0.9;
+          if (ld !== "aVR" && val >= steFloor) {
             stMap[ld] = Number(val.toFixed(2));
             stSigned[ld] = Number(val.toFixed(2));
           }
@@ -712,7 +690,16 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     }
   }
 
-  // v4_qt LONG_QT is applied AFTER v4_rhythm and wide-QRS check below so it never hijacks LBBB/WPW/SVT/AFib/LAFB/MI
+  if (v4?.qt && typeof v4.qt === "object") {
+    const qt4 = v4.qt;
+    if (qt4.qtc_reliable === true) {
+      if (qt4.long_qt_500_fired) {
+        upsertV4Ai("LONG_QT", `Prolonged QTc >= 500 ms (v4 QT Specialist, QTcF ${qt4.qtc_fridericia_ms ?? "?"} ms)`, Math.max(qt4.p_long_qt_500 ?? 0.5, 0.70), "v4_qt_specialist");
+      } else if (qt4.long_qt_480_fired) {
+        upsertV4Ai("LONG_QT", `Prolonged QTc >= 480 ms (v4 QT Specialist, QTcF ${qt4.qtc_fridericia_ms ?? "?"} ms)`, Math.max(qt4.p_long_qt_480 ?? 0.5, 0.65), "v4_qt_specialist");
+      }
+    }
+  }
 
   if (v4?.rhythm && typeof v4.rhythm === "object") {
     const rProbs = v4.rhythm.probs_v4_rhythm ?? {};
@@ -773,44 +760,6 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     : (v4Qt && typeof v4Qt.qrs_ms === "number" && Number.isFinite(v4Qt.qrs_ms)
         ? v4Qt.qrs_ms
         : (hasAiQtHr && typeof aiIv.qrs_ms === "number" && Number.isFinite(aiIv.qrs_ms) ? aiIv.qrs_ms : null));
-  const v4RhyFired = new Set(Array.isArray(v4?.rhythm?.fired_v4_rhythm) ? v4.rhythm.fired_v4_rhythm : []);
-  const v4EarlyRepolActive =
-    v4RhyFired.has("EARLY_REPOLARIZATION") &&
-    !aiList.some((d) => ["STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_STEMI", "LMCA_OCCLUSION"].includes(String(d.code)));
-  const effQrsForQtGate = qtcQrsMs ?? pickNum("qrs_ms") ?? 0;
-  const hasWideQrsOrPrimaryRhythm =
-    effQrsForQtGate >= 120 ||
-    v4RhyFired.has("LBBB") ||
-    v4RhyFired.has("RBBB") ||
-    v4RhyFired.has("LAFB") ||
-    v4RhyFired.has("WPW_PATTERN") ||
-    v4RhyFired.has("PACEMAKER_RHYTHM") ||
-    v4RhyFired.has("SVT_NARROW") ||
-    v4RhyFired.has("ATRIAL_FIBRILLATION") ||
-    v4RhyFired.has("ATRIAL_FLUTTER") ||
-    v4RhyFired.has("MOBITZ_I_AV_BLOCK") ||
-    v4RhyFired.has("HIGH_GRADE_OR_MOBITZ_II") ||
-    v4RhyFired.has("COMPLETE_HEART_BLOCK") ||
-    aiList.some((d) => ["LBBB", "RBBB", "WPW_PREEXCITATION", "WPW_PATTERN", "PACEMAKER_RHYTHM", "SVT_TACHYCARDIA", "SVT_NARROW", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_STEMI", "STEMI"].includes(String(d.code)));
-
-  if (v4?.qt && typeof v4.qt === "object") {
-    const qt4 = v4.qt;
-    const isVtPresent = v4RhyFired.has("VENTRICULAR_TACHYCARDIA") || aiList.some((d) => String(d.code) === "VENTRICULAR_TACHYCARDIA");
-    if (isVtPresent && (qt4.long_qt_500_fired || qt4.long_qt_480_fired)) {
-      upsertV4Ai("TORSADES_DE_POINTES", `Polymorphic VT / Torsades de Pointes (VT + QTcF ${qt4.qtc_fridericia_ms ?? "?"} ms)`, Math.max(qt4.p_long_qt_500 ?? qt4.p_long_qt_480 ?? 0.72, 0.75), "v4_qt_rhythm_fusion");
-    } else if (qt4.qtc_reliable === true && effQrsForQtGate < 120) {
-      if (qt4.long_qt_500_fired) {
-        upsertV4Ai("LONG_QT", `Prolonged QTc >= 500 ms (v4 QT Specialist, QTcF ${qt4.qtc_fridericia_ms ?? "?"} ms)`, Math.max(qt4.p_long_qt_500 ?? 0.5, 0.70), "v4_qt_specialist", {
-          signal_only: hasWideQrsOrPrimaryRhythm,
-          requires_confirmation: hasWideQrsOrPrimaryRhythm,
-        });
-      } else if (qt4.long_qt_480_fired && !hasWideQrsOrPrimaryRhythm) {
-        upsertV4Ai("LONG_QT", `Prolonged QTc >= 480 ms (v4 QT Specialist, QTcF ${qt4.qtc_fridericia_ms ?? "?"} ms)`, Math.max(qt4.p_long_qt_480 ?? 0.5, 0.65), "v4_qt_specialist");
-      }
-    }
-  }
-
-  // Only flag HR mismatch if printed header HR actually disagrees with AI QTc HR by >15 bpm (never flag tiny model-vs-model HR diffs!)
   const aiHrMismatch = qtcSource === "ai_intervals" && hdrHrForCheck != null && qtcHrMs != null && Math.abs(qtcHrMs - hdrHrForCheck) > 15;
   const aiWideQrsSuppressed = qtcSource === "ai_intervals" && qtcQrsMs != null && qtcQrsMs >= 120;
   const aiSuppressedReason = aiWideQrsSuppressed
@@ -855,8 +804,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     pr_ms: pickNum("pr_ms"),
     qrs_ms: pickNum("qrs_ms"),
     qt_ms: safeQtMs,
-    qtc_hr_bpm: (qtcSource === "ai_intervals" && qtcHrMs != null && pickNum("hr_bpm") != null && Math.abs(qtcHrMs - (pickNum("hr_bpm") as number)) <= 15) ? pickNum("hr_bpm") : qtcHrMs,
-    ...(v4EarlyRepolActive ? { early_repolarization: true } : {}),
+    qtc_hr_bpm: qtcHrMs,
     qtc_qrs_ms: qtcQrsMs,
     qtc_source: qtcSource,
     qtc_ai_unreliable: aiHrMismatch || aiWideQrsSuppressed,

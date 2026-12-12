@@ -29,7 +29,7 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     title_en: "No Confirmed Abnormality Detected (Apparent Sinus Pattern)",
     title_ar: "لا توجد نتيجة غير طبيعية مؤكدة (نمط جيبي ظاهري)",
     explanation_en:
-      "Regular SA-node rhythm (60–100 bpm) with upright P waves in I, II, aVF (inverted in aVR), constant PR (120–200 ms), and narrow QRS (<120 ms) within assessed automated parameters; always inspect ST-T segments directly on the tracing.",
+      "Regular SA-node rhythm (60–100 bpm) with upright P waves in I, II, aVF (inverted in aVR), constant PR (120–200 ms), and narrow QRS (<120 ms) without acute ischemic ST-T shifts.",
     explanation_ar:
       "نظم جيبي منتظم (60–100 نبضة/دقيقة) مع موجات P موجبة في I وII وaVF (ومقلوبة في aVR)، وفترة PR ثابتة (120–200 مللي ثانية)، وQRS ضيق (<120 مللي ثانية) دون تغيرات إقفارية حادة.",
     inv_en:
@@ -827,12 +827,9 @@ export function lookupClinicalEntry(code: string, labelHint?: string): EcgClinic
   // POSTERIOR, so it must be tested before the territory matches, never through them.
   const fascicularName = hint.includes("FASCICULAR") || hint.includes("LAFB") || hint.includes("LPFB");
   if (hint.includes("POSTEROLATERAL")) return ECG_CLINICAL_LIBRARY.INFERIOR_POSTEROLATERAL_MI;
-  if (hint.includes("DE_WINTER") || hint.includes("DE WINTER")) return ECG_CLINICAL_LIBRARY.DE_WINTER_T_WAVES;
-  if (hint.includes("LMCA")) return ECG_CLINICAL_LIBRARY.LMCA_OCCLUSION;
-  if (hint.includes("POSTERIOR_STEMI") || (hint.includes("POSTERIOR") && !hint.includes("INFERIOR"))) return ECG_CLINICAL_LIBRARY.POSTERIOR_STEMI;
   if (!fascicularName && (hint.includes("INFERIOR") || hint.includes("POSTERIOR"))) return ECG_CLINICAL_LIBRARY.INFERIOR_POSTERIOR_MI;
   if (hint.includes("LATERAL")) return ECG_CLINICAL_LIBRARY.LATERAL_MI;
-  if (!fascicularName && (hint.includes("STEMI") || hint.includes("ANTERIOR"))) return ECG_CLINICAL_LIBRARY.ANTERIOR_SEPTAL_MI;
+  if (!fascicularName && (hint.includes("STEMI") || hint.includes("ANTERIOR") || hint.includes("DE_WINTER"))) return ECG_CLINICAL_LIBRARY.ANTERIOR_SEPTAL_MI;
   if (hint.includes("NSTEMI") || hint.includes("ISCHEMIA")) return ECG_CLINICAL_LIBRARY.NSTEMI_ISCHEMIA;
   if (hint.includes("ATRIAL_FIBRILLATION") || hint.includes("AFIB")) return ECG_CLINICAL_LIBRARY.ATRIAL_FIBRILLATION;
   if (hint.includes("FLUTTER")) return ECG_CLINICAL_LIBRARY.ATRIAL_FLUTTER;
