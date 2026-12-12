@@ -517,6 +517,30 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         brugada_prob?: number;
       })
     : null;
+  // Pre-inspect v4 specialists so dedicated v4 heads take precedence over coarse/bundled v3 classes
+  const v4Pre = (modalData.v4_specialists && typeof modalData.v4_specialists === "object") ? (modalData.v4_specialists as { stemi?: { fired_v4_stemi?: string[] }; rhythm?: { fired_v4_rhythm?: string[] }; qt?: { qtc_reliable?: boolean; long_qt_480_fired?: boolean; long_qt_500_fired?: boolean } }) : null;
+  const v4StemiPresent = Boolean(v4Pre?.stemi && Array.isArray(v4Pre.stemi.fired_v4_stemi));
+  const v4StemiFiredSet = new Set(Array.isArray(v4Pre?.stemi?.fired_v4_stemi) ? v4Pre!.stemi!.fired_v4_stemi! : []);
+  const v4StemiHasAcute = v4StemiFiredSet.has("ACUTE_STEMI_ANTERIOR") || v4StemiFiredSet.has("ACUTE_STEMI_INFERIOR") || v4StemiFiredSet.has("ACUTE_STEMI_LATERAL") || v4StemiFiredSet.has("ACUTE_STEMI_POSTERIOR");
+  const v4StemiHasMimicOrOld = v4StemiFiredSet.has("MIMIC_LBBB") || v4StemiFiredSet.has("MIMIC_RBBB") || v4StemiFiredSet.has("MIMIC_LVH_STRAIN") || v4StemiFiredSet.has("OLD_Q_WAVE_MI");
+  const v4RhythmPresent = Boolean(v4Pre?.rhythm && Array.isArray(v4Pre.rhythm.fired_v4_rhythm));
+  const v4RhythmFiredSet = new Set(Array.isArray(v4Pre?.rhythm?.fired_v4_rhythm) ? v4Pre!.rhythm!.fired_v4_rhythm! : []);
+  const v4RhythmHasHighAvb = v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK") || v4RhythmFiredSet.has("HIGH_GRADE_OR_MOBITZ_II");
+  const v4QtReliableNoLongQt = Boolean(v4Pre?.qt?.qtc_reliable === true && !v4Pre.qt.long_qt_480_fired && !v4Pre.qt.long_qt_500_fired);
+  // If v4 STEMI specialist ran and explicitly identified a mimic/old MI without acute STEMI, strip coarse legacy STEMI from aiList
+  if (v4StemiPresent && !v4StemiHasAcute && v4StemiHasMimicOrOld) {
+    for (let idx = aiList.length - 1; idx >= 0; idx--) {
+      const c = String(aiList[idx]?.code ?? "");
+      if (c === "STEMI" || c === "POSTERIOR_STEMI" || c === "ANTERIOR_SEPTAL_MI" || c === "INFERIOR_POSTERIOR_MI" || c === "LATERAL_MI") aiList.splice(idx, 1);
+    }
+  }
+  // If v4 QT specialist is reliable and cleared Long QT, strip coarse legacy LONG_QT (e.g., v3 LONG_QT_OR_ECTOPY on PVCs)
+  if (v4QtReliableNoLongQt) {
+    for (let idx = aiList.length - 1; idx >= 0; idx--) {
+      const c = String(aiList[idx]?.code ?? "");
+      if (c === "LONG_QT" || c === "LONG_QT_CRITICAL") aiList.splice(idx, 1);
+    }
+  }
   if (v3?.enabled) {
     const v3Fired = new Set(Array.isArray(v3.fired_classes) ? v3.fired_classes : []);
     const v3Probs = v3.prob_map ?? {};
@@ -532,6 +556,10 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     for (const cls of v3Fired) {
       const info = V3_CLASS_MAP[cls];
       if (!info) continue;
+      // Do not allow coarse v3 MI classes to fabricate STEMI CRITICAL when v4 STEMI specialist ruled out acute STEMI
+      if (info.code === "STEMI" && v4StemiPresent && !v4StemiHasAcute) continue;
+      // Do not allow coarse v3 HIGH_GRADE_AV_BLOCK to fabricate 2:1 AVB when v4 Rhythm specialist did not confirm high-grade/complete AVB (or already fired COMPLETE_HEART_BLOCK)
+      if (cls === "HIGH_GRADE_AV_BLOCK" && v4RhythmPresent && (!v4RhythmHasHighAvb || v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK"))) continue;
       const pr = Number((v3Probs[cls] ?? 0).toFixed(4));
       if (pr <= 0) continue;
       const existing = aiList.find((d) => String(d.code) === info.code);
@@ -720,6 +748,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       PACEMAKER_RHYTHM: { code: "PACEMAKER_RHYTHM", label: "Pacemaker Rhythm (v4 Specialist)" },
       EARLY_REPOLARIZATION: { code: "EARLY_REPOLARIZATION", label: "Early Repolarization (v4 Specialist)" },
       PVC_ECTOPY: { code: "VENTRICULAR_ECTOPY", label: "Premature Ventricular Contractions (PVCs, v4 Specialist)" },
+      SINUS_BRADYCARDIA: { code: "SINUS_BRADYCARDIA", label: "Sinus Bradycardia (v4 Specialist)" },
+      SINUS_TACHYCARDIA: { code: "SINUS_TACHYCARDIA", label: "Sinus Tachycardia (v4 Specialist)" },
     };
     for (const h of rFired) {
       const info = V4_RHYTHM_MAP[h];
@@ -727,6 +757,12 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       const pr = Number((rProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;
       upsertV4Ai(info.code, info.label, pr, "v4_rhythm_specialist");
+    }
+    // If v4 Rhythm fired COMPLETE_HEART_BLOCK, remove weaker 2:1 AVB so Complete Heart Block (CRITICAL) is never downgraded
+    if (rFired.has("COMPLETE_HEART_BLOCK")) {
+      for (let idx = aiList.length - 1; idx >= 0; idx--) {
+        if (String(aiList[idx]?.code ?? "") === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK") aiList.splice(idx, 1);
+      }
     }
   }
 
