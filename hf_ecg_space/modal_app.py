@@ -864,15 +864,26 @@ def fastapi_app():
                 # promotion happens only if the promoted period is itself inside the W/20 cap, so the cap
                 # binds the value that is used and not just the search window.
                 promo_cap = min(160, len(a) // 2)
+                _n_acf = float(len(a))
+                _unb = lambda _lag: float(a[_lag]) * (_n_acf / max(1.0, _n_acf - float(_lag)))
                 if p_best < 25 and 5 * p_best - 2 <= promo_cap:
                     _p5_lo = max(lo, 5 * p_best - 2)
                     _p5_hi = min(promo_cap, len(a) - 1, 5 * p_best + 2)
                     if _p5_hi >= _p5_lo:
-                        _n_acf = float(len(a))
-                        _unb = lambda _lag: float(a[_lag]) * (_n_acf / max(1.0, _n_acf - float(_lag)))
                         _p5 = max(range(_p5_lo, _p5_hi + 1), key=_unb)
                         if _unb(_p5) > 1.05 * _unb(p_best):
                             p_best = _p5
+                # De-alias 2x/3x big-box harmonics (e.g. 5mm=25.53px splits across lags 25&26 so 10mm=51.06px
+                # wins raw ACF). On a true 5mm period, p_best/2 is 2.5mm (blank paper, ACF<=0); on a 2x-aliased
+                # 10mm period, p_best/2 is the true 5mm big box (strong positive unbiased ACF >= 0.55 of p_best).
+                for _d in (2, 3):
+                    _half = int(round(p_best / float(_d)))
+                    if _half >= lo + 2:
+                        _h_lo, _h_hi = max(lo, _half - 1), min(len(a) - 1, _half + 1)
+                        _ph = max(range(_h_lo, _h_hi + 1), key=_unb)
+                        if _unb(_ph) > 0.0 and _unb(_ph) >= 0.55 * _unb(p_best):
+                            p_best = _ph
+                            break
                 return p_best, ratio
 
             acf_x = _acf(np.mean(grid_2d, axis=0))
@@ -1607,7 +1618,7 @@ def fastapi_app():
                 # and merges QRS upstroke+downstroke into a single peak (~60 ms window at 25 mm/s).
                 d1 = np.diff(sig, prepend=sig[0]).astype(np.float32)
                 d2 = d1 * d1
-                win = max(3, int(round(px_per_mm * 1.5)))
+                win = max(3, int(round(px_per_mm * 1.2)))
                 energy = np.convolve(d2, np.ones(win, dtype=np.float32) / float(win), mode="same")
                 min_rr_px = max(10, int(round(0.28 * spd * px_per_mm)))  # <= 214 bpm
                 # Anchor threshold to interior top QRS energy (p98.5), avoiding p92 (baseline/T-wave at HR<=90)
@@ -1634,7 +1645,7 @@ def fastapi_app():
                     _p_vals = np.array([energy[p] for p in peaks_list], dtype=np.float32)
                     _top_med = float(np.median(np.sort(_p_vals)[len(_p_vals) // 2:]))
                     if _top_med > 0.0:
-                        peaks_list = [p for p, v in zip(peaks_list, _p_vals) if v >= 0.28 * _top_med]
+                        peaks_list = [p for p, v in zip(peaks_list, _p_vals) if v >= 0.18 * _top_med]
                 peaks = np.array(peaks_list, dtype=np.int32)
                 if len(peaks) < 2:
                     continue
@@ -1818,6 +1829,7 @@ def fastapi_app():
                     "hr_leads_agree": bool(_spread is not None and _hr_med > 0 and (_spread / _hr_med) <= 0.15),
                     "ectopy_type": None,
                     "evidence_ok": False,
+                    "grid_build": "grid-subbox-v4",
                 }
             _accept_grid = _printed_ok and _leads_agree
             _not_measured_reason = None
@@ -1845,7 +1857,7 @@ def fastapi_app():
                 "hr_lead_spread_bpm": round(_spread, 1) if _spread is not None else None,
                 "hr_leads_agree": _leads_agree,
                 "ectopy_type": ectopy_detected,
-                "grid_build": "grid-pt-sq-v3",
+                "grid_build": "grid-subbox-v4",
             }
         except Exception as _ge:
             logger.warning(f"Grid HR/QRS measurement skipped: {_ge}")
