@@ -888,12 +888,19 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
         findings.push(makeFinding("LMCA_OCCLUSION", [`aVR STE +${avrSte} mm`, `Diffuse STD in ${depLeads.length} leads (${depLeads.join(", ")})`]));
       }
 
+      const hasRbbbCtx = findings.some((f) => f.code === "RBBB") || Boolean(ecg.rsr_prime_v1);
+      const hasLbbbCtx = findings.some((f) => f.code === "LBBB");
+      const hasPacedCtx = findings.some((f) => f.code === "PACEMAKER_RHYTHM" || f.code === "PACED_RHYTHM") || Boolean(ecg.pacing_spikes);
+      const hasLvhCtx = Boolean(ecg.lvh_voltage_criteria) || ((ecg.s_v1_mm ?? 0) + Math.max(ecg.r_v5_mm ?? 0, ecg.r_v6_mm ?? 0) >= 35) || ((ecg.r_avl_mm ?? 0) + (ecg.s_v3_mm ?? 0) >= 28);
       const territories = criteria.lead_groups_and_territories.contiguous_territories;
       const stEv: string[] = [];
       const stHits: string[] = [];
+      // LBBB or Pacemaker: standard STEMI criteria do not apply (Sgarbossa criteria govern STEMI instead).
+      // RBBB: V1-V3 ST-T changes are secondary; evaluate remaining leads only (ecgGuards.classifyStElevation).
+      if (!(hasLbbbCtx || hasPacedCtx)) {
       for (const tName of ["septal", "anterior", "lateral_low_apical", "lateral_high", "inferior"]) {
         const t = territories[tName];
-        const qual = (t.leads as string[]).filter((ld) => (stMap[ld] ?? 0) >= stThreshold(ld, ecg.age, ecg.sex) || catElev.has(ld));
+        const qual = (t.leads as string[]).filter((ld) => !(hasRbbbCtx && (ld === "V1" || ld === "V2" || ld === "V3")) && ((stMap[ld] ?? 0) >= stThreshold(ld, ecg.age, ecg.sex) || catElev.has(ld)));
         if (qual.length >= t.min_contiguous_leads) {
           stHits.push(tName);
           const recip = (t.reciprocal_leads as string[]).filter((rl) => (stMap[rl] ?? 0) <= stCfg.nstemi_ischemia_st_depression_mm || catDep.has(rl));
@@ -913,10 +920,7 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
           );
         }
       }
-      const hasRbbbCtx = findings.some((f) => f.code === "RBBB") || Boolean(ecg.rsr_prime_v1);
-      const hasLbbbCtx = findings.some((f) => f.code === "LBBB");
-      const hasPacedCtx = findings.some((f) => f.code === "PACEMAKER_RHYTHM" || f.code === "PACED_RHYTHM") || Boolean(ecg.pacing_spikes);
-      const hasLvhCtx = Boolean(ecg.lvh_voltage_criteria) || ((ecg.s_v1_mm ?? 0) + Math.max(ecg.r_v5_mm ?? 0, ecg.r_v6_mm ?? 0) >= 35) || ((ecg.r_avl_mm ?? 0) + (ecg.s_v3_mm ?? 0) >= 28);
+      }
       if (stEv.length > 0 && !brugadaOnly) {
         const stOnlyAnteriorV1V3 = stHits.every((h) => h === "septal" || h === "anterior");
         const hasAnyReciprocal = stEv.some((e) => e.includes("Reciprocal STD:"));

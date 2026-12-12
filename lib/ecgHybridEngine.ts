@@ -1366,6 +1366,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     activeCodeSet.has("MOBITZ_TYPE_2_AV_BLOCK");
   const filteredAbnormalActive = abnormalActive.filter((x) => {
     if (x.code === "BRADYCARDIA" && hasSpecificBrady) return false;
+    if (x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" && x.source === "ai_model" && f.atrial_source !== "measured" && hrVal != null && hrVal >= 45 && (x.fusionConfidence ?? 0) < 0.85) return false;
     if ((x.code === "SINUS_BRADYCARDIA" || x.code === "MARKED_BRADYCARDIA") && hasHighGradeAvBlock) return false;
     if (x.code === "FIRST_DEGREE_AV_BLOCK" && activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN")) return false;
     if (x.code === "TACHYCARDIA_UNSPECIFIED" && hasSpecificTachy) return false;
@@ -1384,9 +1385,11 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       !f.chest_pain_or_shock &&
       !hasSgarbossaPositive &&
       (x.urgency !== "CRITICAL" ||
+        (x.source === "ai_model" && (hasWideConductionMimic || (activeCodeSet.has("RBBB") && x.code === "POSTERIOR_STEMI"))) ||
         (x.source === "ai_model" && !hasMeasuredStElev && (
           hasWideConductionMimic ||
-          (hasRbbbOrLvhMimic && (x.code === "POSTERIOR_STEMI" || (x.fusionConfidence ?? 0) < 0.85)) ||
+          (activeCodeSet.has("RBBB") && (x.code === "POSTERIOR_STEMI" || (x.fusionConfidence ?? 0) < 0.85)) ||
+          (activeCodeSet.has("LVH") && (x.fusionConfidence ?? 0) < 0.65) ||
           (activeCodeSet.has("ATRIAL_FLUTTER") && x.code === "POSTERIOR_STEMI") ||
           (x.fusionConfidence ?? 0) < 0.78 ||
           activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN")

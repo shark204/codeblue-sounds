@@ -1864,7 +1864,7 @@ def fastapi_app():
                 )
             elif not _leads_agree:
                 _not_measured_reason = (
-                    f"per-lead rates disagree (spread {round(_spread, 1)} bpm across {len(_hrs)} leads)"
+                    f"per-lead rates disagree (spread {round(_spread if _spread is not None else (_hrs[-1] - _hrs[0] if len(_hrs) >= 2 else 0.0), 1)} bpm across {len(_hrs)} leads)"
                 )
             return {
                 "hr_bpm": _hr_final if _accept_grid else None,
