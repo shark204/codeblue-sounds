@@ -839,7 +839,7 @@ def fastapi_app():
                 # W/20 is the cap on the period that is actually used, and it is applied to the final
                 # period, not only to the search window: `cap` bounds the search and also holds the
                 # promoted 5*P below.
-                cap = min(160, len(a) // 20)
+                cap = min(160, len(a) // 4)
                 hi = cap
                 if hi <= lo:
                     return None
@@ -863,9 +863,10 @@ def fastapi_app():
                 # A winner shorter than 25 px is the 1 mm line when five of it is a strong period. The
                 # promotion happens only if the promoted period is itself inside the W/20 cap, so the cap
                 # binds the value that is used and not just the search window.
+                promo_cap = min(160, len(a) // 2)
                 if (
                     p_best < 25
-                    and 5 * p_best <= cap
+                    and 5 * p_best <= promo_cap
                     and 5 * p_best < len(a)
                     and float(a[5 * p_best]) >= 0.85 * float(a[p_best])
                 ):
@@ -1744,7 +1745,13 @@ def fastapi_app():
             # measurement: two disagreeing numbers on one screen is worse than one number and an honest gap.
             # The measured value stays in hr_raw_bpm for the record.
             _hr_delta = (abs(_hr_final - float(header_hr_bpm)) if header_hr_bpm is not None else None)
-            _hr_agrees = (_hr_delta is None) or (_hr_delta <= 5.0)
+            _printed_ok = (_hr_delta is None) or (_hr_delta <= 5.0)
+            _hr_agrees_printed = None if _hr_delta is None else bool(_hr_delta <= 5.0)
+            _leads_agree = (
+                True
+                if len(_hrs) < 2
+                else bool(_spread is not None and _hr_med > 0 and (_spread / _hr_med) <= 0.15)
+            )
             # Evidence rule. A rate is reported only when something on the sheet corroborates it: three or more
             # lead boxes (a 12-lead page carries twelve, so three is a floor a single misread label cannot
             # reach), or the bottom strip's own beats look like QRS complexes (median width/height <= 0.22).
@@ -1767,7 +1774,7 @@ def fastapi_app():
                 return {
                     "hr_bpm": None,
                     "hr_raw_bpm": _hr_final,
-                    "hr_agrees_with_printed": _hr_agrees,
+                    "hr_agrees_with_printed": _hr_agrees_printed,
                     "hr_not_measured_reason": (
                         "no_lead_boxes_and_strip_beats_are_not_qrs" if _strip_rows
                         else "no_lead_boxes_and_no_strip_signal"
@@ -1782,16 +1789,23 @@ def fastapi_app():
                     "ectopy_type": None,
                     "evidence_ok": False,
                 }
+            _accept_grid = _printed_ok and _leads_agree
+            _not_measured_reason = None
+            if not _printed_ok:
+                _not_measured_reason = (
+                    f"strip measured {_hr_final} bpm against a printed {int(round(float(header_hr_bpm)))} bpm; "
+                    "the computed rate is not reported as a measurement"
+                )
+            elif not _leads_agree:
+                _not_measured_reason = (
+                    f"per-lead rates disagree (spread {round(_spread, 1)} bpm across {len(_hrs)} leads)"
+                )
             return {
-                "hr_bpm": _hr_final if _hr_agrees else None,
+                "hr_bpm": _hr_final if _accept_grid else None,
                 "hr_raw_bpm": _hr_final,
-                "hr_agrees_with_printed": _hr_agrees,
-                "hr_not_measured_reason": (
-                    None
-                    if _hr_agrees
-                    else f"strip measured {_hr_final} bpm against a printed {int(round(float(header_hr_bpm)))} bpm; the computed rate is not reported as a measurement"
-                ),
-                "qrs_ms": int(round(float(np.median(qrs_estimates)))) if qrs_estimates else None,
+                "hr_agrees_with_printed": _hr_agrees_printed,
+                "hr_not_measured_reason": _not_measured_reason,
+                "qrs_ms": (int(round(float(np.median(qrs_estimates)))) if (qrs_estimates and _accept_grid) else None),
                 "px_per_mm_median": round(float(np.median(px_mm_list)), 3),
                 "hr_speed_mm_s": _hr_speed_used,
                 "header_hr_bpm": header_hr_bpm,
@@ -1799,7 +1813,7 @@ def fastapi_app():
                 # How far the per-lead rate estimates sit from each other. A wide spread means at least one
                 # ROI is counting the wrong deflections, so the median rate is a weak number, not a firm one.
                 "hr_lead_spread_bpm": round(_spread, 1) if _spread is not None else None,
-                "hr_leads_agree": bool(_spread is not None and _hr_med > 0 and (_spread / _hr_med) <= 0.15),
+                "hr_leads_agree": _leads_agree,
                 "ectopy_type": ectopy_detected,
             }
         except Exception as _ge:

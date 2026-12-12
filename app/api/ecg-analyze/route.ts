@@ -750,6 +750,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     : null;
   const hasAiQtHr = v4Qt !== null || (typeof aiIv.qt_ms === "number" && Number.isFinite(aiIv.qt_ms) && validQtcHr(aiIv.hr_bpm));
   const qtcSource: "printed_header" | "ai_intervals" | null = hasPrintedQtHr ? "printed_header" : (hasAiQtHr ? "ai_intervals" : null);
+  const qtcSourceLabel: "printed_header" | "v4_qt_specialist" | "ai_intervals" | null = hasPrintedQtHr ? "printed_header" : (v4Qt !== null ? "v4_qt_specialist" : qtcSource);
   const sameSourceQtHr = qtcSource !== null;
   const hdrHrForCheck = typeof ocr.hr_bpm === "number" && Number.isFinite(ocr.hr_bpm) ? ocr.hr_bpm : null;
   const qtcHrMs = hasPrintedQtHr
@@ -874,7 +875,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     // describe different beats.
     const hrBpmDisplay = pickNum("hr_bpm");
     const hrBpmRule = qtcHrMs ?? rm.hr_bpm ?? null;
-    const hrSourceMismatch = hrBpmDisplay != null && hrBpmRule != null && Math.abs(hrBpmDisplay - hrBpmRule) > 1;
+    const hrMismatchTol = qtcSource === "printed_header" ? 5 : Math.max(10, 0.10 * (hrBpmDisplay ?? 0));
+    const hrSourceMismatch = hrBpmDisplay != null && hrBpmRule != null && Math.abs(hrBpmDisplay - hrBpmRule) > hrMismatchTol;
     // A normal conclusion must not survive a rate that contradicts it or a fired ischemia / infarct /
     // conduction signal. The photographed abnormal print answered Normal Sinus Rhythm 0.7273 with the
     // printed interpretation saying ischemia, so the guard is here as well as in the engine's ranking.
@@ -1017,7 +1019,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     const QTC_DERIVED_CODES = new Set(["LONG_QT", "LONG_QT_CRITICAL", "SHORT_QT", "AI_SHORT_QT"]);
     const qtcWithheld = hrSourceMismatch && rm.qtc_primary_ms != null;
     const qtcWithheldReason = qtcWithheld
-      ? `QTc withheld (computed on HR ${Math.round(qtcHrMs as number)} from ${qtcSource}, shown rate ${hrBpmDisplay != null ? Math.round(hrBpmDisplay) : "absent"} bpm), so a finding built on it is withheld too`
+      ? `QTc withheld (computed on HR ${Math.round(qtcHrMs as number)} from ${qtcSourceLabel}, shown rate ${hrBpmDisplay != null ? Math.round(hrBpmDisplay) : "absent"} bpm), so a finding built on it is withheld too`
       : null;
     const isWithheld = (code: string) => qtcWithheld && QTC_DERIVED_CODES.has(code);
     return {
@@ -1035,7 +1037,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         primary_ms: hrSourceMismatch ? null : (rm.qtc_primary_ms ?? null),
         computed_primary_ms: rm.qtc_primary_ms ?? null,
         withheld_reason: hrSourceMismatch
-          ? `QTc was computed on HR ${Math.round(qtcHrMs as number)} (${qtcSource}) while the rate shown is ${hrBpmDisplay != null ? Math.round(hrBpmDisplay) : "absent"} bpm, so the two would not describe the same beat`
+          ? `QTc was computed on HR ${Math.round(qtcHrMs as number)} (${qtcSourceLabel}) while the rate shown is ${hrBpmDisplay != null ? Math.round(hrBpmDisplay) : "absent"} bpm, so the two would not describe the same beat`
           : ((rm as { qtc_withheld_reason?: string | null }).qtc_withheld_reason ?? null),
         // Shown on the card, not withheld: the rate is estimated and the QTc sits within 5 bpm of the 450 limit.
         near_threshold: Boolean((rm as { qtc_near_threshold?: boolean }).qtc_near_threshold),
@@ -1046,7 +1048,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         hr_bpm_display: hrBpmDisplay,
         hr_source_mismatch: hrSourceMismatch,
         qrs_ms_in: qtcQrsMs ?? rm.qrs_ms ?? null,
-        source: qtcSource,
+        source: qtcSourceLabel,
         ai_alert_suppressed: Boolean(aiHrMismatch || aiWideQrsSuppressed),
         ai_alert_suppressed_reason: aiSuppressedReason,
         qt_hr_same_source: sameSourceQtHr && !hrSourceMismatch,
