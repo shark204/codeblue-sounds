@@ -858,7 +858,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
           return {
             st_elevation_mm: ruledOutAcuteSte ? {} : stSigned,
             st_elevation_leads: ruledOutAcuteSte ? [] : stLeadLists(stSigned).elevationLeads,
-            st_depression_leads: allowNstemiDep ? mergedStDep : [],
+            st_depression_leads: allowNstemiDep ? (ruledOutAcuteSte ? mergedStDep.filter((ld) => ld !== "V1" && ld !== "V2" && ld !== "V3") : mergedStDep) : [],
             t_wave_inversion_leads: allowNstemiDep ? twi : [],
             ...(hasStModel || v4HasSt ? { st_provenance: "ai_model" as const } : {}),
           };
@@ -1186,8 +1186,13 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         gain_assumed_default: gainSource === "assumed_default",
         gain_printed_raw: gainHeaderHit ? gainHeaderHit[0] : null,
       },
+      v4_sync: {
+        ruledOutAcuteStemi: Boolean(v4StemiPresent && !v4StemiHasAcute),
+        suppressWaveformAvb: Boolean(v4RhythmPresent && !v4RhythmHasHighAvb && v4RhythmFiredSet.has("SINUS_BRADYCARDIA")),
+        completeHeartBlockFired: Boolean(v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK")),
+      },
       resolved_st: {
-        st_measurable: effectiveStMeasurable,
+        st_measurable: (v4StemiPresent && !v4StemiHasAcute && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : effectiveStMeasurable,
         st_elevation_mm: Object.keys(stMap).length > 0
           ? stMap
           : (Object.keys(stSigned).length > 0
@@ -1508,14 +1513,35 @@ export async function POST(req: NextRequest) {
       data.paper_scale = serverHybrid.paper_scale;
       if (serverHybrid.resolved_st) {
         data.st_measurable = serverHybrid.resolved_st.st_measurable;
-        if (serverHybrid.resolved_st.st_elevation_mm && Object.keys(serverHybrid.resolved_st.st_elevation_mm).length > 0) {
+        if (serverHybrid.v4_sync?.ruledOutAcuteStemi) {
+          data.st_elevation_mm = {};
+          data.st_elevation_leads = [];
+          const stripCodes = new Set(["STEMI", "POSTERIOR_STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "ACUTE_STEMI"]);
+          if (Array.isArray(data.top_diagnoses)) data.top_diagnoses = data.top_diagnoses.filter((d: { code?: string }) => !stripCodes.has(String(d?.code ?? "")));
+          if (Array.isArray(data.ai_predictions)) data.ai_predictions = data.ai_predictions.filter((d: { code?: string }) => !stripCodes.has(String(d?.code ?? "")));
+          if (data.v3_unified && Array.isArray(data.v3_unified.fired_classes)) {
+            data.v3_unified.fired_classes = data.v3_unified.fired_classes.filter((c: string) => !stripCodes.has(String(c)));
+          }
+          if (Array.isArray(data.st_depression_leads)) {
+            data.st_depression_leads = data.st_depression_leads.filter((ld: string) => ld !== "V1" && ld !== "V2" && ld !== "V3");
+          }
+        } else if (serverHybrid.resolved_st.st_elevation_mm && Object.keys(serverHybrid.resolved_st.st_elevation_mm).length > 0) {
           data.st_elevation_mm = serverHybrid.resolved_st.st_elevation_mm;
         }
-        if (serverHybrid.resolved_st.st_depression_leads.length > 0) {
+        if (!serverHybrid.v4_sync?.ruledOutAcuteStemi && serverHybrid.resolved_st.st_depression_leads.length > 0) {
           data.st_depression_leads = serverHybrid.resolved_st.st_depression_leads;
         }
         if (serverHybrid.resolved_st.t_wave_inversion_leads.length > 0) {
           data.t_wave_inversion_leads = serverHybrid.resolved_st.t_wave_inversion_leads;
+        }
+      }
+      if (serverHybrid.v4_sync?.suppressWaveformAvb) {
+        if (data.waveform?.av_block && typeof data.waveform.av_block === "object") {
+          data.waveform.av_block.p_qrs_ratio = null;
+          data.waveform.av_block.nonconducted_p_waves = 0;
+        }
+        if (data.v3_unified && Array.isArray(data.v3_unified.fired_classes)) {
+          data.v3_unified.fired_classes = data.v3_unified.fired_classes.filter((c: string) => c !== "HIGH_GRADE_AV_BLOCK");
         }
       }
       const stUninterpCodes = new Set(["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN", "RBBB", "DEXTROCARDIA_LEAD_REVERSAL"]);
