@@ -756,7 +756,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       if (!info) continue;
       const pr = Number((rProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;
-      upsertV4Ai(info.code, info.label, pr, "v4_rhythm_specialist");
+      const effPr = h === "COMPLETE_HEART_BLOCK" ? Math.max(pr, 0.78) : pr;
+      upsertV4Ai(info.code, info.label, effPr, "v4_rhythm_specialist");
     }
     // If v4 Rhythm fired COMPLETE_HEART_BLOCK, remove weaker 2:1 AVB so Complete Heart Block (CRITICAL) is never downgraded
     if (rFired.has("COMPLETE_HEART_BLOCK")) {
@@ -847,15 +848,21 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     qtc_ai_unreliable: aiHrMismatch || aiWideQrsSuppressed,
     qtc_ai_suppressed_reason: aiSuppressedReason,
     axis_deg: pickNum("axis_deg"),
-    st_measurable: effectiveStMeasurable || v4HasSt,
+    ...(v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK") ? { av_block_type: "complete" } : {}),
+    st_measurable: (v4StemiPresent && !v4StemiHasAcute && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : (effectiveStMeasurable || v4HasSt),
     ...(hasStModel || v4HasSt || (hasWaveform && wfStAllowed)
-      ? {
-          st_elevation_mm: stSigned,
-          st_elevation_leads: stLeadLists(stSigned).elevationLeads,
-          st_depression_leads: mergedStDep,
-          t_wave_inversion_leads: twi,
-          ...(hasStModel || v4HasSt ? { st_provenance: "ai_model" as const } : {}),
-        }
+      ? (() => {
+          const ruledOutAcuteSte = v4StemiPresent && !v4StemiHasAcute;
+          const wideOrMimicUninterp = ruledOutAcuteSte && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM") || v4RhythmFiredSet.has("ATRIAL_FLUTTER"));
+          const allowNstemiDep = !wideOrMimicUninterp || v4StemiFiredSet.has("NSTEMI_STD_TWI");
+          return {
+            st_elevation_mm: ruledOutAcuteSte ? {} : stSigned,
+            st_elevation_leads: ruledOutAcuteSte ? [] : stLeadLists(stSigned).elevationLeads,
+            st_depression_leads: allowNstemiDep ? mergedStDep : [],
+            t_wave_inversion_leads: allowNstemiDep ? twi : [],
+            ...(hasStModel || v4HasSt ? { st_provenance: "ai_model" as const } : {}),
+          };
+        })()
       : {}),
     // Waveform-derived measurements, absent when the analyzer could not measure them.
     s_v1_mm: wfNum(wfS.V1),
@@ -878,11 +885,11 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       : null,
     // AV conduction: only measured waveform P-waves may assert AV block ratios (ecgGuards.classifyAv).
     // Unmeasured AI pwave estimates are never allowed to fabricate 2:1 AV block.
-    atrial_source: wfAvAllowed ? ("measured" as const) : ("ai_estimate" as const),
-    p_qrs_ratio: wfAvAllowed ? wfAvNum("p_qrs_ratio") : null,
+    atrial_source: (wfAvAllowed && !(v4RhythmPresent && !v4RhythmHasHighAvb && v4RhythmFiredSet.has("SINUS_BRADYCARDIA"))) ? ("measured" as const) : ("ai_estimate" as const),
+    p_qrs_ratio: (wfAvAllowed && !(v4RhythmPresent && !v4RhythmHasHighAvb && v4RhythmFiredSet.has("SINUS_BRADYCARDIA"))) ? wfAvNum("p_qrs_ratio") : null,
     atrial_rate_bpm: wfAvAllowed ? wfAvNum("p_rate_bpm") : (v2?.pwave?.p_present === true ? wfNum(v2.pwave.p_rate) : null),
     av_dissociation: wfAvAllowed ? wfAv.av_dissociation === true : false,
-    nonconducted_p_waves: wfAvAllowed ? (wfAvNum("p_qrs_ratio") ?? 0) >= 1.25 : false,
+    nonconducted_p_waves: (wfAvAllowed && !(v4RhythmPresent && !v4RhythmHasHighAvb && v4RhythmFiredSet.has("SINUS_BRADYCARDIA"))) ? (wfAvNum("p_qrs_ratio") ?? 0) >= 1.25 : false,
     premature_beats_wide: wfEctopyAllowed && typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
     measurement_provenance: {
       hr_bpm: pickProv("hr_bpm"),
