@@ -1774,24 +1774,47 @@ def fastapi_app():
 
             if not hr_estimates:
                 return None
+            # Consensus cluster rate (ecgGuards.consensusRate): largest lead cluster within +/-10% log-ratio
+            # wins, and any outlier/2x/0.5x lead (such as inverted aVR) is flagged instead of discarding HR.
+            _valid_rows = [
+                (d.get("lead", f"L{idx}"), float(d["hr_bpm"]), float(d.get("eff_spd", 25.0)))
+                for idx, d in enumerate(details)
+                if d.get("hr_bpm") is not None and float(d["hr_bpm"]) > 0
+            ]
+            if not _valid_rows:
+                _valid_rows = [(f"L{idx}", float(h), float(hr_speeds[idx]) if idx < len(hr_speeds) else 25.0) for idx, h in enumerate(hr_estimates)]
+            _best_cluster = []
+            for _cand in _valid_rows:
+                _grp = [r for r in _valid_rows if abs(float(np.log(r[1] / _cand[1]))) <= 0.10]
+                if len(_grp) > len(_best_cluster):
+                    _best_cluster = _grp
+            _cluster_hrs = sorted(r[1] for r in _best_cluster) if _best_cluster else sorted(float(h) for h in hr_estimates)
+            _hr_med = float(np.median(_cluster_hrs))
+            _spread = (_cluster_hrs[-1] - _cluster_hrs[0]) if len(_cluster_hrs) >= 2 else None
+            _hr_flagged_leads = []
+            _best_set = set(id(r) for r in _best_cluster)
+            for _r in _valid_rows:
+                if id(_r) in _best_set:
+                    continue
+                _lr = float(np.log(_r[1] / _hr_med)) if _hr_med > 0 else 0.0
+                if abs(_lr - float(np.log(2.0))) <= 0.14:
+                    _issue = "double_count"
+                elif abs(_lr + float(np.log(2.0))) <= 0.14:
+                    _issue = "missed_beats"
+                else:
+                    _issue = "outlier"
+                _hr_flagged_leads.append({"lead": _r[0], "bpm": round(_r[1], 1), "issue": _issue})
             _hrs = sorted(float(h) for h in hr_estimates)
-            _hr_med = float(np.median(_hrs))
-            _spread = (_hrs[-1] - _hrs[0]) if len(_hrs) >= 2 else None
-            # The speed the reported rate was actually computed on, taken from the row that produced the
-            # median rate, so the response can state it instead of the 25 mm/s textbook default.
-            _hr_idx = min(range(len(hr_estimates)), key=lambda _i: abs(float(hr_estimates[_i]) - _hr_med))
-            _hr_speed_used = hr_speeds[_hr_idx] if hr_speeds else None
+            _hr_idx = min(range(len(_valid_rows)), key=lambda _i: abs(_valid_rows[_i][1] - _hr_med))
+            _hr_speed_used = _valid_rows[_hr_idx][2]
             _hr_final = int(round(_hr_med))
-            # A computed rate that contradicts the rate printed on the same sheet is not reported as a
-            # measurement: two disagreeing numbers on one screen is worse than one number and an honest gap.
-            # The measured value stays in hr_raw_bpm for the record.
             _hr_delta = (abs(_hr_final - float(header_hr_bpm)) if header_hr_bpm is not None else None)
             _printed_ok = (_hr_delta is None) or (_hr_delta <= 5.0)
             _hr_agrees_printed = None if _hr_delta is None else bool(_hr_delta <= 5.0)
             _leads_agree = (
                 True
-                if len(_hrs) < 2
-                else bool(_spread is not None and _hr_med > 0 and (_spread / _hr_med) <= 0.15)
+                if len(_valid_rows) < 2
+                else (len(_best_cluster) >= 2 and (_spread is None or (_hr_med > 0 and (_spread / _hr_med) <= 0.15)))
             )
             # Evidence rule. A rate is reported only when something on the sheet corroborates it: three or more
             # lead boxes (a 12-lead page carries twelve, so three is a floor a single misread label cannot
@@ -1829,7 +1852,8 @@ def fastapi_app():
                     "hr_leads_agree": bool(_spread is not None and _hr_med > 0 and (_spread / _hr_med) <= 0.15),
                     "ectopy_type": None,
                     "evidence_ok": False,
-                    "grid_build": "grid-subbox-v4",
+                    "hr_flagged_leads": _hr_flagged_leads,
+                "grid_build": "grid-consensus-v5",
                 }
             _accept_grid = _printed_ok and _leads_agree
             _not_measured_reason = None
@@ -1857,7 +1881,8 @@ def fastapi_app():
                 "hr_lead_spread_bpm": round(_spread, 1) if _spread is not None else None,
                 "hr_leads_agree": _leads_agree,
                 "ectopy_type": ectopy_detected,
-                "grid_build": "grid-subbox-v4",
+                "hr_flagged_leads": _hr_flagged_leads,
+                "grid_build": "grid-consensus-v5",
             }
         except Exception as _ge:
             logger.warning(f"Grid HR/QRS measurement skipped: {_ge}")

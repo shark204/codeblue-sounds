@@ -7,6 +7,7 @@
  */
 
 import { getClinicalInvTtt, lookupClinicalEntry } from "@/lib/ecgClinicalLibrary";
+import { preExcitedAf } from "@/lib/ecgGuards";
 
 export interface CompositeFinding {
   code: string;
@@ -34,6 +35,7 @@ export interface CompositeRuleInput {
   syncopeOrScd: boolean;
   leadReversalDetected: boolean;
   wideQrsSuspected?: boolean;
+  rrCv?: number | null;
   measurementSource?: "device_ocr" | "auto_waveform" | "manual" | null;
   /** Authoritative server-side QTc provenance; wins over measurementSource for QTc-based rules. */
   qtcSource?: "printed_header" | "ai_intervals" | "manual" | null;
@@ -202,12 +204,18 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
     );
   }
 
-  // 4b. Fast Broad / Short-PR Tachyarrhythmia Guard (FBI / Pre-Excited AFib / VT — discordant ST mimics STEMI!)
-  const isFastBroadOrShortPr =
+  // 4b. Fast Broad / Pre-Excited AFib Guard (conjunctive t-norm AND via ecgGuards.preExcitedAf — never OR on short PR alone!)
+  const preAfCheck = preExcitedAf({
+    rrCv: inp.rrCv ?? null,
+    qrsMs: inp.qrsMs,
+    deltaEvidence: has("WPW_PATTERN", "WPW_PREEXCITATION") ? 0.9 : null,
+    shortestRrMs: inp.hrBpm !== null && inp.hrBpm > 0 ? Math.round(60000 / inp.hrBpm) : null,
+  });
+  const isFastBroadIrregular =
     inp.hrBpm !== null &&
     inp.hrBpm >= 150 &&
-    ((inp.qrsMs !== null && inp.qrsMs >= 115) || (inp.prMs !== null && inp.prMs > 50 && inp.prMs < 110));
-  if (isFastBroadOrShortPr && !has("PRE_EXCITED_AFIB", "VENTRICULAR_TACHYCARDIA", "TORSADES_DE_POINTES")) {
+    preAfCheck.status === "confirmed";
+  if (isFastBroadIrregular && !has("PRE_EXCITED_AFIB", "VENTRICULAR_TACHYCARDIA", "TORSADES_DE_POINTES")) {
     out.push(
       fromLib(
         "PRE_EXCITED_AFIB",

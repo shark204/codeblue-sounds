@@ -61,6 +61,7 @@ export interface ECGInput {
   avr_vi_vt_ratio?: number | null;
   av_block_type?: string;
   atrial_rate_bpm?: number | null;
+  atrial_source?: "measured" | "ai_estimate" | "unknown";
   progressive_pr_prolongation?: boolean;
   /**
    * P waves per QRS complex measured on the rhythm strip (2 = 2:1 conduction). This, not the PR
@@ -555,16 +556,27 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
     Boolean(ecg.av_dissociation) ||
     (pQrsRatio != null && pQrsRatio >= 3 && ecg.pr_constant_before_drop !== true) ||
     (maxRrRatio != null && maxRrRatio >= 3);
-  // Second-degree block: at least one P wave is not conducted.
+  // Atrial rate >= 230 bpm is flutter/fibrillation physiology, never AV block labeling (ecgGuards.classifyAv).
+  const atrialRateTachy = ecg.atrial_rate_bpm != null && ecg.atrial_rate_bpm >= 230;
+  const atrialMeasured = ecg.atrial_source === undefined || ecg.atrial_source === "measured";
+  const validTwoToOneRatio =
+    atrialMeasured &&
+    !atrialRateTachy &&
+    pQrsRatio != null &&
+    Math.abs(pQrsRatio - 2.0) <= 0.12 &&
+    (ecg.atrial_rate_bpm == null || (ecg.atrial_rate_bpm >= 50 && ecg.atrial_rate_bpm <= 140)) &&
+    (rrCv == null || rrCv <= 0.12);
+  // Second-degree block: at least one P wave is not conducted (measured atrial source required for ratio).
   const secondDegreeEvidence =
+    !atrialRateTachy && (
     ["mobitz_1", "mobitz_i", "wenckebach", "type_1", "mobitz_2", "mobitz_ii", "type_2", "2:1", "2_to_1", "high_grade", "second_degree"].includes(avb) ||
     Boolean(ecg.progressive_pr_prolongation) ||
-    Boolean(ecg.nonconducted_p_waves) ||
-    (pQrsRatio != null && pQrsRatio >= 1.25) ||
+    (atrialMeasured && Boolean(ecg.nonconducted_p_waves)) ||
+    validTwoToOneRatio ||
     // A bigeminal pattern doubles the longest RR against the shortest exactly the way a dropped beat
     // does, so once the analyzer has established a premature-beat pattern the RR-ratio limb stands down
     // and the ectopy rules own the finding.
-    (maxRrRatio != null && maxRrRatio >= 1.75 && maxRrRatio <= 2.25 && ecg.ectopy_pattern == null);
+    (maxRrRatio != null && maxRrRatio >= 1.75 && maxRrRatio <= 2.25 && ecg.ectopy_pattern == null));
   const hasFirstDeg = prProlonged;
   // In atrial fibrillation or flutter the atrial rhythm itself produces pauses and irregularity, so a
   // dissociation flag alone is not enough: complete block there needs a slow escape rhythm. The rate
@@ -592,7 +604,7 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
     if (maxRrRatio != null) ratioEv.push(`Longest RR = ${round1(maxRrRatio)}x the basic cycle`);
     if (["mobitz_2", "mobitz_ii", "type_2"].includes(avb) || ecg.pr_constant_before_drop === true) {
       findings.push(makeFinding("MOBITZ_II_AV_BLOCK", ["Constant PR before the dropped QRS (infranodal)", ...ratioEv]));
-    } else if (["2:1", "2_to_1", "high_grade"].includes(avb) || (pQrsRatio != null && pQrsRatio >= 1.9)) {
+    } else if (["2:1", "2_to_1", "high_grade"].includes(avb) || validTwoToOneRatio) {
       findings.push(makeFinding("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", ["Every second P wave is not conducted", ...ratioEv]));
     } else if (["mobitz_1", "mobitz_i", "wenckebach", "type_1"].includes(avb) || ecg.progressive_pr_prolongation) {
       findings.push(makeFinding("MOBITZ_I_AV_BLOCK", ["Progressive PR lengthening followed by a dropped QRS", ...ratioEv]));
@@ -901,7 +913,21 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
           );
         }
       }
-      if (stEv.length > 0 && !brugadaOnly) findings.push(makeFinding("STEMI", stEv));
+      const hasRbbbCtx = findings.some((f) => f.code === "RBBB") || Boolean(ecg.rsr_prime_v1);
+      const hasLbbbCtx = findings.some((f) => f.code === "LBBB");
+      const hasPacedCtx = findings.some((f) => f.code === "PACEMAKER_RHYTHM" || f.code === "PACED_RHYTHM") || Boolean(ecg.pacing_spikes);
+      const hasLvhCtx = Boolean(ecg.lvh_voltage_criteria) || ((ecg.s_v1_mm ?? 0) + Math.max(ecg.r_v5_mm ?? 0, ecg.r_v6_mm ?? 0) >= 35) || ((ecg.r_avl_mm ?? 0) + (ecg.s_v3_mm ?? 0) >= 28);
+      if (stEv.length > 0 && !brugadaOnly) {
+        const stOnlyAnteriorV1V3 = stHits.every((h) => h === "septal" || h === "anterior");
+        const hasAnyReciprocal = stEv.some((e) => e.includes("Reciprocal STD:"));
+        if (hasLvhCtx && stOnlyAnteriorV1V3 && !hasAnyReciprocal) {
+          const lvhVerify = makeFinding("STEMI", [...stEv, "STE confined to V1-V3 in LVH without reciprocal depression — verify manually (likely secondary)"]);
+          lvhVerify.urgency = "URGENT";
+          findings.push(lvhVerify);
+        } else {
+          findings.push(makeFinding("STEMI", stEv));
+        }
+      }
 
       // Posterior extension: ST depression in V1-V3 mirrors posterior injury. Combined with inferior
       // and/or lateral elevation it names the territory (inferoposterior, inferoposterolateral)
@@ -923,7 +949,7 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
         findings.push(makeFinding("INFERIOR_POSTEROLATERAL_MI", [...posteriorEv, "Inferior + lateral elevation with posterior mirror"]));
       } else if (posteriorMirror && inferiorSt) {
         findings.push(makeFinding("INFERIOR_POSTERIOR_MI", [...posteriorEv, "Inferior elevation with posterior mirror"]));
-      } else if (postLeads.length >= 2 || (v1v3Std.length >= 2 && (ecg.tall_r_v1_v2 || ecg.upright_t_v1_v3))) {
+      } else if (postLeads.length >= 2 || (!(hasRbbbCtx || hasLbbbCtx || hasPacedCtx || hasLvhCtx) && v1v3Std.length >= 2 && (ecg.tall_r_v1_v2 || ecg.upright_t_v1_v3))) {
         findings.push(makeFinding("POSTERIOR_STEMI", posteriorEv));
       }
 

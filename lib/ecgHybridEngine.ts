@@ -1,4 +1,5 @@
 import { mergeCompositeFindings } from "@/lib/ecgCompositeRules";
+import { maxUrgencyOf } from "@/lib/ecgGuards";
 import { applyContext, collectStandaloneCardWarnings, CONTEXT_ONLY_CODES, ecgFindingsNeedClinicalCards, type CardMode, type ScopedFinding, type StandaloneCardWarning } from "@/lib/ecgScopedCards";
 import rawCasesKb from "@/ecg_engine/ecg_cases_kb_v2.json";
 import {
@@ -117,6 +118,7 @@ export interface WizardFeatures {
   p_qrs_ratio?: number | null;
   /** Atrial (P-wave) rate on the rhythm strip, when it differs from the ventricular rate. */
   atrial_rate_bpm?: number | null;
+  atrial_source?: "measured" | "ai_estimate" | "unknown";
   nonconducted_p_waves?: boolean;
   pr_constant_before_drop?: boolean;
   /** Longest RR / median RR and RR coefficient of variation, when the rhythm strip was measured. */
@@ -361,6 +363,7 @@ export function buildEcgInputFromWizard(f: WizardFeatures): ECGInput {
     lpfb: f.lpfb || undefined,
     p_qrs_ratio: f.p_qrs_ratio ?? undefined,
     atrial_rate_bpm: f.atrial_rate_bpm ?? undefined,
+      atrial_source: f.atrial_source ?? undefined,
     nonconducted_p_waves: f.nonconducted_p_waves || undefined,
     pr_constant_before_drop: f.pr_constant_before_drop ?? undefined,
     max_rr_ratio: f.max_rr_ratio ?? undefined,
@@ -1249,7 +1252,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     }
   }
 
-  const mergedFindings = mergeCompositeFindings(gatedFindings, { confirmedCodes: gatedFindings.filter((x) => !x.isDemoted && x.code !== "INSUFFICIENT_DATA").map((x) => x.code), hrBpm: rulesResult.measurements.hr_bpm, prMs: rulesResult.measurements.pr_ms, qrsMs: rulesResult.measurements.qrs_ms, qtMs: rulesResult.measurements.qt_ms, axisDeg: rulesResult.measurements.axis_deg, spo2Low: f.spo2_status === "low", pleuriticOrDyspnea: Boolean(f.pleuritic_or_dehydration_or_bleed), sodiumBlockerOrTca: Boolean(f.fever_or_cocaine_or_sodium_blocker), syncopeOrScd: Boolean(f.syncope_or_family_scd), leadReversalDetected: Boolean(f.lead_reversal_alert), wideQrsSuspected: f.qrs_width_class === "wide", measurementSource: (f.measurement_provenance?.qt_ms?.source === "device_ocr" || f.measurement_provenance?.pr_ms?.source === "device_ocr") ? "device_ocr" : null, qtcSource: f.qtc_source ?? null, qtcHrBpm: typeof f.qtc_hr_bpm === "number" ? f.qtc_hr_bpm : null });
+  const mergedFindings = mergeCompositeFindings(gatedFindings, { confirmedCodes: gatedFindings.filter((x) => !x.isDemoted && x.code !== "INSUFFICIENT_DATA").map((x) => x.code), hrBpm: rulesResult.measurements.hr_bpm, prMs: rulesResult.measurements.pr_ms, qrsMs: rulesResult.measurements.qrs_ms, qtMs: rulesResult.measurements.qt_ms, axisDeg: rulesResult.measurements.axis_deg, spo2Low: f.spo2_status === "low", pleuriticOrDyspnea: Boolean(f.pleuritic_or_dehydration_or_bleed), sodiumBlockerOrTca: Boolean(f.fever_or_cocaine_or_sodium_blocker), syncopeOrScd: Boolean(f.syncope_or_family_scd), leadReversalDetected: Boolean(f.lead_reversal_alert), wideQrsSuspected: f.qrs_width_class === "wide", rrCv: f.rr_cv ?? null, measurementSource: (f.measurement_provenance?.qt_ms?.source === "device_ocr" || f.measurement_provenance?.pr_ms?.source === "device_ocr") ? "device_ocr" : null, qtcSource: f.qtc_source ?? null, qtcHrBpm: typeof f.qtc_hr_bpm === "number" ? f.qtc_hr_bpm : null });
 
   // Duplicate normal finding: a visual-model "normal" class that carries no rule-code mapping arrives
   // as AI_NORMAL_SINUS_RHYTHM. It is the same conclusion as the rules' NORMAL_SINUS_RHYTHM /
@@ -1372,16 +1375,26 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     // Suppress uncorroborated STEMI/MI mimic (capped below CRITICAL or AI-only without measured ST elevation)
     // when LBBB, confirmed WPW, Pacemaker, AFib/AFLT, or benign vagal pattern explains secondary ST changes
     const hasMeasuredStElev = f.st_provenance !== "pixel_estimate" && Object.keys(f.st_elevation_mm || {}).length > 0;
+    const isStemiFamily = x.code === "STEMI" || x.code === "POSTERIOR_STEMI" || x.code === "ANTERIOR_SEPTAL_MI" || x.code === "INFERIOR_POSTERIOR_MI" || x.code === "LATERAL_MI";
+    const hasWideConductionMimic = activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM");
+    const hasRbbbOrLvhMimic = activeCodeSet.has("RBBB") || activeCodeSet.has("LVH");
+    const hasSgarbossaPositive = activeCodeSet.has("SGARBOSSA_POSITIVE");
     const isUncorroboratedStemi =
-      (x.code === "STEMI" || x.code === "ANTERIOR_SEPTAL_MI" || x.code === "INFERIOR_POSTERIOR_MI" || x.code === "LATERAL_MI") &&
+      isStemiFamily &&
       !f.chest_pain_or_shock &&
+      !hasSgarbossaPositive &&
       (x.urgency !== "CRITICAL" ||
-        (x.source === "ai_model" && !hasMeasuredStElev && ((x.fusionConfidence ?? 0) < 0.78 || activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN"))));
+        (x.source === "ai_model" && !hasMeasuredStElev && (
+          hasWideConductionMimic ||
+          (hasRbbbOrLvhMimic && (x.code === "POSTERIOR_STEMI" || (x.fusionConfidence ?? 0) < 0.85)) ||
+          (activeCodeSet.has("ATRIAL_FLUTTER") && x.code === "POSTERIOR_STEMI") ||
+          (x.fusionConfidence ?? 0) < 0.78 ||
+          activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN")
+        )));
     const hasPrimaryStemiMimic =
-      activeCodeSet.has("LBBB") ||
+      hasWideConductionMimic ||
+      hasRbbbOrLvhMimic ||
       (activeCodeSet.has("WPW_PATTERN") && hasRuleConfirmedWpw) ||
-      activeCodeSet.has("PACEMAKER_RHYTHM") ||
-      activeCodeSet.has("PACED_RHYTHM") ||
       activeCodeSet.has("ATRIAL_FIBRILLATION") ||
       activeCodeSet.has("ATRIAL_FIBRILLATION_RVR") ||
       activeCodeSet.has("ATRIAL_FLUTTER") ||
@@ -1733,8 +1746,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       "QTc على الحد — النبض مقدّر، فالرقم ممكن يقع على أي ناحية من 450.";
   }
   const finalFindings = [...rankedActive, ...demotedMerged];
-  const topActive = rankedActive[0] ?? finalFindings[0];
-  const baseFinalUrgency: UrgencyLevel = topActive ? topActive.urgency : "NORMAL";
+  const baseFinalUrgency: UrgencyLevel = rankedActive.length > 0 ? maxUrgencyOf(rankedActive) : "NORMAL";
   const computedFinalUrgency: UrgencyLevel = (!cardsAutoDisabled && (f.hemodynamic_unstable || f.bp_status === "low")) ? "CRITICAL" : baseFinalUrgency;
 
   // Defect 5: Conditional pitfall checks strictly read the finalized primary findings

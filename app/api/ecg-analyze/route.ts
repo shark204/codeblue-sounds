@@ -840,14 +840,13 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     ectopy_pattern: wfEctopyAllowed
       ? ((wfRaw.ectopy_pattern as "bigeminy" | "trigeminy" | "frequent" | null | undefined) ?? null)
       : null,
-    // AV conduction measured from the digitised leads, falling back to the trained v2_onnx pwave_fp32.onnx
-    // head whenever the trace-level AV gate is unavailable.
-    p_qrs_ratio: wfAvAllowed ? wfAvNum("p_qrs_ratio") : (v2?.pwave?.p_present === true ? wfNum(v2.pwave.p_qrs_ratio) : null),
+    // AV conduction: only measured waveform P-waves may assert AV block ratios (ecgGuards.classifyAv).
+    // Unmeasured AI pwave estimates are never allowed to fabricate 2:1 AV block.
+    atrial_source: wfAvAllowed ? ("measured" as const) : ("ai_estimate" as const),
+    p_qrs_ratio: wfAvAllowed ? wfAvNum("p_qrs_ratio") : null,
     atrial_rate_bpm: wfAvAllowed ? wfAvNum("p_rate_bpm") : (v2?.pwave?.p_present === true ? wfNum(v2.pwave.p_rate) : null),
-    av_dissociation: wfAvAllowed ? wfAv.av_dissociation === true : Boolean(v2?.pwave?.p_present === true && v2.pwave.av_dissociation === true),
-    nonconducted_p_waves: wfAvAllowed
-      ? (wfAvNum("p_qrs_ratio") ?? 0) >= 1.25
-      : Boolean(v2?.pwave?.p_present === true && ((wfNum(v2.pwave.nonconducted_p_waves) ?? 0) >= 1 || (wfNum(v2.pwave.p_qrs_ratio) ?? 0) >= 1.25)),
+    av_dissociation: wfAvAllowed ? wfAv.av_dissociation === true : false,
+    nonconducted_p_waves: wfAvAllowed ? (wfAvNum("p_qrs_ratio") ?? 0) >= 1.25 : false,
     premature_beats_wide: wfEctopyAllowed && typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
     measurement_provenance: {
       hr_bpm: pickProv("hr_bpm"),
@@ -1045,7 +1044,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         if (printedForFindings.length > 0 && best === "NORMAL") return "ABNORMAL";
         return best;
       }
-      return printedForFindings.length > 0 && res.finalUrgency === "NORMAL" ? "ABNORMAL" : res.finalUrgency;
+      return printedForFindings.length > 0 ? "ABNORMAL" : "NORMAL";
     })();
     return {
       cardMode: res.cardMode ?? cardMode,
