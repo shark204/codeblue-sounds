@@ -864,13 +864,15 @@ def fastapi_app():
                 # promotion happens only if the promoted period is itself inside the W/20 cap, so the cap
                 # binds the value that is used and not just the search window.
                 promo_cap = min(160, len(a) // 2)
-                if (
-                    p_best < 25
-                    and 5 * p_best <= promo_cap
-                    and 5 * p_best < len(a)
-                    and float(a[5 * p_best]) >= 0.85 * float(a[p_best])
-                ):
-                    p_best = 5 * p_best
+                if p_best < 25 and 5 * p_best - 2 <= promo_cap:
+                    _p5_lo = max(lo, 5 * p_best - 2)
+                    _p5_hi = min(promo_cap, len(a) - 1, 5 * p_best + 2)
+                    if _p5_hi >= _p5_lo:
+                        _n_acf = float(len(a))
+                        _unb = lambda _lag: float(a[_lag]) * (_n_acf / max(1.0, _n_acf - float(_lag)))
+                        _p5 = max(range(_p5_lo, _p5_hi + 1), key=_unb)
+                        if _unb(_p5) > 1.05 * _unb(p_best):
+                            p_best = _p5
                 return p_best, ratio
 
             acf_x = _acf(np.mean(grid_2d, axis=0))
@@ -1557,12 +1559,22 @@ def fastapi_app():
             _long_rois = [r for r in rois if r[0] in ("II_RHYTHM", "BOTTOM_STRIP")]
             rois = _long_rois + [r for r in rois if r[0] not in ("II_RHYTHM", "BOTTOM_STRIP")]
 
+            _page_ppm = _estimate_local_px_per_mm(img_bgr, full_img_w=W)
+            if _page_ppm is not None and (_page_ppm < 2.0 or _page_ppm > 30.0):
+                _page_ppm = None
             hr_estimates, qrs_estimates, px_mm_list, details = [], [], [], []
             hr_speeds: List[float] = []
             ectopy_detected: Optional[str] = None
             for rname, x1, y1, x2, y2, spd in rois[:8]:
                 patch_bgr = img_bgr[y1:y2, x1:x2]
                 px_per_mm = _estimate_local_px_per_mm(patch_bgr, full_img_w=W)
+                if (
+                    px_per_mm is not None
+                    and _page_ppm is not None
+                    and px_per_mm > 0.5
+                    and 0.85 <= (_page_ppm / px_per_mm) / 5.0 <= 1.15
+                ):
+                    px_per_mm = float(px_per_mm * 5.0)
                 if px_per_mm is None or px_per_mm < 2.0 or px_per_mm > 30.0:
                     continue
                 patch_ink = ink_full[y1:y2, x1:x2]
