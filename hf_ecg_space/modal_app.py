@@ -1603,12 +1603,20 @@ def fastapi_app():
                 xs_v = np.where(valid)[0]
                 sig = np.interp(np.arange(len(sig)), xs_v, sig[xs_v]).astype(np.float32)
                 sig = sig - np.median(sig)
-                # Derivative energy isolates sharp QRS complexes from smooth T waves
-                d1 = np.abs(np.diff(sig, prepend=sig[0]))
-                win = max(2, int(round(px_per_mm * 0.75)))
-                energy = np.convolve(d1, np.ones(win, dtype=np.float32) / float(win), mode="same")
+                # Pan-Tompkins squared derivative energy: suppresses smooth T/P waves by (slope_ratio)^2
+                # and merges QRS upstroke+downstroke into a single peak (~60 ms window at 25 mm/s).
+                d1 = np.diff(sig, prepend=sig[0]).astype(np.float32)
+                d2 = d1 * d1
+                win = max(3, int(round(px_per_mm * 1.5)))
+                energy = np.convolve(d2, np.ones(win, dtype=np.float32) / float(win), mode="same")
                 min_rr_px = max(10, int(round(0.28 * spd * px_per_mm)))  # <= 214 bpm
-                prom = max(1.0, float(np.percentile(energy, 92.0)) * 0.45)
+                # Anchor threshold to interior top QRS energy (p98.5), avoiding p92 (baseline/T-wave at HR<=90)
+                # and trimming outer 2% edges so border ticks or calibration pulses cannot hijack the threshold.
+                _edge = min(len(energy) // 20, max(2, int(round(px_per_mm * 2.0))))
+                _e_core = energy[_edge:-_edge] if len(energy) > 2 * _edge + 10 else energy
+                _e_hi = float(np.percentile(_e_core, 98.5))
+                _e_med = float(np.median(_e_core))
+                prom = max(1.0, _e_med + (_e_hi - _e_med) * 0.25)
                 # Pure-NumPy peak finder (no scipy dependency in Modal CPU image)
                 peaks_list = []
                 last_pk = -min_rr_px
@@ -1621,6 +1629,12 @@ def fastapi_app():
                         elif peaks_list and energy[pi] > energy[peaks_list[-1]]:
                             peaks_list[-1] = pi
                             last_pk = pi
+                # Second-pass T-wave guard: drop secondary peaks whose squared energy is < 28% of top-half peak median
+                if len(peaks_list) >= 4:
+                    _p_vals = np.array([energy[p] for p in peaks_list], dtype=np.float32)
+                    _top_med = float(np.median(np.sort(_p_vals)[len(_p_vals) // 2:]))
+                    if _top_med > 0.0:
+                        peaks_list = [p for p, v in zip(peaks_list, _p_vals) if v >= 0.28 * _top_med]
                 peaks = np.array(peaks_list, dtype=np.int32)
                 if len(peaks) < 2:
                     continue
@@ -1694,7 +1708,7 @@ def fastapi_app():
                     pk_e = float(np.max(seg_e))
                     b_w = 0.0
                     if pk_e > 0.5:
-                        above = np.where(seg_e >= pk_e * 0.45)[0]
+                        above = np.where(seg_e >= pk_e * 0.25)[0]
                         if len(above) >= 2:
                             b_w = float(above[-1] - above[0] + 1)
                             q_mm = b_w / px_per_mm
@@ -1831,6 +1845,7 @@ def fastapi_app():
                 "hr_lead_spread_bpm": round(_spread, 1) if _spread is not None else None,
                 "hr_leads_agree": _leads_agree,
                 "ectopy_type": ectopy_detected,
+                "grid_build": "grid-pt-sq-v3",
             }
         except Exception as _ge:
             logger.warning(f"Grid HR/QRS measurement skipped: {_ge}")
