@@ -992,6 +992,7 @@ export function EcgDiagnosticStudio() {
                   qrs_ms: hybridResult?.rulesResult?.measurements.qrs_ms ?? features.qrs_ms,
                   qt_ms: hybridResult?.rulesResult?.measurements.qt_ms ?? features.qt_ms,
                   qtc_ms: hybridResult?.rulesResult?.measurements.qtc_primary_ms ?? null,
+                  qtc_critical: (hybridResult?.primaryFindings ?? []).some((f) => f.code === "LONG_QT_CRITICAL" && f.urgency === "CRITICAL"),
                   axis_deg: hybridResult?.rulesResult?.measurements.axis_deg ?? features.axis_deg,
                 }}
               />

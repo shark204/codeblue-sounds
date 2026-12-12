@@ -25,6 +25,7 @@ export interface ExtractedMeasurementsInput {
   qrs_ms?: number | null;
   qt_ms?: number | null;
   qtc_ms?: number | null;
+  qtc_critical?: boolean;
   axis_deg?: number | null;
 }
 
@@ -722,21 +723,26 @@ export function explainExtractedIntervals(m?: ExtractedMeasurementsInput | null)
   }
   if (typeof m.qtc_ms === "number" && Number.isFinite(m.qtc_ms)) {
     const qtc = Math.round(m.qtc_ms);
+    const isCriticalQtc = m.qtc_critical === true || (m.qtc_critical === undefined && qtc >= 500);
     notes.push({
       label: "QTc",
       value: `${qtc} ms`,
       note_ar:
-        qtc >= 500
+        isCriticalQtc
           ? "تطاول حرج في QTc (≥ 500 ms) — تأخر ملحوظ في إعادة الاستقطاب البطيني يرفع خطر Torsades de Pointes."
-          : qtc >= 460
-            ? "تطاول متوسط في QTc — يُراجع مع الشوارد (K+, Mg2+, Ca2+) والأدوية المسببة لـ Prolonged QTc (Long QT)."
-            : "فترة إعادة الاستقطاب المصححة (QTc) ضمن الحدود الطبيعية.",
+          : qtc >= 500
+            ? "تطاول ملحوظ في QTc المُقدّر (≥ 500 ms) — يتطلب التحقق اليدوي من التخطيط ومراجعة الشوارد (K+, Mg2+, Ca2+) والأدوية."
+            : qtc >= 460
+              ? "تطاول متوسط في QTc — يُراجع مع الشوارد (K+, Mg2+, Ca2+) والأدوية المسببة لـ Prolonged QTc (Long QT)."
+              : "فترة إعادة الاستقطاب المصححة (QTc) ضمن الحدود الطبيعية.",
       note_en:
-        qtc >= 500
+        isCriticalQtc
           ? "Critically prolonged QTc (≥ 500 ms) — marked repolarization delay with high Torsades de Pointes risk."
-          : qtc >= 460
-            ? "Borderline/prolonged QTc — correlate with electrolytes (K+, Mg2+, Ca2+) and QT-prolonging drugs."
-            : "Corrected repolarization interval (QTc) within normal limits.",
+          : qtc >= 500
+            ? "Markedly prolonged estimated QTc (≥ 500 ms) — verify manually on the ECG and correlate with electrolytes (K+, Mg2+, Ca2+) and QT-prolonging drugs."
+            : qtc >= 460
+              ? "Borderline/prolonged QTc — correlate with electrolytes (K+, Mg2+, Ca2+) and QT-prolonging drugs."
+              : "Corrected repolarization interval (QTc) within normal limits.",
     });
   }
   if (typeof m.axis_deg === "number" && Number.isFinite(m.axis_deg)) {
