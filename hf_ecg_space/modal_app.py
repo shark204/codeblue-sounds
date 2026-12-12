@@ -1559,22 +1559,26 @@ def fastapi_app():
             _long_rois = [r for r in rois if r[0] in ("II_RHYTHM", "BOTTOM_STRIP")]
             rois = _long_rois + [r for r in rois if r[0] not in ("II_RHYTHM", "BOTTOM_STRIP")]
 
-            _page_ppm = _estimate_local_px_per_mm(img_bgr, full_img_w=W)
-            if _page_ppm is not None and (_page_ppm < 2.0 or _page_ppm > 30.0):
-                _page_ppm = None
+            _strip_ppm: Optional[float] = None
             hr_estimates, qrs_estimates, px_mm_list, details = [], [], [], []
             hr_speeds: List[float] = []
             ectopy_detected: Optional[str] = None
             for rname, x1, y1, x2, y2, spd in rois[:8]:
                 patch_bgr = img_bgr[y1:y2, x1:x2]
                 px_per_mm = _estimate_local_px_per_mm(patch_bgr, full_img_w=W)
-                if (
-                    px_per_mm is not None
-                    and _page_ppm is not None
-                    and px_per_mm > 0.5
-                    and 0.85 <= (_page_ppm / px_per_mm) / 5.0 <= 1.15
-                ):
-                    px_per_mm = float(px_per_mm * 5.0)
+                if rname in ("BOTTOM_STRIP", "II_RHYTHM"):
+                    if px_per_mm is not None and 2.0 <= px_per_mm <= 30.0 and _strip_ppm is None:
+                        _strip_ppm = float(px_per_mm)
+                elif _strip_ppm is not None:
+                    # Narrow single-lead ROIs share the same printed grid as the full-width rhythm strip.
+                    # If a narrow ROI fails or locks onto the 1 mm floor (~1/5 of strip scale, or >25% off),
+                    # anchor it directly to the rhythm strip's verified px_per_mm.
+                    if (
+                        px_per_mm is None
+                        or px_per_mm < 2.5
+                        or abs(px_per_mm - _strip_ppm) / _strip_ppm > 0.25
+                    ):
+                        px_per_mm = float(_strip_ppm)
                 if px_per_mm is None or px_per_mm < 2.0 or px_per_mm > 30.0:
                     continue
                 patch_ink = ink_full[y1:y2, x1:x2]
