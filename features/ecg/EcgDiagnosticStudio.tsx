@@ -704,21 +704,47 @@ export function EcgDiagnosticStudio() {
           };
       }
     };
+    const QTC_DERIVED_CODES = new Set(["LONG_QT", "LONG_QT_CRITICAL", "SHORT_QT", "AI_SHORT_QT"]);
+    const shouldWithholdQtc = Boolean(features.qtc_ai_unreliable);
+    const qtcWithholdReason = features.qtc_ai_suppressed_reason ?? "AI Long-QT alert suppressed (wide QRS / HR mismatch)";
     const hasOtherActiveNonNsr = base.primaryFindings.some(
-      (f) => !NSR_CODES.has(String(f.code)) && !("isDemoted" in f && f.isDemoted)
+      (f) =>
+        !NSR_CODES.has(String(f.code)) &&
+        !(shouldWithholdQtc && QTC_DERIVED_CODES.has(String(f.code))) &&
+        !("isDemoted" in f && f.isDemoted)
     );
     const shouldWithholdNsr = serverNsrBlocked && (printed.length > 0 || hasOtherActiveNonNsr);
     const syncedBaseFindings = base.primaryFindings.map((f) => {
-      if (!shouldWithholdNsr || !NSR_CODES.has(String(f.code))) return f;
-      return {
-        ...f,
-        isDemoted: true,
-        tier: 3 as const,
-        demotionReason: `Normal Sinus Rhythm withheld: ${serverNsrReason}`,
-      } as HybridDiagnosisResult["primaryFindings"][number];
+      const codeStr = String(f.code);
+      if (shouldWithholdQtc && QTC_DERIVED_CODES.has(codeStr)) {
+        return {
+          ...f,
+          isDemoted: true,
+          tier: 3 as const,
+          demotionReason: qtcWithholdReason,
+        } as HybridDiagnosisResult["primaryFindings"][number];
+      }
+      if (shouldWithholdNsr && NSR_CODES.has(codeStr)) {
+        return {
+          ...f,
+          isDemoted: true,
+          tier: 3 as const,
+          demotionReason: `Normal Sinus Rhythm withheld: ${serverNsrReason}`,
+        } as HybridDiagnosisResult["primaryFindings"][number];
+      }
+      return f;
     });
+    const activeSynced = syncedBaseFindings.filter((f) => !("isDemoted" in f && f.isDemoted));
+    const recomputedBaseUrgency: PrintedUrgency = activeSynced.length > 0
+      ? activeSynced.reduce<PrintedUrgency>(
+          (worst, f) => (URGENCY_ORDER[f.urgency as PrintedUrgency] < URGENCY_ORDER[worst] ? (f.urgency as PrintedUrgency) : worst),
+          "NORMAL"
+        )
+      : (base.finalUrgency as PrintedUrgency);
     if (printed.length === 0) {
-      return shouldWithholdNsr ? { ...base, primaryFindings: syncedBaseFindings } : base;
+      return (shouldWithholdNsr || shouldWithholdQtc)
+        ? { ...base, finalUrgency: recomputedBaseUrgency as HybridDiagnosisResult["finalUrgency"], primaryFindings: syncedBaseFindings }
+        : base;
     }
     const printedFindings = printed.map((p, i) => {
       const det = printedClinicalDetail(p.code, p.label);
@@ -753,7 +779,7 @@ export function EcgDiagnosticStudio() {
       };
     }) as unknown as HybridDiagnosisResult["primaryFindings"];
     const printedWorst = printed.reduce<PrintedUrgency>((worst, p) => (URGENCY_ORDER[p.urgency] < URGENCY_ORDER[worst] ? p.urgency : worst), "NORMAL");
-    const lifted = URGENCY_ORDER[printedWorst] < URGENCY_ORDER[base.finalUrgency as PrintedUrgency] ? printedWorst : base.finalUrgency;
+    const lifted = URGENCY_ORDER[printedWorst] < URGENCY_ORDER[recomputedBaseUrgency] ? printedWorst : recomputedBaseUrgency;
     return { ...base, finalUrgency: lifted as HybridDiagnosisResult["finalUrgency"], primaryFindings: [...printedFindings, ...syncedBaseFindings] };
   }, [showResults, features, layoutMode, remoteAnalysis]);
   const cardCls = isLight

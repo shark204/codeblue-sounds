@@ -36,7 +36,7 @@ export interface ECGInput {
   qt_ms?: number | null;
   qtc_hr_bpm?: number | null;
   qtc_qrs_ms?: number | null;
-  qtc_source?: "printed_header" | "ai_intervals" | "manual" | null;
+  qtc_source?: "printed_header" | "ai_intervals" | "v4_qt_specialist" | "manual" | null;
   qtc_ai_unreliable?: boolean;
   axis_deg?: number | null;
   rhythm_regular?: boolean;
@@ -996,10 +996,12 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
     const isEstimatedQtProv =
       qtProvSrc === "model_fallback" ||
       qtProvSrc === "ai_regressor" ||
+      qtProvSrc === "v4_qt_specialist" ||
       qtProvSrc === "pixel_estimate" ||
       qtProvSrc === "auto_waveform";
     const isAiQtc =
       ecg.qtc_source === "ai_intervals" ||
+      ecg.qtc_source === "v4_qt_specialist" ||
       (ecg.qtc_source !== "printed_header" && ecg.qtc_source !== "manual" && isEstimatedQtProv);
     const aiWideQrsBlock = isAiQtc && qtcQrs != null && qtcQrs >= 120;
     const suppressAiQtAlert = isAiQtc && (aiWideQrsBlock || Boolean(ecg.qtc_ai_unreliable));
