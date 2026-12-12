@@ -439,9 +439,9 @@ export function EcgDiagnosticStudio() {
             const pwNoncond = wfAvAllowed
               ? (wfNum(wfAv.p_qrs_ratio) ?? 0) >= 1.25
               : Boolean(v2Pw && v2Pw.p_present === true && ((wfNum(v2Pw.nonconducted_p_waves) ?? 0) >= 1 || (wfNum(v2Pw.p_qrs_ratio) ?? 0) >= 1.25));
-            const nextStElev = !isSingle && j.st_measurable && j.st_elevation_mm && Object.keys(j.st_elevation_mm).length > 0 ? (j.st_elevation_mm as Record<string, number>) : {};
-            const nextStDep = !isSingle && j.st_measurable && Array.isArray(j.st_depression_leads) ? (j.st_depression_leads as string[]) : [];
-            const nextTwi = !isSingle && j.st_measurable && Array.isArray(j.t_wave_inversion_leads) ? (j.t_wave_inversion_leads as string[]) : [];
+            const nextStElev = !isSingle && j.st_elevation_mm && Object.keys(j.st_elevation_mm).length > 0 ? (j.st_elevation_mm as Record<string, number>) : {};
+            const nextStDep = !isSingle && Array.isArray(j.st_depression_leads) ? (j.st_depression_leads as string[]) : [];
+            const nextTwi = !isSingle && Array.isArray(j.t_wave_inversion_leads) ? (j.t_wave_inversion_leads as string[]) : [];
             const hasAnyAiSt = Object.keys(nextStElev).length > 0 || nextStDep.length > 0 || nextTwi.length > 0;
             setFeatures((prev) => ({
               ...prev, age: prev.age ?? jDemo.age ?? null, age_band: prev.age_band ?? jDemo.age_band ?? null, sex: (prev.sex && prev.sex !== "unknown") ? prev.sex : (jDemo.sex ?? prev.sex ?? "unknown"), paper_speed_mm_s: fused ? fused.detected_speed_mm_s : detSpeed, gain_mm_mv: fused ? fused.detected_gain_mm_mv : detGain,
@@ -1289,7 +1289,7 @@ export function EcgDiagnosticStudio() {
                     <h2 className="text-base font-black flex items-center gap-2"><HeartPulse className="w-5 h-5 text-teal-400" /><span>{isAr ? "2. هل المريض يعاني من أعراض حالياً؟" : "2. Does the patient have current symptoms?"}</span></h2>
                     {([
                       { id: "chest_pain", ar: "ألم صدري حاد / ضيق نفس شديد / صدمة دورانية", en: "Acute Chest Pain / Severe Dyspnea / Shock", patch: { chest_pain_or_shock: true, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
-                      { id: "pain_free", ar: "ألم صدري حديث واختفى الآن (فترة راحة — اشتباه Wellens)", en: "Recent Chest Pain — Now Pain-Free (Wellens Window)", patch: { chest_pain_or_shock: true, pain_free_window: true, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
+                      { id: "pain_free", ar: "ألم صدري حديث واختفى الآن (فترة راحة — اشتباه Wellens)", en: "Recent Chest Pain — Now Pain-Free (Wellens Window)", patch: { chest_pain_or_shock: false, pain_free_window: true, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
                       { id: "syncope", ar: "دوخة شديدة / إغماء (Syncope)", en: "Severe Dizziness / Syncope", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: true, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
                       { id: "palpitations", ar: "خفقان / تسارع ضربات القلب (Palpitations)", en: "Palpitations / Racing Heartbeat", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: true, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
                       { id: "secondary_trigger", ar: "ألم جنبي مع النفس / جفاف شديد / نزيف / عدوى", en: "Pleuritic Pain / Dehydration / Bleeding / Infection", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: true, asymptomatic_nocturnal: false } },

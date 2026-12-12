@@ -1366,7 +1366,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     activeCodeSet.has("MOBITZ_TYPE_2_AV_BLOCK");
   const filteredAbnormalActive = abnormalActive.filter((x) => {
     if (x.code === "BRADYCARDIA" && hasSpecificBrady) return false;
-    if (x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" && x.source === "ai_model" && f.atrial_source !== "measured" && hrVal != null && hrVal >= 45 && (x.fusionConfidence ?? 0) < 0.85) return false;
+    if (x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" && x.source === "ai_model" && f.atrial_source !== "measured" && !f.nonconducted_p_waves && !f.av_dissociation && hrVal != null && hrVal >= 38 && (x.fusionConfidence ?? 0) < 0.85) return false;
     if ((x.code === "SINUS_BRADYCARDIA" || x.code === "MARKED_BRADYCARDIA") && hasHighGradeAvBlock) return false;
     if (x.code === "FIRST_DEGREE_AV_BLOCK" && activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN")) return false;
     if (x.code === "TACHYCARDIA_UNSPECIFIED" && hasSpecificTachy) return false;
@@ -1385,7 +1385,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       !f.chest_pain_or_shock &&
       !hasSgarbossaPositive &&
       (x.urgency !== "CRITICAL" ||
-        (x.source === "ai_model" && (hasWideConductionMimic || (activeCodeSet.has("RBBB") && x.code === "POSTERIOR_STEMI"))) ||
+        hasWideConductionMimic ||
+        (x.source === "ai_model" && activeCodeSet.has("RBBB") && x.code === "POSTERIOR_STEMI") ||
         (x.source === "ai_model" && !hasMeasuredStElev && (
           hasWideConductionMimic ||
           (activeCodeSet.has("RBBB") && (x.code === "POSTERIOR_STEMI" || (x.fusionConfidence ?? 0) < 0.85)) ||
@@ -1748,8 +1749,40 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     rulesResult.measurements.qtc_near_threshold_note_ar =
       "QTc على الحد — النبض مقدّر، فالرقم ممكن يقع على أي ناحية من 450.";
   }
+  if (rankedActive.length === 0 && (nearBrady || nearTachy) && demotedMerged.some((d) => /TACHYCARDIA|BRADYCARDIA/.test(d.code))) {
+    rankedActive = [{
+      code: "NORMAL_SINUS_RHYTHM",
+      urgency: "NORMAL",
+      priority: URGENCY_PRIORITY.NORMAL,
+      urgency_label_en: URGENCY_LABELS.NORMAL.en,
+      urgency_label_ar: URGENCY_LABELS.NORMAL.ar,
+      name_en: "Normal Sinus Rhythm (Borderline Rate — Verify Printed HR)",
+      name_ar: "نظم جيبي طبيعي (النبض على الحد — تحقق من النبض المطبوع)",
+      evidence: ["No corroborated acute abnormality; borderline rate call withheld pending printed HR"],
+      explanation_en: "No acute ischemic or conduction abnormality; estimated rate is near the bradycardia/tachycardia cutoff — verify the printed heart rate.",
+      explanation_ar: "لا يوجد دليل مؤكد على نقص تروية أو اضطراب توصيل؛ النبض المقدّر قريب من حد البطء/التسارع — تحقّق من النبض المطبوع.",
+      immediate_action_en: "Verify printed HR on the tracing and correlate clinically.",
+      immediate_action_ar: "تحقّق من النبض المطبوع على الورقة واربطه بالحالة السريرية.",
+      confidence: "moderate",
+      source: "rules",
+      sourceLabel: "Clinical Rules",
+      canonicalParent: "NORMAL",
+      fusionConfidence: 0.75,
+      rankScore: 0.75,
+      tier: 2,
+      nStrongSources: 1,
+      isDemoted: false,
+      concordanceLevel: "moderate",
+      concordanceLabelEn: "Moderate",
+      concordanceLabelAr: "متوسط",
+      isConfirmed: true,
+      certaintyTier: "confirmed",
+      sourceBreakdown: [],
+    } as unknown as FusedECGFinding];
+  }
   const finalFindings = [...rankedActive, ...demotedMerged];
-  const baseFinalUrgency: UrgencyLevel = rankedActive.length > 0 ? maxUrgencyOf(rankedActive) : "NORMAL";
+  const allDemotedOnly = rankedActive.length === 0 && demotedMerged.length > 0;
+  const baseFinalUrgency: UrgencyLevel = rankedActive.length > 0 ? maxUrgencyOf(rankedActive) : (allDemotedOnly ? "ABNORMAL" : "NORMAL");
   const computedFinalUrgency: UrgencyLevel = (!cardsAutoDisabled && (f.hemodynamic_unstable || f.bp_status === "low")) ? "CRITICAL" : baseFinalUrgency;
 
   // Defect 5: Conditional pitfall checks strictly read the finalized primary findings
