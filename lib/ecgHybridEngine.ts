@@ -1116,7 +1116,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     // Uncorroborated AI-only MI/STEMI signals (no chest pain/shock AND no measured per-lead ST elevation)
     // stay URGENT (Tier 2) — never red CRITICAL — so an unverified visual MI pattern cannot falsely hijack
     // CRITICAL ahead of non-MI rhythms, AV block, or asymptomatic athlete tracings.
-    const aiCriticalAllowed = !isAiMiCode || hasStOrPainSupport;
+    const isV4AcuteStemiSpecialist = isAiMiCode && String(pred.label || "").includes("v4 Specialist") && !pred.v3_uncorroborated && pred.prob >= 0.88;
+    const aiCriticalAllowed = !isAiMiCode || hasStOrPainSupport || isV4AcuteStemiSpecialist;
     // Uncorroborated AI-only NSTEMI_ISCHEMIA (no chest pain AND no measured ST depression/TWI)
     // stays ABNORMAL so a weak visual ST-T signal never hijacks URGENT ahead of NSR, RBBB, LVH, AFLT, LAFB, or PVCs.
     const aiUrgentAllowed = !isAiNstemi || hasIschemiaSupport;
@@ -1357,16 +1358,37 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   let suppressedSvtForSinusTachy = false;
   let suppressedWpwForBbb = false;
 
+  const isSuppressedAi2to1 = (x: FusedECGFinding) =>
+    x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" &&
+    x.source === "ai_model" &&
+    f.atrial_source !== "measured" &&
+    !f.nonconducted_p_waves &&
+    !f.av_dissociation &&
+    hrVal != null &&
+    hrVal >= 38 &&
+    (x.fusionConfidence ?? 0) < 0.85;
+  const survivingAbnormalCodes = new Set(
+    abnormalActive.filter((x) => !isSuppressedAi2to1(x)).map((x) => x.code)
+  );
+  const hasRealSpecificBrady =
+    survivingAbnormalCodes.has("SINUS_BRADYCARDIA") ||
+    survivingAbnormalCodes.has("MARKED_BRADYCARDIA") ||
+    survivingAbnormalCodes.has("JUNCTIONAL_RHYTHM") ||
+    survivingAbnormalCodes.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
+    survivingAbnormalCodes.has("HIGH_GRADE_AV_BLOCK") ||
+    survivingAbnormalCodes.has("COMPLETE_HEART_BLOCK") ||
+    survivingAbnormalCodes.has("THIRD_DEGREE_COMPLETE_AV_BLOCK") ||
+    survivingAbnormalCodes.has("VAGAL_AV_BLOCK_BENIGN");
   const hasHighGradeAvBlock =
-    activeCodeSet.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
-    activeCodeSet.has("HIGH_GRADE_AV_BLOCK") ||
-    activeCodeSet.has("COMPLETE_HEART_BLOCK") ||
-    activeCodeSet.has("THIRD_DEGREE_COMPLETE_AV_BLOCK") ||
-    activeCodeSet.has("MOBITZ_II_AV_BLOCK") ||
-    activeCodeSet.has("MOBITZ_TYPE_2_AV_BLOCK");
+    survivingAbnormalCodes.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
+    survivingAbnormalCodes.has("HIGH_GRADE_AV_BLOCK") ||
+    survivingAbnormalCodes.has("COMPLETE_HEART_BLOCK") ||
+    survivingAbnormalCodes.has("THIRD_DEGREE_COMPLETE_AV_BLOCK") ||
+    survivingAbnormalCodes.has("MOBITZ_II_AV_BLOCK") ||
+    survivingAbnormalCodes.has("MOBITZ_TYPE_2_AV_BLOCK");
   const filteredAbnormalActive = abnormalActive.filter((x) => {
-    if (x.code === "BRADYCARDIA" && hasSpecificBrady) return false;
-    if (x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" && x.source === "ai_model" && f.atrial_source !== "measured" && !f.nonconducted_p_waves && !f.av_dissociation && hrVal != null && hrVal >= 38 && (x.fusionConfidence ?? 0) < 0.85) return false;
+    if (isSuppressedAi2to1(x)) return false;
+    if (x.code === "BRADYCARDIA" && hasRealSpecificBrady) return false;
     if ((x.code === "SINUS_BRADYCARDIA" || x.code === "MARKED_BRADYCARDIA") && hasHighGradeAvBlock) return false;
     if (x.code === "FIRST_DEGREE_AV_BLOCK" && activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN")) return false;
     if (x.code === "TACHYCARDIA_UNSPECIFIED" && hasSpecificTachy) return false;
@@ -1620,10 +1642,75 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       }
     }
   }
+  // Explicit Sinus Bradycardia / Sinus Tachycardia guarantee on clear non-borderline rates
+  const nonSinusBradyBlocker = rankedActive.some((x) =>
+    ["COMPLETE_HEART_BLOCK", "THIRD_DEGREE_COMPLETE_AV_BLOCK", "HIGH_GRADE_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "MOBITZ_II_AV_BLOCK", "MOBITZ_TYPE_2_AV_BLOCK", "JUNCTIONAL_RHYTHM", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "VAGAL_AV_BLOCK_BENIGN"].includes(x.code)
+  );
+  if (hrVal != null && hrVal > 20 && hrVal < 55 && !nonSinusBradyBlocker) {
+    const genericIdx = rankedActive.findIndex((x) => x.code === "BRADYCARDIA");
+    if (genericIdx >= 0 && !rankedActive.some((x) => x.code === "SINUS_BRADYCARDIA")) {
+      rankedActive[genericIdx] = {
+        ...rankedActive[genericIdx]!,
+        code: "SINUS_BRADYCARDIA",
+        name_en: "Sinus Bradycardia",
+        name_ar: "بطء النظم الجيبي (Sinus Bradycardia)",
+      };
+    } else if (!rankedActive.some((x) => x.code === "SINUS_BRADYCARDIA" || x.code === "MARKED_BRADYCARDIA")) {
+      rankedActive = rankedActive.filter((x) => x.code !== "NORMAL_SINUS_RHYTHM" && x.code !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS");
+      const hasOtherPrimaryAbn = rankedActive.length > 0;
+      const bradyRank = (!hasOtherPrimaryAbn || hrVal < 50) ? 0.82 : 0.52;
+      rankedActive.push({
+        code: "SINUS_BRADYCARDIA",
+        urgency: "ABNORMAL",
+        priority: URGENCY_PRIORITY.ABNORMAL,
+        urgency_label_en: URGENCY_LABELS.ABNORMAL.en,
+        urgency_label_ar: URGENCY_LABELS.ABNORMAL.ar,
+        name_en: "Sinus Bradycardia",
+        name_ar: "بطء النظم الجيبي (Sinus Bradycardia)",
+        evidence: [`Measured heart rate ${Math.round(hrVal)} bpm (< 60 bpm) without high-grade AV block`],
+        explanation_en: `Sinus rhythm with ventricular rate ${Math.round(hrVal)} bpm (< 60 bpm).`,
+        explanation_ar: `نظم جيبي بمعدل بطيني ${Math.round(hrVal)} نبضة/دقيقة (أقل من 60).`,
+        immediate_action_en: "Assess symptoms (dizziness, syncope, hypotension) and review beta-blockers/CCBs/digoxin.",
+        immediate_action_ar: "قيّم الأعراض (دوخة، إغماء، هبوط ضغط) وراجع أدوية إبطاء النبض.",
+        confidence: "high",
+        source: "rules",
+        sourceLabel: "Clinical Rules",
+        canonicalParent: "BRADYCARDIA",
+        fusionConfidence: 0.85,
+        rankScore: bradyRank,
+        tier: 2,
+        nStrongSources: 1,
+        isDemoted: false,
+        concordanceLevel: "high",
+        concordanceLabelEn: "High",
+        concordanceLabelAr: "مرتفع",
+        isConfirmed: true,
+        certaintyTier: "confirmed",
+        sourceBreakdown: [],
+      } as unknown as FusedECGFinding);
+    }
+  }
+  const nonSinusTachyBlocker = rankedActive.some((x) =>
+    ["ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA", "VT_MONOMORPHIC", "VENTRICULAR_TACHYCARDIA", "PRE_EXCITED_AFIB", "PACEMAKER_RHYTHM", "PACED_RHYTHM"].includes(x.code)
+  );
+  if (hrVal != null && hrVal > 105 && hrVal < 155 && !nonSinusTachyBlocker) {
+    const genericTachyIdx = rankedActive.findIndex((x) => x.code === "TACHYCARDIA_UNSPECIFIED");
+    if (genericTachyIdx >= 0 && !rankedActive.some((x) => x.code === "SINUS_TACHYCARDIA")) {
+      rankedActive[genericTachyIdx] = {
+        ...rankedActive[genericTachyIdx]!,
+        code: "SINUS_TACHYCARDIA",
+        name_en: "Sinus Tachycardia",
+        name_ar: "تسرّع النظم الجيبي (Sinus Tachycardia)",
+      };
+    }
+  }
+  const isPvcCode = (c: string) => c === "VENTRICULAR_ECTOPY" || c === "PVC_VENTRICULAR_ECTOPY";
   rankedActive = [...rankedActive].sort((a, b) => {
     const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
     if (uDiff !== 0) return uDiff;
-    return (b.rankScore ?? 0) - (a.rankScore ?? 0);
+    const scoreA = (a.rankScore ?? 0) + (isPvcCode(a.code) && (a.fusionConfidence ?? 0) >= 0.60 ? 0.12 : 0);
+    const scoreB = (b.rankScore ?? 0) + (isPvcCode(b.code) && (b.fusionConfidence ?? 0) >= 0.60 ? 0.12 : 0);
+    return scoreB - scoreA;
   });
   let scopedStandaloneWarnings: StandaloneCardWarning[] = [];
   let cardsAutoDisabled = false;
