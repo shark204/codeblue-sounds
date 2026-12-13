@@ -1705,9 +1705,38 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     }
   }
   const isPvcCode = (c: string) => c === "VENTRICULAR_ECTOPY" || c === "PVC_VENTRICULAR_ECTOPY";
+  const isStemiRankCode = (c: string) =>
+    c === "STEMI" || c === "ANTERIOR_SEPTAL_MI" || c === "INFERIOR_POSTERIOR_MI" || c === "LATERAL_MI" || c === "POSTERIOR_STEMI" || c === "RV_STEMI";
+  const NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES = new Set([
+    "ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA",
+    "PACEMAKER_RHYTHM", "PACED_RHYTHM", "LBBB", "RBBB", "IVCD",
+    "TRIFASCICULAR_BLOCK_PATTERN", "BIFASCICULAR_BLOCK",
+    "SINUS_BRADYCARDIA", "SINUS_TACHYCARDIA", "VENTRICULAR_ECTOPY", "PVC_VENTRICULAR_ECTOPY", "LVH",
+  ]);
+  const hasCompetingNonIschemicPrimary = rankedActive.some((x) => NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(x.code));
+  const hasAnyStemiInActive = rankedActive.some((x) => isStemiRankCode(x.code));
+  const isSecondaryBlindNstemi =
+    !f.chest_pain_or_shock &&
+    !hasAnyStemiInActive &&
+    hasCompetingNonIschemicPrimary &&
+    f.st_provenance !== "manual" &&
+    f.st_provenance !== "printed_header";
+  if (isSecondaryBlindNstemi) {
+    rankedActive = rankedActive.map((x) =>
+      x.code === "NSTEMI_ISCHEMIA" && x.urgency === "URGENT"
+        ? { ...x, urgency: "ABNORMAL" as UrgencyLevel, priority: URGENCY_PRIORITY.ABNORMAL, urgency_label_en: URGENCY_LABELS.ABNORMAL.en, urgency_label_ar: URGENCY_LABELS.ABNORMAL.ar }
+        : x
+    );
+  }
   rankedActive = [...rankedActive].sort((a, b) => {
     const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
     if (uDiff !== 0) return uDiff;
+    if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
+    if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
+    if (isSecondaryBlindNstemi) {
+      if (a.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code)) return 1;
+      if (b.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code)) return -1;
+    }
     const scoreA = (a.rankScore ?? 0) + (isPvcCode(a.code) && (a.fusionConfidence ?? 0) >= 0.60 ? 0.12 : 0);
     const scoreB = (b.rankScore ?? 0) + (isPvcCode(b.code) && (b.fusionConfidence ?? 0) >= 0.60 ? 0.12 : 0);
     return scoreB - scoreA;
@@ -1724,8 +1753,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     );
     cardsAutoDisabled =
       activeCodesPreCards.length > 0 &&
-      (!ecgFindingsNeedClinicalCards(activeCodesPreCards) ||
-        (Boolean(topCodePreCards) && !ecgFindingsNeedClinicalCards([topCodePreCards!]) && !hasUrgentOrCriticalCardNeed));
+      !ecgFindingsNeedClinicalCards(activeCodesPreCards);
     if (cardsAutoDisabled) {
       scopedStandaloneWarnings = [{
         code: "CLINICAL_CARDS_AUTO_DISABLED",
@@ -1867,9 +1895,39 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       sourceBreakdown: [],
     } as unknown as FusedECGFinding];
   }
+  if (rankedActive.length === 0 && demotedMerged.length > 0) {
+    rankedActive = [{
+      code: "NORMAL_SINUS_RHYTHM",
+      urgency: "NORMAL",
+      priority: URGENCY_PRIORITY.NORMAL,
+      urgency_label_en: URGENCY_LABELS.NORMAL.en,
+      urgency_label_ar: URGENCY_LABELS.NORMAL.ar,
+      name_en: "Normal Sinus Rhythm (Borderline Finding Withheld — Verify Manually)",
+      name_ar: "نظم جيبي طبيعي (تم حجب إشارة حدّية — تحقق يدوياً)",
+      evidence: ["No confirmed acute abnormality; borderline signal withheld for manual verification"],
+      explanation_en: "No confirmed acute abnormality on this tracing; a borderline rate or interval signal was withheld pending manual verification.",
+      explanation_ar: "لا يوجد تشخيص حاد مؤكد؛ تم حجب إشارة حدّية لحين التحقق اليدوي من القياسات المطبوعة.",
+      immediate_action_en: "Verify printed rate/intervals and correlate clinically.",
+      immediate_action_ar: "تحقّق من القياسات المطبوعة واربطها بالحالة السريرية.",
+      confidence: "moderate",
+      source: "rules",
+      sourceLabel: "Clinical Rules",
+      canonicalParent: "NORMAL",
+      fusionConfidence: 0.72,
+      rankScore: 0.72,
+      tier: 2,
+      nStrongSources: 1,
+      isDemoted: false,
+      concordanceLevel: "moderate",
+      concordanceLabelEn: "Moderate",
+      concordanceLabelAr: "متوسط",
+      isConfirmed: true,
+      certaintyTier: "confirmed",
+      sourceBreakdown: [],
+    } as unknown as FusedECGFinding];
+  }
   const finalFindings = [...rankedActive, ...demotedMerged];
-  const allDemotedOnly = rankedActive.length === 0 && demotedMerged.length > 0;
-  const baseFinalUrgency: UrgencyLevel = rankedActive.length > 0 ? maxUrgencyOf(rankedActive) : (allDemotedOnly ? "ABNORMAL" : "NORMAL");
+  const baseFinalUrgency: UrgencyLevel = rankedActive.length > 0 ? maxUrgencyOf(rankedActive) : "NORMAL";
   const computedFinalUrgency: UrgencyLevel = (!cardsAutoDisabled && (f.hemodynamic_unstable || f.bp_status === "low")) ? "CRITICAL" : baseFinalUrgency;
 
   // Defect 5: Conditional pitfall checks strictly read the finalized primary findings

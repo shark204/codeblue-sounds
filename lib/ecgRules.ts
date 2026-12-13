@@ -216,6 +216,15 @@ const EXTRA_KB: Record<
     immediate_action_ar: string;
   }
 > = {
+  INFERIOR_POSTERIOR_MI: {
+    urgency: "CRITICAL",
+    name_en: "Inferior / Posterior ST-Elevation Myocardial Infarction (Inferior STEMI)",
+    name_ar: "احتشاء سفلي/خلفي حاد مع ارتفاع ST (Inferior / Posterior STEMI)",
+    explanation_en: "ST-segment elevation in inferior leads (II, III, aVF) with posterior mirror ST depression in V1–V3 indicating acute inferoposterior myocardial infarction.",
+    explanation_ar: "ارتفاع ST في الأقطاب السفلية (II, III, aVF) مع انخفاض مرآتي في V1–V3 يشير إلى احتشاء سفلي-خلفي حاد.",
+    immediate_action_en: "Activate cath lab immediately; record right-sided (V4R) and posterior (V7–V9) leads; avoid nitrates if RV involvement suspected.",
+    immediate_action_ar: "فعّل مسار القسطرة القلبية فوراً وسجّل V4R وV7–V9 وتجنب النيترات عند اشتباه إصابة البطين الأيمن.",
+  },
   LAFB: {
     urgency: "ABNORMAL",
     name_en: "Left anterior fascicular block (LAFB)",
@@ -326,11 +335,11 @@ const EXTRA_KB: Record<
   ATRIAL_ECTOPY: {
     urgency: "ABNORMAL",
     name_en: "Premature atrial complexes (PAC)",
-    name_ar: "نبضات أذينية مبكرة (Premature Atrial Complexes, PAC)",
+    name_ar: "نبضات أذينية مبكرة (Premature Atrial Contractions, PACs)",
     explanation_en:
       "An ectopic focus in the atria fires early, producing a premature P wave with a narrow QRS that matches the conducted beats, usually followed by a non-compensatory pause. Isolated PACs are common and benign; frequent or multifocal PACs can trigger atrial fibrillation and matter in structural heart disease.",
     explanation_ar:
-      "بؤرة أذينية هاجرة تنطلق مبكراً فتعطي موجة P مبكرة مع QRS ضيق مماثل للمركبات الموصّلة، ويعقبها عادة وقفة غير تعويضية. النبضات الأذينية المبكرة (Premature Atrial Complexes, PAC) المعزولة شائعة وحميدة، لكن تكررها أو تعدد بؤرها قد يطلق الرجفان الأذيني ويهمّ في أمراض القلب العضوية.",
+      "بؤرة أذينية هاجرة تنطلق مبكراً فتعطي موجة P مبكرة مع QRS ضيق مماثل للمركبات الموصّلة، ويعقبها عادة وقفة غير تعويضية. النبضات الأذينية المبكرة (Premature Atrial Contractions, PACs) المعزولة شائعة وحميدة، لكن تكررها أو تعدد بؤرها قد يطلق الرجفان الأذيني ويهمّ في أمراض القلب العضوية.",
     immediate_action_en:
       "Look for triggers (caffeine, alcohol, infection, hypoxia, hypokalemia, hyperthyroidism), review stimulants and bronchodilators, and check TSH and electrolytes. Frequent PACs with palpitations warrant ambulatory monitoring.",
     immediate_action_ar:
@@ -339,11 +348,11 @@ const EXTRA_KB: Record<
   VENTRICULAR_ECTOPY: {
     urgency: "ABNORMAL",
     name_en: "Premature ventricular complexes (PVC)",
-    name_ar: "نبضات بطينية مبكرة (Premature Ventricular Complexes, PVC)",
+    name_ar: "نبضات بطينية مبكرة (Premature Ventricular Contractions, PVCs)",
     explanation_en:
       "An ectopic ventricular focus fires before the next sinus beat, producing a wide, bizarre QRS with discordant ST-T and a compensatory pause. Isolated PVCs are common; frequent, multifocal, exercise-induced or R-on-T PVCs carry more risk and need a longer rhythm strip.",
     explanation_ar:
-      "بؤرة هاجرة في البطين تنطلق قبل النبضة الجيبية التالية فتعطي QRS عريضاً غريب الشكل مع تغيرات ST-T معاكسة ووقفة تعويضية. النبضات البطينية المبكرة (Premature Ventricular Complexes, PVC) المعزولة شائعة، أما تكررها أو تعدد بؤرها أو ظهورها مع المجهود أو قرب قمة موجة T فيرفع الخطورة ويحتاج شريط إيقاع أطول.",
+      "بؤرة هاجرة في البطين تنطلق قبل النبضة الجيبية التالية فتعطي QRS عريضاً غريب الشكل مع تغيرات ST-T معاكسة ووقفة تعويضية. النبضات البطينية المبكرة (Premature Ventricular Contractions, PVCs) المعزولة شائعة، أما تكررها أو تعدد بؤرها أو ظهورها مع المجهود أو قرب قمة موجة T فيرفع الخطورة ويحتاج شريط إيقاع أطول.",
     immediate_action_en:
       "Check K+ and Mg2+ (replete above 4.0 mEq/L and 2.0 mg/dL), exclude ischemia with troponin, review stimulants and digoxin, and measure QTc for R-on-T risk. Treat only if symptomatic, frequent or high-risk.",
     immediate_action_ar:

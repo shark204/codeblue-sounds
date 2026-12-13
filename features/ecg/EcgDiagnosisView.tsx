@@ -262,6 +262,8 @@ export function EcgResultsPanel({
     LBBB: "Left Bundle Branch Block (LBBB)",
     RBBB: "Right Bundle Branch Block (RBBB)",
     FASCICULAR_BLOCK: "Left Anterior / Posterior Fascicular Block (LAFB / LPFB)",
+    LAFB: "Left Anterior Fascicular Block (LAFB)",
+    LPFB: "Left Posterior Fascicular Block (LPFB)",
     BIFASCICULAR_BLOCK: "Bifascicular Block (RBBB + LAFB / LPFB)",
     TRIFASCICULAR_BLOCK_PATTERN: "Trifascicular Block Pattern (RBBB + LAFB/LPFB + 1st-Degree AVB)",
     FIRST_DEGREE_AV_BLOCK: "First-Degree Atrioventricular Block (1st-Degree AVB)",
