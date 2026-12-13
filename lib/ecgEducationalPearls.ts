@@ -97,6 +97,26 @@ const PEARLS: Record<string, EcgEducationalPearl> = {
     ],
   },
 
+  OLD_MI_WIDE: {
+    code: "OLD_MI_WIDE",
+    title_ar: "احتشاء قديم في عضلة القلب (Old Q-Wave MI / Prior MI)",
+    title_en: "Old Q-Wave Myocardial Infarction (Prior MI)",
+    explanation_ar: "موجات Q مرضية عميقة أو عريضة (≥ 40 ms أو ≥ 25% من ارتفاع R) في اتجاهين متجاورين بدون ارتفاع حاد في قطعة ST تعكس ندبة احتشاء سابق (Prior/Healed MI)، وليست بالضرورة انسداداً حاداً (Acute STEMI) إلا إذا وُجدت أعراض حادة أو تغيّر جديد مقارنةً بتخطيط سابق.",
+    explanation_en: "Pathological Q waves (≥ 40 ms wide or ≥ 25% of R-wave amplitude) in ≥2 contiguous leads without acute ST-segment elevation, indicating a prior/healed myocardial infarction scar rather than acute STEMI unless paired with acute ischemic symptoms or dynamic ST-T changes.",
+    simple_ar: "موجات Q عميقة وعريضة بدون ارتفاع حاد في قطعة ST — علامة جلطة قلبية قديمة وليست STEMI حادة، وتُقارن دائماً بتخطيط ECG سابق.",
+    simple_en: "Deep, wide Q waves without acute ST elevation — reflects a prior healed heart attack rather than acute STEMI; always compare with a prior ECG.",
+    key_criteria_ar: [
+      "موجة Q مرضية: عرض ≥ 40 ms (مربع صغير) أو عمق ≥ 25% من موجة R في اتجاهين متجاورين",
+      "غياب ارتفاع ST الحاد يفرّقها عن الـ Acute STEMI (ما لم يوجد تمدد جداري LV Aneurysm)",
+      "المقارنة بتخطيط سابق وتقييم التروبونين والأعراض يحددان إن كان التغيّر قديماً أم حديثاً",
+    ],
+    key_criteria_en: [
+      "Pathological Q wave: duration ≥ 40 ms (1 small box) or depth ≥ 25% of R wave in ≥2 contiguous leads",
+      "Absence of acute ST elevation distinguishes prior MI from acute STEMI (unless persistent LV aneurysm)",
+      "Prior ECG comparison, symptoms, and serial troponins confirm chronicity vs acute re-infarction",
+    ],
+  },
+
   ATRIAL_FIBRILLATION: {
     code: "ATRIAL_FIBRILLATION",
     title_ar: "Atrial Fibrillation (AF)",
@@ -609,6 +629,26 @@ const ALIAS_MAP: Record<string, string> = {
   TORSADES_OR_VF: "VF_OR_POLYMORPHIC_VT",
   PACED_RHYTHM: "PACEMAKER_RHYTHM",
   LONG_QT_SYNDROME: "LONG_QT",
+  OLD_Q_WAVE_MI: "OLD_MI_WIDE",
+  PRIOR_MI: "OLD_MI_WIDE",
+  OLD_MI: "OLD_MI_WIDE",
+  ACUTE_STEMI: "STEMI",
+  ACUTE_STEMI_ANTERIOR: "STEMI",
+  ACUTE_STEMI_INFERIOR: "STEMI",
+  ACUTE_STEMI_LATERAL: "STEMI",
+  ACUTE_STEMI_POSTERIOR: "STEMI",
+  RV_STEMI: "STEMI",
+  NSTEMI: "NSTEMI_ISCHEMIA",
+  NSTEMI_STD_TWI: "NSTEMI_ISCHEMIA",
+  WELLENS_SYNDROME: "NSTEMI_ISCHEMIA",
+  DE_WINTER_T_WAVES: "NSTEMI_ISCHEMIA",
+  PVC_ECTOPY: "PVC_VENTRICULAR_ECTOPY",
+  PVC_BIGEMINY: "PVC_VENTRICULAR_ECTOPY",
+  PVCS: "PVC_VENTRICULAR_ECTOPY",
+  VENTRICULAR_ECTOPY: "PVC_VENTRICULAR_ECTOPY",
+  PAC_ECTOPY: "PAC_ATRIAL_ECTOPY",
+  PACS: "PAC_ATRIAL_ECTOPY",
+  ATRIAL_ECTOPY: "PAC_ATRIAL_ECTOPY",
 };
 
 export function getEducationalPearl(
@@ -620,8 +660,11 @@ export function getEducationalPearl(
   if (norm && ALIAS_MAP[norm] && PEARLS[ALIAS_MAP[norm]]) return PEARLS[ALIAS_MAP[norm]];
 
   const low = (label || "").toLowerCase();
-  if (low.includes("stemi") || low.includes("infarction") || low.includes("mi")) return PEARLS.STEMI;
-  if (low.includes("wellens") || low.includes("winter") || low.includes("ischemia") || low.includes("nstemi")) return PEARLS.NSTEMI_ISCHEMIA;
+  if (/\b(old|prior|previous|chronic|healed)\b.*\b(mi|infarct|infarction|q[-\s]?wave)\b/.test(low) || low.includes("old q-wave")) {
+    return PEARLS.OLD_MI_WIDE;
+  }
+  if (low.includes("nstemi") || low.includes("wellens") || low.includes("winter") || low.includes("ischemia")) return PEARLS.NSTEMI_ISCHEMIA;
+  if (/\bstemi\b/.test(low) || /\bacute\b.*\b(mi|infarct|infarction)\b/.test(low)) return PEARLS.STEMI;
   if (low.includes("flutter")) return PEARLS.ATRIAL_FLUTTER;
   if (low.includes("fibrillation") || low.includes("afib")) return PEARLS.ATRIAL_FIBRILLATION;
   if (low.includes("torsades") || low.includes("vf") || low.includes("polymorphic")) return PEARLS.VF_OR_POLYMORPHIC_VT;
@@ -643,6 +686,8 @@ export function getEducationalPearl(
   if (low.includes("pacemaker") || low.includes("paced")) return PEARLS.PACEMAKER_RHYTHM;
   if (low.includes("tca") || low.includes("sodium")) return PEARLS.TCA_SODIUM_BLOCKADE;
   if (low.includes("brady") || low.includes("nodal") || low.includes("junctional")) return PEARLS.BRADYCARDIA;
+  if (/\bpvcs?\b/.test(low) || low.includes("premature ventricular") || low.includes("ventricular ectopy")) return PEARLS.PVC_VENTRICULAR_ECTOPY;
+  if (/\bpacs?\b/.test(low) || low.includes("premature atrial") || low.includes("atrial ectopy")) return PEARLS.PAC_ATRIAL_ECTOPY;
   if (low.includes("normal sinus")) return PEARLS.NORMAL_SINUS_RHYTHM;
   return null;
 }
