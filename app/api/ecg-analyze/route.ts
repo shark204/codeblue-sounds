@@ -551,7 +551,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       })
     : null;
   // Pre-inspect v4 specialists so dedicated v4 heads take precedence over coarse/bundled v3 classes
-  const v4Pre = (modalData.v4_specialists && typeof modalData.v4_specialists === "object") ? (modalData.v4_specialists as { stemi?: { fired_v4_stemi?: string[] }; rhythm?: { fired_v4_rhythm?: string[] }; qt?: { qtc_reliable?: boolean; long_qt_480_fired?: boolean; long_qt_500_fired?: boolean } }) : null;
+  const v4Pre = (modalData.v4_specialists && typeof modalData.v4_specialists === "object") ? (modalData.v4_specialists as { stemi?: { fired_v4_stemi?: string[] }; rhythm?: { fired_v4_rhythm?: string[] }; qt?: { qtc_reliable?: boolean; long_qt_480_fired?: boolean; long_qt_500_fired?: boolean }; rare_er?: { fired_v5_rare_er?: string[] } }) : null;
   const v4StemiPresent = Boolean(v4Pre?.stemi && Array.isArray(v4Pre.stemi.fired_v4_stemi));
   const v4StemiFiredSet = new Set(Array.isArray(v4Pre?.stemi?.fired_v4_stemi) ? v4Pre!.stemi!.fired_v4_stemi! : []);
   const v4StemiHasAcute = v4StemiFiredSet.has("ACUTE_STEMI_ANTERIOR") || v4StemiFiredSet.has("ACUTE_STEMI_INFERIOR") || v4StemiFiredSet.has("ACUTE_STEMI_LATERAL") || v4StemiFiredSet.has("ACUTE_STEMI_POSTERIOR");
@@ -574,6 +574,14 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       if (c === "LONG_QT" || c === "LONG_QT_CRITICAL") aiList.splice(idx, 1);
     }
   }
+  const v5RarePresent = Boolean(v4Pre?.rare_er && Array.isArray(v4Pre.rare_er.fired_v5_rare_er));
+  const v5RareFiredSet = new Set(Array.isArray(v4Pre?.rare_er?.fired_v5_rare_er) ? v4Pre!.rare_er!.fired_v5_rare_er! : []);
+  // If calibrated v5 Rare-ER specialist ran and cleared BRUGADA_TYPE_1, strip coarse legacy BRUGADA_TYPE_1 from aiList
+  if (v5RarePresent && !v5RareFiredSet.has("BRUGADA_TYPE_1")) {
+    for (let idx = aiList.length - 1; idx >= 0; idx--) {
+      if (String(aiList[idx]?.code ?? "") === "BRUGADA_TYPE_1") aiList.splice(idx, 1);
+    }
+  }
   if (v3?.enabled) {
     const v3Fired = new Set(Array.isArray(v3.fired_classes) ? v3.fired_classes : []);
     const v3Probs = v3.prob_map ?? {};
@@ -593,6 +601,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       if (info.code === "STEMI" && v4StemiPresent && !v4StemiHasAcute) continue;
       // Do not allow coarse v3 HIGH_GRADE_AV_BLOCK to fabricate 2:1 AVB when v4 Rhythm specialist did not confirm high-grade/complete AVB (or already fired COMPLETE_HEART_BLOCK)
       if (cls === "HIGH_GRADE_AV_BLOCK" && v4RhythmPresent && (!v4RhythmHasHighAvb || v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK"))) continue;
+      // Do not allow coarse v3 BRUGADA_TYPE_1 to override the calibrated v5 Rare-ER specialist when it cleared Brugada
+      if (cls === "BRUGADA_TYPE_1" && v5RarePresent && !v5RareFiredSet.has("BRUGADA_TYPE_1")) continue;
       const pr = Number((v3Probs[cls] ?? 0).toFixed(4));
       if (pr <= 0) continue;
       const existing = aiList.find((d) => String(d.code) === info.code);

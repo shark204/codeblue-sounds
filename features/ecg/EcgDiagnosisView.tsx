@@ -964,7 +964,7 @@ export function EcgGradCamPanel({
     extractedFindings && extractedFindings.length > 0
       ? extractedFindings
       : [{ code: primaryCode, label: primaryLabel }]
-  ).filter((p) => !(narrowQrs && (p.code === "RBBB" || p.code === "LBBB")));
+  ).filter((p) => !(narrowQrs && p.code !== primaryCode && (p.code === "RBBB" || p.code === "LBBB")));
   return (
     <div className={`rounded-2xl border p-3 space-y-2.5 ${cardCls}`}>
       <div className="flex flex-wrap items-center justify-between gap-1.5">

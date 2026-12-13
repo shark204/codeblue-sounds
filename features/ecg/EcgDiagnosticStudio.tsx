@@ -1114,7 +1114,7 @@ export function EcgDiagnosticStudio() {
                 isAr={isAr} isLight={isLight} cardCls={cardCls} gradcamUrl={gradcamUrl} gradcamFocusRegion={gradcamFocusRegion}
                 primaryCode={(hybridResult?.primaryFindings?.find((f) => !("isDemoted" in f && f.isDemoted)) ?? hybridResult?.primaryFindings?.[0])?.code ?? features.ai_predictions?.[0]?.code ?? null}
                 primaryLabel={(hybridResult?.primaryFindings?.find((f) => !("isDemoted" in f && f.isDemoted)) ?? hybridResult?.primaryFindings?.[0])?.name_en ?? features.ai_predictions?.[0]?.label ?? null}
-                extractedFindings={[...(hybridResult?.primaryFindings ?? []).filter((f) => !("isDemoted" in f && f.isDemoted)).map((f) => ({ code: f.code, label: f.name_en })), ...(features.ai_predictions ?? []).filter((a) => a.prob >= 0.3).map((a) => ({ code: a.code, label: a.label }))]} measurements={{
+                extractedFindings={(hybridResult?.primaryFindings ?? []).filter((f) => !("isDemoted" in f && f.isDemoted)).map((f) => ({ code: f.code, label: f.name_en }))} measurements={{
                   hr_bpm: hybridResult?.rulesResult?.measurements.hr_bpm ?? features.hr_bpm,
                   pr_ms: hybridResult?.rulesResult?.measurements.pr_ms ?? features.pr_ms,
                   qrs_ms: hybridResult?.rulesResult?.measurements.qrs_ms ?? features.qrs_ms,
