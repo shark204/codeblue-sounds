@@ -495,7 +495,8 @@ export function EcgDiagnosticStudio() {
             const nextStDep = !isSingle && j.st_measurable && Array.isArray(j.st_depression_leads) ? (j.st_depression_leads as string[]) : [];
             const nextTwi = !isSingle && j.st_measurable && Array.isArray(j.t_wave_inversion_leads) ? (j.t_wave_inversion_leads as string[]) : [];
             const hasAnyAiSt = Object.keys(nextStElev).length > 0 || nextStDep.length > 0 || nextTwi.length > 0;
-            const serverCanon = (!isSingle && !fused && j.hybrid_diagnosis?.canonical_features && typeof j.hybrid_diagnosis.canonical_features === "object")
+            const isSingleImageUpload = Object.keys(perImgRef.current).length <= 1;
+            const serverCanon = (!isSingle && isSingleImageUpload && j.hybrid_diagnosis?.canonical_features && typeof j.hybrid_diagnosis.canonical_features === "object")
               ? (j.hybrid_diagnosis.canonical_features as Partial<WizardFeatures>)
               : null;
             setFeatures((prev) => {

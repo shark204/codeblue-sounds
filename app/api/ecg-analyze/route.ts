@@ -912,7 +912,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     qtc_ai_suppressed_reason: aiSuppressedReason,
     axis_deg: pickNum("axis_deg"),
     ...(v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK") ? { av_block_type: "complete" } : {}),
-    st_measurable: (v4StemiPresent && !v4StemiHasAcute && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : (effectiveStMeasurable || v4HasSt),
+    st_measurable: (v4StemiPresent && !v4StemiHasAcute && !v4StemiFiredSet.has("NSTEMI_STD_TWI") && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : (effectiveStMeasurable || v4HasSt),
     ...(hasStModel || v4HasSt || (hasWaveform && wfStAllowed)
       ? (() => {
           const ruledOutAcuteSte = v4StemiPresent && !v4StemiHasAcute;
@@ -1257,7 +1257,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       // Single Source of Truth: exact WizardFeatures object evaluated by runHybridEcgDiagnosis on the server
       canonical_features: features,
       resolved_st: {
-        st_measurable: (v4StemiPresent && !v4StemiHasAcute && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : (effectiveStMeasurable || v4HasSt),
+        st_measurable: (v4StemiPresent && !v4StemiHasAcute && !v4StemiFiredSet.has("NSTEMI_STD_TWI") && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : (effectiveStMeasurable || v4HasSt),
         st_elevation_mm: Object.keys(stMap).length > 0
           ? stMap
           : (Object.keys(stSigned).length > 0

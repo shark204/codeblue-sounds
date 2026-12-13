@@ -484,25 +484,7 @@ export function EcgResultsPanel({
             </div>
           )}
 
-          {v2FiredSignals && v2FiredSignals.some((s) => s.evaluated) && (
-        <div className={`rounded-xl border p-2.5 space-y-1.5 ${isLight ? "bg-indigo-50/80 border-indigo-300 text-indigo-950" : "bg-indigo-500/10 border-indigo-400/35 text-indigo-100"}`}>
-          <div className="flex items-center justify-between gap-2 text-[11px] font-black">
-            <span>{isAr ? "⚡ إشارات موديل v2 ONNX العصبي (للمراجعة والتأكيد)" : "⚡ V2 ONNX Neural Signals (For Clinical Confirmation)"}</span>
-            <span className="text-[10px] font-mono opacity-80">{v2FiredSignals.filter((s) => s.evaluated).length}</span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {v2FiredSignals.filter((s) => s.evaluated).map((sig) => (
-              <span
-                key={sig.head}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${isLight ? "bg-white border-indigo-300 text-indigo-900" : "bg-indigo-950/60 border-indigo-400/40 text-indigo-100"}`}
-              >
-                <span>{sig.label}</span>
-                <span className="font-mono text-cyan-400">{Math.round(sig.prob * 100)}%</span>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
+          {/* Legacy single-model v2 raw signal strip removed in v5.5: all 5 models + clinical rules are unified in primary + coExisting findings */}
       {leadReversalAlert && (
             <div className={`rounded-xl border px-3.5 py-2.5 text-xs font-extrabold flex items-start gap-2 ${isLight ? "bg-amber-100 border-amber-500 text-amber-950" : "bg-amber-950/60 border-amber-400/70 text-amber-100"}`}>
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />

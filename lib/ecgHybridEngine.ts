@@ -1072,10 +1072,11 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     if (isAiSvt && hrForSvt != null && hrForSvt < 110) {
       continue;
     }
-    // v5.1: Only suppress weak blind NSTEMI (< 0.62) when NSR is overwhelmingly dominant (>= 0.80 & margin >= 0.15)
-    // so genuine ischemic tracings (e.g. MEGA_039) are never cleared as NORMAL_SINUS_RHYTHM.
+    // v5.5: Respect calibrated v4_stemi_specialist NSTEMI detections; only suppress uncorroborated generic NSTEMI against overwhelming NSR.
+    const isV4StemiSpecialist = (pred as { source?: string }).source === "v4_stemi_specialist";
     if (
       isAiNstemi &&
+      !isV4StemiSpecialist &&
       !hasIschemiaSupport &&
       pred.prob < 0.62 &&
       aiPreds.some((p) => p?.code === "NORMAL_SINUS_RHYTHM" && typeof p.prob === "number" && p.prob >= 0.80 && p.prob - pred.prob >= 0.15)
@@ -1087,7 +1088,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       : isAiMiCode
         ? (hasStOrPainSupport ? 0.30 : 0.48)
         : isAiNstemi
-          ? (hasIschemiaSupport ? 0.30 : 0.52)
+          ? (hasIschemiaSupport ? 0.30 : (isV4StemiSpecialist ? 0.40 : 0.52))
           : FUSION_CONSTANTS.MIN_AI_PROB;
     if (!pred || typeof pred.prob !== "number" || pred.prob < minAiProb) continue;
     // If legacy v1 STEMI is NOT corroborated by Code Blue v3 Unified ONNX, AND there is no chest pain
