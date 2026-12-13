@@ -615,12 +615,18 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     probs_v4_rhythm?: Record<string, number>;
     fired_v4_rhythm?: string[];
   };
+  type V5RareErPayload = {
+    probs_v5_rare_er?: Record<string, number>;
+    fired_v5_rare_er?: string[];
+    nsr_guard_p?: number;
+  };
   const v4 = modalData.v4_specialists && typeof modalData.v4_specialists === "object"
     ? (modalData.v4_specialists as {
         loaded?: Record<string, boolean>;
         stemi?: V4StemiPayload | null;
         qt?: V4QtPayload | null;
         rhythm?: V4RhythmPayload | null;
+        rare_er?: V5RareErPayload | null;
       })
     : null;
 
@@ -767,6 +773,30 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     }
   }
 
+  if (v4?.rare_er && typeof v4.rare_er === "object") {
+    const rareProbs = v4.rare_er.probs_v5_rare_er ?? {};
+    const rareFired = new Set(Array.isArray(v4.rare_er.fired_v5_rare_er) ? v4.rare_er.fired_v5_rare_er : []);
+    const V5_RARE_ER_MAP: Record<string, { code: string; label: string; minProb?: number }> = {
+      BRUGADA_TYPE_1: { code: "BRUGADA_TYPE_1", label: "Brugada Syndrome Type 1 (v5 Rare-ER Specialist)", minProb: 0.78 },
+      DE_WINTER_T_WAVES: { code: "DE_WINTER_T_WAVES", label: "De Winter T-Wave Pattern (v5 Rare-ER Specialist)", minProb: 0.78 },
+      HYPERKALEMIA: { code: "HYPERKALEMIA", label: "Hyperkalemia (v5 Rare-ER Specialist)", minProb: 0.76 },
+      ACUTE_PERICARDITIS: { code: "ACUTE_PERICARDITIS", label: "Acute Pericarditis (v5 Rare-ER Specialist)", minProb: 0.74 },
+      VENTRICULAR_TACHYCARDIA: { code: "VENTRICULAR_TACHYCARDIA", label: "Ventricular Tachycardia (v5 Rare-ER Specialist)", minProb: 0.80 },
+      WELLENS_SYNDROME: { code: "WELLENS_SYNDROME", label: "Wellens Syndrome (v5 Rare-ER Specialist)", minProb: 0.78 },
+      ACUTE_STEMI_POSTERIOR: { code: "POSTERIOR_STEMI", label: "Acute Posterior STEMI (v5 Rare-ER Specialist)", minProb: 0.76 },
+      SINUS_BRADYCARDIA: { code: "SINUS_BRADYCARDIA", label: "Sinus Bradycardia (v5 Rare-ER Specialist)" },
+      PVC_ECTOPY: { code: "VENTRICULAR_ECTOPY", label: "Premature Ventricular Contractions (PVCs, v5 Rare-ER Specialist)" },
+    };
+    for (const h of rareFired) {
+      const info = V5_RARE_ER_MAP[h];
+      if (!info) continue;
+      const pr = Number((rareProbs[h] ?? 0).toFixed(4));
+      if (pr <= 0) continue;
+      const effPr = info.minProb ? Math.max(pr, info.minProb) : pr;
+      upsertV4Ai(info.code, info.label, effPr, "v5_rare_er_specialist");
+    }
+  }
+
 
   const demo = (modalData.demographics || {}) as { age?: number | null; age_band?: WizardFeatures["age_band"]; sex?: "male" | "female" | "unknown" | null };
   const effAge = cards.age ?? demo.age ?? null;
@@ -830,15 +860,6 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   const gainSource: "printed_header" | "analysis_service" | "assumed_default" =
     gainPrinted != null ? "printed_header" : gainFromService != null ? "analysis_service" : "assumed_default";
   if (gainPrinted != null && gainPrinted !== gainFromService) headerBridgeFilled.push("gain_mm_mv");
-  const ruledOutAcuteSte = v4StemiPresent && !v4StemiHasAcute;
-  const wideOrMimicUninterp = ruledOutAcuteSte && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM") || v4RhythmFiredSet.has("ATRIAL_FLUTTER"));
-  const allowNstemiDep = !wideOrMimicUninterp || v4StemiFiredSet.has("NSTEMI_STD_TWI");
-  const hasAnyStSource = hasStModel || v4HasSt || (hasWaveform && wfStAllowed);
-  const syncedStMeasurable = (v4StemiPresent && !v4StemiHasAcute && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : (effectiveStMeasurable || v4HasSt);
-  const syncedStElevMm: Record<string, number> = hasAnyStSource && !ruledOutAcuteSte ? stSigned : {};
-  const syncedStElevLeads: string[] = hasAnyStSource && !ruledOutAcuteSte ? stLeadLists(stSigned).elevationLeads : [];
-  const syncedStDepLeads: string[] = hasAnyStSource && allowNstemiDep ? (ruledOutAcuteSte ? mergedStDep.filter((ld) => ld !== "V1" && ld !== "V2" && ld !== "V3") : mergedStDep) : [];
-  const syncedTwiLeads: string[] = hasAnyStSource && allowNstemiDep ? twi : [];
   const features: WizardFeatures = {
     ...INITIAL_WIZARD_FEATURES,
     age: effAge,
@@ -858,15 +879,20 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     qtc_ai_suppressed_reason: aiSuppressedReason,
     axis_deg: pickNum("axis_deg"),
     ...(v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK") ? { av_block_type: "complete" } : {}),
-    st_measurable: syncedStMeasurable,
-    ...(hasAnyStSource
-      ? {
-          st_elevation_mm: syncedStElevMm,
-          st_elevation_leads: syncedStElevLeads,
-          st_depression_leads: syncedStDepLeads,
-          t_wave_inversion_leads: syncedTwiLeads,
-          ...(hasStModel || v4HasSt ? { st_provenance: "ai_model" as const } : {}),
-        }
+    st_measurable: (v4StemiPresent && !v4StemiHasAcute && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : (effectiveStMeasurable || v4HasSt),
+    ...(hasStModel || v4HasSt || (hasWaveform && wfStAllowed)
+      ? (() => {
+          const ruledOutAcuteSte = v4StemiPresent && !v4StemiHasAcute;
+          const wideOrMimicUninterp = ruledOutAcuteSte && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM") || v4RhythmFiredSet.has("ATRIAL_FLUTTER"));
+          const allowNstemiDep = !wideOrMimicUninterp || v4StemiFiredSet.has("NSTEMI_STD_TWI");
+          return {
+            st_elevation_mm: ruledOutAcuteSte ? {} : stSigned,
+            st_elevation_leads: ruledOutAcuteSte ? [] : stLeadLists(stSigned).elevationLeads,
+            st_depression_leads: allowNstemiDep ? (ruledOutAcuteSte ? mergedStDep.filter((ld) => ld !== "V1" && ld !== "V2" && ld !== "V3") : mergedStDep) : [],
+            t_wave_inversion_leads: allowNstemiDep ? twi : [],
+            ...(hasStModel || v4HasSt ? { st_provenance: "ai_model" as const } : {}),
+          };
+        })()
       : {}),
     // Waveform-derived measurements, absent when the analyzer could not measure them.
     s_v1_mm: wfNum(wfS.V1),
@@ -1157,14 +1183,9 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       // Signals the certainty gate kept out of the confirmed list. They used to be dropped here, which is how
       // a fired 0.87 ischemia head disappeared from the response entirely. They are reported as signals, with
       // their probability and source, and never as a verdict.
-      withheld_findings: [
-        ...(res.primaryFindings ?? [])
-          .filter((f) => Boolean(f.isDemoted))
-          .map((f) => ({ code: f.code, name_en: f.name_en, name_ar: f.name_ar, reason: (f as { demotionReason?: string | null }).demotionReason ?? "Demoted / withheld by engine guard" })),
-        ...(res.unverifiedSignals ?? [])
-          .filter((f) => isWithheld(String(f.code)))
-          .map((f) => ({ code: f.code, name_en: f.name_en, name_ar: f.name_ar, reason: qtcWithheldReason })),
-      ],
+      withheld_findings: (res.unverifiedSignals ?? [])
+        .filter((f) => isWithheld(String(f.code)))
+        .map((f) => ({ code: f.code, name_en: f.name_en, name_ar: f.name_ar, reason: qtcWithheldReason })),
       unverified_signals: (res.unverifiedSignals ?? []).filter((f) => !isWithheld(String(f.code))).map((f) => ({
         code: f.code,
         urgency: f.urgency,
@@ -1201,10 +1222,14 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         completeHeartBlockFired: Boolean(v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK")),
       },
       resolved_st: {
-        st_measurable: syncedStMeasurable,
-        st_elevation_mm: Object.keys(syncedStElevMm).length > 0 ? syncedStElevMm : null,
-        st_depression_leads: syncedStDepLeads,
-        t_wave_inversion_leads: syncedTwiLeads,
+        st_measurable: (v4StemiPresent && !v4StemiHasAcute && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : effectiveStMeasurable,
+        st_elevation_mm: Object.keys(stMap).length > 0
+          ? stMap
+          : (Object.keys(stSigned).length > 0
+              ? Object.fromEntries(Object.entries(stSigned).filter(([, v]) => v > 0))
+              : null),
+        st_depression_leads: mergedStDep,
+        t_wave_inversion_leads: twi,
         source: v4HasSt
           ? "v4_stemi_specialist"
           : (v2HasSt ? "v2_onnx" : (modalData.st_measurable === true ? "legacy_st_model" : (hasWaveform && wfStAllowed ? "waveform" : null))),
@@ -1533,8 +1558,12 @@ export async function POST(req: NextRequest) {
         } else if (serverHybrid.resolved_st.st_elevation_mm && Object.keys(serverHybrid.resolved_st.st_elevation_mm).length > 0) {
           data.st_elevation_mm = serverHybrid.resolved_st.st_elevation_mm;
         }
-        data.st_depression_leads = serverHybrid.resolved_st.st_depression_leads;
-        data.t_wave_inversion_leads = serverHybrid.resolved_st.t_wave_inversion_leads;
+        if (!serverHybrid.v4_sync?.ruledOutAcuteStemi && serverHybrid.resolved_st.st_depression_leads.length > 0) {
+          data.st_depression_leads = serverHybrid.resolved_st.st_depression_leads;
+        }
+        if (serverHybrid.resolved_st.t_wave_inversion_leads.length > 0) {
+          data.t_wave_inversion_leads = serverHybrid.resolved_st.t_wave_inversion_leads;
+        }
       }
       if (serverHybrid.v4_sync?.suppressWaveformAvb) {
         if (data.waveform?.av_block && typeof data.waveform.av_block === "object") {
