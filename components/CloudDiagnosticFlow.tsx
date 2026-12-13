@@ -154,7 +154,7 @@ function BurgundyCrystalEmblem({
   };
 
   return (
-    <div className="relative flex items-center justify-center w-[150px] h-[150px] sm:w-[225px] sm:h-[225px] md:w-[265px] md:h-[265px] group">
+    <div className="relative flex items-center justify-center w-[180px] h-[180px] max-w-full aspect-square sm:w-[285px] sm:h-[285px] md:w-[345px] md:h-[345px] lg:w-[385px] lg:h-[385px] group">
       {/* Ambient Crimson Aura matching the Hero Tree */}
       <div
         aria-hidden="true"

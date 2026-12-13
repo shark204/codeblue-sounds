@@ -24,8 +24,8 @@ const TREE_FRUITS: TreeFruitOutput[] = [
   {
     id: "multi-dx",
     num: "01",
-    leftPct: 16,
-    topPct: 28,
+    leftPct: 14,
+    topPct: 51,
     floatDelay: "0s",
     shortAr: "التشخيص التفريقي",
     shortEn: "Multi-Diagnosis",
@@ -41,8 +41,8 @@ const TREE_FRUITS: TreeFruitOutput[] = [
   {
     id: "urgency-triage",
     num: "02",
-    leftPct: 33,
-    topPct: 11,
+    leftPct: 17,
+    topPct: 28,
     floatDelay: "0.7s",
     shortAr: "فرز الخطورة",
     shortEn: "Urgency Triage",
@@ -58,8 +58,8 @@ const TREE_FRUITS: TreeFruitOutput[] = [
   {
     id: "intervals",
     num: "03",
-    leftPct: 53,
-    topPct: 5,
+    leftPct: 35,
+    topPct: 11,
     floatDelay: "1.4s",
     shortAr: "القياسات والشبكة",
     shortEn: "Intervals & Grid",
@@ -75,8 +75,8 @@ const TREE_FRUITS: TreeFruitOutput[] = [
   {
     id: "gradcam",
     num: "04",
-    leftPct: 76,
-    topPct: 12,
+    leftPct: 56,
+    topPct: 6,
     floatDelay: "2.1s",
     shortAr: "خريطة Grad-CAM",
     shortEn: "Grad-CAM Map",
@@ -92,8 +92,8 @@ const TREE_FRUITS: TreeFruitOutput[] = [
   {
     id: "clinical-cards",
     num: "05",
-    leftPct: 86,
-    topPct: 35,
+    leftPct: 78,
+    topPct: 16,
     floatDelay: "2.8s",
     shortAr: "الكروت التكيفية",
     shortEn: "Clinical Cards",
@@ -109,8 +109,8 @@ const TREE_FRUITS: TreeFruitOutput[] = [
   {
     id: "bedside-plan",
     num: "06",
-    leftPct: 14,
-    topPct: 50,
+    leftPct: 85,
+    topPct: 40,
     floatDelay: "3.5s",
     shortAr: "خطة التعامل",
     shortEn: "Bedside Plan",
@@ -210,18 +210,6 @@ export function NeuralDiagnosticTree({
           animation: cbFruitCardIn 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
       `}</style>
-
-      {/* Eyebrow Headline */}
-      <div
-        dir={isAr ? "rtl" : "ltr"}
-        className={`text-center text-[11px] sm:text-xs md:text-sm font-black leading-snug ${
-          isLight ? "text-[#881337]" : "text-[#fda4af]"
-        }`}
-      >
-        {isAr
-          ? "ثمار المحرك النهائية — اضغط على أي تفاحة على قمة الشجرة لاستكشاف المخرجات"
-          : "The Fruit of the Engine — Tap any glowing apple on the tree crown to explore outputs"}
-      </div>
 
       {/* Clean Majestic Neural Tree Stage with Interactive Glowing Burgundy Apples */}
       <div
@@ -470,22 +458,6 @@ export function NeuralDiagnosticTree({
         )}
       </div>
 
-      {/* Subtle Interactive Hint Bar when no fruit is open */}
-      {!activeFruit && (
-        <div
-          dir={isAr ? "rtl" : "ltr"}
-          className={`flex items-center justify-center gap-1.5 text-[10.5px] sm:text-xs font-semibold ${
-            isLight ? "text-slate-500" : "text-rose-200/75"
-          }`}
-        >
-          <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#fb7185] animate-pulse" />
-          <span>
-            {isAr
-              ? "6 ثمار تفاعلية تمثل مخرجات التشخيص — اضغط على أي تفاحة لعرض التفاصيل"
-              : "6 interactive outputs perched on the crown — click any apple for details"}
-          </span>
-        </div>
-      )}
     </div>
   );
 }
