@@ -3,7 +3,6 @@
 import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import {
-  ArrowLeft,
   Heart,
   Home,
   Moon,
@@ -42,7 +41,6 @@ import { AuthHeaderButton, useAppAuth } from "@/components/AuthGate";
 import { PricingModal } from "@/components/PricingModal";
 import { InstallAppButton } from "@/components/InstallAppButton";
 
-const MAIN_URL = process.env.NEXT_PUBLIC_MAIN_URL || "https://codebluebank.com";
 
 export default function SoundsLabPage() {
   const { user, isAdmin, isPro, openAuthModal, openPricingModal, requireAuth } = useAppAuth();
@@ -199,19 +197,29 @@ export default function SoundsLabPage() {
             >
               <span>{isAr ? "التحقق العلمي" : "Validations"}</span>
             </a>
-            <a
-              href={MAIN_URL}
-              title={isAr ? "بنك الأسئلة" : "Main Bank"}
-              aria-label={isAr ? "بنك الأسئلة" : "Main Bank"}
-              className={`inline-flex items-center gap-1.5 p-1.5 lg:px-2.5 lg:py-1 rounded-xl border whitespace-nowrap shrink-0 transition ${
+            <button
+              type="button"
+              disabled
+              aria-disabled="true"
+              title={isAr ? "بنك الأسئلة — قريباً" : "Main Bank — Soon"}
+              aria-label={isAr ? "بنك الأسئلة — قريباً" : "Main Bank — Soon"}
+              className={`inline-flex items-center gap-1.5 px-2 lg:px-2.5 py-1 rounded-xl border whitespace-nowrap shrink-0 cursor-not-allowed select-none ${
                 isLight
-                  ? "bg-slate-100/80 hover:bg-slate-200/80 text-slate-800 border-slate-300/70"
-                  : "bg-white/5 hover:bg-white/10 text-slate-200 border-white/10"
+                  ? "bg-slate-100/60 text-slate-500 border-slate-300/60"
+                  : "bg-white/[0.04] text-slate-400 border-white/10"
               }`}
             >
-              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden lg:inline">{isAr ? "بنك الأسئلة" : "Main Bank"}</span>
-            </a>
+              <span
+                className={`text-[10px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md leading-none ${
+                  isLight
+                    ? "bg-amber-100/90 text-amber-800 border border-amber-300/70"
+                    : "bg-amber-500/15 text-amber-300 border border-amber-400/30"
+                }`}
+              >
+                {isAr ? "قريباً" : "Soon"}
+              </span>
+            </button>
             <button
               type="button"
               onClick={() => setLocale(isAr ? "en" : "ar")}
@@ -287,19 +295,41 @@ export default function SoundsLabPage() {
                 </div>
               </div>
 
-              {/* Exact Unmodified ECG Monitor Directly Under Entry Section */}
+              {/* ECG Monitor with Dual-Theme Ambient Blend & Smooth Anti-Aliased Edges */}
               <div className="hidden lg:flex justify-start pt-1">
-                <img
-                  src="/hero-ecg-monitor.png"
-                  alt="Code Blue ECG Diagnostic Monitor"
-                  draggable={false}
-                  className="w-full max-w-[310px] sm:max-w-[345px] h-auto object-contain select-none pointer-events-none transition-[filter] duration-300"
-                  style={{
-                    filter: isLight
-                      ? "drop-shadow(0 16px 26px rgba(15, 23, 42, 0.18))"
-                      : "drop-shadow(0 18px 34px rgba(0, 0, 0, 0.55))",
-                  }}
-                />
+                <div className="relative w-full max-w-[310px] sm:max-w-[345px] isolate">
+                  {/* Soft Dual-Theme Ambient Backlight */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-5 -z-10 rounded-full blur-2xl transition-opacity duration-300"
+                    style={{
+                      background: isLight
+                        ? "radial-gradient(ellipse at 52% 52%, rgba(14, 116, 144, 0.13) 0%, rgba(159, 18, 57, 0.06) 45%, transparent 72%)"
+                        : "radial-gradient(ellipse at 52% 48%, rgba(56, 189, 248, 0.16) 0%, rgba(159, 18, 57, 0.12) 44%, transparent 72%)",
+                    }}
+                  />
+                  {/* Grounded Contact Shadow Under Base */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-1.5 left-5 right-7 -z-10 h-6 rounded-full blur-xl transition-opacity duration-300"
+                    style={{
+                      background: isLight
+                        ? "rgba(15, 23, 42, 0.18)"
+                        : "rgba(0, 0, 0, 0.72)",
+                    }}
+                  />
+                  <img
+                    src="/hero-ecg-monitor.png"
+                    alt="Code Blue ECG Diagnostic Monitor"
+                    draggable={false}
+                    className="relative z-10 w-full h-auto object-contain select-none pointer-events-none transition-[filter] duration-300"
+                    style={{
+                      filter: isLight
+                        ? "brightness(1.01) contrast(1.02) drop-shadow(0 14px 24px rgba(15, 23, 42, 0.16)) drop-shadow(0 2px 6px rgba(15, 23, 42, 0.08))"
+                        : "brightness(0.93) contrast(1.04) saturate(1.04) drop-shadow(0 18px 30px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 18px rgba(56, 189, 248, 0.14))",
+                    }}
+                  />
+                </div>
               </div>
             </div>
 
