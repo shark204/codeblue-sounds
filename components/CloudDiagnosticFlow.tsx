@@ -239,11 +239,11 @@ export function CloudDiagnosticFlow({
       guideHeadingAr: "أربعة نماذج متخصصة تعمل بالتوازي لتغطية 37 كوداً تشخيصياً",
       paragraphsEn: [
         "No single model is asked to do everything alone.",
-        "Code Blue runs four dedicated ONNX & PyTorch models together—v3_unified (25 classes), v2_onnx (26 outputs), v4_rhythm (18 rhythm & AV-block classes trained on 45,000+ Chapman-Shaoxing-Ningbo ECGs), and v4_stemi (10 acute ischemia & mimic heads trained on PTB-XL & PTB-XL+)—unified into 37 canonical diagnostic codes and 45 clinical display forms.",
+        "Code Blue runs five specialized neural diagnostic modules in parallel—a Core Multi-Label Engine, a Broad-Spectrum Morphology Classifier, a Rhythm & Conduction Specialist (trained on 45,000+ multi-center ECGs), an Acute Coronary & ST-Mimic Specialist, and a Rare Emergency & Channelopathy Specialist—unified into 37 canonical diagnostic codes and 45 clinical display forms.",
       ],
       paragraphsAr: [
         "لا نعتمد على نموذج واحد يحاول قراءة كل شيء بمفرده.",
-        "يشغّل Code Blue أربعة نماذج متخصصة معاً: v3_unified (25 تشخيصاً)، وv2_onnx (26 مخرجاً)، وv4_rhythm (18 تشخيص نظم وإحصار أذيني بطيني مُدرّب على +45,000 تخطيط من Chapman-Shaoxing-Ningbo)، وv4_stemi (10 رؤوس للجلطات الحادة والمتشابهات على PTB-XL وPTB-XL+) لتخرج موحّدة في 37 كوداً تشخيصياً و45 صيغة سريرية.",
+        "يشغّل Code Blue خمسة نماذج تشخيصية متخصصة بالتوازي: محرك التشخيص الأساسي متعدد الفئات، ومصنّف المورفولوجيا الواسع، ومتخصص النظم والتوصيل القلبي (مُدرّب على +45,000 تخطيط متعدد المراكز)، ومتخصص الجلطات الحادة والمتشابهات، ومتخصص الطوارئ النادرة واضطرابات القنوات الأيونية — لتخرج موحّدة في 37 كوداً تشخيصياً و45 صيغة سريرية.",
       ],
     },
     {
@@ -868,7 +868,7 @@ export function CloudDiagnosticFlow({
             isLight ? "border-slate-200/80 text-slate-500" : "border-white/10 text-slate-400"
           }`}
         >
-          <span>© 2026 Code Blue Bank · M.SHARKAWY</span>
+          <span data-build-sha={(process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || "local").slice(0, 7)}>© 2026 Code Blue Bank · M.SHARKAWY{process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ? ` · build ${process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA.slice(0, 7)}` : ""}</span>
           <span>{isAr ? "للتعليم الطبي والتدريب السريري فقط" : "For medical education & clinical training only"}</span>
         </div>
       </footer>

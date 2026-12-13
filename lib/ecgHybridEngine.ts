@@ -1712,13 +1712,13 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     "ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA",
     "PACEMAKER_RHYTHM", "PACED_RHYTHM", "LBBB", "RBBB", "IVCD",
     "TRIFASCICULAR_BLOCK_PATTERN", "BIFASCICULAR_BLOCK",
-    "SINUS_BRADYCARDIA", "SINUS_TACHYCARDIA", "VENTRICULAR_ECTOPY", "PVC_VENTRICULAR_ECTOPY",
+    "SINUS_BRADYCARDIA", "VENTRICULAR_ECTOPY", "PVC_VENTRICULAR_ECTOPY",
   ]);
   const hasCompetingNonIschemicPrimary = rankedActive.some((x) => NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(x.code));
   const hasAnyStemiInActive = rankedActive.some((x) => isStemiRankCode(x.code));
   const nstemiCandidate = rankedActive.find((x) => x.code === "NSTEMI_ISCHEMIA");
   const isStrongNstemi =
-    Boolean(nstemiCandidate && ((nstemiCandidate.fusionConfidence ?? 0) >= 0.74 || (f.st_depression_leads?.length ?? 0) > 0));
+    Boolean(nstemiCandidate && ((nstemiCandidate.fusionConfidence ?? 0) >= 0.62 || (f.st_depression_leads?.length ?? 0) > 0));
   const isSecondaryBlindNstemi =
     !f.chest_pain_or_shock &&
     !hasAnyStemiInActive &&
