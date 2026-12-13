@@ -355,7 +355,7 @@ export function EcgResultsPanel({
   return (
     <div className="space-y-3">
       {/* TOP PRIMARY DIAGNOSIS BANNER — Clean inline Inv & TTT panels (no redundant top buttons) */}
-      {primary && primaryInvTtt && (
+      {primary && (
         <div
           className={`cb-glass-card px-5 py-4 space-y-3 ${urgencyBannerStyle(
             result.finalUrgency,
@@ -579,7 +579,7 @@ export function EcgResultsPanel({
                 <span>{isAr ? "الفحوصات المطلوبة" : "Investigations (Inv)"}</span>
               </div>
               <p className="text-[12px] leading-relaxed opacity-95">
-                {isAr ? primaryInvTtt.inv_ar : primaryInvTtt.inv_en}
+                {isAr ? (primaryInvTtt?.inv_ar ?? primary.explanation_ar ?? "") : (primaryInvTtt?.inv_en ?? primary.explanation_en ?? "")}
               </p>
             </div>
 
@@ -589,7 +589,7 @@ export function EcgResultsPanel({
                 <span>{isAr ? "دعم القرار السريري والعلاج (للتعليم)" : "Clinical Decision Support & Management (Educational)"}</span>
               </div>
               <p className="text-[12px] leading-relaxed opacity-95">
-                {isAr ? primaryInvTtt.ttt_ar : primaryInvTtt.ttt_en}
+                {isAr ? (primaryInvTtt?.ttt_ar ?? primary.immediate_action_ar ?? "") : (primaryInvTtt?.ttt_en ?? primary.immediate_action_en ?? "")}
               </p>
               <div className="rounded-lg bg-amber-500/15 border border-amber-400/35 px-2.5 py-1.5 text-[10.5px] font-bold text-amber-200">
                 {isAr

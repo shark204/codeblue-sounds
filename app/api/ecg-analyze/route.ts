@@ -810,7 +810,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     const rareProbs = v4.rare_er.probs_v5_rare_er ?? {};
     const rareFired = new Set(Array.isArray(v4.rare_er.fired_v5_rare_er) ? v4.rare_er.fired_v5_rare_er : []);
     const V5_RARE_ER_MAP: Record<string, { code: string; label: string; minProb?: number }> = {
-      BRUGADA_TYPE_1: { code: "BRUGADA_TYPE_1", label: "Brugada Syndrome Type 1 (v5 Rare-ER Specialist)", minProb: 0.78 },
+      BRUGADA_TYPE_1: { code: "BRUGADA_TYPE_1", label: "Brugada Syndrome Type 1 (v5 Rare-ER Specialist)" },
       DE_WINTER_T_WAVES: { code: "DE_WINTER_T_WAVES", label: "De Winter T-Wave Pattern (v5 Rare-ER Specialist)", minProb: 0.78 },
       HYPERKALEMIA: { code: "HYPERKALEMIA", label: "Hyperkalemia (v5 Rare-ER Specialist)", minProb: 0.76 },
       ACUTE_PERICARDITIS: { code: "ACUTE_PERICARDITIS", label: "Acute Pericarditis (v5 Rare-ER Specialist)", minProb: 0.74 },
@@ -1254,8 +1254,10 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         suppressWaveformAvb: Boolean(v4RhythmPresent && !v4RhythmHasHighAvb && v4RhythmFiredSet.has("SINUS_BRADYCARDIA")),
         completeHeartBlockFired: Boolean(v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK")),
       },
+      // Single Source of Truth: exact WizardFeatures object evaluated by runHybridEcgDiagnosis on the server
+      canonical_features: features,
       resolved_st: {
-        st_measurable: (v4StemiPresent && !v4StemiHasAcute && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : effectiveStMeasurable,
+        st_measurable: (v4StemiPresent && !v4StemiHasAcute && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : (effectiveStMeasurable || v4HasSt),
         st_elevation_mm: Object.keys(stMap).length > 0
           ? stMap
           : (Object.keys(stSigned).length > 0
@@ -1669,8 +1671,10 @@ export async function POST(req: NextRequest) {
       const stUninterpCodes = new Set(["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN", "RBBB", "DEXTROCARDIA_LEAD_REVERSAL"]);
       const stUninterpHit = serverHybrid.primaryFindings?.find((f) => stUninterpCodes.has(f.code));
       if (stUninterpHit) {
-        data.st_measurable = false;
         data.st_uninterpretable_reason = stUninterpHit.code;
+        if (serverHybrid.resolved_st?.st_measurable !== true) {
+          data.st_measurable = false;
+        }
       }
       // Unify effective_measurements.qtc_ms / qt_ms with rules_qtc (coupled v4_qt_specialist tuple)
       // whenever QT was not printed in the header, so the response never carries two conflicting QTc values.

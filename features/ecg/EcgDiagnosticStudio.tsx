@@ -495,35 +495,71 @@ export function EcgDiagnosticStudio() {
             const nextStDep = !isSingle && j.st_measurable && Array.isArray(j.st_depression_leads) ? (j.st_depression_leads as string[]) : [];
             const nextTwi = !isSingle && j.st_measurable && Array.isArray(j.t_wave_inversion_leads) ? (j.t_wave_inversion_leads as string[]) : [];
             const hasAnyAiSt = Object.keys(nextStElev).length > 0 || nextStDep.length > 0 || nextTwi.length > 0;
-            setFeatures((prev) => ({
-              ...prev, age: prev.age ?? jDemo.age ?? null, age_band: prev.age_band ?? jDemo.age_band ?? null, sex: (prev.sex && prev.sex !== "unknown") ? prev.sex : (jDemo.sex ?? prev.sex ?? "unknown"), paper_speed_mm_s: fused ? fused.detected_speed_mm_s : detSpeed, gain_mm_mv: fused ? fused.detected_gain_mm_mv : detGain,
-              hr_bpm: pickIv("hr_bpm", fm.hr_bpm, prev.hr_bpm), pr_ms: pickIv("pr_ms", fm.pr_ms, prev.pr_ms), qrs_ms: pickIv("qrs_ms", fm.qrs_ms, prev.qrs_ms), qt_ms: pickIv("qt_ms", fm.qt_ms, prev.qt_ms), qtc_hr_bpm: man.qt_ms != null ? null : (bm.qt_ms == null ? (rqHr ?? ((aiIv.qt_ms != null && aiIv.hr_bpm != null) ? aiIv.hr_bpm : null)) : null), qtc_qrs_ms: man.qt_ms != null ? null : (bm.qt_ms == null ? (rqQrs ?? ((aiIv.qt_ms != null && aiIv.qrs_ms != null) ? aiIv.qrs_ms : null)) : null), qtc_source: man.qt_ms != null ? "manual" : (rq?.source ?? (bm.qt_ms != null ? "printed_header" : (fm.qt_ms != null ? "ai_intervals" : null))), qtc_ai_unreliable: man.qt_ms != null ? false : Boolean(rq?.ai_alert_suppressed || rq?.hr_source_mismatch || ((rq?.source === "ai_intervals" || rq?.source === "v4_qt_specialist" || (bm.qt_ms == null && fm.qt_ms != null)) && ((rqQrs ?? fm.qrs_ms) != null && (rqQrs ?? fm.qrs_ms)! >= 120))), qtc_ai_suppressed_reason: man.qt_ms != null ? null : (rq?.withheld_reason ?? rq?.ai_alert_suppressed_reason ?? null), axis_deg: pickIv("axis_deg", fm.axis_deg, prev.axis_deg),
-              st_measurable: !isSingle && typeof j.st_measurable === "boolean" ? j.st_measurable : undefined,
-              st_elevation_mm: nextStElev,
-              st_elevation_leads: Object.keys(nextStElev),
-              st_depression_leads: nextStDep,
-              t_wave_inversion_leads: nextTwi,
-              st_provenance: hasAnyAiSt ? ("ai_model" as const) : undefined,
-              s_v1_mm: !isSingle ? wfNum(wfS.V1) : null,
-              r_v1_mm: !isSingle ? wfNum(wfR.V1) : null,
-              r_v5_mm: !isSingle ? wfNum(wfR.V5) : null,
-              r_v6_mm: !isSingle ? wfNum(wfR.V6) : null,
-              s_v3_mm: !isSingle ? wfNum(wfS.V3) : null,
-              r_avl_mm: !isSingle ? wfNum(wfR.aVL) : null,
-              v1_r_to_s_ratio: !isSingle ? wfNum(wfRaw.v1_r_to_s_ratio) : null,
-              tall_r_v1_v2: !isSingle && ((wfNum(wfR.V1) ?? 0) >= 7 || (wfNum(wfR.V2) ?? 0) >= 7) ? true : undefined,
-              rr_cv: !isSingle ? wfNum(wfRaw.rr_cv) : null,
-              max_rr_ratio: !isSingle && wfPauseAllowed && wfAvAllowed ? wfNum(wfRaw.max_rr_ratio) : null,
-              n_beats: !isSingle ? wfNum(wfRaw.n_beats) : null,
-              ectopy_pattern: !isSingle && wfEctopyAllowed ? ((wfRaw.ectopy_pattern as "bigeminy" | "trigeminy" | "frequent" | null | undefined) ?? null) : null,
-              p_qrs_ratio: !isSingle ? pwRatio : null,
-              atrial_rate_bpm: !isSingle ? pwRate : null,
-              av_dissociation: !isSingle ? pwDissoc : false,
-              nonconducted_p_waves: !isSingle ? pwNoncond : false,
-              premature_beats_wide: !isSingle && wfEctopyAllowed && typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
-              measurement_provenance: { hr_bpm: pickProv("hr_bpm", fm.hr_bpm), pr_ms: pickProv("pr_ms", fm.pr_ms), qrs_ms: pickProv("qrs_ms", fm.qrs_ms), qt_ms: pickProv("qt_ms", fm.qt_ms), axis_deg: pickProv("axis_deg", fm.axis_deg) },
-              ai_predictions: finalAi, lead_reversal_alert: fused ? fused.lead_reversal_alert : lrAlert, lead_reversal_prob: fused ? (fused.lead_reversal_prob ?? lrProb) : lrProb,
-            }));
+            const serverCanon = (!isSingle && !fused && j.hybrid_diagnosis?.canonical_features && typeof j.hybrid_diagnosis.canonical_features === "object")
+              ? (j.hybrid_diagnosis.canonical_features as Partial<WizardFeatures>)
+              : null;
+            setFeatures((prev) => {
+              if (serverCanon) {
+                // Single Source of Truth: hydrate directly from the exact WizardFeatures evaluated on the server,
+                // preserving only clinician-entered manual intervals and any clinical cards already toggled.
+                return {
+                  ...prev,
+                  ...serverCanon,
+                  age: prev.age ?? serverCanon.age ?? jDemo.age ?? null,
+                  age_band: prev.age_band ?? serverCanon.age_band ?? jDemo.age_band ?? null,
+                  sex: (prev.sex && prev.sex !== "unknown") ? prev.sex : (serverCanon.sex ?? jDemo.sex ?? prev.sex ?? "unknown"),
+                  hr_bpm: man.hr_bpm != null ? man.hr_bpm : (serverCanon.hr_bpm ?? null),
+                  pr_ms: man.pr_ms != null ? man.pr_ms : (serverCanon.pr_ms ?? null),
+                  qrs_ms: man.qrs_ms != null ? man.qrs_ms : (serverCanon.qrs_ms ?? null),
+                  qt_ms: man.qt_ms != null ? man.qt_ms : (serverCanon.qt_ms ?? null),
+                  axis_deg: man.axis_deg != null ? man.axis_deg : (serverCanon.axis_deg ?? null),
+                  qtc_hr_bpm: man.qt_ms != null ? null : (serverCanon.qtc_hr_bpm ?? null),
+                  qtc_qrs_ms: man.qt_ms != null ? null : (serverCanon.qtc_qrs_ms ?? null),
+                  qtc_source: man.qt_ms != null ? "manual" : (serverCanon.qtc_source ?? null),
+                  qtc_ai_unreliable: man.qt_ms != null ? false : Boolean(serverCanon.qtc_ai_unreliable),
+                  qtc_ai_suppressed_reason: man.qt_ms != null ? null : (serverCanon.qtc_ai_suppressed_reason ?? null),
+                  measurement_provenance: hasManual
+                    ? {
+                        ...(serverCanon.measurement_provenance ?? {}),
+                        ...(man.hr_bpm != null ? { hr_bpm: makeProvenanced(man.hr_bpm, "manual", "hr_bpm") } : {}),
+                        ...(man.pr_ms != null ? { pr_ms: makeProvenanced(man.pr_ms, "manual", "pr_ms") } : {}),
+                        ...(man.qrs_ms != null ? { qrs_ms: makeProvenanced(man.qrs_ms, "manual", "qrs_ms") } : {}),
+                        ...(man.qt_ms != null ? { qt_ms: makeProvenanced(man.qt_ms, "manual", "qt_ms") } : {}),
+                        ...(man.axis_deg != null ? { axis_deg: makeProvenanced(man.axis_deg, "manual", "axis_deg") } : {}),
+                      }
+                    : serverCanon.measurement_provenance,
+                };
+              }
+              return {
+                ...prev, age: prev.age ?? jDemo.age ?? null, age_band: prev.age_band ?? jDemo.age_band ?? null, sex: (prev.sex && prev.sex !== "unknown") ? prev.sex : (jDemo.sex ?? prev.sex ?? "unknown"), paper_speed_mm_s: fused ? fused.detected_speed_mm_s : detSpeed, gain_mm_mv: fused ? fused.detected_gain_mm_mv : detGain,
+                hr_bpm: pickIv("hr_bpm", fm.hr_bpm, prev.hr_bpm), pr_ms: pickIv("pr_ms", fm.pr_ms, prev.pr_ms), qrs_ms: pickIv("qrs_ms", fm.qrs_ms, prev.qrs_ms), qt_ms: pickIv("qt_ms", fm.qt_ms, prev.qt_ms), qtc_hr_bpm: man.qt_ms != null ? null : (bm.qt_ms == null ? (rqHr ?? ((aiIv.qt_ms != null && aiIv.hr_bpm != null) ? aiIv.hr_bpm : null)) : null), qtc_qrs_ms: man.qt_ms != null ? null : (bm.qt_ms == null ? (rqQrs ?? ((aiIv.qt_ms != null && aiIv.qrs_ms != null) ? aiIv.qrs_ms : null)) : null), qtc_source: man.qt_ms != null ? "manual" : (rq?.source ?? (bm.qt_ms != null ? "printed_header" : (fm.qt_ms != null ? "ai_intervals" : null))), qtc_ai_unreliable: man.qt_ms != null ? false : Boolean(rq?.ai_alert_suppressed || rq?.hr_source_mismatch || ((rq?.source === "ai_intervals" || rq?.source === "v4_qt_specialist" || (bm.qt_ms == null && fm.qt_ms != null)) && ((rqQrs ?? fm.qrs_ms) != null && (rqQrs ?? fm.qrs_ms)! >= 120))), qtc_ai_suppressed_reason: man.qt_ms != null ? null : (rq?.withheld_reason ?? rq?.ai_alert_suppressed_reason ?? null), axis_deg: pickIv("axis_deg", fm.axis_deg, prev.axis_deg),
+                st_measurable: !isSingle && typeof j.st_measurable === "boolean" ? j.st_measurable : undefined,
+                st_elevation_mm: nextStElev,
+                st_elevation_leads: Object.keys(nextStElev),
+                st_depression_leads: nextStDep,
+                t_wave_inversion_leads: nextTwi,
+                st_provenance: hasAnyAiSt ? ("ai_model" as const) : undefined,
+                s_v1_mm: !isSingle ? wfNum(wfS.V1) : null,
+                r_v1_mm: !isSingle ? wfNum(wfR.V1) : null,
+                r_v5_mm: !isSingle ? wfNum(wfR.V5) : null,
+                r_v6_mm: !isSingle ? wfNum(wfR.V6) : null,
+                s_v3_mm: !isSingle ? wfNum(wfS.V3) : null,
+                r_avl_mm: !isSingle ? wfNum(wfR.aVL) : null,
+                v1_r_to_s_ratio: !isSingle ? wfNum(wfRaw.v1_r_to_s_ratio) : null,
+                tall_r_v1_v2: !isSingle && ((wfNum(wfR.V1) ?? 0) >= 7 || (wfNum(wfR.V2) ?? 0) >= 7) ? true : undefined,
+                rr_cv: !isSingle ? wfNum(wfRaw.rr_cv) : null,
+                max_rr_ratio: !isSingle && wfPauseAllowed && wfAvAllowed ? wfNum(wfRaw.max_rr_ratio) : null,
+                n_beats: !isSingle ? wfNum(wfRaw.n_beats) : null,
+                ectopy_pattern: !isSingle && wfEctopyAllowed ? ((wfRaw.ectopy_pattern as "bigeminy" | "trigeminy" | "frequent" | null | undefined) ?? null) : null,
+                p_qrs_ratio: !isSingle ? pwRatio : null,
+                atrial_rate_bpm: !isSingle ? pwRate : null,
+                av_dissociation: !isSingle ? pwDissoc : false,
+                nonconducted_p_waves: !isSingle ? pwNoncond : false,
+                premature_beats_wide: !isSingle && wfEctopyAllowed && typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
+                measurement_provenance: { hr_bpm: pickProv("hr_bpm", fm.hr_bpm), pr_ms: pickProv("pr_ms", fm.pr_ms), qrs_ms: pickProv("qrs_ms", fm.qrs_ms), qt_ms: pickProv("qt_ms", fm.qt_ms), axis_deg: pickProv("axis_deg", fm.axis_deg) },
+                ai_predictions: finalAi, lead_reversal_alert: fused ? fused.lead_reversal_alert : lrAlert, lead_reversal_prob: fused ? (fused.lead_reversal_prob ?? lrProb) : lrProb,
+              };
+            });
             const hasOcrNum = bm.hr_bpm != null || bm.pr_ms != null || bm.qrs_ms != null || bm.qt_ms != null || bm.axis_deg != null;
             const hasFallbackNum = aiIv.hr_bpm != null || aiIv.qrs_ms != null || aiIv.qt_ms != null || fallbackM.hr_bpm != null;
             setMeasurementSource(hasManual ? "manual" : hasOcrNum ? "device_ocr" : hasFallbackNum ? "auto_waveform" : null);
@@ -792,7 +828,7 @@ export function EcgDiagnosticStudio() {
           (worst, f) => (URGENCY_ORDER[f.urgency as PrintedUrgency] < URGENCY_ORDER[worst] ? (f.urgency as PrintedUrgency) : worst),
           "NORMAL"
         )
-      : (base.finalUrgency as PrintedUrgency);
+      : "NORMAL";
     if (printed.length === 0) {
       return (shouldWithholdNsr || shouldWithholdQtc)
         ? { ...base, finalUrgency: recomputedBaseUrgency as HybridDiagnosisResult["finalUrgency"], primaryFindings: syncedBaseFindings }
@@ -1075,9 +1111,9 @@ export function EcgDiagnosticStudio() {
             ) : (
               <EcgGradCamPanel
                 isAr={isAr} isLight={isLight} cardCls={cardCls} gradcamUrl={gradcamUrl} gradcamFocusRegion={gradcamFocusRegion}
-                primaryCode={hybridResult?.primaryFindings?.[0]?.code ?? features.ai_predictions?.[0]?.code ?? null}
-                primaryLabel={hybridResult?.primaryFindings?.[0]?.name_en ?? features.ai_predictions?.[0]?.label ?? null}
-                extractedFindings={[...(hybridResult?.primaryFindings ?? []).map((f) => ({ code: f.code, label: f.name_en })), ...(features.ai_predictions ?? []).filter((a) => a.prob >= 0.3).map((a) => ({ code: a.code, label: a.label }))]} measurements={{
+                primaryCode={(hybridResult?.primaryFindings?.find((f) => !("isDemoted" in f && f.isDemoted)) ?? hybridResult?.primaryFindings?.[0])?.code ?? features.ai_predictions?.[0]?.code ?? null}
+                primaryLabel={(hybridResult?.primaryFindings?.find((f) => !("isDemoted" in f && f.isDemoted)) ?? hybridResult?.primaryFindings?.[0])?.name_en ?? features.ai_predictions?.[0]?.label ?? null}
+                extractedFindings={[...(hybridResult?.primaryFindings ?? []).filter((f) => !("isDemoted" in f && f.isDemoted)).map((f) => ({ code: f.code, label: f.name_en })), ...(features.ai_predictions ?? []).filter((a) => a.prob >= 0.3).map((a) => ({ code: a.code, label: a.label }))]} measurements={{
                   hr_bpm: hybridResult?.rulesResult?.measurements.hr_bpm ?? features.hr_bpm,
                   pr_ms: hybridResult?.rulesResult?.measurements.pr_ms ?? features.pr_ms,
                   qrs_ms: hybridResult?.rulesResult?.measurements.qrs_ms ?? features.qrs_ms,

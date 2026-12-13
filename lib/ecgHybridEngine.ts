@@ -751,8 +751,9 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     });
   }
 
-  // 2. Drug / Fever-Induced Brugada Pattern (v2_case_7_2)
+  // 2. Drug / Fever-Induced Brugada Pattern (v2_case_7_2) — legacy mode only (in scoped mode, ecgScopedCards escalates BRUGADA_TYPE_1 to CRITICAL)
   if (
+    cardMode !== "scoped" &&
     (f.brugada_pattern === "type_1" || hasAnyCode("BRUGADA_TYPE_1")) &&
     (f.fever_or_cocaine_or_sodium_blocker || f.temp_status === "fever")
   ) {
@@ -1046,7 +1047,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   }
 
   // Stream C: DenseNet121 v2 Visual AI Predictions with MC Dropout Availability (A_ai = 1 - u)
-  const criticalAiCodes = new Set(["STEMI", "POSTERIOR_STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "VENTRICULAR_TACHYCARDIA", "VENTRICULAR_FIBRILLATION", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_AV_BLOCK", "HYPERKALEMIA", "TORSADES_DE_POINTES", "WELLENS_SYNDROME", "DE_WINTER_T_WAVES", "BRUGADA_TYPE_1"]);
+  const criticalAiCodes = new Set(["STEMI", "POSTERIOR_STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "VENTRICULAR_TACHYCARDIA", "VENTRICULAR_FIBRILLATION", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_AV_BLOCK", "HYPERKALEMIA", "TORSADES_DE_POINTES", "WELLENS_SYNDROME", "DE_WINTER_T_WAVES"]);
   const urgentAiCodes = new Set(["NSTEMI_ISCHEMIA", "LONG_QT", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "SVT_NARROW", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "MOBITZ_I_AV_BLOCK", "BRUGADA_TYPE_1", "ACUTE_PERICARDITIS", "WPW_PATTERN"]);
   const normalAiCodes = new Set(["NORMAL_SINUS_RHYTHM"]);
 
