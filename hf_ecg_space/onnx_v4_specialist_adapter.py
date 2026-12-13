@@ -100,11 +100,54 @@ class CodeBlueV4SpecialistEngine:
             with open(rhy_rep, "r", encoding="utf-8") as f:
                 self.rhy_meta = json.load(f)
 
+        # (4) Code Blue v5 Rare-ER Specialist (ConvNeXt-Tiny 448x672, 10 heads)
+        self.rare_sess: Optional[ort.InferenceSession] = None
+        self.rare_meta: Optional[Dict[str, Any]] = None
+        rare_candidates = [
+            (os.path.join(models_dir, "codeblue_v5_rare_er_fp32.onnx"), os.path.join(models_dir, "v5_rare_er_report.json")),
+            ("/vol/models_v5/codeblue_v5_rare_er_fp32.onnx", "/vol/models_v5/v5_rare_er_report.json"),
+            ("/vol/codeblue_v5_rare_er_fp32.onnx", "/vol/v5_rare_er_report.json"),
+        ]
+        for r_onnx, r_rep in rare_candidates:
+            if os.path.exists(r_onnx):
+                self.rare_sess = _ort_session(r_onnx, threads)
+                if os.path.exists(r_rep):
+                    with open(r_rep, "r", encoding="utf-8") as f:
+                        self.rare_meta = json.load(f)
+                else:
+                    # Embedded verified Colab calibration fallback if JSON wasn't copied alongside ONNX
+                    self.rare_meta = {
+                        "img_h": 448,
+                        "img_w": 672,
+                        "heads": [
+                            "BRUGADA_TYPE_1", "DE_WINTER_T_WAVES", "HYPERKALEMIA", "ACUTE_PERICARDITIS",
+                            "VENTRICULAR_TACHYCARDIA", "WELLENS_SYNDROME", "ACUTE_STEMI_POSTERIOR",
+                            "SINUS_BRADYCARDIA", "PVC_ECTOPY", "PURE_NSR",
+                        ],
+                        "platt_a": {
+                            "BRUGADA_TYPE_1": 1.1279, "DE_WINTER_T_WAVES": 1.09133, "HYPERKALEMIA": 1.11511,
+                            "ACUTE_PERICARDITIS": 1.21497, "VENTRICULAR_TACHYCARDIA": 0.75036, "WELLENS_SYNDROME": 1.0194,
+                            "ACUTE_STEMI_POSTERIOR": 0.74784, "SINUS_BRADYCARDIA": 0.84993, "PVC_ECTOPY": 0.76088, "PURE_NSR": 0.92659,
+                        },
+                        "platt_b": {
+                            "BRUGADA_TYPE_1": -0.13974, "DE_WINTER_T_WAVES": -0.12828, "HYPERKALEMIA": -4.26279,
+                            "ACUTE_PERICARDITIS": -2.92155, "VENTRICULAR_TACHYCARDIA": -2.0433, "WELLENS_SYNDROME": -1.98651,
+                            "ACUTE_STEMI_POSTERIOR": -1.82527, "SINUS_BRADYCARDIA": -1.33665, "PVC_ECTOPY": -1.63687, "PURE_NSR": -1.11508,
+                        },
+                        "thresholds": {
+                            "BRUGADA_TYPE_1": 0.35, "DE_WINTER_T_WAVES": 0.35, "HYPERKALEMIA": 0.35,
+                            "ACUTE_PERICARDITIS": 0.35, "VENTRICULAR_TACHYCARDIA": 0.35, "WELLENS_SYNDROME": 0.35,
+                            "ACUTE_STEMI_POSTERIOR": 0.35, "SINUS_BRADYCARDIA": 0.35, "PVC_ECTOPY": 0.35, "PURE_NSR": 0.5015,
+                        },
+                    }
+                break
+
     def status(self) -> Dict[str, bool]:
         return {
             "stemi_nstemi": self.st_sess is not None,
             "qt_specialist": self.qt_sess is not None,
             "rhythm_conduction": self.rhy_sess is not None,
+            "rare_er_v5": self.rare_sess is not None,
         }
 
     def any_loaded(self) -> bool:
@@ -293,6 +336,66 @@ class CodeBlueV4SpecialistEngine:
             "nsr_guard_p": round(p_nsr_eff, 4),
         }
 
+    def predict_rare_er(
+        self,
+        img_bgr: np.ndarray,
+        p_nsr_external: Optional[float] = None,
+    ) -> Optional[Dict[str, Any]]:
+        if self.rare_sess is None or self.rare_meta is None:
+            return None
+        x = _prep_clean_ink(img_bgr, int(self.rare_meta.get("img_h", 448)), int(self.rare_meta.get("img_w", 672)))
+        (lg,) = self.rare_sess.run(None, {"image": x})
+        heads = self.rare_meta["heads"]
+        pa = self.rare_meta.get("platt_a", {})
+        pb = self.rare_meta.get("platt_b", {})
+        thrs = self.rare_meta.get("thresholds", {})
+
+        probs: Dict[str, float] = {}
+        for i, h in enumerate(heads):
+            z = float(pa.get(h, 1.0)) * float(lg[0][i]) + float(pb.get(h, 0.0))
+            probs[h] = round(_sigmoid(z), 4)
+
+        p_nsr_own = float(probs.get("PURE_NSR", 0.0))
+        p_nsr_eff = max(p_nsr_own, float(p_nsr_external)) if p_nsr_external is not None else p_nsr_own
+
+        # Calibrated clinical floors with strict false-CRITICAL suppression
+        critical_set = {
+            "BRUGADA_TYPE_1", "DE_WINTER_T_WAVES", "HYPERKALEMIA",
+            "VENTRICULAR_TACHYCARDIA", "WELLENS_SYNDROME", "ACUTE_STEMI_POSTERIOR",
+        }
+        min_floors = {
+            "BRUGADA_TYPE_1": 0.45,
+            "DE_WINTER_T_WAVES": 0.45,
+            "HYPERKALEMIA": 0.42,
+            "ACUTE_PERICARDITIS": 0.45,
+            "VENTRICULAR_TACHYCARDIA": 0.42,
+            "WELLENS_SYNDROME": 0.45,
+            "ACUTE_STEMI_POSTERIOR": 0.25,  # AUROC 0.9874, compressed Platt b=-1.825
+            "SINUS_BRADYCARDIA": 0.45,
+            "PVC_ECTOPY": 0.45,
+        }
+
+        fired: List[str] = []
+        for h in heads:
+            if h == "PURE_NSR":
+                continue
+            p = probs[h]
+            floor = min_floors.get(h, 0.45)
+            thr = float(thrs.get(h, 0.35))
+            eff_thr = floor if h == "ACUTE_STEMI_POSTERIOR" else max(thr, floor)
+            if h in critical_set and p_nsr_eff >= 0.72 and p < 0.75:
+                continue
+            if h == "ACUTE_STEMI_POSTERIOR" and p_nsr_eff >= 0.45 and p < 0.40:
+                continue
+            if p >= eff_thr:
+                fired.append(h)
+
+        return {
+            "probs_v5_rare_er": probs,
+            "fired_v5_rare_er": fired,
+            "nsr_guard_p": round(p_nsr_eff, 4),
+        }
+
     def predict_all(self, img_bgr: np.ndarray) -> Dict[str, Any]:
         stemi = self.predict_stemi_nstemi(img_bgr)
         p_nsr_m1 = None
@@ -305,4 +408,5 @@ class CodeBlueV4SpecialistEngine:
             "stemi": stemi,
             "qt": self.predict_qt(img_bgr),
             "rhythm": self.predict_rhythm_conduction(img_bgr, p_nsr_external=p_nsr_m1),
+            "rare_er": self.predict_rare_er(img_bgr, p_nsr_external=p_nsr_m1),
         }

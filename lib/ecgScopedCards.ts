@@ -446,12 +446,13 @@ function evaluateCardRule(code: string, c: WizardFeatures, finding?: ScopedFindi
       return null;
     }
 
-    // 21: WELLENS_SYNDROME + chest pain / pain-free window
+    // 21: WELLENS_SYNDROME + chest pain / pain-free window -> CRITICAL (proximal LAD occlusion risk)
     case "WELLENS_SYNDROME":
       if (hasChestPain(c) || Boolean(c.pain_free_window)) {
         return {
-          warningEn: "Do NOT perform a stress test (critical proximal LAD risk); admit for urgent angiography.",
-          warningAr: "ممنوع stress test؛ تنويم وعرض عاجل للقسطرة.",
+          urgencyDelta: "up_critical",
+          warningEn: "CRITICAL proximal LAD stenosis risk: do NOT perform a stress test; admit for urgent angiography.",
+          warningAr: "خطر حرج لانسداد الشريان الأمامي النازل (LAD): ممنوع stress test؛ تنويم وعرض عاجل للقسطرة.",
         };
       }
       return null;

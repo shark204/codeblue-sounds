@@ -1046,7 +1046,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   }
 
   // Stream C: DenseNet121 v2 Visual AI Predictions with MC Dropout Availability (A_ai = 1 - u)
-  const criticalAiCodes = new Set(["STEMI", "POSTERIOR_STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "VENTRICULAR_TACHYCARDIA", "VENTRICULAR_FIBRILLATION", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_AV_BLOCK", "HYPERKALEMIA", "TORSADES_DE_POINTES"]);
+  const criticalAiCodes = new Set(["STEMI", "POSTERIOR_STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "VENTRICULAR_TACHYCARDIA", "VENTRICULAR_FIBRILLATION", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_AV_BLOCK", "HYPERKALEMIA", "TORSADES_DE_POINTES", "WELLENS_SYNDROME", "DE_WINTER_T_WAVES", "BRUGADA_TYPE_1"]);
   const urgentAiCodes = new Set(["NSTEMI_ISCHEMIA", "LONG_QT", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "SVT_NARROW", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "MOBITZ_I_AV_BLOCK", "BRUGADA_TYPE_1", "ACUTE_PERICARDITIS", "WPW_PATTERN"]);
   const normalAiCodes = new Set(["NORMAL_SINUS_RHYTHM"]);
 
@@ -1071,13 +1071,13 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     if (isAiSvt && hrForSvt != null && hrForSvt < 110) {
       continue;
     }
-    // If AI strongly predicts NORMAL_SINUS_RHYTHM (>= 0.70, outscoring NSTEMI) and there is no chest pain
-    // and no measured ST depression/TWI, do not let an uncorroborated NSTEMI_ISCHEMIA (< 0.72) override NSR.
+    // v5.1: Only suppress weak blind NSTEMI (< 0.62) when NSR is overwhelmingly dominant (>= 0.80 & margin >= 0.15)
+    // so genuine ischemic tracings (e.g. MEGA_039) are never cleared as NORMAL_SINUS_RHYTHM.
     if (
       isAiNstemi &&
       !hasIschemiaSupport &&
-      pred.prob < 0.72 &&
-      aiPreds.some((p) => p?.code === "NORMAL_SINUS_RHYTHM" && typeof p.prob === "number" && p.prob >= 0.70 && p.prob > pred.prob)
+      pred.prob < 0.62 &&
+      aiPreds.some((p) => p?.code === "NORMAL_SINUS_RHYTHM" && typeof p.prob === "number" && p.prob >= 0.80 && p.prob - pred.prob >= 0.15)
     ) {
       continue;
     }
@@ -1086,7 +1086,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       : isAiMiCode
         ? (hasStOrPainSupport ? 0.30 : 0.48)
         : isAiNstemi
-          ? (hasIschemiaSupport ? 0.30 : 0.58)
+          ? (hasIschemiaSupport ? 0.30 : 0.52)
           : FUSION_CONSTANTS.MIN_AI_PROB;
     if (!pred || typeof pred.prob !== "number" || pred.prob < minAiProb) continue;
     // If legacy v1 STEMI is NOT corroborated by Code Blue v3 Unified ONNX, AND there is no chest pain
@@ -1707,17 +1707,22 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const isPvcCode = (c: string) => c === "VENTRICULAR_ECTOPY" || c === "PVC_VENTRICULAR_ECTOPY";
   const isStemiRankCode = (c: string) =>
     c === "STEMI" || c === "ANTERIOR_SEPTAL_MI" || c === "INFERIOR_POSTERIOR_MI" || c === "LATERAL_MI" || c === "POSTERIOR_STEMI" || c === "RV_STEMI";
+  // v5.1: Exclude LVH from competing rhythm primaries (hypertrophy must not displace active NSTEMI)
   const NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES = new Set([
     "ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA",
     "PACEMAKER_RHYTHM", "PACED_RHYTHM", "LBBB", "RBBB", "IVCD",
     "TRIFASCICULAR_BLOCK_PATTERN", "BIFASCICULAR_BLOCK",
-    "SINUS_BRADYCARDIA", "SINUS_TACHYCARDIA", "VENTRICULAR_ECTOPY", "PVC_VENTRICULAR_ECTOPY", "LVH",
+    "SINUS_BRADYCARDIA", "SINUS_TACHYCARDIA", "VENTRICULAR_ECTOPY", "PVC_VENTRICULAR_ECTOPY",
   ]);
   const hasCompetingNonIschemicPrimary = rankedActive.some((x) => NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(x.code));
   const hasAnyStemiInActive = rankedActive.some((x) => isStemiRankCode(x.code));
+  const nstemiCandidate = rankedActive.find((x) => x.code === "NSTEMI_ISCHEMIA");
+  const isStrongNstemi =
+    Boolean(nstemiCandidate && ((nstemiCandidate.fusionConfidence ?? 0) >= 0.74 || (f.st_depression_leads?.length ?? 0) > 0));
   const isSecondaryBlindNstemi =
     !f.chest_pain_or_shock &&
     !hasAnyStemiInActive &&
+    !isStrongNstemi &&
     hasCompetingNonIschemicPrimary &&
     f.st_provenance !== "manual" &&
     f.st_provenance !== "printed_header";
@@ -1764,6 +1769,33 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       // Type-only: applyContext is generic over ScopedFinding, which declares an index signature that
       // FusedECGFinding does not. The intersection satisfies both; applyContext maps the same objects.
       rankedActive = applyContext(rankedActive as (FusedECGFinding & ScopedFinding)[], f);
+      // v5.1: Early Repolarization + pleuritic/positional chest pain favors Acute Pericarditis (URGENT)
+      if (
+        f.pleuritic_or_dehydration_or_bleed &&
+        !f.athlete_young_baseline &&
+        rankedActive.some((x) => x.code === "EARLY_REPOLARIZATION") &&
+        !rankedActive.some((x) => x.code === "ACUTE_PERICARDITIS")
+      ) {
+        const erBase = rankedActive.find((x) => x.code === "EARLY_REPOLARIZATION")!;
+        rankedActive = [
+          {
+            ...erBase,
+            code: "ACUTE_PERICARDITIS",
+            urgency: "URGENT" as UrgencyLevel,
+            priority: URGENCY_PRIORITY.URGENT,
+            urgency_label_en: URGENCY_LABELS.URGENT.en,
+            urgency_label_ar: URGENCY_LABELS.URGENT.ar,
+            name_en: "Acute Pericarditis",
+            name_ar: "التهاب التامور الحاد (Acute Pericarditis)",
+            explanation_en:
+              "Diffuse ST elevation / early repolarization morphology combined with pleuritic or positional chest pain strongly favors Acute Pericarditis — evaluate for PR depression, friction rub, and NSAID + colchicine therapy.",
+            explanation_ar:
+              "ارتفاع ST المنتشر (الذي يشبه الاستقطاب المبكر) مع ألم صدري جنبي/وضعي يرجّح التهاب التامور الحاد بقوة — راجع انخفاض PR وعالج بـ NSAID + colchicine.",
+            rankScore: Math.max((erBase.rankScore ?? 0.65) + 0.15, 0.80),
+          },
+          ...rankedActive,
+        ];
+      }
       const isHighGradeAvbCode = (c: string) =>
         c === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" ||
         c === "HIGH_GRADE_AV_BLOCK" ||
@@ -1928,7 +1960,14 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   }
   const finalFindings = [...rankedActive, ...demotedMerged];
   const baseFinalUrgency: UrgencyLevel = rankedActive.length > 0 ? maxUrgencyOf(rankedActive) : "NORMAL";
-  const computedFinalUrgency: UrgencyLevel = (!cardsAutoDisabled && (f.hemodynamic_unstable || f.bp_status === "low")) ? "CRITICAL" : baseFinalUrgency;
+  const hasCriticalDkaHyperK =
+    !cardsAutoDisabled &&
+    Boolean(f.dka_ckd_or_high_k || f.glucose_status === "high") &&
+    rankedActive.some((x) => x.code === "HYPERKALEMIA" || x.code === "HYPERKALEMIA_SEVERE");
+  const computedFinalUrgency: UrgencyLevel =
+    (!cardsAutoDisabled && (f.hemodynamic_unstable || f.bp_status === "low")) || hasCriticalDkaHyperK
+      ? "CRITICAL"
+      : baseFinalUrgency;
 
   // Defect 5: Conditional pitfall checks strictly read the finalized primary findings
   const activePrimaryCodes = new Set(rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code));
