@@ -1,146 +1,158 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, Sparkles, X } from "lucide-react";
 
-interface NeuralStep {
+interface TreeFruitOutput {
+  id: string;
   num: string;
+  /** Position on the burgundy neural tree crown (percentage of container) */
+  leftPct: number;
+  topPct: number;
+  floatDelay: string;
+  shortAr: string;
+  shortEn: string;
   titleAr: string;
-  bodyAr: string;
-  highlightAr?: string;
   titleEn: string;
-  bodyEn: string;
-  highlightEn?: string;
+  descAr: string;
+  descEn: string;
+  chipsAr: [string, string, string];
+  chipsEn: [string, string, string];
 }
 
-const LEFT_STEPS: NeuralStep[] = [
+const TREE_FRUITS: TreeFruitOutput[] = [
   {
+    id: "multi-dx",
     num: "01",
-    titleAr: "التقاط ذكي ومعالجة واقعية",
-    bodyAr: "قلب شاشات المونيتور السوداء، فرد الورق المايل والمقلوب 180°، وكشف تبديل الأقطاب (LA–RA) والليدز الجزئية تلقائيًا.",
-    titleEn: "Smart real-world capture",
-    bodyEn: "Auto-inverts dark ICU monitors, dewarps tilted or 180°-flipped scans, and detects LA–RA reversal & partial leads.",
+    leftPct: 16,
+    topPct: 28,
+    floatDelay: "0s",
+    shortAr: "التشخيص التفريقي",
+    shortEn: "Multi-Diagnosis",
+    titleAr: "تشخيص تفريقي مرتّب وبوابة يقين",
+    titleEn: "Ranked Multi-Diagnosis & Certainty Gate",
+    descAr:
+      "يغطي 37 كوداً تشخيصياً (45 صيغة سريرية) ويعرض جميع التشخيصات المؤكدة المتزامنة بلا بتر، مع بوابة يقين تحجب أي انطباع ضعيف بدلاً من التخمين.",
+    descEn:
+      "Covers 37 canonical diagnostic codes (45 clinical forms) displaying all confirmed co-existing findings without truncation, backed by a certainty gate that withholds uncertain outputs instead of guessing.",
+    chipsAr: ["37 كوداً تشخيصياً", "تشخيصات متزامنة", "صفر تخمين"],
+    chipsEn: ["37 Diagnostic Codes", "Co-Existing Findings", "Zero Guessing"],
   },
   {
-    num: "03",
-    titleAr: "محرك Code Blue v3 الموحّد",
-    bodyAr: "شبكة ConvNeXt-Small متعددة المهام (4 رؤوس بـ INT8 ONNX) ",
-    highlightAr: "مُدرّبة على +22,000 رسم قلب حقيقي (شاملة Brugada-HUCA وحالات أطفال) مع صور موبايل ومونيتور متعددة البيئات.",
-    titleEn: "Code Blue v3 unified engine",
-    bodyEn: "Unified 4-head ConvNeXt-Small Multi-Task engine (INT8 ONNX) ",
-    highlightEn: "trained on 22,000+ real clinical ECGs (incl. Brugada-HUCA & pediatric cases) across multi-domain photos.",
-  },
-  {
-    num: "05",
-    titleAr: "بطاقات سريرية تكيفية",
-    bodyAr: "علامات حيوية وأعراض تحسم المتشابهات (Pericarditis مقابل STEMI، Wellens، De Winter، Hyperkalemia).",
-    titleEn: "Adaptive clinical cards",
-    bodyEn: "Vitals and symptoms resolve look-alikes (pericarditis vs STEMI, Wellens, De Winter, and hyperkalemia).",
-  },
-];
-
-const RIGHT_STEPS: NeuralStep[] = [
-  {
+    id: "urgency-triage",
     num: "02",
-    titleAr: "قراءة هيدر الجهاز (OCR) والقياسات",
-    bodyAr: "قراءة HR وPR وQRS وQT وAxis من الهيدر، أو قياسها آليًا بدقة QRS لايف تصل إلى 9.07ms.",
-    titleEn: "Header OCR & intervals",
-    bodyEn: "Reads HR, PR, QRS, QT, and axis from machine header, or measures them automatically (live QRS MAE 9.07 ms).",
+    leftPct: 33,
+    topPct: 11,
+    floatDelay: "0.7s",
+    shortAr: "فرز الخطورة",
+    shortEn: "Urgency Triage",
+    titleAr: "فرز خطورة رباعي وحراسة الطوارئ",
+    titleEn: "4-Tier Urgency Triage & ER Guard",
+    descAr:
+      "تصنيف واضح (CRITICAL / URGENT / ABNORMAL / NORMAL) مع أولوية STEMI فوق NSTEMI وحماية ضد إنذارات الـ CRITICAL الكاذبة.",
+    descEn:
+      "Clear four-tier clinical triage (CRITICAL, URGENT, ABNORMAL, NORMAL) enforcing STEMI-over-NSTEMI precedence with strict False-CRITICAL suppression.",
+    chipsAr: ["أولوية STEMI", "فرز 4 مستويات", "حماية ضد الإنذار الكاذب"],
+    chipsEn: ["STEMI Precedence", "4-Tier Triage", "False-CRITICAL Guard"],
   },
   {
+    id: "intervals",
+    num: "03",
+    leftPct: 53,
+    topPct: 5,
+    floatDelay: "1.4s",
+    shortAr: "القياسات والشبكة",
+    shortEn: "Intervals & Grid",
+    titleAr: "قياسات معايرة ومصدر كل رقم",
+    titleEn: "Calibrated Intervals & Provenance",
+    descAr:
+      "استخراج ومعايرة HR وPR وQRS وQT/QTc والمحور الكهربائي بدقة مع شبكة grid-consensus-v5 ومراعاة سرعة 25/50 مم/ث ووسم مصدر كل قياس.",
+    descEn:
+      "Extracts and calibrates HR, PR, QRS, QT/QTc, and frontal axis using grid-consensus-v5 millimeter scaling, 25/50 mm/s verification, and explicit provenance badges for every number.",
+    chipsAr: ["HR · PR · QRS · QTc", "grid-consensus-v5", "مصدر كل قياس"],
+    chipsEn: ["HR · PR · QRS · QTc", "grid-consensus-v5", "Explicit Provenance"],
+  },
+  {
+    id: "gradcam",
     num: "04",
-    titleAr: "معايرة وGrad-CAM تشخيصي",
-    bodyAr: "معايرة Temperature Scaling للاحتمالات، وGrad-CAM فعّال يحدد أعلى 3 ليدز ويكشف تركيز الهيدر الكاذب.",
-    titleEn: "Calibration & active Grad-CAM",
-    bodyEn: "Temperature-scaled probabilities plus active Grad-CAM mapping top-3 culprit leads and header shortcuts.",
+    leftPct: 76,
+    topPct: 12,
+    floatDelay: "2.1s",
+    shortAr: "خريطة Grad-CAM",
+    shortEn: "Grad-CAM Map",
+    titleAr: "خريطة التركيز البصري وكشف الفخاخ",
+    titleEn: "Visual Grad-CAM & Pitfall Detection",
+    descAr:
+      "يُظهر أعلى 3 أقطاب مسؤولة عن التشخيص مباشرة فوق ورقة رسم القلب، مع رصد تلقائي لعكس أقطاب الأطراف (LA–RA) والتشابهات المخادعة.",
+    descEn:
+      "Maps the top-3 culprit leads directly over your ECG tracing via active Grad-CAM while screening for limb-lead reversals (LA–RA) and dangerous mimics.",
+    chipsAr: ["أعلى 3 أقطاب", "كشف عكس LA–RA", "تفسير بصري شفاف"],
+    chipsEn: ["Top-3 Culprit Leads", "LA–RA Reversal Guard", "Explainable AI"],
   },
   {
+    id: "clinical-cards",
+    num: "05",
+    leftPct: 86,
+    topPct: 35,
+    floatDelay: "2.8s",
+    shortAr: "الكروت التكيفية",
+    shortEn: "Clinical Cards",
+    titleAr: "بطاقات إكلينيكية تكيفية لحسم المتشابهات",
+    titleEn: "Adaptive Scoped Clinical Cards",
+    descAr:
+      "تفتح فقط عند الحاجة السريرية لدمج الأعراض والعلامات الحيوية وحسم المتشابهات مثل التهاب التامور مقابل STEMI وWellens وفرط البوتاسيوم.",
+    descEn:
+      "Opens selectively when clinical context matters—fusing vitals and symptoms to resolve look-alikes like Pericarditis vs STEMI, pain-free Wellens, and Hyperkalemia.",
+    chipsAr: ["تفتح عند الحاجة", "دمج الأعراض والحيوية", "حسم المتشابهات"],
+    chipsEn: ["Scoped Activation", "Vitals & Symptoms", "Mimic Resolution"],
+  },
+  {
+    id: "bedside-plan",
     num: "06",
-    titleAr: "دمج وقواعد طوارئ حتمية",
-    bodyAr: "دمج الصورة والقياسات والعلامات الحيوية عبر محرك قواعد إكلينيكي مُختبَر بالكامل (40/40 حالة طوارئ حرجة).",
-    titleEn: "Fusion & deterministic rules",
-    bodyEn: "Fuses image, intervals, and vitals through a verified deterministic emergency rules engine (40/40 critical cases).",
+    leftPct: 14,
+    topPct: 50,
+    floatDelay: "3.5s",
+    shortAr: "خطة التعامل",
+    shortEn: "Bedside Plan",
+    titleAr: "خطة التعامل والدرر السريرية والتقرير",
+    titleEn: "Bedside Plan, Pearls & Slide Export",
+    descAr:
+      "فحوصات تأكيدية، إجراءات طوارئ فورية، ودرر تعليمية بالعربية والإنجليزية مع إمكانية تصدير شريحة التقرير — بخصوصية تامة بدون تخزين صورك.",
+    descEn:
+      "Bilingual EN/AR confirmatory investigations, immediate ER actions, focused bedside pearls, and one-click report slide export with 100% in-memory zero-storage privacy.",
+    chipsAr: ["عربي وإنجليزي", "تصدير شريحة التقرير", "خصوصية بلا تخزين"],
+    chipsEn: ["Bilingual EN/AR", "Report Slide Export", "Zero-Storage Privacy"],
   },
 ];
-
-const STEP_7: NeuralStep = {
-  num: "07",
-  titleAr: "بوابة يقين وتقرير STARD-AI",
-  bodyAr: "رصد حتى 4 تشخيصات متزامنة مع بوابة يقين مختبرة خارجيًا (167 حالة حقيقية) — أداة مساعدة لـ 12-Lead للبالغين.",
-  titleEn: "STARD-AI certainty gate & report",
-  bodyEn: "Up to 4 concurrent diagnoses with an externally validated (167 real ECGs) certainty gate for adult 12-lead ECGs.",
-};
 
 export function NeuralDiagnosticTree({
   isAr,
   isLight,
+  onLaunchEcg,
 }: {
   isAr: boolean;
   isLight: boolean;
   onLaunchEcg?: () => void;
 }) {
-  const [activeNum, setActiveNum] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
 
-  const renderBox = (st: NeuralStep, dotPos: "right" | "left" | "top") => {
-    const isActive = activeNum === st.num;
-    const highlightText = isAr ? st.highlightAr : st.highlightEn;
-    return (
-      <div
-        key={st.num}
-        dir={isAr ? "rtl" : "ltr"}
-        onMouseEnter={() => setActiveNum(st.num)}
-        onMouseLeave={() => setActiveNum(null)}
-        className={`relative rounded-xl md:rounded-2xl border p-1.5 sm:p-2 md:p-2.5 backdrop-blur-xl transition-all duration-300 select-none cursor-default ${
-          isLight
-            ? isActive
-              ? "bg-white/95 border-[#be123c]/65 shadow-[0_10px_24px_rgba(159,18,57,0.18)] -translate-y-0.5 scale-[1.02]"
-              : "bg-white/82 border-rose-200/80 shadow-sm hover:border-[#be123c]/45"
-            : isActive
-              ? "bg-[#220a15]/88 border-[#fb7185]/65 shadow-[0_0_24px_rgba(190,18,60,0.38)] -translate-y-0.5 scale-[1.02]"
-              : "bg-[#120710]/68 border-rose-400/22 hover:border-rose-400/45"
-        }`}
-      >
-        <span
-          aria-hidden="true"
-          className={`block absolute w-1.5 h-1.5 md:w-2.5 md:h-2.5 rounded-full transition-all duration-300 ${
-            dotPos === "right"
-              ? "top-1/2 -translate-y-1/2 -right-[4px] md:-right-[6px]"
-              : dotPos === "left"
-                ? "top-1/2 -translate-y-1/2 -left-[4px] md:-left-[6px]"
-                : "left-1/2 -translate-x-1/2 -top-[4px] md:-top-[6px]"
-          } ${
-            isActive
-              ? "bg-[#ffe4e6] scale-125 shadow-[0_0_12px_rgba(251,113,133,1)] ring-2 ring-[#be123c]/70"
-              : isLight
-                ? "bg-[#be123c] shadow-[0_0_7px_rgba(190,18,60,0.55)]"
-                : "bg-[#fb7185] shadow-[0_0_9px_rgba(251,113,133,0.85)]"
-          }`}
-        />
+  const selectedIndex = selectedId ? TREE_FRUITS.findIndex((f) => f.id === selectedId) : -1;
+  const activeFruit = selectedIndex >= 0 ? TREE_FRUITS[selectedIndex] : null;
 
-        <div className="flex items-center gap-1 md:gap-1.5 mb-0.5 md:mb-1">
-          <span
-            className={`inline-flex items-center justify-center w-3.5 h-3.5 md:w-5 md:h-5 rounded-full text-[7px] md:text-[9.5px] font-black font-mono shrink-0 border ${
-              isLight
-                ? "bg-rose-100 text-[#881337] border-rose-300"
-                : "bg-[#881337]/55 text-[#fda4af] border-[#fb7185]/45"
-            }`}
-          >
-            {st.num}
-          </span>
-          <h3 className={`text-[8.5px] sm:text-[10px] md:text-[11.5px] font-black leading-tight ${isLight ? "text-slate-900" : "text-white"}`}>
-            {isAr ? st.titleAr : st.titleEn}
-          </h3>
-        </div>
-        <p className={`text-[7.2px] sm:text-[8.5px] md:text-[10.5px] leading-[1.26] md:leading-[1.38] ${isLight ? "text-slate-600" : "text-slate-300/90"}`}>
-          {isAr ? st.bodyAr : st.bodyEn}
-          {highlightText && (
-            <span className={isLight ? "font-extrabold text-[#881337]" : "font-extrabold text-[#be123c]"}>
-              {highlightText}
-            </span>
-          )}
-        </p>
-      </div>
-    );
-  };
+  useEffect(() => {
+    if (!selectedId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedId(null);
+      else if (e.key === "ArrowRight") {
+        setSelectedId(TREE_FRUITS[(selectedIndex + 1) % TREE_FRUITS.length].id);
+      } else if (e.key === "ArrowLeft") {
+        setSelectedId(TREE_FRUITS[(selectedIndex - 1 + TREE_FRUITS.length) % TREE_FRUITS.length].id);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedId, selectedIndex]);
 
   const maskStyle: React.CSSProperties = {
     WebkitMaskImage: "url('/neural-tree-burgundy.png')",
@@ -153,8 +165,14 @@ export function NeuralDiagnosticTree({
     maskPosition: "center",
   };
 
+  const stepFruit = (delta: number) => {
+    if (selectedIndex < 0) return;
+    const nextIdx = (selectedIndex + delta + TREE_FRUITS.length) % TREE_FRUITS.length;
+    setSelectedId(TREE_FRUITS[nextIdx].id);
+  };
+
   return (
-    <div className="w-full space-y-2 select-none">
+    <div className="w-full space-y-2.5 select-none">
       <style>{`
         @keyframes cbTreeRootImpulse {
           0% { background-position: 50% 135%; opacity: 0; }
@@ -177,6 +195,20 @@ export function NeuralDiagnosticTree({
           background-repeat: no-repeat;
           animation: cbTreeRootImpulse 10s cubic-bezier(0.32, 0.04, 0.25, 1) infinite;
         }
+        @keyframes cbAppleFloat {
+          0%, 100% { transform: translate(-50%, -50%) translateY(0px) scale(1); }
+          50% { transform: translate(-50%, -50%) translateY(-4px) scale(1.04); }
+        }
+        .cb-apple-node {
+          animation: cbAppleFloat 4.6s ease-in-out infinite;
+        }
+        @keyframes cbFruitCardIn {
+          from { opacity: 0; transform: translateY(10px) scale(0.97); }
+          to { opacity: 1; transform: translateY(0px) scale(1); }
+        }
+        .cb-fruit-card-in {
+          animation: cbFruitCardIn 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
       `}</style>
 
       {/* Eyebrow Headline */}
@@ -187,54 +219,273 @@ export function NeuralDiagnosticTree({
         }`}
       >
         {isAr
-          ? "من صورة رسم القلب للنتيجة النهائية في 7 خطوات سريعة. نظام بيرفض التخمين."
-          : "From an ECG image to a final result in seven quick steps — a system that refuses to guess."}
+          ? "ثمار المحرك النهائية — اضغط على أي تفاحة على قمة الشجرة لاستكشاف المخرجات"
+          : "The Fruit of the Engine — Tap any glowing apple on the tree crown to explore outputs"}
       </div>
 
-      {/* Unified Staggered Tree Layout — Scaled Compactly on Mobile & Full Size on Desktop */}
-      <div dir="ltr" className="relative w-full h-[395px] sm:h-[460px] md:h-[550px]">
-        {/* Central Flowing Burgundy Neural Tree */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 bottom-[62px] md:bottom-[78px] flex items-center justify-center">
-          <div
-            aria-hidden="true"
-            className={`absolute w-[170px] h-[170px] sm:w-[240px] sm:h-[240px] md:w-[350px] md:h-[350px] rounded-full blur-3xl ${
-              isLight ? "bg-[#be123c]/12" : "bg-[#9f1239]/26"
+      {/* Clean Majestic Neural Tree Stage with Interactive Glowing Burgundy Apples */}
+      <div
+        dir="ltr"
+        className="relative w-full h-[380px] sm:h-[465px] md:h-[540px] flex items-center justify-center"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setSelectedId(null);
+        }}
+      >
+        {/* Ambient Radial Burgundy Glow */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute w-[220px] h-[220px] sm:w-[320px] sm:h-[320px] md:w-[410px] md:h-[410px] rounded-full blur-3xl ${
+            isLight ? "bg-[#be123c]/14" : "bg-[#9f1239]/28"
+          }`}
+        />
+
+        {/* Tree + Apples Anchored Coordinate Box (exact aspect match to /neural-tree-burgundy.png) */}
+        <div className="relative h-[345px] w-[290px] sm:h-[430px] sm:w-[360px] md:h-[505px] md:w-[425px] flex items-center justify-center">
+          <img
+            src="/neural-tree-burgundy.png"
+            alt="Code Blue Flowing Burgundy Neural Tree"
+            draggable={false}
+            className={`pointer-events-none relative h-full w-full object-contain select-none ${
+              isLight
+                ? "brightness-95 contrast-110 drop-shadow-[0_12px_26px_rgba(136,19,55,0.24)]"
+                : "opacity-95 drop-shadow-[0_0_30px_rgba(190,18,60,0.48)]"
             }`}
           />
-          <div className="relative h-[275px] w-[160px] sm:h-[350px] sm:w-[250px] md:h-[460px] md:w-[380px] max-w-[445px] flex items-center justify-center">
-            <img
-              src="/neural-tree-burgundy.png"
-              alt="Code Blue Flowing Burgundy Neural Tree"
-              draggable={false}
-              className={`relative h-full w-full object-contain select-none ${
-                isLight
-                  ? "brightness-95 contrast-110 drop-shadow-[0_10px_24px_rgba(136,19,55,0.22)]"
-                  : "opacity-95 drop-shadow-[0_0_28px_rgba(190,18,60,0.45)]"
+          <div
+            aria-hidden="true"
+            style={maskStyle}
+            className="cb-tree-impulse pointer-events-none absolute inset-0 mix-blend-screen drop-shadow-[0_0_14px_rgba(251,113,133,0.95)]"
+          />
+
+          {/* 6 Interactive Glowing Burgundy Crystal Apples on the Upper Branch Tips */}
+          {TREE_FRUITS.map((fruit) => {
+            const isSelected = selectedId === fruit.id;
+            const isHovered = hoveredId === fruit.id;
+            return (
+              <button
+                key={fruit.id}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedId(isSelected ? null : fruit.id);
+                }}
+                onMouseEnter={() => setHoveredId(fruit.id)}
+                onMouseLeave={() => setHoveredId(null)}
+                aria-label={isAr ? fruit.titleAr : fruit.titleEn}
+                aria-expanded={isSelected}
+                style={{
+                  left: `${fruit.leftPct}%`,
+                  top: `${fruit.topPct}%`,
+                  animationDelay: fruit.floatDelay,
+                }}
+                className="cb-apple-node group absolute z-20 flex flex-col items-center cursor-pointer focus:outline-none"
+              >
+                {/* Luminous Aura Ring behind the Apple */}
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute inset-0 rounded-full blur-md transition-all duration-300 ${
+                    isSelected
+                      ? "bg-[#fb7185]/65 scale-125"
+                      : isHovered
+                        ? "bg-[#fb7185]/45 scale-115"
+                        : "bg-[#be123c]/25 scale-95"
+                  }`}
+                />
+                {/* Crystal Burgundy Apple Asset */}
+                <span
+                  className={`relative flex items-center justify-center w-11 h-11 sm:w-14 sm:h-14 md:w-16 md:h-16 rounded-full transition-transform duration-300 ${
+                    isSelected
+                      ? "scale-125 ring-2 ring-[#fda4af]/85 shadow-[0_0_24px_rgba(251,113,133,0.9)]"
+                      : "group-hover:scale-115"
+                  }`}
+                >
+                  <img
+                    src="/tree-apple-burgundy.png"
+                    alt={isAr ? fruit.shortAr : fruit.shortEn}
+                    draggable={false}
+                    className={`w-full h-full object-contain transition-[filter] duration-300 ${
+                      isLight
+                        ? "drop-shadow-[0_6px_14px_rgba(136,19,55,0.38)]"
+                        : "drop-shadow-[0_0_14px_rgba(251,113,133,0.72)]"
+                    }`}
+                  />
+                  {/* Tiny Crisp Output Index Badge */}
+                  <span
+                    className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 sm:w-[18px] sm:h-[18px] rounded-full text-[8px] sm:text-[9px] font-black font-mono flex items-center justify-center border ${
+                      isSelected
+                        ? "bg-[#ffe4e6] text-[#881337] border-[#fb7185]"
+                        : isLight
+                          ? "bg-white/95 text-[#881337] border-rose-300 shadow-sm"
+                          : "bg-[#1a0710]/90 text-[#fda4af] border-[#fb7185]/55"
+                    }`}
+                  >
+                    {fruit.num}
+                  </span>
+                </span>
+
+                {/* Compact Floating Label Pill */}
+                <span
+                  dir={isAr ? "rtl" : "ltr"}
+                  className={`mt-1 px-2 py-0.5 rounded-full text-[8.5px] sm:text-[10px] font-extrabold whitespace-nowrap border backdrop-blur-md transition-all duration-200 ${
+                    isSelected || isHovered
+                      ? isLight
+                        ? "bg-[#881337] text-white border-[#881337] shadow-md opacity-100"
+                        : "bg-[#2a0a18]/95 text-[#ffe4e6] border-[#fb7185]/70 shadow-[0_0_16px_rgba(251,113,133,0.45)] opacity-100"
+                      : isLight
+                        ? "bg-white/88 text-[#881337] border-rose-200/90 opacity-90"
+                        : "bg-[#14070e]/80 text-rose-100/90 border-rose-400/30 opacity-85"
+                  }`}
+                >
+                  {isAr ? fruit.shortAr : fruit.shortEn}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Floating Burgundy Glass Output Card (Appears when an Apple is clicked) */}
+        {activeFruit && (
+          <div
+            dir={isAr ? "rtl" : "ltr"}
+            role="dialog"
+            aria-label={isAr ? activeFruit.titleAr : activeFruit.titleEn}
+            onClick={(e) => e.stopPropagation()}
+            className={`cb-fruit-card-in absolute z-30 bottom-2 sm:bottom-4 inset-x-2 sm:inset-x-auto sm:w-[440px] md:w-[470px] rounded-2xl border p-4 sm:p-5 backdrop-blur-2xl ${
+              isLight
+                ? "bg-white/95 border-[#be123c]/45 text-slate-900 shadow-[0_20px_50px_rgba(136,19,55,0.22)]"
+                : "bg-[#190711]/92 border-[#fb7185]/50 text-white shadow-[0_20px_60px_rgba(190,18,60,0.42)]"
+            }`}
+          >
+            {/* Top Row: Mini Apple + Index + Title + Close */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-10 h-10 shrink-0 rounded-xl border p-1 flex items-center justify-center ${
+                    isLight
+                      ? "bg-rose-50 border-rose-200"
+                      : "bg-[#2b0b1a]/80 border-rose-400/40 shadow-[0_0_14px_rgba(251,113,133,0.3)]"
+                  }`}
+                >
+                  <img
+                    src="/tree-apple-burgundy.png"
+                    alt=""
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <div
+                    className={`text-[10px] font-black font-mono tracking-wider uppercase ${
+                      isLight ? "text-[#be123c]" : "text-[#fda4af]"
+                    }`}
+                  >
+                    {isAr ? `المخرج ${activeFruit.num} من 06` : `OUTPUT ${activeFruit.num} OF 06`}
+                  </div>
+                  <h3 className="text-sm sm:text-base font-black leading-snug">
+                    {isAr ? activeFruit.titleAr : activeFruit.titleEn}
+                  </h3>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedId(null)}
+                aria-label={isAr ? "إغلاق" : "Close"}
+                className={`p-1.5 rounded-xl border transition cursor-pointer shrink-0 ${
+                  isLight
+                    ? "bg-rose-50 hover:bg-rose-100 border-rose-200 text-[#881337]"
+                    : "bg-white/5 hover:bg-rose-950/70 border-rose-400/30 text-rose-200"
+                }`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Body Description */}
+            <p
+              className={`mt-2.5 text-xs sm:text-[13px] leading-relaxed ${
+                isLight ? "text-slate-600" : "text-slate-200/90"
               }`}
-            />
-            <div
-              aria-hidden="true"
-              style={maskStyle}
-              className="cb-tree-impulse pointer-events-none absolute inset-0 mix-blend-screen drop-shadow-[0_0_14px_rgba(251,113,133,0.95)]"
-            />
+            >
+              {isAr ? activeFruit.descAr : activeFruit.descEn}
+            </p>
+
+            {/* 3 Crisp Highlight Chips */}
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {(isAr ? activeFruit.chipsAr : activeFruit.chipsEn).map((chip, idx) => (
+                <span
+                  key={idx}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] sm:text-[11px] font-bold border ${
+                    isLight
+                      ? "bg-rose-50/90 border-rose-200 text-[#881337]"
+                      : "bg-[#881337]/35 border-rose-400/35 text-[#fda4af]"
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#fb7185]" />
+                  {chip}
+                </span>
+              ))}
+            </div>
+
+            {/* Bottom Controls: Prev / Next Fruit + Launch CTA */}
+            <div className="mt-3.5 pt-2.5 border-t border-rose-400/20 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => stepFruit(-1)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                    isLight
+                      ? "bg-slate-50 hover:bg-rose-50 border-slate-200 text-slate-700"
+                      : "bg-white/5 hover:bg-rose-950/60 border-rose-400/25 text-rose-100"
+                  }`}
+                >
+                  <ChevronLeft className="w-3.5 h-3.5 rtl:rotate-180" />
+                  <span>{isAr ? "السابق" : "Prev"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepFruit(1)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition cursor-pointer ${
+                    isLight
+                      ? "bg-slate-50 hover:bg-rose-50 border-slate-200 text-slate-700"
+                      : "bg-white/5 hover:bg-rose-950/60 border-rose-400/25 text-rose-100"
+                  }`}
+                >
+                  <span>{isAr ? "التالي" : "Next"}</span>
+                  <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
+                </button>
+              </div>
+
+              {onLaunchEcg && (
+                <button
+                  type="button"
+                  onClick={onLaunchEcg}
+                  className="cb-btn-primary px-3 py-1 rounded-xl text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>{isAr ? "جرّب المحرك" : "Try Engine"}</span>
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-
-        {/* Left 3 Panels (01, 03, 05) */}
-        <div className="absolute left-0 top-[2px] md:top-[6px] bottom-[98px] md:bottom-[136px] w-[34%] sm:w-[31%] md:w-[29%] flex flex-col justify-between z-10">
-          {LEFT_STEPS.map((st) => renderBox(st, "right"))}
-        </div>
-
-        {/* Right 3 Panels (Staggered downward: 02, 04, 06) */}
-        <div className="absolute right-0 top-[44px] md:top-[70px] bottom-[54px] md:bottom-[72px] w-[34%] sm:w-[31%] md:w-[29%] flex flex-col justify-between z-10">
-          {RIGHT_STEPS.map((st) => renderBox(st, "left"))}
-        </div>
-
-        {/* Bottom Center Finale Box (07) */}
-        <div className="absolute left-1/2 -translate-x-1/2 bottom-0 md:bottom-1 w-[46%] sm:w-[40%] md:w-[34%] z-10">
-          {renderBox(STEP_7, "top")}
-        </div>
+        )}
       </div>
+
+      {/* Subtle Interactive Hint Bar when no fruit is open */}
+      {!activeFruit && (
+        <div
+          dir={isAr ? "rtl" : "ltr"}
+          className={`flex items-center justify-center gap-1.5 text-[10.5px] sm:text-xs font-semibold ${
+            isLight ? "text-slate-500" : "text-rose-200/75"
+          }`}
+        >
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#fb7185] animate-pulse" />
+          <span>
+            {isAr
+              ? "6 ثمار تفاعلية تمثل مخرجات التشخيص — اضغط على أي تفاحة لعرض التفاصيل"
+              : "6 interactive outputs perched on the crown — click any apple for details"}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
