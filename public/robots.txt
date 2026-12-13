@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /validations
+Allow: /pricing
+Allow: /privacy
+Allow: /contact
+Disallow: /api/
+Disallow: /admin
+
+Sitemap: https://ecg.codebluebank.com/sitemap.xml

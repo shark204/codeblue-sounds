@@ -40,6 +40,39 @@ const DENSENET_BACKEND_URL = (
 const MAX_FILE_BYTES = Math.floor(4.2 * 1024 * 1024); // 4.2 MB (Vercel 4.5 MB ceiling)
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_REQ = 6;
+const PRO_COOLDOWN_MS = 5 * 60 * 1000; // Mandatory 5-minute cooldown for Pro subscribers between scans
+const FREE_WINDOW_MS = 24 * 60 * 60 * 1000; // 24-hour window anchored to FIRST attempt
+const FREE_LOW_CONF_RETRY_WAIT_MS = 60 * 60 * 1000; // 1-hour wait before 1 recovery retry on low-confidence
+
+interface FreeWindowState {
+  firstAttemptAt: number;
+  attemptsUsed: number;
+  retryAvailableAt: number | null;
+  lastWasLowConf: boolean;
+}
+
+const proCooldownUntil = new Map<string, number>();
+const freeWindowByUser = new Map<string, FreeWindowState>();
+
+function formatWaitAr(sec: number): string {
+  const s = Math.max(1, Math.ceil(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return m > 0 ? `${h} ساعة و${m} دقيقة` : `${h} ساعة`;
+  if (m > 0) return rem > 0 ? `${m} دقيقة و${rem} ثانية` : `${m} دقيقة`;
+  return `${rem} ثانية`;
+}
+
+function formatWaitEn(sec: number): string {
+  const s = Math.max(1, Math.ceil(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  if (m > 0) return rem > 0 ? `${m}m ${rem}s` : `${m}m`;
+  return `${rem}s`;
+}
 
 const ALLOWED_MIME = new Set([
   "image/jpeg",
@@ -1441,6 +1474,64 @@ export async function POST(req: NextRequest) {
     const admin = getSupabaseAdmin();
     let quotaInfo: { is_pro: boolean; daily_limit: number; used: number; remaining: number } | null = null;
 
+    if (!authUser.isAdmin) {
+      const nowMs = Date.now();
+      // 1) Pro mandatory 5-minute cooldown check (enforced before consuming quota)
+      const proUntil = proCooldownUntil.get(authUser.id) ?? 0;
+      if (proUntil > nowMs) {
+        const waitSec = Math.ceil((proUntil - nowMs) / 1000);
+        return NextResponse.json(
+          {
+            ok: false,
+            rate_limited: true,
+            cooldown_active: true,
+            retry_after_sec: waitSec,
+            next_scan_available_at: new Date(proUntil).toISOString(),
+            error: `To preserve server speed and accuracy, Pro accounts require a mandatory 5-minute cooldown between scans. Remaining: ${formatWaitEn(waitSec)}.`,
+            error_ar: `لحماية استقرار المحرك وسرعة التحليل، يُطبّق انتظار إجباري 5 دقائق بين كل فحص وآخر لمشتركي Pro. المتبقي: ${formatWaitAr(waitSec)}.`,
+          },
+          { status: 429, headers: { "Retry-After": String(waitSec) } }
+        );
+      }
+
+      // 2) Free-tier 24h first-attempt window & 1h low-confidence recovery gate
+      const fw = freeWindowByUser.get(authUser.id);
+      if (fw) {
+        const windowEnd = fw.firstAttemptAt + FREE_WINDOW_MS;
+        if (nowMs >= windowEnd) {
+          freeWindowByUser.delete(authUser.id);
+        } else if (fw.lastWasLowConf && fw.attemptsUsed === 1 && fw.retryAvailableAt && nowMs < fw.retryAvailableAt) {
+          const waitSec = Math.ceil((fw.retryAvailableAt - nowMs) / 1000);
+          return NextResponse.json(
+            {
+              ok: false,
+              rate_limited: true,
+              free_recovery_waiting: true,
+              retry_after_sec: waitSec,
+              retry_available_at: new Date(fw.retryAvailableAt).toISOString(),
+              window_reset_at: new Date(windowEnd).toISOString(),
+              error: `Your first photo had low clarity. One recovery retry unlocks in ${formatWaitEn(waitSec)} (your 24-hour window remains anchored to your first attempt).`,
+              error_ar: `محاولتك الأولى كانت غير واضحة (Low Confidence). سيتم فتح محاولة تعويضية واحدة خلال ${formatWaitAr(waitSec)} (وتُحسب فترة الـ24 ساعة من وقت المحاولة الأولى).`,
+            },
+            { status: 429, headers: { "Retry-After": String(waitSec) } }
+          );
+        } else if (fw.attemptsUsed >= 2) {
+          const waitSec = Math.ceil((windowEnd - nowMs) / 1000);
+          return NextResponse.json(
+            {
+              ok: false,
+              quota_exceeded: true,
+              retry_after_sec: waitSec,
+              window_reset_at: new Date(windowEnd).toISOString(),
+              error: `Your free 24-hour limit (including recovery retry) has been used. Next free analysis unlocks in ${formatWaitEn(waitSec)} (counted from your first attempt).`,
+              error_ar: `انتهت محاولاتك المجانية (بما فيها المحاولة التعويضية). تتجدد المحاولة المجانية خلال ${formatWaitAr(waitSec)} (محسوبة من وقت أول محاولة).`,
+            },
+            { status: 429, headers: { "Retry-After": String(waitSec) } }
+          );
+        }
+      }
+    }
+
     if (admin && !authUser.isAdmin) {
       const { data: rpcData, error: rpcErr } = await admin.rpc("check_and_increment_usage", {
         p_user_id: authUser.id,
@@ -1502,18 +1593,19 @@ export async function POST(req: NextRequest) {
       console.error(
         JSON.stringify({ event: "ecg_modal_error", user: authUser.id.slice(0, 8), status: resp.status, attempts, ms: elapsedMs })
       );
+      const isClientBadFile = resp.status >= 400 && resp.status < 500 && resp.status !== 402 && resp.status !== 429;
       return NextResponse.json(
         {
           ok: false,
-          error: resp.status === 402 || resp.status === 429 || resp.status === 503
-            ? "The analysis service is temporarily busy. Please try again shortly."
-            : `The analysis service hit a temporary error (${resp.status}). Please retry in a few seconds.`,
-          error_ar: resp.status === 402 || resp.status === 429 || resp.status === 503
-            ? "الخدمة تشهد ضغطًا مؤقتًا الآن. يرجى المحاولة بعد قليل."
-            : `حدث خطأ مؤقت في خدمة التحليل (${resp.status}). أعد المحاولة خلال ثوانٍ.`,
+          error: isClientBadFile
+            ? "The uploaded file is corrupted or unreadable as an ECG image/PDF. Please upload a clear JPG, PNG, WebP, or PDF."
+            : "The analysis engine is experiencing high traffic right now. Please try again in 2 minutes — this attempt was not deducted from your quota.",
+          error_ar: isClientBadFile
+            ? "الملف المرفوع تالف أو غير صالح كصورة رسم قلب. يرجى رفع صورة واضحة (JPG/PNG/WebP) أو ملف PDF سليم."
+            : "المحرك يشهد ضغطاً مرتفعاً حالياً. يُرجى المحاولة مرة أخرى بعد دقيقتين — لم يتم خصم هذه المحاولة من رصيدك.",
           detail: errTxt,
         },
-        { status: 502 }
+        { status: isClientBadFile ? 400 : 502 }
       );
     }
 
@@ -1615,6 +1707,64 @@ export async function POST(req: NextRequest) {
         ms: elapsedMs,
       })
     );
+    if (!authUser.isAdmin) {
+      const nowMs = Date.now();
+      const isProUser = Boolean(quotaInfo?.is_pro);
+      const isLowConfResp = Boolean(data.low_confidence) || Boolean(data.invalid_ecg_image);
+
+      if (isProUser) {
+        const nextAt = nowMs + PRO_COOLDOWN_MS;
+        proCooldownUntil.set(authUser.id, nextAt);
+        data.pro_cooldown = {
+          cooldown_sec: Math.round(PRO_COOLDOWN_MS / 1000),
+          next_scan_available_at: new Date(nextAt).toISOString(),
+        };
+      } else {
+        const prev = freeWindowByUser.get(authUser.id);
+        const firstAt = prev && nowMs < prev.firstAttemptAt + FREE_WINDOW_MS ? prev.firstAttemptAt : nowMs;
+        const windowResetAt = firstAt + FREE_WINDOW_MS;
+        const attemptNum = prev && nowMs < prev.firstAttemptAt + FREE_WINDOW_MS ? prev.attemptsUsed + 1 : 1;
+
+        if (isLowConfResp && attemptNum === 1) {
+          // Refund Supabase daily usage ONCE so the user can take 1 recovery retry after 1 hour
+          if (quotaConsumedForUser) {
+            await refundDailyQuotaOnce(admin, quotaConsumedForUser, usageDateUtc, refundState);
+          }
+          const retryAt = nowMs + FREE_LOW_CONF_RETRY_WAIT_MS;
+          freeWindowByUser.set(authUser.id, {
+            firstAttemptAt: firstAt,
+            attemptsUsed: 1,
+            retryAvailableAt: retryAt,
+            lastWasLowConf: true,
+          });
+          data.free_low_conf_recovery = {
+            eligible: true,
+            retry_after_sec: Math.round(FREE_LOW_CONF_RETRY_WAIT_MS / 1000),
+            retry_available_at: new Date(retryAt).toISOString(),
+            window_reset_at: new Date(windowResetAt).toISOString(),
+            message_en: "Your photo had low clarity (Low Confidence). One replacement retry will unlock in 1 hour. Your 24-hour window remains counted from this first attempt.",
+            message_ar: "الصورة كانت غير واضحة (Low Confidence). تم فتح محاولة تعويضية واحدة لك بعد ساعة واحدة، وتُحسب فترة الـ24 ساعة من وقت هذه المحاولة الأولى.",
+          };
+        } else {
+          freeWindowByUser.set(authUser.id, {
+            firstAttemptAt: firstAt,
+            attemptsUsed: Math.max(2, attemptNum),
+            retryAvailableAt: null,
+            lastWasLowConf: isLowConfResp,
+          });
+          if (isLowConfResp && attemptNum >= 2) {
+            data.free_low_conf_recovery = {
+              eligible: false,
+              retry_after_sec: Math.ceil((windowResetAt - nowMs) / 1000),
+              window_reset_at: new Date(windowResetAt).toISOString(),
+              message_en: "Your recovery retry was also unclear. Your next free scan unlocks 24 hours from your first attempt.",
+              message_ar: "المحاولة التعويضية أيضاً كانت غير واضحة. ستُفتح محاولتك المجانية القادمة بعد مرور 24 ساعة من وقت أول محاولة.",
+            };
+          }
+        }
+      }
+    }
+
     return NextResponse.json(data);
   } catch (err) {
     if (quotaConsumedForUser) await refundDailyQuotaOnce(getSupabaseAdmin(), quotaConsumedForUser, usageDateUtc, refundState);
@@ -1638,21 +1788,13 @@ export async function POST(req: NextRequest) {
         timeout: isTimeout,
         backend_state: backendState,
         error: isTimeout
-          ? coldStart
-            ? "The analysis service was starting up and did not answer in time. Tap Analyze again — the next attempt should go through."
-            : slowBackend
-            ? "The analysis service is answering, but this analysis took longer than we can wait. Please try again."
-            : "The analysis service did not answer in time. Tap Analyze again."
+          ? "The diagnostic engine is under heavy load right now (timeout). Please retry in 2 minutes — this attempt was NOT deducted from your quota."
           : err instanceof Error
           ? err.message
-          : "Failed to reach the analysis backend.",
+          : "Could not reach the ECG analysis engine. Please retry in 2 minutes.",
         error_ar: isTimeout
-          ? coldStart
-            ? "خدمة التحليل كانت قيد التشغيل ولم تُجب في الوقت المتاح. اضغط تحليل مرة أخرى — المحاولة التالية غالبًا ستنجح."
-            : slowBackend
-            ? "خدمة التحليل تعمل، لكن هذه الصورة استغرقت وقتًا أطول من المتاح. حاول مرة أخرى."
-            : "خدمة التحليل لم تُجب في الوقت المتاح. اضغط تحليل مرة أخرى."
-          : "تعذر الاتصال بمحرك تحليل رسم القلب حاليًا. حاول مرة أخرى.",
+          ? "المحرك يشهد ضغطاً مرتفعاً حالياً وانتهت مهلة الانتظار (Timeout). يُرجى المحاولة مرة أخرى بعد دقيقتين — لم يتم خصم هذه المحاولة من رصيدك."
+          : "تعذر الاتصال بمحرك تحليل رسم القلب حالياً. يُرجى المحاولة مرة أخرى بعد دقيقتين.",
       },
       { status: isTimeout ? 504 : 502 }
     );

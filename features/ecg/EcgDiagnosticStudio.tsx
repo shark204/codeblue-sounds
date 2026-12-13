@@ -165,6 +165,45 @@ export function EcgDiagnosticStudio() {
   // The request lifecycle, held as one value so the banner, the status pill and the number fields cannot
   // disagree: a failed or timed-out request lands on "failed" and never on "ready".
   const [analysisPhase, setAnalysisPhase] = useState<"idle" | "analyzing" | "ready" | "failed">("idle");
+  const [analyzeElapsedSec, setAnalyzeElapsedSec] = useState<number>(0);
+  const [cooldownUntilMs, setCooldownUntilMs] = useState<number>(0);
+  const [cooldownLeftSec, setCooldownLeftSec] = useState<number>(0);
+  const [freeRecoveryBanner, setFreeRecoveryBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = Number(window.localStorage.getItem("cb_pro_cooldown_until") || "0");
+      if (saved > Date.now()) setCooldownUntilMs(saved);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (analysisPhase !== "analyzing") {
+      setAnalyzeElapsedSec(0);
+      return;
+    }
+    const t0 = Date.now();
+    const id = setInterval(() => setAnalyzeElapsedSec(Math.floor((Date.now() - t0) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [analysisPhase]);
+
+  useEffect(() => {
+    if (cooldownUntilMs <= Date.now()) {
+      setCooldownLeftSec(0);
+      return;
+    }
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((cooldownUntilMs - Date.now()) / 1000));
+      setCooldownLeftSec(left);
+      if (left <= 0) {
+        setCooldownUntilMs(0);
+        try { window.localStorage.removeItem("cb_pro_cooldown_until"); } catch {}
+      }
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [cooldownUntilMs]);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [analysisBackendState, setAnalysisBackendState] = useState<"cold" | "warm" | null>(null);
   // Non-blocking quality note: the analyzer read the file but flagged its quality. It never replaces
@@ -320,6 +359,19 @@ export function EcgDiagnosticStudio() {
               hasNumber(j.effective_measurements) ||
               hasNumber(j.ai_intervals) ||
               hasNumber(j.grid_measurements);
+            if (j.pro_cooldown && typeof (j.pro_cooldown as { next_scan_available_at?: string }).next_scan_available_at === "string") {
+              const ts = Date.parse((j.pro_cooldown as { next_scan_available_at: string }).next_scan_available_at);
+              if (Number.isFinite(ts) && ts > Date.now()) {
+                setCooldownUntilMs(ts);
+                try { window.localStorage.setItem("cb_pro_cooldown_until", String(ts)); } catch {}
+              }
+            }
+            if (j.free_low_conf_recovery && typeof j.free_low_conf_recovery === "object") {
+              const rec = j.free_low_conf_recovery as { message_ar?: string; message_en?: string };
+              setFreeRecoveryBanner(isAr ? (rec.message_ar || null) : (rec.message_en || null));
+            } else {
+              setFreeRecoveryBanner(null);
+            }
             const clarityFlagged = Boolean(j.invalid_ecg_image) || Boolean(j.low_confidence);
             if (!isSingleEarly && clarityFlagged && !engineReadTheFile) {
               const retakeMsg =
@@ -439,9 +491,9 @@ export function EcgDiagnosticStudio() {
             const pwNoncond = wfAvAllowed
               ? (wfNum(wfAv.p_qrs_ratio) ?? 0) >= 1.25
               : Boolean(v2Pw && v2Pw.p_present === true && ((wfNum(v2Pw.nonconducted_p_waves) ?? 0) >= 1 || (wfNum(v2Pw.p_qrs_ratio) ?? 0) >= 1.25));
-            const nextStElev = !isSingle && j.st_elevation_mm && Object.keys(j.st_elevation_mm).length > 0 ? (j.st_elevation_mm as Record<string, number>) : {};
-            const nextStDep = !isSingle && Array.isArray(j.st_depression_leads) ? (j.st_depression_leads as string[]) : [];
-            const nextTwi = !isSingle && Array.isArray(j.t_wave_inversion_leads) ? (j.t_wave_inversion_leads as string[]) : [];
+            const nextStElev = !isSingle && j.st_measurable && j.st_elevation_mm && Object.keys(j.st_elevation_mm).length > 0 ? (j.st_elevation_mm as Record<string, number>) : {};
+            const nextStDep = !isSingle && j.st_measurable && Array.isArray(j.st_depression_leads) ? (j.st_depression_leads as string[]) : [];
+            const nextTwi = !isSingle && j.st_measurable && Array.isArray(j.t_wave_inversion_leads) ? (j.t_wave_inversion_leads as string[]) : [];
             const hasAnyAiSt = Object.keys(nextStElev).length > 0 || nextStDep.length > 0 || nextTwi.length > 0;
             setFeatures((prev) => ({
               ...prev, age: prev.age ?? jDemo.age ?? null, age_band: prev.age_band ?? jDemo.age_band ?? null, sex: (prev.sex && prev.sex !== "unknown") ? prev.sex : (jDemo.sex ?? prev.sex ?? "unknown"), paper_speed_mm_s: fused ? fused.detected_speed_mm_s : detSpeed, gain_mm_mv: fused ? fused.detected_gain_mm_mv : detGain,
@@ -830,6 +882,45 @@ export function EcgDiagnosticStudio() {
             </button>
           </div>
         </div>
+        {analysisPhase === "analyzing" && (
+          <div className={`rounded-2xl border px-3.5 py-2.5 text-xs leading-relaxed flex items-start gap-2.5 ${isLight ? "bg-amber-50/95 border-amber-300 text-amber-950" : "bg-amber-500/12 border-amber-400/35 text-amber-100"}`}>
+            <Loader2 className="w-4 h-4 shrink-0 mt-0.5 animate-spin text-amber-400" />
+            <div className="space-y-0.5">
+              <div className="font-extrabold">
+                {isAr
+                  ? `جاري التحليل متعدد المراحل... (${analyzeElapsedSec} ثانية)`
+                  : `Multi-Stage ECG Analysis in Progress... (${analyzeElapsedSec}s)`}
+              </div>
+              <div className="opacity-90">
+                {analyzeElapsedSec < 12
+                  ? (isAr
+                      ? "يتم الآن فحص جودة الصورة ومعايرة الشبكة المليمترية وتشغيل 5 وحدات تشخيصية متخصصة — يستغرق التحليل عادة 15 إلى 30 ثانية."
+                      : "Checking image clarity, calibrating the millimeter grid, and running 5 specialized diagnostic modules — typically takes 15–30 seconds.")
+                  : analyzeElapsedSec < 28
+                  ? (isAr
+                      ? "جاري دمج نتائج الوحدات المتخصصة مع خريطة Grad-CAM وقواعد الطوارئ — يرجى الانتظار وعدم إغلاق الصفحة."
+                      : "Fusing specialist outputs with spatial Grad-CAM and emergency cardiology rules — please keep this page open.")
+                  : (isAr
+                      ? "المحرك يشهد ضغطاً مرتفعاً حالياً وجاري استكمال القراءة. إذا انتهت المهلة (Timeout)، أعد المحاولة بعد دقيقتين ولن يتم خصم المحاولة من رصيدك."
+                      : "High server traffic detected — finishing analysis. If a timeout occurs, please retry in 2 minutes; your quota will not be deducted.")}
+              </div>
+            </div>
+          </div>
+        )}
+        {cooldownLeftSec > 0 && analysisPhase !== "analyzing" && (
+          <div className={`rounded-2xl border px-3.5 py-2 text-xs font-bold flex items-center justify-between gap-2 ${isLight ? "bg-sky-50/95 border-sky-300 text-sky-950" : "bg-sky-500/12 border-sky-400/35 text-sky-100"}`}>
+            <span>
+              {isAr
+                ? `⏳ فترة انتظار إجبارية (5 دقائق) لمشتركي Pro للحفاظ على سرعة المحرك — الفحص القادم متاح خلال ${Math.floor(cooldownLeftSec / 60)}:${String(cooldownLeftSec % 60).padStart(2, "0")}`
+                : `⏳ Mandatory 5-minute Pro cooldown to preserve engine speed — next scan available in ${Math.floor(cooldownLeftSec / 60)}:${String(cooldownLeftSec % 60).padStart(2, "0")}`}
+            </span>
+          </div>
+        )}
+        {freeRecoveryBanner && analysisPhase !== "analyzing" && (
+          <div className={`rounded-2xl border px-3.5 py-2 text-xs font-bold leading-relaxed ${isLight ? "bg-amber-50/95 border-amber-300 text-amber-950" : "bg-amber-500/15 border-amber-400/40 text-amber-100"}`}>
+            ⚠️ {freeRecoveryBanner}
+          </div>
+        )}
         {/* Main 2-Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
           {/* LEFT: Auto-Analyzing ECG Image Uploader + Auto-Filled Printed Header Numbers */}
@@ -1289,7 +1380,7 @@ export function EcgDiagnosticStudio() {
                     <h2 className="text-base font-black flex items-center gap-2"><HeartPulse className="w-5 h-5 text-teal-400" /><span>{isAr ? "2. هل المريض يعاني من أعراض حالياً؟" : "2. Does the patient have current symptoms?"}</span></h2>
                     {([
                       { id: "chest_pain", ar: "ألم صدري حاد / ضيق نفس شديد / صدمة دورانية", en: "Acute Chest Pain / Severe Dyspnea / Shock", patch: { chest_pain_or_shock: true, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
-                      { id: "pain_free", ar: "ألم صدري حديث واختفى الآن (فترة راحة — اشتباه Wellens)", en: "Recent Chest Pain — Now Pain-Free (Wellens Window)", patch: { chest_pain_or_shock: false, pain_free_window: true, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
+                      { id: "pain_free", ar: "ألم صدري حديث واختفى الآن (فترة راحة — اشتباه Wellens)", en: "Recent Chest Pain — Now Pain-Free (Wellens Window)", patch: { chest_pain_or_shock: true, pain_free_window: true, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
                       { id: "syncope", ar: "دوخة شديدة / إغماء (Syncope)", en: "Severe Dizziness / Syncope", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: true, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
                       { id: "palpitations", ar: "خفقان / تسارع ضربات القلب (Palpitations)", en: "Palpitations / Racing Heartbeat", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: true, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
                       { id: "secondary_trigger", ar: "ألم جنبي مع النفس / جفاف شديد / نزيف / عدوى", en: "Pleuritic Pain / Dehydration / Bleeding / Infection", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: true, asymptomatic_nocturnal: false } },

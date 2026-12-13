@@ -77,7 +77,7 @@ def fastapi_app():
     import torch
     import torch.nn as nn
     from PIL import Image
-    from fastapi import FastAPI, File, Form, UploadFile
+    from fastapi import FastAPI, File, Form, HTTPException, UploadFile
     from fastapi.middleware.cors import CORSMiddleware
 
     try:
@@ -4076,20 +4076,64 @@ def fastapi_app():
         ctype = (file.content_type or "").lower()
         pdf_text = ""
 
-        # Support both PDF ECG reports and standard images
-        if fname.endswith(".pdf") or "pdf" in ctype or raw[:4] == b"%PDF":
-            doc = fitz.open(stream=raw, filetype="pdf")
-            page = doc[0]
-            pdf_text = page.get_text("text") or ""
-            pix = page.get_pixmap(dpi=160)
-            pil_img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-            doc.close()
-        else:
-            from PIL import ImageOps as _ImageOps
-            pil_img = _ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
-            # Auto-rotate portrait mobile photos of 12-lead ECGs to landscape before gate/OCR/models
-            if layout_hint != "single_lead" and pil_img.height > int(pil_img.width * 1.15):
-                pil_img = pil_img.transpose(Image.Transpose.ROTATE_270)
+        if not raw or len(raw) < 32:
+            raise HTTPException(
+                status_code=400,
+                detail="Empty or invalid file uploaded. Please upload a clear ECG image (JPG/PNG/WebP) or PDF.",
+            )
+
+        # Support both PDF ECG reports and standard images (return clean HTTP 400 on corrupted files)
+        try:
+            if fname.endswith(".pdf") or "pdf" in ctype or raw[:4] == b"%PDF":
+                doc = fitz.open(stream=raw, filetype="pdf")
+                if len(doc) == 0:
+                    doc.close()
+                    raise ValueError("Empty PDF document")
+                page = doc[0]
+                pdf_text = page.get_text("text") or ""
+                pix = page.get_pixmap(dpi=160)
+                pil_img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                doc.close()
+            else:
+                from PIL import ImageOps as _ImageOps
+                pil_img = _ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+                # Auto-rotate portrait mobile photos of 12-lead ECGs to landscape before gate/OCR/models
+                if layout_hint != "single_lead" and pil_img.height > int(pil_img.width * 1.15):
+                    pil_img = pil_img.transpose(Image.Transpose.ROTATE_270)
+        except HTTPException:
+            raise
+        except Exception as _dec_err:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid or corrupted image/PDF file. Please upload a valid JPG, PNG, WebP, or PDF ECG. ({type(_dec_err).__name__})",
+            )
+
+        # Fast random-noise / non-ECG static guard (catches uncorrelated white-noise uploads in ~2ms)
+        try:
+            _g_small = np.asarray(pil_img.convert("L").resize((256, 192)), dtype=np.float32)
+            _dx = np.abs(np.diff(_g_small, axis=1))
+            _dy = np.abs(np.diff(_g_small, axis=0))
+            _a = _g_small[:, :-1].ravel()
+            _b = _g_small[:, 1:].ravel()
+            _std_a = float(np.std(_a))
+            _std_b = float(np.std(_b))
+            _corr_h = float(np.corrcoef(_a, _b)[0, 1]) if (_std_a > 5.0 and _std_b > 5.0) else 1.0
+            if _std_a > 40.0 and abs(_corr_h) < 0.14 and float(np.mean(_dx)) > 48.0 and float(np.mean(_dy)) > 48.0:
+                return {
+                    "ok": True,
+                    "engine": "densenet121-v2-gradcam[noise-guard]",
+                    "layout_mode": layout_hint if layout_hint != "auto" else "12_lead",
+                    "elapsed_sec": round(time.time() - t0, 3),
+                    "low_confidence": True,
+                    "invalid_ecg_image": True,
+                    "low_confidence_reason": "random_noise_or_non_ecg_image",
+                    "ai_diagnoses": [],
+                    "top_diagnoses": [],
+                    "measurements": {},
+                    "effective_measurements": {},
+                }
+        except Exception:
+            pass
 
         # Cap extreme image resolutions (>1400px) to keep Cloud Run latency safely under Vercel's 60s timeout
         _pw, _ph = pil_img.size
