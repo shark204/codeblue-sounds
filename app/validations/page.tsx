@@ -380,8 +380,8 @@ export default function ValidationsPage() {
               <ul className="list-disc ps-5 space-y-1.5 text-slate-300">
                 <li>
                   {isAr
-                    ? "تم التدريب على أكثر من 67,000 تخطيط قلب سريري متعدد المراكز (PTB-XL، Chapman-Shaoxing-Ningbo 45k، وPhysioNet Brugada-HUCA v2.0.0) مع محاكاة ضوضاء الورق الحراري وتصوير الهاتف."
-                    : "Trained across 67,000+ multi-center clinical ECGs (PTB-XL, Chapman-Shaoxing-Ningbo 45k, and PhysioNet Brugada-HUCA v2.0.0) augmented with thermal-paper curvature, lighting glare, and mobile-camera noise."}
+                    ? "تم التدريب على أكثر من 67,000 تخطيط قلب سريري متعدد المراكز من قواعد بيانات مفتوحة مرخّصة للاستخدام التجاري (PTB-XL، Chapman-Shaoxing-Ningbo 45k، PhysioNet Challenge 2021، MIT-BIH، وMIMIC-IV-ECG) مع محاكاة ضوضاء الورق الحراري وتصوير الهاتف."
+                    : "Trained across 67,000+ multi-center clinical ECGs from open commercial-use datasets (PTB-XL, Chapman-Shaoxing-Ningbo 45k, PhysioNet Challenge 2021, MIT-BIH, and MIMIC-IV-ECG) augmented with thermal-paper curvature, lighting glare, and mobile-camera noise."}
                 </li>
                 <li>
                   {isAr
@@ -412,6 +412,60 @@ export default function ValidationsPage() {
                     : "Formal medical-device clearance (FDA / CE-MDR / DECIDE-AI) requires an IRB-approved prospective multi-center study with blinded cardiologist adjudication and ISO 13485 QMS."}
                 </li>
               </ul>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-3">
+              <h2 className="text-base font-black text-white">
+                {isAr
+                  ? "7. إسناد قواعد البيانات والتراخيص المفتوحة (Dataset Attributions)"
+                  : "7. Dataset Attributions &amp; Open-Data Licenses"}
+              </h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {isAr
+                  ? "وفقاً لشروط تراخيص CC BY 4.0 وODC-By 1.0 وODbL 1.0، نُقر بإسناد قواعد البيانات المفتوحة المستخدمة في التدريب والمعايرة والتقييم (بدون أي اعتماد رسمي ضمني من مؤلفيها):"
+                  : "In accordance with CC BY 4.0, ODC-By 1.0, and ODbL 1.0 attribution requirements, the following open-access de-identified ECG datasets were used for model training, calibration, and benchmarking (no endorsement implied):"}
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2 text-xs text-slate-300">
+                <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3 space-y-1">
+                  <div className="font-bold text-white">PTB-XL v1.0.3 (21,799 ECGs)</div>
+                  <div className="text-[11px] text-slate-400">Wagner P, Strodthoff N, et al. · PhysioNet (2022)</div>
+                  <div className="flex flex-wrap gap-2 text-[11px]">
+                    <a href="https://doi.org/10.13026/kfzx-aw45" target="_blank" rel="noopener noreferrer" className="text-rose-300 underline">DOI: 10.13026/kfzx-aw45</a>
+                    <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">CC BY 4.0</a>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3 space-y-1">
+                  <div className="font-bold text-white">Chapman–Shaoxing–Ningbo (45,152 ECGs)</div>
+                  <div className="text-[11px] text-slate-400">Zheng J, Chu H, et al. · PhysioNet (2022)</div>
+                  <div className="flex flex-wrap gap-2 text-[11px]">
+                    <a href="https://doi.org/10.13026/wgex-er52" target="_blank" rel="noopener noreferrer" className="text-rose-300 underline">DOI: 10.13026/wgex-er52</a>
+                    <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">CC BY 4.0</a>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3 space-y-1">
+                  <div className="font-bold text-white">PhysioNet / CinC Challenge 2021</div>
+                  <div className="text-[11px] text-slate-400">Reyna MA, Sadr N, et al. (CPSC / Georgia / INCART / PTB)</div>
+                  <div className="flex flex-wrap gap-2 text-[11px]">
+                    <a href="https://physionet.org/content/challenge-2021/1.0.3/" target="_blank" rel="noopener noreferrer" className="text-rose-300 underline">PhysioNet 2021</a>
+                    <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">CC BY 4.0</a>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3 space-y-1">
+                  <div className="font-bold text-white">MIT-BIH Arrhythmia &amp; SVDB</div>
+                  <div className="text-[11px] text-slate-400">Moody GB, Mark RG · PhysioNet (Single-Lead)</div>
+                  <div className="flex flex-wrap gap-2 text-[11px]">
+                    <a href="https://physionet.org/content/mitdb/1.0.0/" target="_blank" rel="noopener noreferrer" className="text-rose-300 underline">PhysioNet MIT-BIH</a>
+                    <a href="https://opendatacommons.org/licenses/by/1-0/" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">ODC-By 1.0</a>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3 space-y-1 sm:col-span-2">
+                  <div className="font-bold text-white">MIMIC-IV-ECG Matched Subset v1.0</div>
+                  <div className="text-[11px] text-slate-400">Gow B, Pollard T, Nathanson LA, et al. · PhysioNet (2023)</div>
+                  <div className="flex flex-wrap gap-2 text-[11px]">
+                    <a href="https://physionet.org/content/mimic-iv-ecg/1.0/" target="_blank" rel="noopener noreferrer" className="text-rose-300 underline">PhysioNet MIMIC-IV-ECG</a>
+                    <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">ODbL 1.0</a>
+                  </div>
+                </div>
+              </div>
             </div>
           </section>
 

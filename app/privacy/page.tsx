@@ -125,10 +125,81 @@ export default function PrivacyAndTermsPage() {
           </p>
         </section>
 
-        {/* Section 5: Contact */}
+        {/* Section 5: Open-Data & Dataset Attributions */}
+        <section id="dataset-attributions" className="space-y-3 text-sm leading-relaxed text-slate-200">
+          <h2 className="text-base sm:text-lg font-extrabold text-white">
+            {isAr
+              ? "5. إسناد قواعد البيانات والتراخيص المفتوحة (Dataset Attributions)"
+              : "5. Open-Data &amp; Dataset Attributions (CC BY 4.0 / ODC-By / ODbL)"}
+          </h2>
+          <p className="text-slate-300">
+            {isAr
+              ? "يعتمد تدريب ومعايرة نماذج Code Blue ECG على قواعد بيانات تخطيط قلب علنية ومفتوحة المصدر تُجيز الاستخدام التجاري، مع الالتزام الكامل بشروط الإسناد (Attribution) وعدم تضمين أي بيانات تعريفية للمرضى:"
+              : "Code Blue ECG models are trained and calibrated on publicly available, de-identified ECG datasets whose open licenses permit commercial applications, with full attribution:"}
+          </p>
+          <ul className="list-disc ps-5 space-y-2 text-xs sm:text-sm text-slate-300">
+            <li>
+              <strong>PTB-XL v1.0.3</strong> — Wagner P, Strodthoff N, Bousseljot RD, et al. PhysioNet (2022).{" "}
+              <a href="https://doi.org/10.13026/kfzx-aw45" target="_blank" rel="noopener noreferrer" className="text-rose-300 underline">
+                DOI: 10.13026/kfzx-aw45
+              </a>{" "}
+              ·{" "}
+              <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">
+                CC BY 4.0
+              </a>
+            </li>
+            <li>
+              <strong>Chapman–Shaoxing–Ningbo 12-Lead ECG Arrhythmia Database v1.0.0</strong> — Zheng J, Chu H, Struppa D, et al. PhysioNet (2022).{" "}
+              <a href="https://doi.org/10.13026/wgex-er52" target="_blank" rel="noopener noreferrer" className="text-rose-300 underline">
+                DOI: 10.13026/wgex-er52
+              </a>{" "}
+              ·{" "}
+              <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">
+                CC BY 4.0
+              </a>
+            </li>
+            <li>
+              <strong>PhysioNet / Computing in Cardiology Challenge 2021 v1.0.3</strong> (CPSC 2018, Georgia G12EC, St Petersburg INCART, PTB) — Reyna MA, Sadr N, Perez Alday EA, et al. PhysioNet (2022).{" "}
+              <a href="https://physionet.org/content/challenge-2021/1.0.3/" target="_blank" rel="noopener noreferrer" className="text-rose-300 underline">
+                PhysioNet Challenge 2021
+              </a>{" "}
+              ·{" "}
+              <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">
+                CC BY 4.0
+              </a>
+            </li>
+            <li>
+              <strong>MIT-BIH Arrhythmia &amp; Supraventricular Databases</strong> — Moody GB, Mark RG. PhysioNet.{" "}
+              <a href="https://physionet.org/content/mitdb/1.0.0/" target="_blank" rel="noopener noreferrer" className="text-rose-300 underline">
+                PhysioNet MIT-BIH
+              </a>{" "}
+              ·{" "}
+              <a href="https://opendatacommons.org/licenses/by/1-0/" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">
+                ODC-By 1.0
+              </a>
+            </li>
+            <li>
+              <strong>MIMIC-IV-ECG: Diagnostic Electrocardiogram Matched Subset v1.0</strong> — Gow B, Pollard T, Nathanson LA, et al. PhysioNet (2023).{" "}
+              <a href="https://physionet.org/content/mimic-iv-ecg/1.0/" target="_blank" rel="noopener noreferrer" className="text-rose-300 underline">
+                PhysioNet MIMIC-IV-ECG
+              </a>{" "}
+              ·{" "}
+              <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">
+                ODbL 1.0
+              </a>
+            </li>
+          </ul>
+          <p className="text-[11px] text-slate-400">
+            {isAr
+              ? "ملاحظة: ذكر هذه القواعد للالتزام بالتراخيص المفتوحة فقط، ولا يعني أي موافقة أو اعتماد رسمي من مؤلفيها أو من PhysioNet لمنصة Code Blue Bank."
+              : "Attribution is provided strictly to comply with open-data licenses and does not imply endorsement by PhysioNet or the original dataset authors."}
+          </p>
+        </section>
+
+        {/* Section 6: Contact */}
         <section className="space-y-2 text-sm leading-relaxed text-slate-200 border-t border-white/10 pt-4">
           <h2 className="text-base font-extrabold text-white">
-            {isAr ? "5. المطور والتواصل" : "5. Developer & Support Contact"}
+            {isAr ? "6. المطور والتواصل" : "6. Developer & Support Contact"}
           </h2>
           <p className="text-slate-300">
             <strong>M.SHARKAWY</strong> (Code Blue Bank) ·{" "}
