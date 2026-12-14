@@ -1,7 +1,7 @@
 "use client";
-
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { CriticalAnalyticsVisual, ClinicalCoverageCalendarVisual } from "@/components/DiagnosticFlowVisuals";
 import {
   Sparkles,
   Heart,
@@ -11,11 +11,9 @@ import {
   ArrowRight,
   Mail,
 } from "lucide-react";
-
 interface FlowStage {
   id: string;
-  /** "icon" renders the burgundy crystal tree-style artwork (Steps 1-4); "cloud" renders the luminous open-bottom cloud (Steps 5-7) */
-  visualKind: "icon" | "cloud";
+  visualKind: "icon" | "cloud" | "analytics" | "calendar";
   artworkSrc?: string;
   icon?: React.ReactNode;
   cloudTitleEn?: string;
@@ -34,18 +32,11 @@ interface FlowStage {
   actionType?: "breath" | "heart" | "ecg";
   isFinal?: boolean;
 }
-
 const BURGUNDY = {
   core: "#fda4af",
   rim: "#fb7185",
   strokeLight: "#be123c",
 };
-
-/**
- * Open-bottom Cloud outline with ultra-thin, translucent, misty contour
- * AND a luminous light beam travelling directly along the cloud itself.
- * Used for Rows 5, 6, and 7 (Final ECG CTA + Breath Sounds + Heart Sounds).
- */
 function OpenBottomCloudSvg({
   uid,
   rim,
@@ -61,7 +52,6 @@ function OpenBottomCloudSvg({
 }) {
   const openCloudPath =
     "M95 222 H58 C24 222 8 198 8 168 C8 140 26 118 52 112 C50 78 74 52 108 50 C122 20 156 8 196 8 C236 8 268 22 280 50 C316 50 342 76 344 110 C372 116 392 140 392 168 C392 198 374 222 340 222 H305";
-
   return (
     <svg
       viewBox="0 0 400 235"
@@ -82,7 +72,6 @@ function OpenBottomCloudSvg({
           </feMerge>
         </filter>
       </defs>
-
       <path
         d={openCloudPath}
         stroke={rim}
@@ -125,11 +114,6 @@ function OpenBottomCloudSvg({
     </svg>
   );
 }
-
-/**
- * Burgundy Crystal Tree-Style Step Emblem (Steps 1–4)
- * Uses the exact same translucent burgundy aura and rising luminous light pulse as the Hero Neural Tree.
- */
 function BurgundyCrystalEmblem({
   src,
   alt,
@@ -152,10 +136,8 @@ function BurgundyCrystalEmblem({
     maskPosition: "center",
     animationDelay: `${index * 1.6}s`,
   };
-
   return (
     <div className="relative flex items-center justify-center w-[180px] h-[180px] max-w-full aspect-square sm:w-[285px] sm:h-[285px] md:w-[345px] md:h-[345px] lg:w-[385px] lg:h-[385px] group">
-      {/* Ambient Crimson Aura matching the Hero Tree */}
       <div
         aria-hidden="true"
         className={`pointer-events-none absolute inset-4 rounded-full blur-3xl transition-opacity duration-500 ${
@@ -173,7 +155,6 @@ function BurgundyCrystalEmblem({
               : "opacity-95 drop-shadow-[0_0_28px_rgba(190,18,60,0.52)]"
           }`}
         />
-        {/* Rising Luminous Tree-Impulse Shimmer Masked to the Crystal Icon */}
         <div
           aria-hidden="true"
           style={maskStyle}
@@ -183,7 +164,6 @@ function BurgundyCrystalEmblem({
     </div>
   );
 }
-
 export function CloudDiagnosticFlow({
   isAr,
   isLight,
@@ -202,16 +182,10 @@ export function CloudDiagnosticFlow({
   const [scrollDir, setScrollDir] = useState<"down" | "up">("down");
   const [hasReachedBottom, setHasReachedBottom] = useState<boolean>(false);
   const [showTopBtn, setShowTopBtn] = useState<boolean>(false);
-
   const sectionRef = useRef<HTMLElement | null>(null);
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const scrollTargetRef = useRef<HTMLElement | null>(null);
   const lastTopRef = useRef<number>(0);
-
-  // 7 Stages Total:
-  //   01–04: Burgundy Crystal Tree-Style Artworks + Updated 2026 Architecture (replacing the old 7 tree cards)
-  //   05:    Open-Bottom Cloud with Launch ECG Studio CTA
-  //   06–07: Open-Bottom Clouds for Breath Sounds (Free) & Heart Sounds (PRO)
   const stages: FlowStage[] = [
     {
       id: "step1-capture-grid",
@@ -306,6 +280,38 @@ export function CloudDiagnosticFlow({
       isFinal: true,
     },
     {
+      id: "analytics-critical",
+      visualKind: "analytics",
+      guideTagEn: "06 · CRITICAL ACCURACY ANALYTICS",
+      guideTagAr: "06 · تحليل دقة أخطر الأمراض",
+      guideHeadingEn: "Built first for the emergencies you cannot afford to miss",
+      guideHeadingAr: "مُصمّم أولاً لأخطر الطوارئ القلبية التي لا تحتمل التأخير",
+      paragraphsEn: [
+        "Every vertical bar reflects verified v5.11 benchmark accuracy on 243 real ECGs.",
+        "STEMI and acute coronary occlusion (OMI) demand immediate cath-lab activation; Ventricular Tachycardia and Complete Heart Block risk sudden arrest; Severe Hyperkalemia and Wellens syndrome require urgent bedside stabilization—while strict 0/243 Brugada and 0/13 Normal guards prevent dangerous false alarms.",
+      ],
+      paragraphsAr: [
+        "كل عمود يعرض النسبة الفعلية الموثّقة لمحرك v5.11 المجمّد على 243 تخطيطاً حقيقياً.",
+        "الجلطة الحادة STEMI وانسداد الشريان التاجي OMI تتطلب قسطرة فورية؛ التسارع البطيني VT والإحصار القلبي الكامل CHB يهددان بتوقف القلب؛ وفرط البوتاسيوم الشديد ومتلازمة Wellens تحتاج تدخلاً عاجلاً، مع بوابة أمان 100% تمنع إنذارات بروجادا الكاذبة (0/243) والخطأ الحرج على الطبيعي (0/13).",
+      ],
+    },
+    {
+      id: "clinical-calendar",
+      visualKind: "calendar",
+      guideTagEn: "07 · FULL DIAGNOSTIC CALENDAR & + CARDS",
+      guideTagAr: "07 · تقويم كل الأمراض وكروت السياق (+ Cards)",
+      guideHeadingEn: "35+ cardiac conditions mapped—with + Cards unlocking context-dependent traps",
+      guideHeadingAr: "أكثر من 35 تشخيصاً قلبياً في خريطة واحدة—مع + Cards لكشف الفخاخ السريرية",
+      paragraphsEn: [
+        "Not every dangerous ECG declares itself on paper alone.",
+        "The calendar displays all 35+ conditions diagnosed by our 5-specialist engine, while the green pen-circled tiles marked + Cards highlight context-gated diagnoses like Hyperkalemia (CKD/DKA), HCM (young athlete), Pulmonary Embolism, Pericarditis, Brugada, and unstable AFib/OMI that safely unlock or escalate once you tap the patient's bedside card.",
+      ],
+      paragraphsAr: [
+        "ليس كل تخطيط خطير يكشف عن نفسه بالورقة وحدها.",
+        "يعرض التقويم كل الأمراض التي يشخصها محركنا ذو الـ 5 نماذج متخصصة، بينما الدوائر الخضراء المرسومة بالقلم وفوقها + Cards تميّز الحالات التي تعتمد على السياق السريري مثل فرط البوتاسيوم (CKD/DKA) وتضخم العضلة HCM والجلطة الرئوية PE والتهاب التامور وبروجادا وOMI، فتترقى بدقة وأمان فور تفعيل كارت المريض.",
+      ],
+    },
+    {
       id: "breath",
       visualKind: "cloud",
       icon: <Wind className="w-4 h-4" />,
@@ -317,8 +323,8 @@ export function CloudDiagnosticFlow({
       cloudSubAr: "تسمّع الصدر بثلاث زوايا كاملة",
       nodesEn: ["Anterior / Posterior / Lateral", "Crackles · Wheezes · Rubs", "Numbered Rib Landmarks"],
       nodesAr: ["أمامي · خلفي · جانبي", "خرخرة · أزيز · احتكاك", "ترقيم الأضلاع التشريحي"],
-      guideTagEn: "06 · BREATH SOUNDS (FREE)",
-      guideTagAr: "06 · أصوات التنفس (مجاني)",
+      guideTagEn: "08 · BREATH SOUNDS (FREE)",
+      guideTagAr: "08 · أصوات التنفس (مجاني)",
       guideHeadingEn: "Explore every thoracic zone across three views",
       guideHeadingAr: "استكشف كل نقطة تسمّع بالصدر عبر ثلاث زوايا",
       paragraphsEn: [
@@ -342,8 +348,8 @@ export function CloudDiagnosticFlow({
       cloudSubAr: "البؤر الصمامية ومناطق الانتشار",
       nodesEn: ["Aortic · Pulmonic · Mitral", "S3 / S4 Gallops & Rubs", "Synchronized Pulsing Spots"],
       nodesAr: ["الأورطي · الرئوي · الميترالي", "أصوات S3 / S4 واللغط", "نبض متزامن مع الصوت"],
-      guideTagEn: "07 · HEART SOUNDS (PRO)",
-      guideTagAr: "07 · أصوات القلب (PRO)",
+      guideTagEn: "09 · HEART SOUNDS (PRO)",
+      guideTagAr: "09 · أصوات القلب (PRO)",
       guideHeadingEn: "Train your ear on murmurs, gallops, and valve radiation",
       guideHeadingAr: "درّب أذنك على اللغط القلبي ومناطق انتشاره",
       paragraphsEn: [
@@ -356,7 +362,6 @@ export function CloudDiagnosticFlow({
       ],
     },
   ];
-
   useEffect(() => {
     const syncScrollState = (ev?: Event) => {
       if (ev?.target instanceof HTMLElement && ev.target.scrollHeight > ev.target.clientHeight) {
@@ -367,23 +372,19 @@ export function CloudDiagnosticFlow({
       const maxScroll = el
         ? Math.max(1, el.scrollHeight - el.clientHeight)
         : Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-
       if (currentTop > lastTopRef.current + 2) {
         setScrollDir("down");
       } else if (currentTop < lastTopRef.current - 2) {
         setScrollDir("up");
       }
       lastTopRef.current = currentTop;
-
       if (currentTop >= maxScroll - 80) {
         setHasReachedBottom(true);
       } else if (currentTop < 120) {
         setHasReachedBottom(false);
       }
-
       const secTop = sectionRef.current?.getBoundingClientRect().top ?? 9999;
       setShowTopBtn(currentTop > 260 || secTop < window.innerHeight * 0.35);
-
       const vh = window.innerHeight || 900;
       const nextProg: Record<string, number> = {};
       setRevealed((prev) => {
@@ -414,7 +415,6 @@ export function CloudDiagnosticFlow({
         return diff ? { ...prev, ...nextProg } : prev;
       });
     };
-
     const rafId = window.requestAnimationFrame(() => {
       const vhInit = window.innerHeight || 900;
       const initVis: Record<string, boolean> = {};
@@ -430,7 +430,6 @@ export function CloudDiagnosticFlow({
       setRevealed(initVis);
       setRowProgress(initProg);
     });
-
     document.addEventListener("scroll", syncScrollState, { capture: true, passive: true });
     window.addEventListener("resize", () => syncScrollState());
     return () => {
@@ -438,7 +437,6 @@ export function CloudDiagnosticFlow({
       document.removeEventListener("scroll", syncScrollState, { capture: true });
     };
   }, []);
-
   const scrollToTop = () => {
     const target =
       scrollTargetRef.current ||
@@ -447,7 +445,6 @@ export function CloudDiagnosticFlow({
     if (target) target.scrollTo({ top: 0, behavior: "smooth" });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-
   const rim = isLight ? BURGUNDY.strokeLight : BURGUNDY.rim;
   const reverseReveal = hasReachedBottom && scrollDir === "up";
 
@@ -457,7 +454,6 @@ export function CloudDiagnosticFlow({
       aria-label={isAr ? "مسار التشخيص والتدريب التفاعلي" : "Interactive Clinical Flow"}
       className="relative w-full max-w-[1220px] mx-auto px-3 sm:px-6 md:px-8 lg:px-10 pt-14 pb-12"
     >
-      {/* Slim Burgundy Scrollbar + Tree-Matched Emblem Shimmer Keyframe */}
       <style>{`
         #cb-landing-scroll {
           scrollbar-width: thin !important;
@@ -507,11 +503,10 @@ export function CloudDiagnosticFlow({
           const swapSides = idx % 2 === 1;
           const stepNum = String(idx + 1).padStart(2, "0");
 
-          // Flatten paragraphs into clean space-delimited words (RTL-safe, never breaks Arabic cursive or splits on commas)
           const paraWords = paragraphs.map((p) => p.trim().split(/\s+/).filter(Boolean));
           const totalWords = Math.max(1, paraWords.reduce((acc, w) => acc + w.length, 0));
           const isHighlightToken = (raw: string) =>
-            /^(HR|PR|QRS|QT\/QTc|QTc|ECG|ICU|PDF|OCR|LA–RA|STEMI|NSTEMI|Grad-CAM|CRITICAL|URGENT|PRO|FREE|mm\/s|25|50|37|45|grid-consensus-v5|12-lead|Wellens|Brugada|Sgarbossa)[.,;:،؟)]*$/i.test(raw);
+            /^(HR|PR|QRS|QT\/QTc|QTc|ECG|ICU|PDF|OCR|LA–RA|STEMI|NSTEMI|Grad-CAM|CRITICAL|URGENT|PRO|FREE|mm\/s|25|50|37|45|grid-consensus-v5|12-lead|Wellens|Brugada|Sgarbossa|v5\.11|OMI|VT|CHB|HCM|Cards|243|100%)[.,;:،؟)]*$/i.test(raw);
 
           const smoothTrans = (delayMs: number) =>
             `opacity 520ms cubic-bezier(0.16,1,0.3,1) ${delayMs}ms, transform 520ms cubic-bezier(0.16,1,0.3,1) ${delayMs}ms`;
@@ -525,7 +520,6 @@ export function CloudDiagnosticFlow({
               }}
               className="relative grid grid-cols-12 items-center gap-3 sm:gap-5 lg:gap-7"
             >
-              {/* Soft ambient crimson aura bridging the 3D emblem and the scroll-lit text */}
               {stage.visualKind === "icon" && (
                 <div
                   aria-hidden="true"
@@ -539,15 +533,22 @@ export function CloudDiagnosticFlow({
                 />
               )}
 
-              {/* Visual Column (5 cols for 3D crystal emblems so it hugs the copy tightly; 6 cols for clouds) */}
               <div
                 className={`${
-                  stage.visualKind === "icon" ? "col-span-5" : "col-span-6"
+                  stage.visualKind === "analytics" || stage.visualKind === "calendar"
+                    ? "col-span-12 lg:col-span-6"
+                    : stage.visualKind === "icon"
+                      ? "col-span-5"
+                      : "col-span-6"
                 } relative z-10 flex flex-col items-center ${
-                  swapSides ? "order-2" : "order-1"
+                  swapSides ? "lg:order-2" : "lg:order-1"
                 }`}
               >
-                {stage.visualKind === "icon" && stage.artworkSrc ? (
+                {stage.visualKind === "analytics" ? (
+                  <CriticalAnalyticsVisual progress={prog} isLight={isLight} isAr={isAr} />
+                ) : stage.visualKind === "calendar" ? (
+                  <ClinicalCoverageCalendarVisual progress={prog} isLight={isLight} isAr={isAr} />
+                ) : stage.visualKind === "icon" && stage.artworkSrc ? (
                   <div
                     className="w-full flex justify-center will-change-transform transition-transform duration-150 ease-out"
                     style={{
@@ -691,15 +692,17 @@ export function CloudDiagnosticFlow({
                 )}
               </div>
 
-              {/* Explanation Column (7 cols for icon rows, 6 cols for clouds) with Apple Scroll-Driven Word Highlight */}
               <div
                 className={`${
-                  stage.visualKind === "icon" ? "col-span-7" : "col-span-6"
+                  stage.visualKind === "analytics" || stage.visualKind === "calendar"
+                    ? "col-span-12 lg:col-span-6"
+                    : stage.visualKind === "icon"
+                      ? "col-span-7"
+                      : "col-span-6"
                 } relative z-10 w-full max-w-[600px] ${
-                  swapSides ? "order-1 md:ms-auto" : "order-2 md:me-auto"
+                  swapSides ? "lg:order-1 md:ms-auto" : "lg:order-2 md:me-auto"
                 } space-y-2 sm:space-y-3.5`}
               >
-                {/* Oversized ghost step numeral framing the visual + heading as one editorial block */}
                 <span
                   aria-hidden="true"
                   className={`pointer-events-none select-none hidden sm:block absolute -top-9 ${
@@ -711,7 +714,6 @@ export function CloudDiagnosticFlow({
                   {stepNum}
                 </span>
 
-                {/* Step tag + luminous scroll-grown hairline linking the 3D emblem to the copy */}
                 <div
                   className="relative flex items-center gap-2.5 will-change-[opacity,transform]"
                   style={{
@@ -749,7 +751,6 @@ export function CloudDiagnosticFlow({
                   {isAr ? stage.guideHeadingAr : stage.guideHeadingEn}
                 </h4>
 
-                {/* Natural flowing prose with Apple-style scroll-driven word-by-word illumination */}
                 <div
                   className={`relative space-y-2.5 sm:space-y-3 text-[11px] sm:text-[15.5px] lg:text-[16.5px] leading-[1.6] sm:leading-[1.8] ${
                     isLight ? "text-slate-700" : "text-slate-200"
@@ -796,7 +797,6 @@ export function CloudDiagnosticFlow({
         })}
       </div>
 
-      {/* Editorial Footer */}
       <footer
         className={`mt-24 pt-12 pb-6 border-t ${
           isLight ? "border-slate-200/90 text-slate-700" : "border-white/10 text-slate-300"
@@ -962,7 +962,6 @@ export function CloudDiagnosticFlow({
         </div>
       </footer>
 
-      {/* Floating Scroll-to-Top Button */}
       <button
         type="button"
         onClick={scrollToTop}

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import ThemeRainControls from "@/components/ThemeRainControls";
+import { useUIStore } from "@/stores/uiStore";
 import {
   ArrowLeft,
   Languages,
@@ -18,6 +19,7 @@ type TabId = "leakage" | "test_set" | "licenses" | "labels" | "external";
 
 export default function ValidationsPage() {
   const [isAr, setIsAr] = useState(true);
+  const isLight = useUIStore((s) => s.theme === "light");
   const [activeTab, setActiveTab] = useState<TabId>("leakage");
 
   useEffect(() => {
@@ -126,7 +128,8 @@ export default function ValidationsPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+      <main className="mx-auto max-w-5xl px-3 py-6 sm:px-6 sm:py-8">
+        <div className={`rounded-3xl border p-5 sm:p-8 backdrop-blur-xl transition-colors ${isLight ? "bg-white/88 border-slate-300/70 shadow-xl" : "bg-[#0b0e14]/78 border-slate-800/80 shadow-2xl"}`}>
         {/* Scientific Document Header */}
         <section className="border-b border-slate-800 pb-6">
           <div className="font-mono text-[11px] uppercase tracking-widest text-slate-500">
@@ -166,11 +169,17 @@ export default function ValidationsPage() {
                         borderColor: "#fb7185",
                         color: "#ffffff",
                       }
-                    : {
-                        backgroundColor: "rgba(15, 23, 42, 0.78)",
-                        borderColor: "#1e293b",
-                        color: "#cbd5e1",
-                      }
+                    : isLight
+                      ? {
+                          backgroundColor: "rgba(241, 245, 249, 0.92)",
+                          borderColor: "#cbd5e1",
+                          color: "#0f172a",
+                        }
+                      : {
+                          backgroundColor: "rgba(15, 23, 42, 0.78)",
+                          borderColor: "#1e293b",
+                          color: "#cbd5e1",
+                        }
                 }
                 className="inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-semibold transition hover:brightness-110 cursor-pointer"
               >
@@ -363,7 +372,7 @@ export default function ValidationsPage() {
                       </tr>
                       <tr>
                         <td className="px-4 py-3 font-medium text-slate-100">
-                          PTB-XL Fold 10 &amp; 200-Case Benchmark
+                          PTB-XL Fold 10 &amp; 244-Case v5.11 Frozen Benchmark
                         </td>
                         <td className="px-4 py-3 font-mono">
                           {isAr
@@ -387,13 +396,49 @@ export default function ValidationsPage() {
                         </td>
                         <td className="px-4 py-3 text-slate-100">
                           {isAr
-                            ? "اختبار خارجي أعمى (مجدول بعد تجميد v5)"
-                            : "Blinded External Lockbox (Scheduled Post-v5 Freeze)"}
+                            ? "اختبار خارجي أعمى (مجدول بعد تجميد v5.11)"
+                            : "Blinded External Lockbox (Scheduled Post-v5.11 Freeze)"}
                         </td>
                       </tr>
                     </tbody>
                   </table>
                 </div>
+              </div>
+
+
+              {/* Frozen v5.11 Internal Benchmark Scorecard */}
+              <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-slate-100">
+                    {isAr
+                      ? "نتائج معيار التطوير الداخلي المجمّد — محرك v5.11 (N = 243 تخطيط مكتمل / 244 إجمالي)"
+                      : "Frozen v5.11 Internal Development Benchmark (N = 243 Completed / 244 Total · 1 HTTP 413 Oversized Image)"}
+                  </div>
+                  <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
+                    v5.11 FROZEN · DEC 2026
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                  {[
+                    { k: isAr ? "حماية بروجادا" : "Brugada FP", v: "0 / 243", s: "0.0% FP" },
+                    { k: isAr ? "أمان الطبيعي (أعمى)" : "Blind Normal FP", v: "0 / 13", s: "0.0% Crit FP" },
+                    { k: isAr ? "الحرج + كروت" : "CRITICAL (Cards)", v: "80.0%", s: "16 / 20" },
+                    { k: isAr ? "Top-3 بالكروت" : "Top-3 (Cards)", v: "78.4%", s: "29 / 37" },
+                    { k: isAr ? "Top-3 الشامل" : "Overall Top-3", v: "71.4%", s: "142 / 199" },
+                    { k: isAr ? "دقة الخطورة" : "Urgency Match", v: "63.4%", s: "154 / 243" },
+                  ].map((m) => (
+                    <div key={m.k} className="rounded-md border border-slate-800 bg-slate-900/50 p-2.5">
+                      <div className="text-[10px] text-slate-400">{m.k}</div>
+                      <div className="mt-1 font-mono text-sm font-bold text-slate-100">{m.v}</div>
+                      <div className="font-mono text-[10px] text-slate-400">{m.s}</div>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-400">
+                  {isAr
+                    ? "تفصيلة الأداء: الجزء الأعمى A_BLIND (206 تخطيطاً): Top-1 = 48.8% (79/162)، Top-3 = 69.8% (113/162)، دقة الخطورة = 63.1% (130/206)، 0/13 إنذار حرج كاذب على الطبيعي، وكل حالات الإصابة الحادة العمياء الـ 5 التُقطت كـ URGENT (NSTEMI_ISCHEMIA). الجزء بالكروت السريرية B_CARDS (37 تخطيطاً): Top-1 = 51.4% (19/37)، Top-3 = 78.4% (29/37)، حساسية CRITICAL = 80.0% (16/20)."
+                    : "Partition breakdown: A_BLIND (n = 206): Top-1 48.8% (79/162), Top-3 69.8% (113/162), Urgency 63.1% (130/206), 0/13 false CRITICAL on normal ECGs, and 5/5 blind acute injury cases caught as URGENT (NSTEMI_ISCHEMIA). B_CARDS (n = 37): Top-1 51.4% (19/37), Top-3 78.4% (29/37), CRITICAL sensitivity 80.0% (16/20)."}
+                </p>
               </div>
 
               <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 space-y-2">
@@ -945,6 +990,7 @@ export default function ValidationsPage() {
             </Link>
           </div>
         </footer>
+        </div>
       </main>
     </div>
   );
