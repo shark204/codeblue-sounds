@@ -823,9 +823,17 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   }
 
   // 5. HCM Pattern in Competitive Athlete (v2_case_15_11) — reads both ruleCodes & aiCodes
+  // Exclude secondary T-wave discordance confounders (RBBB, LBBB, Paced, VT, WPW) and require lateral/inferolateral TWI or LVH
+  const hcmConfounderPresent = hasAnyCode(
+    "RBBB", "LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "VENTRICULAR_TACHYCARDIA", "WPW_PATTERN", "PRE_EXCITED_AFIB"
+  );
+  const lateralInferolateralTwi = (f.t_wave_inversion_leads || []).filter((ld) =>
+    ["I", "aVL", "V4", "V5", "V6", "II", "aVF"].includes(ld)
+  );
   if (
     f.is_competitive_athlete &&
-    (f.t_wave_inversion_leads.length >= 2 || f.lvh_voltage || hasAnyCode("LVH_STRAIN", "LVH_VOLTAGE", "NSTEMI_ISCHEMIA"))
+    !hcmConfounderPresent &&
+    (lateralInferolateralTwi.length >= 2 || f.lvh_voltage || hasAnyCode("LVH_STRAIN", "LVH_VOLTAGE", "LVH"))
   ) {
     adjustments.push({
       code: "HCM_PATTERN",
@@ -1924,10 +1932,22 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       const isGenericBradyCode = (c: string) =>
         c === "BRADYCARDIA" || c === "SINUS_BRADYCARDIA" || c === "MARKED_BRADYCARDIA";
       rankedActive = [...rankedActive].sort((a, b) => {
+        if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
+        if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
         const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
         if (uDiff !== 0) return uDiff;
         if (isHighGradeAvbCode(a.code) && isGenericBradyCode(b.code)) return -1;
         if (isHighGradeAvbCode(b.code) && isGenericBradyCode(a.code)) return 1;
+        if (isSecondaryBlindNstemi) {
+          if (a.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code)) return 1;
+          if (b.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code)) return -1;
+        }
+        const aIsStruct = SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES.has(a.code);
+        const bIsStruct = SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES.has(b.code);
+        const aIsPrimRhy = NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code) && (a.fusionConfidence ?? 0.5) >= 0.45;
+        const bIsPrimRhy = NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code) && (b.fusionConfidence ?? 0.5) >= 0.45;
+        if (aIsStruct && bIsPrimRhy) return 1;
+        if (bIsStruct && aIsPrimRhy) return -1;
         return (b.rankScore ?? 0) - (a.rankScore ?? 0);
       });
       scopedStandaloneWarnings = collectStandaloneCardWarnings(
@@ -2130,9 +2150,21 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     }
     // Re-sort rankedActive cleanly after precedence adjustment
     rankedActive.sort((a, b) => {
+      if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
+      if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
       const pa = URGENCY_PRIORITY[a.urgency] ?? 9;
       const pb = URGENCY_PRIORITY[b.urgency] ?? 9;
       if (pa !== pb) return pa - pb;
+      if (isSecondaryBlindNstemi) {
+        if (a.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code)) return 1;
+        if (b.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code)) return -1;
+      }
+      const aIsStruct = SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES.has(a.code);
+      const bIsStruct = SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES.has(b.code);
+      const aIsPrimRhy = NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code) && (a.fusionConfidence ?? 0.5) >= 0.45;
+      const bIsPrimRhy = NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code) && (b.fusionConfidence ?? 0.5) >= 0.45;
+      if (aIsStruct && bIsPrimRhy) return 1;
+      if (bIsStruct && aIsPrimRhy) return -1;
       return (b.rankScore ?? 0) - (a.rankScore ?? 0);
     });
   }
