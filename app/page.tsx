@@ -230,9 +230,9 @@ export default function SoundsLabPage() {
                 <p className={`text-xs sm:text-[13px] leading-relaxed ${isLight ? "text-slate-600" : "text-slate-300"}`}>
                   {isAr ? (
                     <>
-                      محاكي تفاعلي ثلاثي الأبعاد لأصوات القلب واللغط القلبي وأصوات الصدر والتنفس، مع{" "}
+                      محاكي تفاعلي ثلاثي الأبعاد لأصوات القلب والاضطرابات القلبية وأصوات الصدر والتنفس، مع{" "}
                       <span className={isLight ? "text-[#9f1239] font-extrabold" : "text-[#fb7185] font-extrabold"}>
-                        محرك تشخيص الـ ECG الهجين وكشف الفخاخ السريرية
+                        محرك تشخيص الـ ECG الهجين وكشف التشخيصات المتشابهة (ECG Mimics)
                       </span>
                     </>
                   ) : (

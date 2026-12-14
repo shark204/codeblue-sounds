@@ -527,45 +527,108 @@ export function AccountMenuModals({
               </div>
               <div>
                 <h3 className="text-base font-extrabold text-white">
-                  {isAr ? "إرشادات الاستخدام السريري (IFU)" : "Instructions for Use (IFU)"}
+                  {isAr ? "دليل وتعليمات الاستخدام (IFU)" : "Instructions for Use (IFU)"}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  {isAr ? "دليل الاستخدام الآمن لمنصة Code Blue ECG & Sounds" : "Clinical & educational usage guide"}
+                  {isAr ? "شرح تفصيلي لاستخدام محرك الـ ECG ومحاكي الأصوات بأعلى دقة" : "Complete step-by-step guide for ECG Studio & 3D Auscultation"}
                 </p>
               </div>
             </div>
 
-            <div className="space-y-2.5 text-xs text-slate-200 leading-relaxed">
+            <div className="space-y-2.5 text-xs text-slate-200 leading-relaxed max-h-[58vh] overflow-y-auto pe-1">
               <div className="rounded-xl border border-white/10 bg-white/5 p-3">
                 <div className="font-bold text-sky-300 mb-1">
-                  {isAr ? "1. الفئة المستهدفة والغرض" : "1. Intended Use & Audience"}
+                  {isAr ? "1. الفئة المستهدفة والغرض من المنصة" : "1. Intended Use & Target Audience"}
                 </div>
                 <p className="text-slate-300">
                   {isAr
-                    ? "مصمم لطلبة الطب، أطباء الامتياز، النواب، والممارسين الصحيين للتدريب على سماع القلب والرئة ومراجعة تفسير تخطيط القلب (12-Lead ECG)."
-                    : "Designed for medical students, house officers, residents, and healthcare clinicians for auscultation training and 12-lead ECG interpretation support."}
+                    ? "منصة Code Blue Bank مصممة لطلبة الطب وأطباء الامتياز والنواب والممارسين الصحيين للتدريب العملي على سماع أصوات القلب والرئة، ومراجعة قراءة تخطيط القلب (12-Lead ECG) مع تشخيص تفريقي مرتّب ونقاط إكلينيكية مركّزة."
+                    : "Code Blue Bank is built for medical students, house officers, residents, and clinicians to practice 3D cardiopulmonary auscultation and review 12-lead ECGs with ranked differentials and focused bedside pearls."}
                 </p>
               </div>
 
               <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-                <div className="font-bold text-rose-300 mb-1">
-                  {isAr ? "2. خطوات تحليل الـ ECG بدقة عالية" : "2. 12-Lead ECG Capture Checklist"}
+                <div className="font-bold text-rose-300 mb-1.5">
+                  {isAr ? "2. أفضل طريقة لتصوير وتحليل رسم القلب (12-Lead ECG)" : "2. 12-Lead ECG Capture & Analysis Checklist"}
                 </div>
-                <ul className="list-disc list-inside space-y-1 text-slate-300">
-                  <li>{isAr ? "تأكد من إضاءة واضحة وعدم وجود انعكاس فلاش على الشبكة." : "Use even lighting with zero flash glare on the ECG grid."}</li>
-                  <li>{isAr ? "صوّر الورقة عموديًا مع ظهور الـ 12 Lead كاملة." : "Hold camera flat & parallel showing all 12 leads uncropped."}</li>
-                  <li>{isAr ? "أدخل الأعراض والعلامات الحيوية عند وجودها لرفع دقة التمييز التفريقي." : "Enter vitals & symptoms to refine look-alike differentials (e.g., STEMI vs. Pericarditis)."}</li>
+                <ul className="list-disc list-inside space-y-1.5 text-slate-300">
+                  <li>
+                    {isAr
+                      ? "الإضاءة والزاوية: افرد الورقة على سطح مستوٍ بإضاءة متوازنة بدون فلاش أو ظل، وصوّرها عمودياً مع ظهور الـ 12 Lead وشريط الإيقاع بالكامل."
+                      : "Lighting & Angle: Lay the tracing flat under even lighting without flash glare, and hold the camera parallel with all 12 leads and rhythm strip visible."}
+                  </li>
+                  <li>
+                    {isAr
+                      ? "القص والتدوير السريع: استخدم أداة القص قبل التحليل لإزالة أي خلفية زائدة أو تدوير الورقة المائلة للحصول على أدق قراءة."
+                      : "Quick Crop & Rotate: Trim clutter around the paper or straighten tilted photos before running analysis."}
+                  </li>
+                  <li>
+                    {isAr
+                      ? "دمج أكثر من صورة: لو الورقة طويلة أو مقسومة على صورتين، ارفع الصورتين معاً ليقوم المحرك بدمجهما في قراءة واحدة."
+                      : "Multi-Image Fusion: If a tracing is split across two shots, upload both images together for a unified analysis."}
+                  </li>
+                  <li>
+                    {isAr
+                      ? "مراجعة السرعة والمعايرة: تأكد دائماً من سرعة الورقة (25 أو 50 mm/s) والمعايرة (10 mm/mV) المكتوبة في رأس التخطيط للتأكد من دقة قياسات HR وQRS وQTc."
+                      : "Verify Paper Speed & Gain: Always confirm printed speed (25 vs 50 mm/s) and gain (10 mm/mV) so HR, QRS, and QTc estimates stay accurate."}
+                  </li>
                 </ul>
               </div>
 
               <div className="rounded-xl border border-white/10 bg-white/5 p-3">
-                <div className="font-bold text-emerald-300 mb-1">
-                  {isAr ? "3. محاكي السماعة والمجسمات الهولوجرامية" : "3. Auscultation & Holographic Thorax"}
+                <div className="font-bold text-amber-300 mb-1.5">
+                  {isAr ? "3. الكروت السريرية (+ Cards)، مستويات الخطورة، والمقارنة التسلسلية" : "3. Adaptive +Cards, Urgency Tiers & Serial Comparison"}
+                </div>
+                <ul className="list-disc list-inside space-y-1.5 text-slate-300">
+                  <li>
+                    {isAr
+                      ? "تفعيل + Cards: عند وجود ألم صدر، إغماء، ضيق تنفس، مريض CKD/DKA، أو رياضي شاب، فعّل الكارت المناسب لحسم التشخيصات المتشابهة مثل STEMI مقابل Pericarditis وHyperkalemia وWellens وHCM."
+                      : "Use +Cards: Whenever chest pain, syncope, dyspnea, CKD/DKA, or a young athlete applies, tap the matching card to resolve mimics such as STEMI vs. Pericarditis, Hyperkalemia, Wellens, or HCM."}
+                  </li>
+                  <li>
+                    {isAr
+                      ? "قراءة التقرير وخريطة Grad-CAM: راجع مستوى الخطورة (طبيعي / غير طبيعي / عاجل / حرج)، وتابع الأقطاب المحددة بـ Grad-CAM لمطابقتها بعينك على الورقة."
+                      : "Reading Results & Grad-CAM: Review the 4-tier urgency badge (Normal / Abnormal / Urgent / Critical) and inspect the highlighted Grad-CAM culprit leads on your tracing."}
+                  </li>
+                  <li>
+                    {isAr
+                      ? "المقارنة التسلسلية (Serial ECG): يمكنك مقارنة تخطيط جديد مع تخطيط سابق لنفس المريض لرصد التغيرات الديناميكية في ST أو موجة T."
+                      : "Serial Comparison: Compare a new tracing against a prior ECG from the same patient to track dynamic ST-segment or T-wave evolution."}
+                  </li>
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                <div className="font-bold text-emerald-300 mb-1.5">
+                  {isAr ? "4. محاكي أصوات القلب والرئة ثلاثي الأبعاد واختبار OSCE" : "4. 3D Heart & Lung Auscultation + OSCE Mode"}
+                </div>
+                <ul className="list-disc list-inside space-y-1.5 text-slate-300">
+                  <li>
+                    {isAr
+                      ? "وضع القلب: اضغط على البؤر النابضة (1–8) من الأورطي والرئوي وErb's point والميترالي حتى السباتي والـ Left Mid-Axillary Line، مع تزامن مباشر للصوت مع شريط الـ ECG والـ Phonocardiogram."
+                      : "Heart Mode: Tap pulsing landmarks (1–8) across Aortic, Pulmonic, Erb's point, Tricuspid, Mitral, Carotid, and Left Mid-Axillary Line with live ECG and phonocardiogram sync."}
+                  </li>
+                  <li>
+                    {isAr
+                      ? "وضع الصدر والتنفس: بدّل بين المنظور الأمامي والخلفي والجانبي لاستكشاف النقاط التشريحية مثل Triangle of Auscultation وTraube's space مع حركة التنفس المتزامنة."
+                      : "Lung Mode: Switch Anterior, Posterior, and Lateral views to explore landmarks including Triangle of Auscultation and Traube's space synced to the breath cycle."}
+                  </li>
+                  <li>
+                    {isAr
+                      ? "وضع OSCE: اختبر أذنك بدون إظهار اسم الصوت قبل الامتحانات العملية والنبطشيات."
+                      : "OSCE Quiz Mode: Practice blind auscultation without labels to sharpen bedside recognition before exams."}
+                  </li>
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-white/5 p-3">
+                <div className="font-bold text-violet-300 mb-1">
+                  {isAr ? "5. الخصوصية التامة والتحكم في المظهر" : "5. Zero-Storage Privacy & Theme Controls"}
                 </div>
                 <p className="text-slate-300">
                   {isAr
-                    ? "في القلب راقب النقاط النابضة (1–8) شاملة الإبط والسباتي؛ وفي الصدر بدّل بين الأمامي والخلفي والجانبي لمراجعة مثلث التسمع ومنطقة تروب."
-                    : "In Heart mode, follow synced pulsing landmarks (1–8 incl. Axilla & Carotid); in Chest mode, switch Anterior/Posterior/Lateral views to review Traube's space & Triangle of Auscultation."}
+                    ? "تُعالج صور الـ ECG لحظياً في الذاكرة فقط ولا تُحفظ أو تُخزّن على أي سيرفر. كما يمكنك التبديل في أي وقت بين الوضع النهاري والليلي وتأثير المطر من الشريط العلوي أو قائمة الحساب."
+                    : "All ECG photos are processed strictly in memory and are never stored on any server. Switch freely between Day Mode, Night Mode, and Rain ambience from the top bar or Account menu."}
                 </p>
               </div>
             </div>

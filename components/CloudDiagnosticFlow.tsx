@@ -218,7 +218,7 @@ export function CloudDiagnosticFlow({
       ],
       paragraphsAr: [
         "لا نعتمد على نموذج واحد يحاول قراءة كل شيء بمفرده.",
-        "يشغّل Code Blue خمسة نماذج تشخيصية متخصصة بالتوازي: محرك التشخيص الأساسي متعدد الفئات، ومصنّف المورفولوجيا الواسع، ومتخصص النظم والتوصيل القلبي (مُدرّب على +45,000 تخطيط متعدد المراكز)، ومتخصص الجلطات الحادة والمتشابهات، ومتخصص الطوارئ النادرة واضطرابات القنوات الأيونية — لتخرج موحّدة في 37 كوداً تشخيصياً و45 صيغة سريرية.",
+        "يشغّل Code Blue خمسة نماذج تشخيصية متخصصة بالتوازي: محرك التشخيص الأساسي متعدد الفئات، ومصنّف المورفولوجيا الواسع، ومتخصص النظم والتوصيل القلبي (مُدرّب على +45,000 تخطيط متعدد المراكز)، ومتخصص الجلطات الحادة والمتشابهات، ومتخصص الطوارئ النادرة والـ Channelopathies — لتخرج موحّدة في 37 كوداً تشخيصياً و45 صيغة سريرية.",
       ],
     },
     {
@@ -235,7 +235,7 @@ export function CloudDiagnosticFlow({
       ],
       paragraphsAr: [
         "الشكل وحده قد يخدع العين بدون السياق السريري للمريض.",
-        "تفتح البطاقات السريرية التكيفية فقط عندما تؤثر الأعراض أو العلامات الحيوية على القرار لحسم المتشابهات مثل التهاب التامور مقابل STEMI وWellens وفرط البوتاسيوم، بينما تفرض قواعد الطوارئ الحتمية أولوية STEMI فوق NSTEMI وتحدد خريطة Grad-CAM أعلى 3 أقطاب مسؤولة عن التشخيص.",
+        "تُستخدم البطاقات السريرية التكيفية عندما تؤثر الأعراض أو العلامات الحيوية على القرار لحسم المتشابهات مثل Pericarditis مقابل STEMI وWellens وHyperkalemia، بينما تفرض قواعد الطوارئ الحتمية أولوية STEMI فوق NSTEMI وتحدد خريطة Grad-CAM أعلى 3 أقطاب مسؤولة عن التشخيص.",
       ],
     },
     {
@@ -264,7 +264,7 @@ export function CloudDiagnosticFlow({
       cloudSubEn: "Ranked differential & bedside plan",
       cloudSubAr: "التشخيص التفريقي وخطة التعامل",
       nodesEn: ["Ranked Differential", "Bedside Pearls", "Investigations & Plan"],
-      nodesAr: ["التشخيص التفريقي المرتّب", "درر وملاحظات سريرية", "الفحوصات وخطة التعامل"],
+      nodesAr: ["التشخيص التفريقي المرتّب", "نقاط إكلينيكية مركّزة", "الفحوصات وخطة التعامل"],
       guideTagEn: "05 · LAUNCH ECG STUDIO",
       guideTagAr: "05 · ابدأ تشخيص رسم القلب",
       guideHeadingEn: "From raw ECG tracing to confident clinical mastery",
@@ -275,7 +275,7 @@ export function CloudDiagnosticFlow({
       ],
       paragraphsAr: [
         "هنا تكتمل قراءة التخطيط.",
-        "تشخيص تفريقي مرتّب، درر طبية مركّزة، الفحوصات التأكيدية، وخطوات التعامل العملية بالعربية والإنجليزية لمرافقتك في النبطشيات والامتحانات، مع خصوصية تامة لأن صور التخطيط تُعالج لحظياً ولا تُخزّن على أي سيرفر.",
+        "تشخيص تفريقي مرتّب، نقاط إكلينيكية مركّزة، الفحوصات التأكيدية، وخطوات التعامل العملية بالعربية والإنجليزية لمرافقتك في النبطشيات والامتحانات، مع خصوصية تامة لأن صور التخطيط تُعالج لحظياً ولا تُخزّن على أي سيرفر.",
       ],
       isFinal: true,
     },
@@ -287,12 +287,12 @@ export function CloudDiagnosticFlow({
       guideHeadingEn: "Built first so life-threatening emergencies aren't missed",
       guideHeadingAr: "مصمّم أولاً لرصد أخطر طوارئ القلب دون تأخير",
       paragraphsEn: [
-        "Each column shows real tested accuracy on 243 ECGs—starting at 63.4% for urgency level and 71.4% from the image alone, then climbing to 78.4% once you add patient symptoms.",
-        "For life-threatening emergencies like STEMI heart attacks, Ventricular Tachycardia (VT), and Complete Heart Block (CHB), critical detection reaches 80% with symptom cards—backed by 100% safety with zero false critical alarms on normal ECGs or Brugada.",
+        "Each column shows real tested accuracy on 243 real ECGs—starting at 63.4% for urgency level and 71.4% from the image alone, then climbing to 78.4% once you add patient symptoms.",
+        "For life-threatening emergencies like STEMI heart attacks, Ventricular Tachycardia (VT), and Complete Heart Block (CHB), critical detection reaches 80% with symptom cards—backed by 100% safety with zero false critical alarms on normal ECGs and 100% blind acute injury detection.",
       ],
       paragraphsAr: [
-        "توضح الأعمدة نسب النجاح الحقيقية على 243 رسم قلب: 63.4% لتحديد درجة الخطورة، و71.4% للتشخيص من الصورة وحدها، وترتفع إلى 78.4% عند إضافة أعراض المريض.",
-        "في أخطر الطوارئ مثل الجلطة الحادة (STEMI) والتسارع البطيني (VT) وتوقف التوصيل الكامل (CHB)، يصل رصد الحالات الحرجة إلى 80% مع كروت الأعراض، مع 100% أمان دون أي إنذار حرج كاذب على التخطيط السليم أو بروجادا.",
+        "توضح الأعمدة نسب النجاح الحقيقية على 243 رسم قلب حقيقي: 63.4% لتحديد درجة الخطورة، و71.4% للتشخيص من الصورة وحدها، وترتفع إلى 78.4% عند إضافة أعراض المريض.",
+        "في أخطر الطوارئ مثل الجلطة الحادة (STEMI) والتسارع البطيني (VT) وتوقف التوصيل الكامل (CHB)، يصل رصد الحالات الحرجة إلى 80% مع كروت الأعراض، مع 100% أمان دون أي إنذار حرج كاذب على التخطيط السليم، والتقاط 100% من حالات الإصابة الحادة.",
       ],
     },
     {
@@ -301,14 +301,14 @@ export function CloudDiagnosticFlow({
       guideTagEn: "07 · FULL DIAGNOSTIC CALENDAR & + CARDS",
       guideTagAr: "07 · تقويم كل الأمراض وكروت السياق (+ Cards)",
       guideHeadingEn: "35+ cardiac conditions mapped—with + Cards unlocking context-dependent traps",
-      guideHeadingAr: "أكثر من 35 تشخيصاً قلبياً في خريطة واحدة—مع + Cards لكشف الفخاخ السريرية",
+      guideHeadingAr: "أكثر من 35 تشخيصاً قلبياً في خريطة واحدة—مع + Cards لحسم التشخيصات المتشابهة",
       paragraphsEn: [
         "Not every dangerous ECG declares itself on paper alone.",
-        "The calendar displays all 35+ conditions diagnosed by our 5-specialist engine, while the green pen-circled tiles marked + Cards highlight context-gated diagnoses like Hyperkalemia (CKD/DKA), HCM (young athlete), Pulmonary Embolism, Pericarditis, Brugada, and unstable AFib/OMI that safely unlock or escalate once you tap the patient's bedside card.",
+        "The calendar displays all 35+ conditions diagnosed by our 5-specialist engine, while the green-circled tiles marked + Cards highlight context-gated diagnoses like Hyperkalemia (CKD/DKA), HCM (young athlete), Pulmonary Embolism, Pericarditis, and unstable AFib/OMI that safely unlock or escalate once you tap the patient's bedside card.",
       ],
       paragraphsAr: [
         "ليس كل تخطيط خطير يكشف عن نفسه بالورقة وحدها.",
-        "يعرض التقويم كل الأمراض التي يشخصها محركنا ذو الـ 5 نماذج متخصصة، بينما الدوائر الخضراء المرسومة بالقلم وفوقها + Cards تميّز الحالات التي تعتمد على السياق السريري مثل فرط البوتاسيوم (CKD/DKA) وتضخم العضلة HCM والجلطة الرئوية PE والتهاب التامور وبروجادا وOMI، فتترقى بدقة وأمان فور تفعيل كارت المريض.",
+        "يعرض التقويم كل الأمراض التي يشخصها محركنا ذو الـ 5 نماذج متخصصة، بينما الدوائر الخضراء وفوقها + Cards تميّز الحالات التي تعتمد على السياق السريري مثل Hyperkalemia (CKD/DKA) وتضخم العضلة HCM والجلطة الرئوية PE وPericarditis وOMI، فتُحسم بدقة وأمان فور تفعيل كارت المريض.",
       ],
     },
     {
@@ -333,7 +333,7 @@ export function CloudDiagnosticFlow({
       ],
       paragraphsAr: [
         "كل أصوات التنفس ومجسم الصدر ثلاثي الزوايا متاح مجاناً بالكامل.",
-        "تنقّل بسهولة بين الصدر الأمامي والخلفي والجانبي مع ترقيم الأضلاع ونقاط مميزة مثل مثلث التسمّع ومساحة تراوب أثناء استماعك للأصوات التنفسية بنقاء عالٍ.",
+        "تنقّل بسهولة بين الصدر الأمامي والخلفي والجانبي مع ترقيم الأضلاع ونقاط تشريحية مميزة مثل Triangle of Auscultation وTraube's space أثناء استماعك للأصوات التنفسية بنقاء عالٍ.",
       ],
     },
     {
@@ -343,22 +343,22 @@ export function CloudDiagnosticFlow({
       badge: "pro",
       actionType: "heart",
       cloudTitleEn: "Heart Sounds & Murmurs",
-      cloudTitleAr: "أصوات ولغط القلب",
+      cloudTitleAr: "أصوات واضطرابات القلب",
       cloudSubEn: "Valvular Areas & Radiation",
       cloudSubAr: "البؤر الصمامية ومناطق الانتشار",
       nodesEn: ["Aortic · Pulmonic · Mitral", "S3 / S4 Gallops & Rubs", "Synchronized Pulsing Spots"],
-      nodesAr: ["الأورطي · الرئوي · الميترالي", "أصوات S3 / S4 واللغط", "نبض متزامن مع الصوت"],
+      nodesAr: ["الأورطي · الرئوي · الميترالي", "أصوات S3 / S4 والاضطرابات القلبية", "نبض متزامن مع الصوت"],
       guideTagEn: "09 · HEART SOUNDS (PRO)",
       guideTagAr: "09 · أصوات القلب (PRO)",
       guideHeadingEn: "Train your ear on murmurs, gallops, and valve radiation",
-      guideHeadingAr: "درّب أذنك على اللغط القلبي ومناطق انتشاره",
+      guideHeadingAr: "درّب أذنك على الاضطرابات القلبية ومناطق انتشارها",
       paragraphsEn: [
         "Included exclusively in Code Blue Pro.",
         "Listen across Aortic, Pulmonic, Erb's, Tricuspid, and Mitral areas as active cardiac and carotid radiation spots pulse in real time beside concise clinical notes.",
       ],
       paragraphsAr: [
         "متاحة حصرياً لمشتركي باقة Code Blue Pro.",
-        "استمع لكل بؤر القلب من الأورطي والميترالي إلى السباتي والإبط الأيسر، مع نبض متزامن على المجسم وملاحظات سريرية دقيقة لكل لغط قلبي.",
+        "استمع لكل بؤر القلب من الأورطي والميترالي إلى السباتي والـ Left Mid-Axillary Line، مع نبض متزامن على المجسم وملاحظات إكلينيكية دقيقة لكل اضطراب قلبي.",
       ],
     },
   ];
@@ -506,7 +506,7 @@ export function CloudDiagnosticFlow({
           const paraWords = paragraphs.map((p) => p.trim().split(/\s+/).filter(Boolean));
           const totalWords = Math.max(1, paraWords.reduce((acc, w) => acc + w.length, 0));
           const isHighlightToken = (raw: string) =>
-            /^(HR|PR|QRS|QT\/QTc|QTc|ECG|ICU|PDF|OCR|LA–RA|STEMI|NSTEMI|Grad-CAM|CRITICAL|URGENT|PRO|FREE|mm\/s|25|50|37|45|grid-consensus-v5|12-lead|Wellens|Brugada|Sgarbossa|v5\.11|OMI|VT|CHB|HCM|Cards|243|100%)[.,;:،؟)]*$/i.test(raw);
+            /^(HR|PR|QRS|QT\/QTc|QTc|ECG|ICU|PDF|OCR|LA–RA|STEMI|NSTEMI|Grad-CAM|CRITICAL|URGENT|PRO|FREE|mm\/s|25|50|37|45|grid-consensus-v5|12-lead|Wellens|Sgarbossa|Pericarditis|Hyperkalemia|Channelopathies|v5\.11|OMI|VT|CHB|HCM|Cards|243|100%)[.,;:،؟)]*$/i.test(raw);
 
           const smoothTrans = (delayMs: number) =>
             `opacity 520ms cubic-bezier(0.16,1,0.3,1) ${delayMs}ms, transform 520ms cubic-bezier(0.16,1,0.3,1) ${delayMs}ms`;
@@ -854,7 +854,7 @@ export function CloudDiagnosticFlow({
                 <li>{isAr ? "استوديو الـ 12 قطب" : "12-Lead ECG Studio"}</li>
                 <li>{isAr ? "قراءة الشريط المفرد" : "Single-Lead Rhythm Strip"}</li>
                 <li>{isAr ? "الكاميرا الذكية والمقارنة" : "Smart Camera & Comparison"}</li>
-                <li>{isAr ? "قواعد كشف الفخاخ السريرية" : "Clinical Pitfall Rules"}</li>
+                <li>{isAr ? "قواعد كشف التشخيصات المتشابهة" : "Clinical Pitfall Rules"}</li>
               </ul>
             </div>
 
@@ -870,7 +870,7 @@ export function CloudDiagnosticFlow({
                   </span>
                 </li>
                 <li className="flex items-center gap-1.5">
-                  <span>{isAr ? "أصوات ولغط القلب" : "Heart Murmurs"}</span>
+                  <span>{isAr ? "أصوات واضطرابات القلب" : "Heart Murmurs"}</span>
                   <span className="rounded-full bg-rose-500/25 border border-rose-400/50 px-1.5 py-0.2 text-[9px] font-black text-rose-200">
                     PRO
                   </span>

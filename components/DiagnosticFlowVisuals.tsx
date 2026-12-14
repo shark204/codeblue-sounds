@@ -67,12 +67,12 @@ const ANALYTICS_BARS: AnalyticsBar[] = [
     tier: "guard",
   },
   {
-    id: "brugada-guard",
-    labelEn: "Brugada Safe",
-    labelAr: "أمان بروجادا",
+    id: "blind-acute-catch",
+    labelEn: "Acute Injury Catch",
+    labelAr: "رصد الإصابة الحادة",
     pct: 100,
-    subEn: "0 / 243 FP",
-    subAr: "صفر إنذار كاذب",
+    subEn: "5 / 5 Urgent",
+    subAr: "5 من 5 بدون تفويت",
     tier: "guard",
   },
 ];
@@ -165,7 +165,7 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
           </span>
           <div className="min-w-0">
             <div className={`text-[11px] sm:text-xs font-black truncate ${isLight ? "text-slate-900" : "text-white"}`}>
-              {isAr ? "نتائج الدقة على 243 رسم قلب" : "Real-World Accuracy on 243 ECGs"}
+              {isAr ? "نتائج الدقة على 243 رسم قلب حقيقي" : "Real-World Accuracy on 243 Real ECGs"}
             </div>
             <div className={`text-[9.5px] ${isLight ? "text-slate-600" : "text-slate-400"}`}>
               {isAr ? "من الأصغر للأعلى · كل عمود يوضح نسبة النجاح" : "Smallest to highest · Verified v5.11 results"}
@@ -348,7 +348,7 @@ const CALENDAR_CONDITIONS: CalendarCondition[] = [
   { day: "29", code: "Pericard.", needsCards: true },
   { day: "30", code: "PE S1Q3", needsCards: true },
   { day: "31", code: "HCM", needsCards: true },
-  { day: "32", code: "Brugada", needsCards: true },
+  { day: "32", code: "Torsades", needsCards: true },
   { day: "33", code: "Early Rep." },
   { day: "34", code: "Paced" },
   { day: "35", code: "NSR" },
