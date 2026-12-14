@@ -11,17 +11,11 @@ import {
   ArrowRight,
   Mail,
 } from "lucide-react";
+
 interface FlowStage {
   id: string;
-  visualKind: "icon" | "cloud" | "analytics" | "calendar";
+  visualKind: "icon" | "analytics" | "calendar";
   artworkSrc?: string;
-  icon?: React.ReactNode;
-  cloudTitleEn?: string;
-  cloudTitleAr?: string;
-  cloudSubEn?: string;
-  cloudSubAr?: string;
-  nodesEn?: [string, string, string];
-  nodesAr?: [string, string, string];
   guideTagEn: string;
   guideTagAr: string;
   guideHeadingEn: string;
@@ -32,88 +26,13 @@ interface FlowStage {
   actionType?: "breath" | "heart" | "ecg";
   isFinal?: boolean;
 }
+
 const BURGUNDY = {
   core: "#fda4af",
   rim: "#fb7185",
   strokeLight: "#be123c",
 };
-function OpenBottomCloudSvg({
-  uid,
-  rim,
-  core,
-  isLight,
-  index,
-}: {
-  uid: string;
-  rim: string;
-  core: string;
-  isLight: boolean;
-  index: number;
-}) {
-  const openCloudPath =
-    "M95 222 H58 C24 222 8 198 8 168 C8 140 26 118 52 112 C50 78 74 52 108 50 C122 20 156 8 196 8 C236 8 268 22 280 50 C316 50 342 76 344 110 C372 116 392 140 392 168 C392 198 374 222 340 222 H305";
-  return (
-    <svg
-      viewBox="0 0 400 235"
-      preserveAspectRatio="none"
-      className="pointer-events-none absolute inset-0 w-full h-full overflow-visible"
-      fill="none"
-      aria-hidden="true"
-    >
-      <defs>
-        <filter id={`cb-mist-${uid}`} x="-35%" y="-35%" width="170%" height="170%">
-          <feGaussianBlur stdDeviation="4" />
-        </filter>
-        <filter id={`cb-beam-${uid}`} x="-35%" y="-35%" width="170%" height="170%">
-          <feGaussianBlur stdDeviation="3" result="b" />
-          <feMerge>
-            <feMergeNode in="b" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      </defs>
-      <path
-        d={openCloudPath}
-        stroke={rim}
-        strokeWidth="5.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        vectorEffect="non-scaling-stroke"
-        opacity={isLight ? 0.18 : 0.28}
-        filter={`url(#cb-mist-${uid})`}
-      />
-      <path
-        d={openCloudPath}
-        stroke={rim}
-        strokeWidth="1.3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        vectorEffect="non-scaling-stroke"
-        opacity={isLight ? 0.42 : 0.48}
-      />
-      <path
-        d={openCloudPath}
-        stroke={core}
-        strokeWidth="2.1"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        vectorEffect="non-scaling-stroke"
-        pathLength={1000}
-        strokeDasharray="38 1000"
-        filter={`url(#cb-beam-${uid})`}
-      >
-        <animate
-          attributeName="stroke-dashoffset"
-          from="1038"
-          to="-38"
-          dur="4.2s"
-          begin={`${index * 0.6}s`}
-          repeatCount="indefinite"
-        />
-      </path>
-    </svg>
-  );
-}
+
 function BurgundyCrystalEmblem({
   src,
   alt,
@@ -164,6 +83,7 @@ function BurgundyCrystalEmblem({
     </div>
   );
 }
+
 export function CloudDiagnosticFlow({
   isAr,
   isLight,
@@ -186,6 +106,7 @@ export function CloudDiagnosticFlow({
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const scrollTargetRef = useRef<HTMLElement | null>(null);
   const lastTopRef = useRef<number>(0);
+
   const stages: FlowStage[] = [
     {
       id: "step1-capture-grid",
@@ -257,14 +178,8 @@ export function CloudDiagnosticFlow({
     },
     {
       id: "diagnosis",
-      visualKind: "cloud",
-      icon: <Sparkles className="w-4 h-4" />,
-      cloudTitleEn: "Final ECG Diagnosis",
-      cloudTitleAr: "التشخيص النهائي لرسم القلب",
-      cloudSubEn: "Ranked differential & bedside plan",
-      cloudSubAr: "التشخيص التفريقي وخطة التعامل",
-      nodesEn: ["Ranked Differential", "Bedside Pearls", "Investigations & Plan"],
-      nodesAr: ["التشخيص التفريقي المرتّب", "نقاط إكلينيكية مركّزة", "الفحوصات وخطة التعامل"],
+      visualKind: "icon",
+      artworkSrc: "/flow-step-5-ecg.png",
       guideTagEn: "05 · LAUNCH ECG STUDIO",
       guideTagAr: "05 · ابدأ تشخيص رسم القلب",
       guideHeadingEn: "From raw ECG tracing to confident clinical mastery",
@@ -277,6 +192,7 @@ export function CloudDiagnosticFlow({
         "هنا تكتمل قراءة التخطيط.",
         "تشخيص تفريقي مرتّب، نقاط إكلينيكية مركّزة، الفحوصات التأكيدية، وخطوات التعامل العملية بالعربية والإنجليزية لمرافقتك في النبطشيات والامتحانات، مع خصوصية تامة لأن صور التخطيط تُعالج لحظياً ولا تُخزّن على أي سيرفر.",
       ],
+      actionType: "ecg",
       isFinal: true,
     },
     {
@@ -313,16 +229,10 @@ export function CloudDiagnosticFlow({
     },
     {
       id: "breath",
-      visualKind: "cloud",
-      icon: <Wind className="w-4 h-4" />,
+      visualKind: "icon",
+      artworkSrc: "/flow-step-8-lungs.png",
       badge: "free",
       actionType: "breath",
-      cloudTitleEn: "Lung & Breath Sounds",
-      cloudTitleAr: "أصوات الصدر والتنفس",
-      cloudSubEn: "3-View Thoracic Auscultation",
-      cloudSubAr: "تسمّع الصدر بثلاث زوايا كاملة",
-      nodesEn: ["Anterior / Posterior / Lateral", "Crackles · Wheezes · Rubs", "Numbered Rib Landmarks"],
-      nodesAr: ["أمامي · خلفي · جانبي", "خرخرة · أزيز · احتكاك", "ترقيم الأضلاع التشريحي"],
       guideTagEn: "08 · BREATH SOUNDS (FREE)",
       guideTagAr: "08 · أصوات التنفس (مجاني)",
       guideHeadingEn: "Explore every thoracic zone across three views",
@@ -338,16 +248,10 @@ export function CloudDiagnosticFlow({
     },
     {
       id: "heart",
-      visualKind: "cloud",
-      icon: <Heart className="w-4 h-4" />,
+      visualKind: "icon",
+      artworkSrc: "/flow-step-9-heart.png",
       badge: "pro",
       actionType: "heart",
-      cloudTitleEn: "Heart Sounds & Murmurs",
-      cloudTitleAr: "أصوات واضطرابات القلب",
-      cloudSubEn: "Valvular Areas & Radiation",
-      cloudSubAr: "البؤر الصمامية ومناطق الانتشار",
-      nodesEn: ["Aortic · Pulmonic · Mitral", "S3 / S4 Gallops & Rubs", "Synchronized Pulsing Spots"],
-      nodesAr: ["الأورطي · الرئوي · الميترالي", "أصوات S3 / S4 والاضطرابات القلبية", "نبض متزامن مع الصوت"],
       guideTagEn: "09 · HEART SOUNDS (PRO)",
       guideTagAr: "09 · أصوات القلب (PRO)",
       guideHeadingEn: "Train your ear on murmurs, gallops, and valve radiation",
@@ -362,6 +266,7 @@ export function CloudDiagnosticFlow({
       ],
     },
   ];
+
   useEffect(() => {
     const syncScrollState = (ev?: Event) => {
       if (ev?.target instanceof HTMLElement && ev.target.scrollHeight > ev.target.clientHeight) {
@@ -437,6 +342,7 @@ export function CloudDiagnosticFlow({
       document.removeEventListener("scroll", syncScrollState, { capture: true });
     };
   }, []);
+
   const scrollToTop = () => {
     const target =
       scrollTargetRef.current ||
@@ -445,6 +351,7 @@ export function CloudDiagnosticFlow({
     if (target) target.scrollTo({ top: 0, behavior: "smooth" });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
   const rim = isLight ? BURGUNDY.strokeLight : BURGUNDY.rim;
   const reverseReveal = hasReachedBottom && scrollDir === "up";
 
@@ -498,7 +405,6 @@ export function CloudDiagnosticFlow({
         {stages.map((stage, idx) => {
           const isVis = Boolean(revealed[stage.id]);
           const prog = rowProgress[stage.id] ?? (isVis ? 1 : 0);
-          const nodes = isAr ? stage.nodesAr : stage.nodesEn;
           const paragraphs = isAr ? stage.paragraphsAr : stage.paragraphsEn;
           const swapSides = idx % 2 === 1;
           const stepNum = String(idx + 1).padStart(2, "0");
@@ -537,9 +443,7 @@ export function CloudDiagnosticFlow({
                 className={`${
                   stage.visualKind === "analytics" || stage.visualKind === "calendar"
                     ? "col-span-12 lg:col-span-6"
-                    : stage.visualKind === "icon"
-                      ? "col-span-5"
-                      : "col-span-6"
+                    : "col-span-5"
                 } relative z-10 flex flex-col items-center ${
                   swapSides ? "lg:order-2" : "lg:order-1"
                 }`}
@@ -548,7 +452,7 @@ export function CloudDiagnosticFlow({
                   <CriticalAnalyticsVisual progress={prog} isLight={isLight} isAr={isAr} />
                 ) : stage.visualKind === "calendar" ? (
                   <ClinicalCoverageCalendarVisual progress={prog} isLight={isLight} isAr={isAr} />
-                ) : stage.visualKind === "icon" && stage.artworkSrc ? (
+                ) : stage.artworkSrc ? (
                   <div
                     className="w-full flex justify-center will-change-transform transition-transform duration-150 ease-out"
                     style={{
@@ -565,140 +469,14 @@ export function CloudDiagnosticFlow({
                       index={idx}
                     />
                   </div>
-                ) : (
-                  <div
-                    className={`relative w-full ${
-                      stage.isFinal
-                        ? "max-w-[395px] pt-5 sm:pt-10 pb-2.5 sm:pb-5 px-3 sm:px-6"
-                        : "max-w-[375px] pt-5 sm:pt-9 pb-2.5 sm:pb-4 px-3 sm:px-6"
-                    } text-center`}
-                  >
-                    <OpenBottomCloudSvg
-                      uid={stage.id}
-                      rim={rim}
-                      core={BURGUNDY.core}
-                      isLight={isLight}
-                      index={idx}
-                    />
-
-                    <div className="relative z-10 flex flex-col items-center">
-                      <div className="max-w-[96px] sm:max-w-[180px] mx-auto flex flex-col items-center">
-                        <span className="scale-75 sm:scale-100 mb-0.5" style={{ color: rim }}>
-                          {stage.icon}
-                        </span>
-                        <div className="flex flex-wrap items-center justify-center gap-1">
-                          <h3
-                            className={`text-[10px] sm:text-[17px] lg:text-[18px] font-black leading-[1.15] tracking-tight ${
-                              isLight ? "text-slate-900" : "text-white"
-                            }`}
-                          >
-                            {isAr ? stage.cloudTitleAr : stage.cloudTitleEn}
-                          </h3>
-                          {stage.badge === "free" && (
-                            <span className="rounded-full bg-emerald-500/20 border border-emerald-400/50 px-1.5 py-0.2 text-[7.5px] sm:text-[9.5px] font-black text-emerald-300">
-                              {isAr ? "مجاني" : "FREE"}
-                            </span>
-                          )}
-                          {stage.badge === "pro" && (
-                            <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-500/25 border border-rose-400/55 px-1.5 py-0.2 text-[7.5px] sm:text-[9.5px] font-black text-rose-200">
-                              <Lock className="w-2 h-2 sm:w-2.5 sm:h-2.5" />
-                              PRO
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <p
-                        className={`max-w-[122px] sm:max-w-[230px] mx-auto mt-0.5 sm:mt-1 mb-1.5 sm:mb-2.5 text-[8px] sm:text-xs leading-[1.2] sm:leading-snug ${
-                          isLight ? "text-slate-600" : "text-slate-300"
-                        }`}
-                      >
-                        {isAr ? stage.cloudSubAr : stage.cloudSubEn}
-                      </p>
-
-                      {nodes && (
-                        <div className="w-full max-w-[144px] sm:max-w-[285px] mx-auto flex flex-col items-center gap-1 sm:gap-2">
-                          <div
-                            className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 text-[8.5px] sm:text-[13px] font-extrabold leading-tight ${
-                              isLight ? "text-slate-900" : "text-white"
-                            }`}
-                          >
-                            <span
-                              className="h-1 w-1 sm:h-1.5 sm:w-1.5 rounded-full shrink-0"
-                              style={{ backgroundColor: BURGUNDY.core, boxShadow: `0 0 6px ${rim}` }}
-                            />
-                            <span>{nodes[0]}</span>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-1 sm:gap-3 w-full">
-                            {[nodes[1], nodes[2]].map((node, nIdx) => (
-                              <div
-                                key={nIdx}
-                                className={`inline-flex items-center justify-center gap-1 text-[7.5px] sm:text-xs font-semibold leading-[1.15] ${
-                                  isLight ? "text-slate-700" : "text-slate-200"
-                                }`}
-                              >
-                                <span
-                                  className="h-1 w-1 sm:h-1.5 sm:w-1.5 rounded-full shrink-0"
-                                  style={{ backgroundColor: rim }}
-                                />
-                                <span>{node}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {stage.actionType === "breath" && (
-                        <div className="mt-1.5 sm:mt-3 flex justify-center">
-                          <button
-                            type="button"
-                            onClick={onLaunchBreath}
-                            className="min-h-[22px] sm:min-h-[34px] px-2 sm:px-4 py-0.5 sm:py-1.5 rounded-full border border-emerald-400/55 bg-emerald-500/15 hover:bg-emerald-500/25 font-black text-[8px] sm:text-xs text-emerald-200 inline-flex items-center gap-1 sm:gap-1.5 transition cursor-pointer"
-                          >
-                            <Wind className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" />
-                            <span>{isAr ? "أصوات التنفس (مجاني)" : "Breath Sounds (Free)"}</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {stage.actionType === "heart" && (
-                        <div className="mt-1.5 sm:mt-3 flex justify-center">
-                          <button
-                            type="button"
-                            onClick={onLaunchHeart}
-                            className="cb-btn-primary min-h-[22px] sm:min-h-[34px] px-2 sm:px-4 py-0.5 sm:py-1.5 rounded-full font-black text-[8px] sm:text-xs inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer"
-                          >
-                            <Heart className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" />
-                            <span>{isAr ? "أصوات القلب (PRO)" : "Heart Sounds (PRO)"}</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {stage.isFinal && (
-                        <div className="mt-1.5 sm:mt-3.5 flex justify-center">
-                          <button
-                            type="button"
-                            onClick={onLaunchEcg}
-                            className="cb-btn-primary min-h-[24px] sm:min-h-[36px] px-2.5 sm:px-5 py-0.5 sm:py-1.5 rounded-full font-black text-[8.5px] sm:text-xs inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer"
-                          >
-                            <Sparkles className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" />
-                            <span>{isAr ? "ابدأ تشخيص ECG" : "Launch ECG Studio"}</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
+                ) : null}
               </div>
 
               <div
                 className={`${
                   stage.visualKind === "analytics" || stage.visualKind === "calendar"
                     ? "col-span-12 lg:col-span-6"
-                    : stage.visualKind === "icon"
-                      ? "col-span-7"
-                      : "col-span-6"
+                    : "col-span-7"
                 } relative z-10 w-full max-w-[600px] ${
                   swapSides ? "lg:order-1 md:ms-auto" : "lg:order-2 md:me-auto"
                 } space-y-2 sm:space-y-3.5`}
@@ -715,7 +493,7 @@ export function CloudDiagnosticFlow({
                 </span>
 
                 <div
-                  className="relative flex items-center gap-2.5 will-change-[opacity,transform]"
+                  className="relative flex flex-wrap items-center gap-2.5 will-change-[opacity,transform]"
                   style={{
                     opacity: Math.max(0.25, Math.min(1, prog * 1.8)),
                     transform: `translate3d(0, ${((1 - Math.min(1, prog * 1.8)) * (reverseReveal ? -6 : 6)).toFixed(1)}px, 0)`,
@@ -736,6 +514,29 @@ export function CloudDiagnosticFlow({
                   >
                     {isAr ? stage.guideTagAr : stage.guideTagEn}
                   </span>
+                  {stage.badge === "free" && (
+                    <span
+                      className={`rounded-full border px-2 py-0.5 text-[9.5px] font-black ${
+                        isLight
+                          ? "bg-emerald-100 border-emerald-400/70 text-emerald-800"
+                          : "bg-emerald-500/20 border-emerald-400/50 text-emerald-300"
+                      }`}
+                    >
+                      {isAr ? "مجاني" : "FREE"}
+                    </span>
+                  )}
+                  {stage.badge === "pro" && (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-black ${
+                        isLight
+                          ? "bg-rose-100 border-rose-400/70 text-rose-800"
+                          : "bg-rose-500/25 border-rose-400/55 text-rose-200"
+                      }`}
+                    >
+                      <Lock className="w-2.5 h-2.5" />
+                      PRO
+                    </span>
+                  )}
                 </div>
 
                 <h4
@@ -791,6 +592,49 @@ export function CloudDiagnosticFlow({
                     ));
                   })()}
                 </div>
+
+                {stage.actionType === "ecg" && (
+                  <div className="pt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={onLaunchEcg}
+                      className="cb-btn-primary min-h-[38px] sm:min-h-[42px] px-4 sm:px-5 py-2 rounded-2xl font-black text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Sparkles className="w-4 h-4 shrink-0" />
+                      <span>{isAr ? "ابدأ تشخيص ECG" : "Launch ECG Studio"}</span>
+                    </button>
+                  </div>
+                )}
+
+                {stage.actionType === "breath" && (
+                  <div className="pt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={onLaunchBreath}
+                      className={`min-h-[38px] sm:min-h-[42px] px-4 sm:px-5 py-2 rounded-2xl border font-black text-xs sm:text-sm inline-flex items-center gap-2 transition cursor-pointer ${
+                        isLight
+                          ? "bg-emerald-50 hover:bg-emerald-100 border-emerald-400/70 text-emerald-800"
+                          : "bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/55 text-emerald-200"
+                      }`}
+                    >
+                      <Wind className="w-4 h-4 shrink-0" />
+                      <span>{isAr ? "أصوات التنفس (مجاني)" : "Breath Sounds (Free)"}</span>
+                    </button>
+                  </div>
+                )}
+
+                {stage.actionType === "heart" && (
+                  <div className="pt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={onLaunchHeart}
+                      className="cb-btn-primary min-h-[38px] sm:min-h-[42px] px-4 sm:px-5 py-2 rounded-2xl font-black text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Heart className="w-4 h-4 shrink-0" />
+                      <span>{isAr ? "أصوات القلب (PRO)" : "Heart Sounds (PRO)"}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           );
