@@ -102,6 +102,9 @@ export interface FusedECGFinding extends ECGFinding {
   certaintyTier: "confirmed" | "unverified";
   /** Full per-source breakdown for transparent medical education */
   sourceBreakdown: SourceContribution[];
+  /** Optional clinical card warning attached by ecgScopedCards */
+  cardWarningEn?: string | null;
+  cardWarningAr?: string | null;
 }
 
 export interface CanonicalNode {

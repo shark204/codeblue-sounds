@@ -77,7 +77,7 @@ test("3. Pixel-estimate mild V1-V3 STD (-0.6mm) does not fire false POSTERIOR_ST
     st_depression_leads: ["V1", "V2", "V3"],
     tall_r_v1_v2: true,
   };
-  const out = interpretECG(f);
+  const out = interpretECG(f as unknown as Parameters<typeof interpretECG>[0]);
   assert.ok(!out.all_findings.some((x) => x.code === "POSTERIOR_STEMI"), "Must not fire POSTERIOR_STEMI on mild pixel_estimate STD");
 });
 
@@ -181,7 +181,7 @@ test("8. Automated ai_model mild V1-V3 STD (-0.6mm) without tall R/chest pain do
   const res = runHybridEcgDiagnosis({
     ...INITIAL_WIZARD_FEATURES,
     st_provenance: "ai_model",
-    st_depression_mm: { V1: -0.6, V2: -0.6, V3: -0.5 },
+    st_elevation_mm: { V1: -0.6, V2: -0.6, V3: -0.5 },
     upright_t_v1_v3: true,
     tall_r_v1_v2: false,
   });

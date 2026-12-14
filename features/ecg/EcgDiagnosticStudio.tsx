@@ -3,8 +3,9 @@ import { postEcgAnalyze, formatUtcResetCountdown } from "@/lib/ecgApiClient";
 import { useAppAuth } from "@/components/AuthGate";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
-  AlertTriangle, ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, FileText, HeartPulse, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, ZoomIn, ZoomOut, Crop, Columns2, X } from "lucide-react";
+  AlertTriangle, ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, FileText, GitCompareArrows, HeartPulse, History, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, ZoomIn, ZoomOut, Crop, Columns2, X } from "lucide-react";
 import { INITIAL_WIZARD_FEATURES, WizardFeatures, HybridDiagnosisResult, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
+import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
 import { EcgResultsPanel, EcgGradCamPanel } from "@/features/ecg/EcgDiagnosisView";
 import { EcgSerialCompareView } from "@/features/ecg/EcgSerialCompareView";
@@ -17,7 +18,6 @@ import {
   type EcgHistoryRecord,
 } from "@/lib/ecgHistoryDb";
 import type { RhythmId } from "@/features/viewer/rhythms";
-import { History, GitCompareArrows, Trash2 } from "lucide-react";
 import { EcgSingleLeadCard } from "@/features/ecg/EcgSingleLeadCard";
 import { EcgSmartCameraModal } from "@/features/ecg/EcgSmartCameraModal";
 import { EcgQuickCropModal } from "@/features/ecg/EcgQuickCropModal";
@@ -1028,7 +1028,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
           pr_ms: features.pr_ms ?? remoteAnalysis?.ai_intervals?.pr_ms ?? null,
           qrs_ms: features.qrs_ms ?? remoteAnalysis?.ai_intervals?.qrs_ms ?? null,
           qt_ms: features.qt_ms ?? remoteAnalysis?.ai_intervals?.qt_ms ?? null,
-          qtc_ms: remoteAnalysis?.ai_intervals?.qtc_ms ?? null,
+          qtc_ms: getPrimaryQtcDisplay(hybridResult.rulesResult?.measurements).valueMs ?? null,
           axis_deg: features.axis_deg ?? remoteAnalysis?.ai_intervals?.axis_deg ?? null,
           st_provenance: features.st_provenance ?? null,
           per_lead_st_mm: null,

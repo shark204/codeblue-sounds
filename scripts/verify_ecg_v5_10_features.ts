@@ -24,7 +24,8 @@ function makeMockResult(
 ): HybridDiagnosisResult {
   return {
     finalUrgency: urgency,
-    primaryFindings: findings.map((f) => ({
+    rulesResult: { measurements: { qtc_primary_ms: 492 } },
+    primaryFindings: findings.map((f, idx) => ({
       ...f,
       explanation_en: "",
       explanation_ar: "",
@@ -34,9 +35,9 @@ function makeMockResult(
       fusionConfidence: 0.9,
       concordanceLevel: "strong",
       isConfirmed: true,
+      ...(idx === 0 && cardWarningEn ? { cardWarningEn } : {}),
     })) as unknown as HybridDiagnosisResult["primaryFindings"],
-    cardWarningEn,
-  } as HybridDiagnosisResult;
+  } as unknown as HybridDiagnosisResult;
 }
 
 console.log("=== Code Blue ECG v5.10 Feature Tests ===");
@@ -99,8 +100,8 @@ test("3. buildClinicalHandoffText reflects escalated finalUrgency, cardWarning, 
   const txt = buildClinicalHandoffText({
     result: res,
     isAr: false,
-    aiIntervals: { hr_bpm: 112, pr_ms: 168, qrs_ms: 142, qt_ms: 360, qtc_ms: 492, axis_deg: -15 },
-    measurementProvenance: { hr_bpm: "device_ocr" },
+    aiIntervals: { hr_bpm: 112, pr_ms: 168, qrs_ms: 142, qt_ms: 360, axis_deg: -15 },
+    measurementProvenance: { hr_bpm: { value: 112, source: "device_ocr" } },
     qtcSource: "printed_header",
   });
   assert.ok(txt.includes("*CRITICAL*"));

@@ -1,5 +1,6 @@
-import type { SerialEcgDeltaReport } from "@/lib/ecgSerialDelta";
 "use client";
+
+import type { SerialEcgDeltaReport } from "@/lib/ecgSerialDelta";
 
 import { HybridDiagnosisResult } from "@/lib/ecgHybridEngine";
 import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
@@ -28,6 +29,18 @@ export interface ReportSlideOptions {
   qtcSource?: "printed_header" | "ai_intervals" | "manual" | null;
   /** "dark" (default aurora slide) or "light" (clean clinical print report). */
   theme?: "dark" | "light";
+}
+
+function extractCardWarning(result: HybridDiagnosisResult, isAr: boolean): string | null {
+  for (const f of result.primaryFindings ?? []) {
+    const w = isAr ? (f.cardWarningAr || f.cardWarningEn) : (f.cardWarningEn || f.cardWarningAr);
+    if (w) return w;
+  }
+  const sw = result.standaloneWarnings?.[0];
+  if (sw) {
+    return isAr ? (sw.text_ar || sw.text_en) : (sw.text_en || sw.text_ar);
+  }
+  return null;
 }
 
 // Verified ISO/IEC 18004 Version 3-M QR matrix for https://ecg.codebluebank.com
@@ -450,9 +463,7 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
   });
 
   let afterTitleY = heroY + 68 + titleLines.length * 29 + 4;
-  const cardWarnText = isAr
-    ? result.cardWarningAr || result.cardWarningEn
-    : result.cardWarningEn || result.cardWarningAr;
+  const cardWarnText = extractCardWarning(result, isAr);
   if (cardWarnText && !isInsufficient) {
     ctx.fillStyle = isLightTheme ? "#9F1239" : "#FDE68A";
     ctx.font = "700 12.5px system-ui, sans-serif";
@@ -627,9 +638,7 @@ export function buildClinicalHandoffText(opts: ReportSlideOptions): string {
     });
   }
 
-  const cardWarn = isAr
-    ? result.cardWarningAr || result.cardWarningEn
-    : result.cardWarningEn || result.cardWarningAr;
+  const cardWarn = extractCardWarning(result, isAr);
   if (cardWarn) {
     lines.push(
       isAr
@@ -644,13 +653,14 @@ export function buildClinicalHandoffText(opts: ReportSlideOptions): string {
     if (iv.hr_bpm) parts.push(`HR: ${Math.round(iv.hr_bpm)} bpm`);
     if (iv.pr_ms) parts.push(`PR: ${Math.round(iv.pr_ms)} ms`);
     if (iv.qrs_ms) parts.push(`QRS: ${Math.round(iv.qrs_ms)} ms`);
-    if (iv.qtc_ms) {
+    const qtcMs = getPrimaryQtcDisplay(result.rulesResult?.measurements).valueMs;
+    if (qtcMs) {
       const qTag = qtcSource === "printed_header" ? "printed" : qtcSource === "manual" ? "manual" : "AI est.";
-      parts.push(`QTc: ${Math.round(iv.qtc_ms)} ms (${qTag})`);
+      parts.push(`QTc: ${Math.round(qtcMs)} ms (${qTag})`);
     }
     if (parts.length > 0) {
       const provLabel =
-        measurementProvenance && Object.values(measurementProvenance).some((v) => v === "device_ocr" || v === "printed_header")
+        measurementProvenance && Object.values(measurementProvenance).some((v) => v?.source === "device_ocr" || v?.source === "printed_header")
           ? isAr ? "مطبوع/هجين" : "Printed/Hybrid"
           : isAr ? "تقدير AI" : "AI Estimate";
       lines.push(

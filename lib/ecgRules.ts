@@ -58,6 +58,9 @@ export interface ECGInput {
   precordial_concordance?: string;
   rs_interval_ms?: number | null;
   avr_initial_r_wave?: boolean;
+  st_provenance?: "pixel_estimate" | "ai_model" | "clinician" | "manual" | "printed_header" | null;
+  chest_pain_or_shock?: boolean;
+  lvh_voltage_criteria?: boolean;
   avr_vi_vt_ratio?: number | null;
   av_block_type?: string;
   atrial_rate_bpm?: number | null;
