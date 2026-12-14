@@ -29,6 +29,7 @@ import { Crown } from "lucide-react";
 import { AccountMenuModals, type AccountModalType } from "./AccountMenuModals";
 import { PricingModal } from "./PricingModal";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { useUIStore } from "@/stores/uiStore";
 
 const ADMIN_EMAILS = new Set(["mohama2468d@gmail.com"]);
 
