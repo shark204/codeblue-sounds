@@ -647,6 +647,23 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
   } else if (wideQrs && (morphLbbb || (ecg.broad_monophasic_r_lateral && ecg.deep_qs_v1))) {
     hasLbbb = true;
     findings.push(makeFinding("LBBB", [qrsText, "Broad notched R in I/aVL/V5-V6 & deep QS in V1"]));
+  } else if (
+    wideQrs &&
+    qrsMs != null &&
+    qrsMs >= 120 &&
+    !ecg.pacing_spikes &&
+    !ecg.delta_wave &&
+    !findings.some((x) => x.code === "VENTRICULAR_TACHYCARDIA" || x.code === "VT_MONOMORPHIC") &&
+    !morphRbbb &&
+    !morphLbbb
+  ) {
+    // Non-specific Intraventricular Conduction Delay (IVCD): wide QRS >= 120 ms without classic LBBB/RBBB/Paced/WPW/VT
+    const ivcdFinding = makeFinding("IVCD", [qrsText, "Wide QRS (>= 120 ms) without classic RBBB or LBBB morphology"]);
+    ivcdFinding.urgency = "ABNORMAL";
+    ivcdFinding.priority = 3;
+    ivcdFinding.name_en = ivcdFinding.name_en || "Non-Specific Intraventricular Conduction Delay (IVCD)";
+    ivcdFinding.name_ar = ivcdFinding.name_ar || "تأخر التوصيل داخل البطين غير النوعي (IVCD)";
+    findings.push(ivcdFinding);
   }
   const hasLafb = Boolean(ecg.lafb) || (axisDeg != null && axisDeg >= axisCfg.lafb_min && axisDeg <= axisCfg.lafb_max);
   const hasLpfb = Boolean(ecg.lpfb);
@@ -1061,7 +1078,7 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
       (ecg.qtc_source !== "printed_header" && ecg.qtc_source !== "manual" && isEstimatedQtProv);
     const aiWideQrsBlock = isAiQtc && qtcQrs != null && qtcQrs >= 120;
     const suppressAiQtAlert = isAiQtc && (aiWideQrsBlock || Boolean(ecg.qtc_ai_unreliable));
-    const effUpper = isAiQtc ? Math.max(upper, 480) : upper;
+    const effUpper = isAiQtc ? Math.max(upper, 470) : upper;
     if (suppressAiQtAlert) {
       // Guards #1 & #2: QTc is computed & reported, but wide-QRS (>=120ms) or HR mismatch (>15 bpm vs header) suppresses AI LONG_QT alert
     } else if (qtc.primary >= qtCfg.critical_torsades_risk_ms) {

@@ -201,4 +201,49 @@ test("9. Tiered card escalation: LVH + syncope escalates to URGENT (not uniform 
   assert.ok(Boolean(topWarn && topWarn.length > 10));
 });
 
+
+// 10. Secondary ST-T in asymptomatic LBBB / LVH must NOT hijack #1 above LBBB / LVH
+test("10. Asymptomatic LBBB + secondary NSTEMI_ISCHEMIA ranks LBBB #1 (not NSTEMI)", () => {
+  const res = runHybridEcgDiagnosis({
+    ...INITIAL_WIZARD_FEATURES,
+    ai_predictions: [
+      { label: "Complete LBBB", code: "LBBB", prob: 0.88, source: "v3_unified" },
+      { label: "NSTEMI / Ischemia", code: "NSTEMI_ISCHEMIA", prob: 0.65, source: "v3_unified" },
+    ],
+  });
+  assert.equal(res.primaryFindings[0]?.code, "LBBB");
+});
+
+// 11. Mild LONG_QT never covers up primary AFib when no syncope/QT-drug card is active
+test("11. Non-critical LONG_QT stays secondary behind AFib (never hijacks #1)", () => {
+  const res = runHybridEcgDiagnosis({
+    ...INITIAL_WIZARD_FEATURES,
+    ai_predictions: [
+      { label: "Atrial Fibrillation", code: "ATRIAL_FIBRILLATION", prob: 0.86, source: "v3_unified" },
+      { label: "Long QT", code: "LONG_QT", prob: 0.72, source: "v3_unified" },
+    ],
+  });
+  assert.equal(res.primaryFindings[0]?.code, "ATRIAL_FIBRILLATION");
+});
+
+// 12. Real isolated LONG_QT (474ms AI estimate) is detected cleanly at 470ms threshold
+test("12. Isolated LONG_QT (QTc 474ms) fires cleanly via 470ms threshold", () => {
+  const out = interpretECG({
+    hr_bpm: 60,
+    qt_ms: 474,
+    qrs_ms: 92,
+    qtc_source: "v4_qt_specialist",
+  });
+  assert.ok(out.all_findings.some((f) => f.code === "LONG_QT"), "Expected LONG_QT at QTc 474ms");
+});
+
+// 13. Non-specific wide QRS (>=120ms) without RBBB/LBBB/Paced/WPW fires IVCD
+test("13. Wide QRS (132ms) without RBBB/LBBB/Paced/WPW fires IVCD", () => {
+  const out = interpretECG({
+    hr_bpm: 75,
+    qrs_ms: 132,
+  });
+  assert.ok(out.all_findings.some((f) => f.code === "IVCD"), "Expected IVCD for non-specific QRS 132ms");
+});
+
 console.log(`\nDone: ${passed} contract tests passed.`);

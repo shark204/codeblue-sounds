@@ -1048,7 +1048,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
 
   // Stream C: DenseNet121 v2 Visual AI Predictions with MC Dropout Availability (A_ai = 1 - u)
   const criticalAiCodes = new Set(["STEMI", "POSTERIOR_STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "VENTRICULAR_TACHYCARDIA", "VENTRICULAR_FIBRILLATION", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_AV_BLOCK", "HYPERKALEMIA", "TORSADES_DE_POINTES", "WELLENS_SYNDROME", "DE_WINTER_T_WAVES"]);
-  const urgentAiCodes = new Set(["NSTEMI_ISCHEMIA", "LONG_QT", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "SVT_NARROW", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "MOBITZ_I_AV_BLOCK", "BRUGADA_TYPE_1", "ACUTE_PERICARDITIS", "WPW_PATTERN"]);
+  const urgentAiCodes = new Set(["NSTEMI_ISCHEMIA", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "SVT_NARROW", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "MOBITZ_I_AV_BLOCK", "BRUGADA_TYPE_1", "ACUTE_PERICARDITIS", "WPW_PATTERN"]);
   const normalAiCodes = new Set(["NORMAL_SINUS_RHYTHM"]);
 
   for (const pred of aiPreds) {
@@ -1426,7 +1426,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     if (x.code === "FIRST_DEGREE_AV_BLOCK" && activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN")) return false;
     if (x.code === "TACHYCARDIA_UNSPECIFIED" && hasSpecificTachy) return false;
     if (x.code === "LONG_QT" && activeCodeSet.has("LONG_QT_CRITICAL")) return false;
-    if (x.code === "WELLENS_SYNDROME" && x.source === "rules" && (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN"))) return false;
+    if (x.code === "WELLENS_SYNDROME" && x.source === "rules" && (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN") || activeCodeSet.has("RVH"))) return false;
+    if (x.code === "IVCD" && x.source === "rules" && (activeCodeSet.has("LBBB") || activeCodeSet.has("RBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN") || activeCodeSet.has("VENTRICULAR_TACHYCARDIA"))) return false;
     // v5.9 physiological narrow-QRS guard: monomorphic VT requires wide QRS (>=120 ms).
     // If model-only VENTRICULAR_TACHYCARDIA fires on a verified narrow QRS (<105 ms) with active Sinus Tachycardia
     // (and no hemodynamic instability / pulselessness), suppress it into postSuppressed instead of false CRITICAL.
@@ -2036,6 +2037,66 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       certaintyTier: "confirmed",
       sourceBreakdown: [],
     } as unknown as FusedECGFinding];
+  }
+  // v5.10.5 Clinical Precedence & Secondary Repolarization Ordering (AHA/ACC/ESC textbook law):
+  // 1) In asymptomatic LBBB / Pacemaker / LVH-Strain / AFib / RBBB / Sinus Bradycardia, secondary
+  //    ST-T repolarization changes (NSTEMI_ISCHEMIA) must NOT hijack #1 above the primary rhythm/structural diagnosis.
+  // 2) Non-critical LONG_QT (without syncope/QT-drug card) must NOT cover up primary diagnoses — stays #1 only when isolated.
+  const hasAcsClinicalCard = Boolean(f.chest_pain_or_shock || f.pain_free_window || f.hemodynamic_unstable);
+  const hasLongQtRiskCard = Boolean(f.syncope_or_family_scd || f.fever_or_cocaine_or_sodium_blocker);
+  if (rankedActive.length > 1) {
+    const hasSecondaryRepolAnchor = rankedActive.some((x) =>
+      ["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "LVH", "LVH_STRAIN"].includes(x.code)
+    );
+    const hasPrimaryRhythmAnchor = rankedActive.some((x) =>
+      ["ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "RBBB", "SINUS_BRADYCARDIA"].includes(x.code)
+    );
+    if (!hasAcsClinicalCard && (hasSecondaryRepolAnchor || hasPrimaryRhythmAnchor)) {
+      rankedActive = rankedActive.map((x) => {
+        if (x.code !== "NSTEMI_ISCHEMIA") return x;
+        const isLbbbOrPaced = rankedActive.some((a) => ["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM"].includes(a.code));
+        const isLvh = rankedActive.some((a) => ["LVH", "LVH_STRAIN"].includes(a.code));
+        const shouldDemoteSecondarySt =
+          isLbbbOrPaced ||
+          (isLvh && x.fusionConfidence < 0.78) ||
+          (hasPrimaryRhythmAnchor && x.fusionConfidence < 0.72);
+        if (!shouldDemoteSecondarySt) return x;
+        return {
+          ...x,
+          urgency: "ABNORMAL" as UrgencyLevel,
+          priority: URGENCY_PRIORITY.ABNORMAL,
+          urgency_label_en: URGENCY_LABELS.ABNORMAL.en,
+          urgency_label_ar: URGENCY_LABELS.ABNORMAL.ar,
+          rankScore: Math.min(x.rankScore, 0.42),
+        };
+      });
+    }
+    if (!hasLongQtRiskCard) {
+      const hasNonQtPrimary = rankedActive.some(
+        (x) => x.code !== "LONG_QT" && x.code !== "LONG_QT_CRITICAL" && x.code !== "NORMAL_SINUS_RHYTHM"
+      );
+      if (hasNonQtPrimary) {
+        rankedActive = rankedActive.map((x) =>
+          x.code === "LONG_QT"
+            ? {
+                ...x,
+                urgency: "ABNORMAL" as UrgencyLevel,
+                priority: URGENCY_PRIORITY.ABNORMAL,
+                urgency_label_en: URGENCY_LABELS.ABNORMAL.en,
+                urgency_label_ar: URGENCY_LABELS.ABNORMAL.ar,
+                rankScore: Math.min(x.rankScore, 0.38),
+              }
+            : x
+        );
+      }
+    }
+    // Re-sort rankedActive cleanly after precedence adjustment
+    rankedActive.sort((a, b) => {
+      const pa = URGENCY_PRIORITY[a.urgency] ?? 9;
+      const pb = URGENCY_PRIORITY[b.urgency] ?? 9;
+      if (pa !== pb) return pa - pb;
+      return (b.rankScore ?? 0) - (a.rankScore ?? 0);
+    });
   }
   const finalFindings = [...rankedActive, ...demotedMerged];
   const baseFinalUrgency: UrgencyLevel = rankedActive.length > 0 ? maxUrgencyOf(rankedActive) : "NORMAL";
