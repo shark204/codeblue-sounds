@@ -77,7 +77,7 @@ def fastapi_app():
     import torch
     import torch.nn as nn
     from PIL import Image
-    from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+    from fastapi import FastAPI, File, Form, UploadFile
     from fastapi.middleware.cors import CORSMiddleware
 
     try:
@@ -839,7 +839,7 @@ def fastapi_app():
                 # W/20 is the cap on the period that is actually used, and it is applied to the final
                 # period, not only to the search window: `cap` bounds the search and also holds the
                 # promoted 5*P below.
-                cap = min(160, len(a) // 4)
+                cap = min(160, len(a) // 20)
                 hi = cap
                 if hi <= lo:
                     return None
@@ -863,27 +863,13 @@ def fastapi_app():
                 # A winner shorter than 25 px is the 1 mm line when five of it is a strong period. The
                 # promotion happens only if the promoted period is itself inside the W/20 cap, so the cap
                 # binds the value that is used and not just the search window.
-                promo_cap = min(160, len(a) // 2)
-                _n_acf = float(len(a))
-                _unb = lambda _lag: float(a[_lag]) * (_n_acf / max(1.0, _n_acf - float(_lag)))
-                if p_best < 25 and 5 * p_best - 2 <= promo_cap:
-                    _p5_lo = max(lo, 5 * p_best - 2)
-                    _p5_hi = min(promo_cap, len(a) - 1, 5 * p_best + 2)
-                    if _p5_hi >= _p5_lo:
-                        _p5 = max(range(_p5_lo, _p5_hi + 1), key=_unb)
-                        if _unb(_p5) > 1.05 * _unb(p_best):
-                            p_best = _p5
-                # De-alias 2x/3x big-box harmonics (e.g. 5mm=25.53px splits across lags 25&26 so 10mm=51.06px
-                # wins raw ACF). On a true 5mm period, p_best/2 is 2.5mm (blank paper, ACF<=0); on a 2x-aliased
-                # 10mm period, p_best/2 is the true 5mm big box (strong positive unbiased ACF >= 0.55 of p_best).
-                for _d in (2, 3):
-                    _half = int(round(p_best / float(_d)))
-                    if _half >= lo + 2:
-                        _h_lo, _h_hi = max(lo, _half - 1), min(len(a) - 1, _half + 1)
-                        _ph = max(range(_h_lo, _h_hi + 1), key=_unb)
-                        if _unb(_ph) > 0.0 and _unb(_ph) >= 0.55 * _unb(p_best):
-                            p_best = _ph
-                            break
+                if (
+                    p_best < 25
+                    and 5 * p_best <= cap
+                    and 5 * p_best < len(a)
+                    and float(a[5 * p_best]) >= 0.85 * float(a[p_best])
+                ):
+                    p_best = 5 * p_best
                 return p_best, ratio
 
             acf_x = _acf(np.mean(grid_2d, axis=0))
@@ -1570,26 +1556,12 @@ def fastapi_app():
             _long_rois = [r for r in rois if r[0] in ("II_RHYTHM", "BOTTOM_STRIP")]
             rois = _long_rois + [r for r in rois if r[0] not in ("II_RHYTHM", "BOTTOM_STRIP")]
 
-            _strip_ppm: Optional[float] = None
             hr_estimates, qrs_estimates, px_mm_list, details = [], [], [], []
             hr_speeds: List[float] = []
             ectopy_detected: Optional[str] = None
             for rname, x1, y1, x2, y2, spd in rois[:8]:
                 patch_bgr = img_bgr[y1:y2, x1:x2]
                 px_per_mm = _estimate_local_px_per_mm(patch_bgr, full_img_w=W)
-                if rname in ("BOTTOM_STRIP", "II_RHYTHM"):
-                    if px_per_mm is not None and 2.0 <= px_per_mm <= 30.0 and _strip_ppm is None:
-                        _strip_ppm = float(px_per_mm)
-                elif _strip_ppm is not None:
-                    # Narrow single-lead ROIs share the same printed grid as the full-width rhythm strip.
-                    # If a narrow ROI fails or locks onto the 1 mm floor (~1/5 of strip scale, or >25% off),
-                    # anchor it directly to the rhythm strip's verified px_per_mm.
-                    if (
-                        px_per_mm is None
-                        or px_per_mm < 2.5
-                        or abs(px_per_mm - _strip_ppm) / _strip_ppm > 0.25
-                    ):
-                        px_per_mm = float(_strip_ppm)
                 if px_per_mm is None or px_per_mm < 2.0 or px_per_mm > 30.0:
                     continue
                 patch_ink = ink_full[y1:y2, x1:x2]
@@ -1614,20 +1586,12 @@ def fastapi_app():
                 xs_v = np.where(valid)[0]
                 sig = np.interp(np.arange(len(sig)), xs_v, sig[xs_v]).astype(np.float32)
                 sig = sig - np.median(sig)
-                # Pan-Tompkins squared derivative energy: suppresses smooth T/P waves by (slope_ratio)^2
-                # and merges QRS upstroke+downstroke into a single peak (~60 ms window at 25 mm/s).
-                d1 = np.diff(sig, prepend=sig[0]).astype(np.float32)
-                d2 = d1 * d1
-                win = max(3, int(round(px_per_mm * 1.2)))
-                energy = np.convolve(d2, np.ones(win, dtype=np.float32) / float(win), mode="same")
+                # Derivative energy isolates sharp QRS complexes from smooth T waves
+                d1 = np.abs(np.diff(sig, prepend=sig[0]))
+                win = max(2, int(round(px_per_mm * 0.75)))
+                energy = np.convolve(d1, np.ones(win, dtype=np.float32) / float(win), mode="same")
                 min_rr_px = max(10, int(round(0.28 * spd * px_per_mm)))  # <= 214 bpm
-                # Anchor threshold to interior top QRS energy (p98.5), avoiding p92 (baseline/T-wave at HR<=90)
-                # and trimming outer 2% edges so border ticks or calibration pulses cannot hijack the threshold.
-                _edge = min(len(energy) // 20, max(2, int(round(px_per_mm * 2.0))))
-                _e_core = energy[_edge:-_edge] if len(energy) > 2 * _edge + 10 else energy
-                _e_hi = float(np.percentile(_e_core, 98.5))
-                _e_med = float(np.median(_e_core))
-                prom = max(1.0, _e_med + (_e_hi - _e_med) * 0.25)
+                prom = max(1.0, float(np.percentile(energy, 92.0)) * 0.45)
                 # Pure-NumPy peak finder (no scipy dependency in Modal CPU image)
                 peaks_list = []
                 last_pk = -min_rr_px
@@ -1640,12 +1604,6 @@ def fastapi_app():
                         elif peaks_list and energy[pi] > energy[peaks_list[-1]]:
                             peaks_list[-1] = pi
                             last_pk = pi
-                # Second-pass T-wave guard: drop secondary peaks whose squared energy is < 28% of top-half peak median
-                if len(peaks_list) >= 4:
-                    _p_vals = np.array([energy[p] for p in peaks_list], dtype=np.float32)
-                    _top_med = float(np.median(np.sort(_p_vals)[len(_p_vals) // 2:]))
-                    if _top_med > 0.0:
-                        peaks_list = [p for p, v in zip(peaks_list, _p_vals) if v >= 0.18 * _top_med]
                 peaks = np.array(peaks_list, dtype=np.int32)
                 if len(peaks) < 2:
                     continue
@@ -1719,7 +1677,7 @@ def fastapi_app():
                     pk_e = float(np.max(seg_e))
                     b_w = 0.0
                     if pk_e > 0.5:
-                        above = np.where(seg_e >= pk_e * 0.25)[0]
+                        above = np.where(seg_e >= pk_e * 0.45)[0]
                         if len(above) >= 2:
                             b_w = float(above[-1] - above[0] + 1)
                             q_mm = b_w / px_per_mm
@@ -1774,48 +1732,19 @@ def fastapi_app():
 
             if not hr_estimates:
                 return None
-            # Consensus cluster rate (ecgGuards.consensusRate): largest lead cluster within +/-10% log-ratio
-            # wins, and any outlier/2x/0.5x lead (such as inverted aVR) is flagged instead of discarding HR.
-            _valid_rows = [
-                (d.get("lead", f"L{idx}"), float(d["hr_bpm"]), float(d.get("eff_spd", 25.0)))
-                for idx, d in enumerate(details)
-                if d.get("hr_bpm") is not None and float(d["hr_bpm"]) > 0
-            ]
-            if not _valid_rows:
-                _valid_rows = [(f"L{idx}", float(h), float(hr_speeds[idx]) if idx < len(hr_speeds) else 25.0) for idx, h in enumerate(hr_estimates)]
-            _best_cluster = []
-            for _cand in _valid_rows:
-                _grp = [r for r in _valid_rows if abs(float(np.log(r[1] / _cand[1]))) <= 0.10]
-                if len(_grp) > len(_best_cluster):
-                    _best_cluster = _grp
-            _cluster_hrs = sorted(r[1] for r in _best_cluster) if _best_cluster else sorted(float(h) for h in hr_estimates)
-            _hr_med = float(np.median(_cluster_hrs))
-            _spread = (_cluster_hrs[-1] - _cluster_hrs[0]) if len(_cluster_hrs) >= 2 else None
-            _hr_flagged_leads = []
-            _best_set = set(id(r) for r in _best_cluster)
-            for _r in _valid_rows:
-                if id(_r) in _best_set:
-                    continue
-                _lr = float(np.log(_r[1] / _hr_med)) if _hr_med > 0 else 0.0
-                if abs(_lr - float(np.log(2.0))) <= 0.14:
-                    _issue = "double_count"
-                elif abs(_lr + float(np.log(2.0))) <= 0.14:
-                    _issue = "missed_beats"
-                else:
-                    _issue = "outlier"
-                _hr_flagged_leads.append({"lead": _r[0], "bpm": round(_r[1], 1), "issue": _issue})
             _hrs = sorted(float(h) for h in hr_estimates)
-            _hr_idx = min(range(len(_valid_rows)), key=lambda _i: abs(_valid_rows[_i][1] - _hr_med))
-            _hr_speed_used = _valid_rows[_hr_idx][2]
+            _hr_med = float(np.median(_hrs))
+            _spread = (_hrs[-1] - _hrs[0]) if len(_hrs) >= 2 else None
+            # The speed the reported rate was actually computed on, taken from the row that produced the
+            # median rate, so the response can state it instead of the 25 mm/s textbook default.
+            _hr_idx = min(range(len(hr_estimates)), key=lambda _i: abs(float(hr_estimates[_i]) - _hr_med))
+            _hr_speed_used = hr_speeds[_hr_idx] if hr_speeds else None
             _hr_final = int(round(_hr_med))
+            # A computed rate that contradicts the rate printed on the same sheet is not reported as a
+            # measurement: two disagreeing numbers on one screen is worse than one number and an honest gap.
+            # The measured value stays in hr_raw_bpm for the record.
             _hr_delta = (abs(_hr_final - float(header_hr_bpm)) if header_hr_bpm is not None else None)
-            _printed_ok = (_hr_delta is None) or (_hr_delta <= 5.0)
-            _hr_agrees_printed = None if _hr_delta is None else bool(_hr_delta <= 5.0)
-            _leads_agree = (
-                True
-                if len(_valid_rows) < 2
-                else (len(_best_cluster) >= 2 and (_spread is None or (_hr_med > 0 and (_spread / _hr_med) <= 0.15)))
-            )
+            _hr_agrees = (_hr_delta is None) or (_hr_delta <= 5.0)
             # Evidence rule. A rate is reported only when something on the sheet corroborates it: three or more
             # lead boxes (a 12-lead page carries twelve, so three is a floor a single misread label cannot
             # reach), or the bottom strip's own beats look like QRS complexes (median width/height <= 0.22).
@@ -1838,7 +1767,7 @@ def fastapi_app():
                 return {
                     "hr_bpm": None,
                     "hr_raw_bpm": _hr_final,
-                    "hr_agrees_with_printed": _hr_agrees_printed,
+                    "hr_agrees_with_printed": _hr_agrees,
                     "hr_not_measured_reason": (
                         "no_lead_boxes_and_strip_beats_are_not_qrs" if _strip_rows
                         else "no_lead_boxes_and_no_strip_signal"
@@ -1852,26 +1781,17 @@ def fastapi_app():
                     "hr_leads_agree": bool(_spread is not None and _hr_med > 0 and (_spread / _hr_med) <= 0.15),
                     "ectopy_type": None,
                     "evidence_ok": False,
-                    "hr_flagged_leads": _hr_flagged_leads,
-                "grid_build": "grid-consensus-v5",
                 }
-            _accept_grid = _printed_ok and _leads_agree
-            _not_measured_reason = None
-            if not _printed_ok:
-                _not_measured_reason = (
-                    f"strip measured {_hr_final} bpm against a printed {int(round(float(header_hr_bpm)))} bpm; "
-                    "the computed rate is not reported as a measurement"
-                )
-            elif not _leads_agree:
-                _not_measured_reason = (
-                    f"per-lead rates disagree (spread {round(_spread if _spread is not None else (_hrs[-1] - _hrs[0] if len(_hrs) >= 2 else 0.0), 1)} bpm across {len(_hrs)} leads)"
-                )
             return {
-                "hr_bpm": _hr_final if _accept_grid else None,
+                "hr_bpm": _hr_final if _hr_agrees else None,
                 "hr_raw_bpm": _hr_final,
-                "hr_agrees_with_printed": _hr_agrees_printed,
-                "hr_not_measured_reason": _not_measured_reason,
-                "qrs_ms": (int(round(float(np.median(qrs_estimates)))) if (qrs_estimates and _accept_grid) else None),
+                "hr_agrees_with_printed": _hr_agrees,
+                "hr_not_measured_reason": (
+                    None
+                    if _hr_agrees
+                    else f"strip measured {_hr_final} bpm against a printed {int(round(float(header_hr_bpm)))} bpm; the computed rate is not reported as a measurement"
+                ),
+                "qrs_ms": int(round(float(np.median(qrs_estimates)))) if qrs_estimates else None,
                 "px_per_mm_median": round(float(np.median(px_mm_list)), 3),
                 "hr_speed_mm_s": _hr_speed_used,
                 "header_hr_bpm": header_hr_bpm,
@@ -1879,10 +1799,8 @@ def fastapi_app():
                 # How far the per-lead rate estimates sit from each other. A wide spread means at least one
                 # ROI is counting the wrong deflections, so the median rate is a weak number, not a firm one.
                 "hr_lead_spread_bpm": round(_spread, 1) if _spread is not None else None,
-                "hr_leads_agree": _leads_agree,
+                "hr_leads_agree": bool(_spread is not None and _hr_med > 0 and (_spread / _hr_med) <= 0.15),
                 "ectopy_type": ectopy_detected,
-                "hr_flagged_leads": _hr_flagged_leads,
-                "grid_build": "grid-consensus-v5",
             }
         except Exception as _ge:
             logger.warning(f"Grid HR/QRS measurement skipped: {_ge}")
@@ -3036,19 +2954,21 @@ def fastapi_app():
         elif (est_hr or 75) >= 145:
             diagnoses.append({"label": "SVT / Rapid Regular Tachycardia", "raw_class": "SVT_TACHYCARDIA", "code": "SVT_NARROW", "prob": None, "deterministic": True})
             diagnoses.append({"label": "Atrial Flutter (2:1 Suspect)", "raw_class": "ATRIAL_FLUTTER", "code": "ATRIAL_FLUTTER", "prob": None, "deterministic": True})
-        elif (est_hr or 75) < 55:
-            diagnoses.append({"label": "Sinus Bradycardia / AV Block", "raw_class": "SINUS_BRADYCARDIA", "code": "BRADYCARDIA", "prob": None, "deterministic": True})
+        elif (est_hr or 75) > 100:
+            diagnoses.append({"label": "Sinus Tachycardia", "raw_class": "SINUS_TACHYCARDIA", "code": "SINUS_TACHYCARDIA", "prob": None, "deterministic": True})
+        elif (est_hr or 75) < 58:
+            diagnoses.append({"label": "Sinus Bradycardia / Slow Rhythm", "raw_class": "SINUS_BRADYCARDIA", "code": "BRADYCARDIA", "prob": None, "deterministic": True})
         else:
             diagnoses.append({"label": "Normal Sinus Rhythm (Single-Lead Strip)", "raw_class": "NORMAL_SINUS_RHYTHM", "code": "NORMAL_SINUS_RHYTHM", "prob": None, "deterministic": True})
-        focus = f"Single-Lead Rhythm Strip ({len(peaks)} QRS complexes, {'Irregular' if rr_cv >= 0.17 else 'Regular'}, {'Wide QRS' if qrs_wide else 'Narrow QRS'})"
+        focus = f"Single-Lead Rhythm Strip ({len(peaks)} QRS complexes, ~{est_hr or '?'} bpm, {'Irregular' if rr_cv >= 0.17 else 'Regular'}, {'Wide QRS' if qrs_wide else 'Narrow QRS'})"
         return {
             "ok": True, "engine": "single-lead-1d-strip-analyzer", "layout_mode": "single_lead",
-            "invalid_ecg_image": True, "invalid_reason": "single_lead_strip_not_12_lead",
+            "invalid_ecg_image": False, "invalid_reason": None,
             "bypass_clinical_cards": True, "educational_only": True, "elapsed_sec": round(time.time() - t0, 2),
             "detected_speed_mm_s": ocr_info["speed_mm_s"], "detected_gain_mm_mv": ocr_info["gain_mm_mv"],
-            "low_confidence": True,
+            "low_confidence": False,
             "measurements": {"hr_bpm": est_hr, "pr_ms": ocr_info["pr_ms"], "qrs_ms": 140 if qrs_wide else 90, "qt_ms": ocr_info["qt_ms"], "qtc_ms": ocr_info["qtc_ms"], "axis_deg": None},
-            "ai_diagnoses": [], "gradcam_data_url": gradcam_url, "gradcam_focus_region": focus,
+            "ai_diagnoses": diagnoses, "gradcam_data_url": gradcam_url, "gradcam_focus_region": focus,
             "lead_reversal_prob": 0.0, "lead_reversal_alert": False, "ai_intervals": None,
         }
 
@@ -3654,9 +3574,10 @@ def fastapi_app():
         }
 
     def analyze_single_lead_deep(img_bgr: np.ndarray, t0: float, ocr_info: Dict[str, Any]) -> Dict[str, Any]:
-        """Dedicated Single-Lead Educational Classifier (v2/v1) + Aspect-Preserving Pad + Real Grad-CAM."""
+        """Dedicated Single-Lead Educational Classifier (v2/v1) + 1D HR/Rhythm Guard + Target-Class Grad-CAM."""
         img_bgr = _crop_single_lead_roi(img_bgr)
         sh, sw = img_bgr.shape[:2]
+        pad_x0, pad_x1 = 0, 768
         if (float(sw) / float(max(1, sh))) < 2.2:
             nw = min(768, max(160, int(round(256 * (float(sw) / float(max(1, sh))) * 1.05))))
             rs = cv2.resize(img_bgr, (nw, 256), interpolation=cv2.INTER_AREA)
@@ -3664,6 +3585,7 @@ def fastapi_app():
             x0 = (768 - nw) // 2
             pad_bgr[:, x0:x0 + nw] = rs
             img_bgr = pad_bgr
+            pad_x0, pad_x1 = x0, x0 + nw
         x_sl, _ = normalize_ecg_to_clean_ink(img_bgr, (256, 768))
         xb = x_sl.unsqueeze(0).to(DEVICE)
         feats, grads = {}, {}
@@ -3671,139 +3593,219 @@ def fastapi_app():
         def _b(_m, _gi, go): grads["g"] = go[0]
         target = MODEL_SL.conv_head if hasattr(MODEL_SL, "conv_head") else list(MODEL_SL.children())[-3]
         h1, h2 = target.register_forward_hook(_f), target.register_full_backward_hook(_b)
+        gradcam_url = None
         try:
             logits = MODEL_SL(xb)
             lg = logits.detach().cpu().numpy()[0]
             probs = 1.0 / (1.0 + np.exp(-np.clip(SL_PA * lg + SL_PB, -30, 30)))
-            top_i = int(np.argmax(probs))
+
+            sl_code_map = {
+                "NORMAL_SINUS_RHYTHM": "NORMAL_SINUS_RHYTHM", "SINUS_TACHYCARDIA": "SINUS_TACHYCARDIA",
+                "SINUS_BRADYCARDIA": "BRADYCARDIA", "ATRIAL_FIBRILLATION": "ATRIAL_FIBRILLATION",
+                "ATRIAL_FLUTTER": "ATRIAL_FLUTTER", "SVT_TACHYCARDIA": "SVT_NARROW",
+                "FIRST_DEGREE_AV_BLOCK": "FIRST_DEGREE_AV_BLOCK", "HIGH_GRADE_AV_BLOCK": "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+                "MOBITZ_TYPE_1_WENCKEBACH": "MOBITZ_TYPE_1_WENCKEBACH", "MOBITZ_TYPE_2_AV_BLOCK": "MOBITZ_TYPE_2_AV_BLOCK",
+                "THIRD_DEGREE_COMPLETE_AV_BLOCK": "THIRD_DEGREE_COMPLETE_AV_BLOCK",
+                "RBBB": "RBBB", "LBBB": "LBBB", "LVH_RVH": "LVH",
+                "STEMI_ST_ELEVATION": "STEMI", "ISCHEMIA_ST_T_CHANGES": "NSTEMI_ISCHEMIA",
+                "WPW_OR_PVC_ECTOPY": "WPW_PATTERN", "WPW_PREEXCITATION": "WPW_PATTERN",
+                "PVC_VENTRICULAR_ECTOPY": "PVC_VENTRICULAR_ECTOPY", "PAC_ATRIAL_ECTOPY": "PAC_ATRIAL_ECTOPY",
+                "JUNCTIONAL_RHYTHM": "JUNCTIONAL_RHYTHM", "PACED_RHYTHM": "PACEMAKER_RHYTHM",
+                "VT_VF_TORSADES": "VT_MONOMORPHIC", "VT_MONOMORPHIC": "VT_MONOMORPHIC",
+                "TORSADES_OR_VF": "VF_OR_POLYMORPHIC_VT", "LONG_QT_SYNDROME": "LONG_QT",
+                "ASYSTOLE_OR_SINUS_ARREST": "ASYSTOLE_OR_SINUS_ARREST",
+            }
+            sl_pretty = {
+                "NORMAL_SINUS_RHYTHM": "Normal Sinus Rhythm",
+                "SINUS_BRADYCARDIA": "Sinus Bradycardia",
+                "SINUS_TACHYCARDIA": "Sinus Tachycardia",
+                "ATRIAL_FIBRILLATION": "Atrial Fibrillation (AFib)",
+                "ATRIAL_FLUTTER": "Atrial Flutter",
+                "SVT_TACHYCARDIA": "Supraventricular Tachycardia (SVT)",
+                "FIRST_DEGREE_AV_BLOCK": "1st-Degree AV Block",
+                "HIGH_GRADE_AV_BLOCK": "High-Grade / 2:1 AV Block",
+                "MOBITZ_TYPE_1_WENCKEBACH": "2nd-Degree AV Block — Mobitz Type I (Wenckebach)",
+                "MOBITZ_TYPE_2_AV_BLOCK": "2nd-Degree AV Block — Mobitz Type II",
+                "THIRD_DEGREE_COMPLETE_AV_BLOCK": "3rd-Degree (Complete) AV Block",
+                "STEMI_ST_ELEVATION": "ST-Elevation Pattern (Requires 12-Lead Confirmation)",
+                "ISCHEMIA_ST_T_CHANGES": "ST-T Ischemic Changes (NSTEMI / Wellens / De Winter)",
+                "WPW_OR_PVC_ECTOPY": "WPW / Ventricular Ectopy (PVC)",
+                "WPW_PREEXCITATION": "Wolff-Parkinson-White (WPW) Pre-excitation",
+                "PVC_VENTRICULAR_ECTOPY": "Premature Ventricular Contractions (PVCs / Ectopy)",
+                "PAC_ATRIAL_ECTOPY": "Premature Atrial Contractions (PACs)",
+                "JUNCTIONAL_RHYTHM": "Junctional Escape Rhythm",
+                "PACED_RHYTHM": "Paced Rhythm (Pacemaker Spikes)",
+                "VT_VF_TORSADES": "Ventricular Tachycardia / Torsades / VF",
+                "VT_MONOMORPHIC": "Monomorphic Ventricular Tachycardia (VT)",
+                "TORSADES_OR_VF": "Torsades de Pointes / Ventricular Fibrillation (VF)",
+                "LONG_QT_SYNDROME": "Prolonged QT Interval (Long QT)",
+                "ASYSTOLE_OR_SINUS_ARREST": "Sinus Arrest / Pause or Asystole",
+            }
+            rhythm_priority = {
+                "ASYSTOLE_OR_SINUS_ARREST", "TORSADES_OR_VF", "VT_MONOMORPHIC", "VT_VF_TORSADES",
+                "THIRD_DEGREE_COMPLETE_AV_BLOCK", "MOBITZ_TYPE_2_AV_BLOCK", "MOBITZ_TYPE_1_WENCKEBACH",
+                "HIGH_GRADE_AV_BLOCK", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA",
+                "PACED_RHYTHM", "JUNCTIONAL_RHYTHM", "FIRST_DEGREE_AV_BLOCK", "PVC_VENTRICULAR_ECTOPY",
+                "PAC_ATRIAL_ECTOPY", "SINUS_TACHYCARDIA", "SINUS_BRADYCARDIA",
+            }
+            passed = []
+            for idx, cname in enumerate(SL_CLASSES):
+                p = float(probs[idx])
+                thr = float(SL_THR.get(cname, 0.30))
+                if cname == "STEMI_ST_ELEVATION":
+                    thr = max(thr, 0.55)
+                if p >= thr:
+                    passed.append((p, cname))
+
+            # 1D waveform R-R, HR, and QRS width extraction inside [pad_x0:pad_x1]
+            _rs = cv2.resize(img_bgr, (768, 256), interpolation=cv2.INTER_AREA)
+            _b, _g, _r = cv2.split(_rs.astype(np.float32))
+            _ng = np.clip(0.55 * _r + 0.35 * _g + 0.10 * _b + np.clip((_r - np.minimum(_g, _b)) - 12.0, 0.0, 255.0) * 0.95, 0.0, 255.0)
+            _ink = np.clip(cv2.GaussianBlur(_ng, (31, 31), 0) - _ng, 0.0, 255.0)
+            _w = np.where(_ink > 18.0, _ink, 0.0)
+            _cs = _w.sum(axis=0); _vc = _cs > 1e-3
+            _sig = np.full(768, 128.0, dtype=np.float32)
+            _sig[_vc] = (_w[:, _vc] * np.arange(256, dtype=np.float32)[:, None]).sum(axis=0) / _cs[_vc]
+            if _vc.sum() >= 20:
+                _sig = np.interp(np.arange(768), np.arange(768)[_vc], _sig[_vc])
+            _sig = (256.0 - _sig); _sig = _sig - np.median(_sig)
+            _ps = _sig if float(np.percentile(_sig, 97)) >= abs(float(np.percentile(_sig, 3))) else -_sig
+            _thr = max(6.0, 0.48 * float(np.percentile(np.abs(_sig), 96)))
+            _pks: List[int] = []; _lp = -99
+            _x_lo = max(12, pad_x0 + 8)
+            _x_hi = min(756, pad_x1 - 8)
+            for _x in range(_x_lo, _x_hi):
+                _v = float(_ps[_x])
+                if _v >= _thr and _v >= float(_ps[_x - 1]) and _v >= float(_ps[_x + 1]) and (_x - _lp) >= 24:
+                    _pks.append(_x); _lp = _x
+
+            est_hr: Optional[int] = ocr_info.get("hr_bpm")
+            est_qrs_ms: Optional[int] = ocr_info.get("qrs_ms")
+            _rr_cv, _qrs_wide = 0.0, False
+            if len(_pks) >= 3:
+                _rr = np.diff(np.array(_pks, dtype=np.float32))
+                _rr_mean = float(np.mean(_rr))
+                _rr_cv = float(np.std(_rr) / max(1.0, _rr_mean))
+                _sl_ppm = _estimate_grid_px_per_mm(_rs[:, pad_x0:pad_x1]) if "_estimate_grid_px_per_mm" in globals() else None
+                _sl_spd = float(ocr_info.get("speed_mm_s") or 25.0)
+                _px_per_sec = float(_sl_ppm) * _sl_spd if (_sl_ppm is not None and _sl_ppm > 1.0) else (float(max(160, pad_x1 - pad_x0)) / 6.0)
+                if est_hr is None:
+                    est_hr = int(round(max(28.0, min(240.0, 60.0 * _px_per_sec / max(10.0, _rr_mean)))))
+                _ws = []
+                for _pk in _pks:
+                    _hh = 0.45 * float(_ps[_pk]); _li = _ri = _pk
+                    while _li > _x_lo and _ps[_li] > _hh: _li -= 1
+                    while _ri < _x_hi and _ps[_ri] > _hh: _ri += 1
+                    _ws.append(_ri - _li)
+                _mean_w_ms = (float(np.mean(_ws)) / max(10.0, _px_per_sec)) * 1000.0
+                if est_qrs_ms is None:
+                    est_qrs_ms = int(round(max(60.0, min(220.0, _mean_w_ms))))
+                _qrs_wide = (est_qrs_ms >= 130)
+
+            if not passed:
+                bi = int(np.argmax(probs))
+                passed.append((float(probs[bi]), SL_CLASSES[bi]))
+            passed.sort(key=lambda z: z[0], reverse=True)
+
+            # Guard 1: Irregularly irregular narrow-complex -> promote Atrial Fibrillation over low-conf morphology
+            if len(_pks) >= 4 and _rr_cv >= 0.15 and not _qrs_wide:
+                _top_p, _top_c = passed[0]
+                _is_strong_rhythm = (_top_c in rhythm_priority) and (_top_p >= 0.52) and (_top_c != "NORMAL_SINUS_RHYTHM")
+                if not _is_strong_rhythm:
+                    _af_i = SL_CLASSES.index("ATRIAL_FIBRILLATION") if "ATRIAL_FIBRILLATION" in SL_CLASSES else -1
+                    _af_p = float(probs[_af_i]) if _af_i >= 0 else 0.0
+                    _af_boost = round(max(_af_p, min(0.86, 0.58 + (_rr_cv - 0.14) * 1.4)), 4)
+                    passed = [(_af_boost, "ATRIAL_FIBRILLATION")] + [(p, c) for p, c in passed if c not in ("ATRIAL_FIBRILLATION", "LBBB") or p >= 0.65]
+
+            # Guard 2: Rate-verified Sinus Bradycardia / Sinus Tachycardia / SVT vs Normal Sinus Rhythm
+            if est_hr is not None and len(_pks) >= 3:
+                _has_high_block_or_af = any(
+                    c in {"ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "THIRD_DEGREE_COMPLETE_AV_BLOCK", "MOBITZ_TYPE_2_AV_BLOCK", "HIGH_GRADE_AV_BLOCK", "VT_MONOMORPHIC", "TORSADES_OR_VF", "ASYSTOLE_OR_SINUS_ARREST"} and p >= 0.55
+                    for p, c in passed
+                )
+                if est_hr < 58 and not _has_high_block_or_af:
+                    _sb_i = SL_CLASSES.index("SINUS_BRADYCARDIA") if "SINUS_BRADYCARDIA" in SL_CLASSES else -1
+                    _sb_p = float(probs[_sb_i]) if _sb_i >= 0 else 0.0
+                    _sb_boost = round(max(_sb_p, 0.72 if est_hr < 52 else 0.62), 4)
+                    passed = [(_sb_boost, "SINUS_BRADYCARDIA")] + [(p, c) for p, c in passed if c not in ("SINUS_BRADYCARDIA", "NORMAL_SINUS_RHYTHM", "SINUS_TACHYCARDIA")]
+                elif est_hr >= 150 and not _qrs_wide and not _has_high_block_or_af:
+                    _svt_i = SL_CLASSES.index("SVT_TACHYCARDIA") if "SVT_TACHYCARDIA" in SL_CLASSES else -1
+                    _svt_p = float(probs[_svt_i]) if _svt_i >= 0 else 0.0
+                    _svt_boost = round(max(_svt_p, 0.70), 4)
+                    passed = [(_svt_boost, "SVT_TACHYCARDIA")] + [(p, c) for p, c in passed if c not in ("SVT_TACHYCARDIA", "NORMAL_SINUS_RHYTHM", "SINUS_BRADYCARDIA")]
+                elif 102 <= est_hr < 150 and not _qrs_wide and not _has_high_block_or_af:
+                    _st_i = SL_CLASSES.index("SINUS_TACHYCARDIA") if "SINUS_TACHYCARDIA" in SL_CLASSES else -1
+                    _st_p = float(probs[_st_i]) if _st_i >= 0 else 0.0
+                    _st_boost = round(max(_st_p, 0.72 if est_hr >= 110 else 0.62), 4)
+                    passed = [(_st_boost, "SINUS_TACHYCARDIA")] + [(p, c) for p, c in passed if c not in ("SINUS_TACHYCARDIA", "NORMAL_SINUS_RHYTHM", "SINUS_BRADYCARDIA")]
+                elif 60 <= est_hr <= 100 and not _qrs_wide and not _has_high_block_or_af:
+                    # Normal ventricular rate — do not emit false rate-based Bradycardia/Tachycardia
+                    passed = [(p, c) for p, c in passed if c not in ("SINUS_BRADYCARDIA", "SINUS_TACHYCARDIA")]
+                    if not passed:
+                        _nsr_i = SL_CLASSES.index("NORMAL_SINUS_RHYTHM") if "NORMAL_SINUS_RHYTHM" in SL_CLASSES else 0
+                        passed = [(max(0.65, float(probs[_nsr_i])), "NORMAL_SINUS_RHYTHM")]
+
+            passed_names = {c for _, c in passed}
+            if ({"LBBB", "HIGH_GRADE_AV_BLOCK", "THIRD_DEGREE_COMPLETE_AV_BLOCK", "PACED_RHYTHM", "VT_MONOMORPHIC"} & passed_names) and len(passed) > 1:
+                if passed[0][1] != "STEMI_ST_ELEVATION":
+                    passed = [(p, c) for p, c in passed if c != "STEMI_ST_ELEVATION"]
+            rhythm_hits = [(p, c) for p, c in passed if c in rhythm_priority]
+            if rhythm_hits and passed[0][1] == "LBBB" and (rhythm_hits[0][0] >= 0.45 or not _qrs_wide):
+                rh = rhythm_hits[0]
+                passed = [rh] + [x for x in passed if x[1] != rh[1]]
+
+            # Compute Grad-CAM specifically for the FINAL WINNING CLASS (not raw pre-guard argmax!)
+            win_class = passed[0][1]
+            win_idx = SL_CLASSES.index(win_class) if win_class in SL_CLASSES else int(np.argmax(probs))
             MODEL_SL.zero_grad()
-            logits[0, top_i].backward()
+            logits[0, win_idx].backward()
             w = grads["g"].mean(dim=(2, 3), keepdim=True)
-            cam = torch.relu((w * feats["a"]).sum(dim=1)).squeeze().detach().numpy()
-            cam = cv2.resize(cam / (cam.max() + 1e-8), (768, 256))
+            cam = torch.relu((w * feats["a"]).sum(dim=1)).squeeze().detach().cpu().numpy()
+            cam = cv2.resize(cam, (768, 256), interpolation=cv2.INTER_CUBIC)
+            # Zero out any white padding borders so Grad-CAM never lights up empty margins
+            if pad_x0 > 0:
+                cam[:, :pad_x0] = 0.0
+            if pad_x1 < 768:
+                cam[:, pad_x1:] = 0.0
+            # Suppress bottom noise floor & smooth so attention hugs the actual complexes
+            cam = np.maximum(cam - float(np.percentile(cam, 55)), 0.0)
+            cam = cv2.GaussianBlur(cam, (25, 25), 0)
+            cam_max = float(cam.max())
+            if cam_max > 1e-6:
+                cam = cam / cam_max
+            elif _pks:
+                # Fallback to detected QRS complexes if model gradient was flat
+                cam = np.zeros((256, 768), dtype=np.float32)
+                for _pk in _pks:
+                    cv2.circle(cam, (_pk, 128), 32, 1.0, -1)
+                cam = cv2.GaussianBlur(cam, (41, 41), 0)
+                cam = cam / max(1e-8, float(cam.max()))
             heat = cv2.cvtColor(cv2.applyColorMap(np.uint8(255 * cam), cv2.COLORMAP_JET), cv2.COLOR_BGR2RGB)
-            orig = cv2.cvtColor(cv2.resize(img_bgr, (768, 256), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
-            ov = (0.64 * orig + 0.36 * heat).astype(np.uint8)
+            orig = cv2.cvtColor(_rs, cv2.COLOR_BGR2RGB)
+            alpha = (0.42 * cam)[:, :, None]
+            ov = np.clip((1.0 - alpha) * orig + alpha * heat, 0, 255).astype(np.uint8)
             buf = io.BytesIO()
-            Image.fromarray(ov).save(buf, format="JPEG", quality=84)
+            Image.fromarray(ov).save(buf, format="JPEG", quality=85)
             gradcam_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
         finally:
             h1.remove()
             h2.remove()
-        sl_code_map = {
-            "NORMAL_SINUS_RHYTHM": "NORMAL_SINUS_RHYTHM", "SINUS_TACHYCARDIA": "SINUS_TACHYCARDIA",
-            "SINUS_BRADYCARDIA": "BRADYCARDIA", "ATRIAL_FIBRILLATION": "ATRIAL_FIBRILLATION",
-            "ATRIAL_FLUTTER": "ATRIAL_FLUTTER", "SVT_TACHYCARDIA": "SVT_NARROW",
-            "FIRST_DEGREE_AV_BLOCK": "FIRST_DEGREE_AV_BLOCK", "HIGH_GRADE_AV_BLOCK": "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
-            "MOBITZ_TYPE_1_WENCKEBACH": "MOBITZ_TYPE_1_WENCKEBACH", "MOBITZ_TYPE_2_AV_BLOCK": "MOBITZ_TYPE_2_AV_BLOCK",
-            "THIRD_DEGREE_COMPLETE_AV_BLOCK": "THIRD_DEGREE_COMPLETE_AV_BLOCK",
-            "RBBB": "RBBB", "LBBB": "LBBB", "LVH_RVH": "LVH",
-            "STEMI_ST_ELEVATION": "STEMI", "ISCHEMIA_ST_T_CHANGES": "NSTEMI_ISCHEMIA",
-            "WPW_OR_PVC_ECTOPY": "WPW_PATTERN", "WPW_PREEXCITATION": "WPW_PATTERN",
-            "PVC_VENTRICULAR_ECTOPY": "PVC_VENTRICULAR_ECTOPY", "PAC_ATRIAL_ECTOPY": "PAC_ATRIAL_ECTOPY",
-            "JUNCTIONAL_RHYTHM": "JUNCTIONAL_RHYTHM", "PACED_RHYTHM": "PACEMAKER_RHYTHM",
-            "VT_VF_TORSADES": "VT_MONOMORPHIC", "VT_MONOMORPHIC": "VT_MONOMORPHIC",
-            "TORSADES_OR_VF": "VF_OR_POLYMORPHIC_VT", "LONG_QT_SYNDROME": "LONG_QT",
-            "ASYSTOLE_OR_SINUS_ARREST": "ASYSTOLE_OR_SINUS_ARREST",
-        }
-        sl_pretty = {
-            "SINUS_TACHYCARDIA": "Sinus Tachycardia",
-            "MOBITZ_TYPE_1_WENCKEBACH": "2nd-Degree AV Block — Mobitz Type I (Wenckebach)",
-            "MOBITZ_TYPE_2_AV_BLOCK": "2nd-Degree AV Block — Mobitz Type II",
-            "THIRD_DEGREE_COMPLETE_AV_BLOCK": "3rd-Degree (Complete) AV Block",
-            "STEMI_ST_ELEVATION": "ST-Elevation Pattern (Requires 12-Lead Confirmation)",
-            "ISCHEMIA_ST_T_CHANGES": "ST-T Ischemic Changes (NSTEMI / Wellens / De Winter)",
-            "WPW_OR_PVC_ECTOPY": "WPW / Ventricular Ectopy (PVC)",
-            "WPW_PREEXCITATION": "Wolff-Parkinson-White (WPW) Pre-excitation",
-            "PVC_VENTRICULAR_ECTOPY": "Premature Ventricular Contractions (PVCs / Ectopy)",
-            "PAC_ATRIAL_ECTOPY": "Premature Atrial Contractions (PACs)",
-            "JUNCTIONAL_RHYTHM": "Junctional Escape Rhythm",
-            "PACED_RHYTHM": "Paced Rhythm (Pacemaker Spikes)",
-            "VT_VF_TORSADES": "Ventricular Tachycardia / Torsades / VF",
-            "VT_MONOMORPHIC": "Monomorphic Ventricular Tachycardia (VT)",
-            "TORSADES_OR_VF": "Torsades de Pointes / Ventricular Fibrillation (VF)",
-            "LONG_QT_SYNDROME": "Prolonged QT Interval (Long QT)",
-            "ASYSTOLE_OR_SINUS_ARREST": "Sinus Arrest / Pause or Asystole",
-        }
-        rhythm_priority = {
-            "ASYSTOLE_OR_SINUS_ARREST", "TORSADES_OR_VF", "VT_MONOMORPHIC", "VT_VF_TORSADES",
-            "THIRD_DEGREE_COMPLETE_AV_BLOCK", "MOBITZ_TYPE_2_AV_BLOCK", "MOBITZ_TYPE_1_WENCKEBACH",
-            "HIGH_GRADE_AV_BLOCK", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA",
-            "PACED_RHYTHM", "JUNCTIONAL_RHYTHM", "FIRST_DEGREE_AV_BLOCK", "PVC_VENTRICULAR_ECTOPY",
-            "PAC_ATRIAL_ECTOPY", "SINUS_TACHYCARDIA", "SINUS_BRADYCARDIA",
-        }
-        passed = []
-        for idx, cname in enumerate(SL_CLASSES):
-            p = float(probs[idx])
-            thr = float(SL_THR.get(cname, 0.30))
-            if cname == "STEMI_ST_ELEVATION":
-                thr = max(thr, 0.55)
-            if p >= thr:
-                passed.append((p, cname))
-        # Lightweight 1D waveform R-R irregularity & QRS width guard (prevents low-conf LBBB on narrow irregular AFib)
-        _rs = cv2.resize(img_bgr, (768, 256), interpolation=cv2.INTER_AREA)
-        _b, _g, _r = cv2.split(_rs.astype(np.float32))
-        _ng = np.clip(0.55 * _r + 0.35 * _g + 0.10 * _b + np.clip((_r - np.minimum(_g, _b)) - 12.0, 0.0, 255.0) * 0.95, 0.0, 255.0)
-        _ink = np.clip(cv2.GaussianBlur(_ng, (31, 31), 0) - _ng, 0.0, 255.0)
-        _w = np.where(_ink > 18.0, _ink, 0.0)
-        _cs = _w.sum(axis=0); _vc = _cs > 1e-3
-        _sig = np.full(768, 128.0, dtype=np.float32)
-        _sig[_vc] = (_w[:, _vc] * np.arange(256, dtype=np.float32)[:, None]).sum(axis=0) / _cs[_vc]
-        if _vc.sum() >= 20:
-            _sig = np.interp(np.arange(768), np.arange(768)[_vc], _sig[_vc])
-        _sig = (256.0 - _sig); _sig = _sig - np.median(_sig)
-        _ps = _sig if float(np.percentile(_sig, 97)) >= abs(float(np.percentile(_sig, 3))) else -_sig
-        _thr = max(6.0, 0.48 * float(np.percentile(np.abs(_sig), 96)))
-        _pks: List[int] = []; _lp = -99
-        for _x in range(12, 756):
-            _v = float(_ps[_x])
-            if _v >= _thr and _v >= float(_ps[_x - 1]) and _v >= float(_ps[_x + 1]) and (_x - _lp) >= 24:
-                _pks.append(_x); _lp = _x
-        _rr_cv, _qrs_wide = 0.0, False
-        if len(_pks) >= 3:
-            _rr = np.diff(np.array(_pks, dtype=np.float32))
-            _rr_cv = float(np.std(_rr) / max(1.0, float(np.mean(_rr))))
-            _ws = []
-            for _pk in _pks:
-                _hh = 0.45 * float(_ps[_pk]); _li = _ri = _pk
-                while _li > 0 and _ps[_li] > _hh: _li -= 1
-                while _ri < 767 and _ps[_ri] > _hh: _ri += 1
-                _ws.append(_ri - _li)
-            _qrs_wide = ((float(np.mean(_ws)) / 128.0) * 1000.0) >= 135.0
-        if not passed:
-            bi = int(np.argmax(probs))
-            passed.append((float(probs[bi]), SL_CLASSES[bi]))
-        passed.sort(key=lambda z: z[0], reverse=True)
-        # Guard: irregularly irregular narrow-complex rhythm strip -> promote Atrial Fibrillation over low-conf morphology
-        if len(_pks) >= 4 and _rr_cv >= 0.15 and not _qrs_wide:
-            _top_p, _top_c = passed[0]
-            _is_strong_rhythm = (_top_c in rhythm_priority) and (_top_p >= 0.52) and (_top_c != "NORMAL_SINUS_RHYTHM")
-            if not _is_strong_rhythm:
-                _af_i = SL_CLASSES.index("ATRIAL_FIBRILLATION") if "ATRIAL_FIBRILLATION" in SL_CLASSES else -1
-                _af_p = float(probs[_af_i]) if _af_i >= 0 else 0.0
-                _af_boost = round(max(_af_p, min(0.86, 0.58 + (_rr_cv - 0.14) * 1.4)), 4)
-                passed = [(_af_boost, "ATRIAL_FIBRILLATION")] + [(p, c) for p, c in passed if c not in ("ATRIAL_FIBRILLATION", "LBBB") or p >= 0.65]
-        passed_names = {c for _, c in passed}
-        if ({"LBBB", "HIGH_GRADE_AV_BLOCK", "THIRD_DEGREE_COMPLETE_AV_BLOCK", "PACED_RHYTHM", "VT_MONOMORPHIC"} & passed_names) and len(passed) > 1:
-            if passed[0][1] != "STEMI_ST_ELEVATION":
-                passed = [(p, c) for p, c in passed if c != "STEMI_ST_ELEVATION"]
-        rhythm_hits = [(p, c) for p, c in passed if c in rhythm_priority]
-        if rhythm_hits and passed[0][1] == "LBBB" and (rhythm_hits[0][0] >= 0.45 or not _qrs_wide):
-            rh = rhythm_hits[0]
-            passed = [rh] + [x for x in passed if x[1] != rh[1]]
+
         ai_dx = [{
             "label": sl_pretty.get(c, PRETTY_LABEL.get(c, c)), "raw_class": c,
             "code": sl_code_map.get(c, c), "prob": round(p, 4), "uncertainty": 0.14,
         } for p, c in passed[:3]]
+        top_label = ai_dx[0]["label"] if ai_dx else "Single-Lead Rhythm Strip"
+        focus_desc = f"{top_label} (~{est_hr or '?'} bpm, {'Irregular' if _rr_cv >= 0.15 else 'Regular'}, {'Wide QRS' if _qrs_wide else 'Narrow QRS'})"
         return {
             "ok": True, "engine": SL_ENGINE_NAME, "layout_mode": "single_lead",
-            "invalid_ecg_image": True, "invalid_reason": "single_lead_strip_not_12_lead",
+            "invalid_ecg_image": False, "invalid_reason": None,
             "bypass_clinical_cards": True, "educational_only": True, "elapsed_sec": round(time.time() - t0, 2),
             "detected_speed_mm_s": ocr_info["speed_mm_s"], "detected_gain_mm_mv": ocr_info["gain_mm_mv"],
-            "low_confidence": True,
-            "measurements": {"hr_bpm": ocr_info["hr_bpm"], "pr_ms": ocr_info["pr_ms"], "qrs_ms": ocr_info["qrs_ms"], "qt_ms": ocr_info["qt_ms"], "qtc_ms": ocr_info["qtc_ms"], "axis_deg": None},
-            "ai_diagnoses": [], "gradcam_data_url": gradcam_url,
-            "gradcam_focus_region": "Single-Lead Rhythm Strip (Educational Observations Only — Full 12-Lead Required)",
+            "low_confidence": False,
+            "measurements": {"hr_bpm": est_hr, "pr_ms": ocr_info["pr_ms"], "qrs_ms": est_qrs_ms, "qt_ms": ocr_info["qt_ms"], "qtc_ms": ocr_info["qtc_ms"], "axis_deg": None},
+            "ai_diagnoses": ai_dx, "gradcam_data_url": gradcam_url,
+            "gradcam_focus_region": focus_desc,
             "lead_reversal_prob": 0.0, "lead_reversal_alert": False, "ai_intervals": None,
         }
 
@@ -4076,64 +4078,20 @@ def fastapi_app():
         ctype = (file.content_type or "").lower()
         pdf_text = ""
 
-        if not raw or len(raw) < 32:
-            raise HTTPException(
-                status_code=400,
-                detail="Empty or invalid file uploaded. Please upload a clear ECG image (JPG/PNG/WebP) or PDF.",
-            )
-
-        # Support both PDF ECG reports and standard images (return clean HTTP 400 on corrupted files)
-        try:
-            if fname.endswith(".pdf") or "pdf" in ctype or raw[:4] == b"%PDF":
-                doc = fitz.open(stream=raw, filetype="pdf")
-                if len(doc) == 0:
-                    doc.close()
-                    raise ValueError("Empty PDF document")
-                page = doc[0]
-                pdf_text = page.get_text("text") or ""
-                pix = page.get_pixmap(dpi=160)
-                pil_img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                doc.close()
-            else:
-                from PIL import ImageOps as _ImageOps
-                pil_img = _ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
-                # Auto-rotate portrait mobile photos of 12-lead ECGs to landscape before gate/OCR/models
-                if layout_hint != "single_lead" and pil_img.height > int(pil_img.width * 1.15):
-                    pil_img = pil_img.transpose(Image.Transpose.ROTATE_270)
-        except HTTPException:
-            raise
-        except Exception as _dec_err:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Invalid or corrupted image/PDF file. Please upload a valid JPG, PNG, WebP, or PDF ECG. ({type(_dec_err).__name__})",
-            )
-
-        # Fast random-noise / non-ECG static guard (catches uncorrelated white-noise uploads in ~2ms)
-        try:
-            _g_small = np.asarray(pil_img.convert("L").resize((256, 192)), dtype=np.float32)
-            _dx = np.abs(np.diff(_g_small, axis=1))
-            _dy = np.abs(np.diff(_g_small, axis=0))
-            _a = _g_small[:, :-1].ravel()
-            _b = _g_small[:, 1:].ravel()
-            _std_a = float(np.std(_a))
-            _std_b = float(np.std(_b))
-            _corr_h = float(np.corrcoef(_a, _b)[0, 1]) if (_std_a > 5.0 and _std_b > 5.0) else 1.0
-            if _std_a > 40.0 and abs(_corr_h) < 0.14 and float(np.mean(_dx)) > 48.0 and float(np.mean(_dy)) > 48.0:
-                return {
-                    "ok": True,
-                    "engine": "densenet121-v2-gradcam[noise-guard]",
-                    "layout_mode": layout_hint if layout_hint != "auto" else "12_lead",
-                    "elapsed_sec": round(time.time() - t0, 3),
-                    "low_confidence": True,
-                    "invalid_ecg_image": True,
-                    "low_confidence_reason": "random_noise_or_non_ecg_image",
-                    "ai_diagnoses": [],
-                    "top_diagnoses": [],
-                    "measurements": {},
-                    "effective_measurements": {},
-                }
-        except Exception:
-            pass
+        # Support both PDF ECG reports and standard images
+        if fname.endswith(".pdf") or "pdf" in ctype or raw[:4] == b"%PDF":
+            doc = fitz.open(stream=raw, filetype="pdf")
+            page = doc[0]
+            pdf_text = page.get_text("text") or ""
+            pix = page.get_pixmap(dpi=160)
+            pil_img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+            doc.close()
+        else:
+            from PIL import ImageOps as _ImageOps
+            pil_img = _ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+            # Auto-rotate portrait mobile photos of 12-lead ECGs to landscape before gate/OCR/models
+            if layout_hint != "single_lead" and pil_img.height > int(pil_img.width * 1.15):
+                pil_img = pil_img.transpose(Image.Transpose.ROTATE_270)
 
         # Cap extreme image resolutions (>1400px) to keep Cloud Run latency safely under Vercel's 60s timeout
         _pw, _ph = pil_img.size

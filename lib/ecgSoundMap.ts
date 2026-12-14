@@ -43,7 +43,22 @@ const EXACT_RHYTHM_MAP: Record<string, EcgSoundMatch> = {
     labelEn: "First-Degree AV Block",
     labelAr: "إحصار أذيني بطيني درجة أولى",
   },
-  MOBITZ_I_AV_BLOCK: {
+  MOBITZ_TYPE_1_WENCKEBACH: {
+    rhythmId: "mobitz_1",
+    labelEn: "Mobitz Type I (Wenckebach)",
+    labelAr: "إحصار موبيتز النوع الأول",
+  },
+  MOBITZ_TYPE_2_AV_BLOCK: {
+    rhythmId: "mobitz_2",
+    labelEn: "Mobitz Type II AV Block",
+    labelAr: "إحصار موبيتز النوع الثاني",
+  },
+  THIRD_DEGREE_COMPLETE_AV_BLOCK: {
+    rhythmId: "av_block_3",
+    labelEn: "Complete (3rd-Degree) Heart Block",
+    labelAr: "إحصار قلبي كامل (درجة ثالثة)",
+  },
+    MOBITZ_I_AV_BLOCK: {
     rhythmId: "mobitz_1",
     labelEn: "Mobitz Type I (Wenckebach)",
     labelAr: "إحصار موبيتز النوع الأول",

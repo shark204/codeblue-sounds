@@ -8,7 +8,7 @@ import type { RhythmId } from "@/features/viewer/rhythms";
 export interface SingleLeadPrediction {
   label: string;
   code: string | null;
-  prob: number;
+  prob: number | null;
   uncertainty?: number;
 }
 
@@ -74,8 +74,8 @@ export function EcgSingleLeadCard({
 
   // Sort and filter single-lead compatible rhythm predictions (top 1 primary + max 2 secondary)
   const rhythmPreds = [...(predictions || [])]
-    .filter((p) => typeof p.prob === "number" && p.prob >= 0.25 && isRhythmCompatible(p))
-    .sort((a, b) => b.prob - a.prob);
+    .filter((p) => (p.prob === null || (typeof p.prob === "number" && p.prob >= 0.25)) && isRhythmCompatible(p))
+    .sort((a, b) => (b.prob ?? 0.75) - (a.prob ?? 0.75));
 
   const primaryPred = rhythmPreds[0] ?? null;
   const secondaryPreds = rhythmPreds.slice(1, 3);
@@ -173,13 +173,13 @@ export function EcgSingleLeadCard({
                 {primaryPred.label}
               </h2>
               <span className="font-mono text-xs font-extrabold px-2 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-400/35">
-                {Math.round(primaryPred.prob * 100)}%
+                {primaryPred.prob != null ? `${Math.round(primaryPred.prob * 100)}%` : (isAr ? "تحليل 1D" : "1D Rhythm")}
               </span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all"
-                style={{ width: `${Math.min(100, Math.max(8, Math.round(primaryPred.prob * 100)))}%` }}
+                style={{ width: `${Math.min(100, Math.max(8, Math.round((primaryPred.prob ?? 0.75) * 100)))}%` }}
               />
             </div>
 
@@ -200,7 +200,7 @@ export function EcgSingleLeadCard({
                       <span className="text-xs font-bold truncate">{sp.label}</span>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="font-mono text-[11px] font-bold text-cyan-300">
-                          {Math.round(sp.prob * 100)}%
+                          {sp.prob != null ? `${Math.round(sp.prob * 100)}%` : "1D"}
                         </span>
                         {spSound && onListenRhythm && (
                           <button
