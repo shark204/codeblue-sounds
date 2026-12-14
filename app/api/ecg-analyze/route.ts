@@ -119,7 +119,7 @@ function hasValidMagicBytes(buf: Uint8Array): boolean {
 }
 
 /** Parse optional clinical cards from FormData (`cards` JSON object, JSON array, or comma-separated tokens). */
-function parseCardsFromForm(raw: FormDataEntryValue | null): { cards: Partial<WizardFeatures>; ignored: string[] } {
+export function parseCardsFromForm(raw: FormDataEntryValue | null): { cards: Partial<WizardFeatures>; ignored: string[] } {
   if (!raw || typeof raw !== "string" || !raw.trim()) return { cards: {}, ignored: [] };
   const trimmed = raw.trim();
   const out: Partial<WizardFeatures> = {};
@@ -723,6 +723,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         .map((t) => String(t).toLowerCase())
     );
     const isV4HeadCorroborated = (h: string): boolean => {
+      const hl = h.toLowerCase();
+      if (corroboratedTerritories.has(hl)) return true;
       if (h === "ACUTE_STEMI_ANTERIOR") return corroboratedTerritories.has("anterior") || corroboratedTerritories.has("anteroseptal") || corroboratedTerritories.has("septal");
       if (h === "ACUTE_STEMI_INFERIOR") return corroboratedTerritories.has("inferior");
       if (h === "ACUTE_STEMI_LATERAL") return corroboratedTerritories.has("lateral") || corroboratedTerritories.has("high_lateral") || corroboratedTerritories.has("anterolateral");

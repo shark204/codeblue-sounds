@@ -225,6 +225,9 @@ export function EcgDiagnosticStudio() {
     io.observe(el); return () => io.disconnect();
   }, [images.length, showResults]);
   const [features, setFeatures] = useState<WizardFeatures>(INITIAL_WIZARD_FEATURES); const featuresRef = useRef<WizardFeatures>(INITIAL_WIZARD_FEATURES); featuresRef.current = features;
+  const rawServerModalDataRef = useRef<Record<string, unknown> | null>(null);
+  const lastRecomputeCardSigRef = useRef<string>("");
+  const recomputeSeqRef = useRef<number>(0);
   const [symptomChoice, setSymptomChoice] = useState<"chest_pain" | "pain_free" | "syncope" | "palpitations" | "secondary_trigger" | "asymptomatic" | null>(null);
   /** Drops an upload whose analysis failed, so no broken or stale preview is left behind. */
   const dropImage = (id: string | null | undefined) => {
@@ -303,7 +306,7 @@ export function EcgDiagnosticStudio() {
   };
   const runImageExtraction = async (dataUrl: string, rawFile?: File, layoutOverride?: "12_lead" | "single_lead", imageId?: string, reqSeq?: number, kind: "image" | "pdf" = "image") => {
     const mySeq = reqSeq ?? ++uploadSeqRef.current;
-    setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setLayoutMode("12_lead"); setAnalysisPhase("analyzing"); setAnalysisError(null); setAnalysisBackendState(null);
+    rawServerModalDataRef.current = null; lastRecomputeCardSigRef.current = ""; setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setLayoutMode("12_lead"); setAnalysisPhase("analyzing"); setAnalysisError(null); setAnalysisBackendState(null);
     try {
       try {
         const blob = rawFile ?? (await dataUrlToBlob(dataUrl)); if (mySeq !== uploadSeqRef.current) return;
@@ -330,6 +333,7 @@ export function EcgDiagnosticStudio() {
         }
         { // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const j: any = apiRes.data; if (j && j.ok) {
+            rawServerModalDataRef.current = j; lastRecomputeCardSigRef.current = JSON.stringify(cardPayload);
             const bm = j.measurements || {};
             const detSpeed: 25 | 50 = j.detected_speed_mm_s === 50 ? 50 : 25;
             const detGain: 5 | 10 | 20 = j.detected_gain_mm_mv === 5 ? 5 : j.detected_gain_mm_mv === 20 ? 20 : 10;
@@ -770,6 +774,50 @@ export function EcgDiagnosticStudio() {
       setShowResults(true);
     }
   }, [hasAnalyzedImage, showResults, ecgAutoDisablesCards]);
+  // v5.9 Single-Source-of-Truth: whenever clinical cards change after /api/ecg-analyze returned,
+  // recompute server-side hybrid_diagnosis in ~5ms via /api/ecg-recompute (zero AI cost, zero quota)
+  // so network payload (cards_received, finalUrgency, cardWarningEn) and UI badge never diverge.
+  const activeCardPayloadJson = useMemo(() => {
+    const payload: Record<string, unknown> = {};
+    (["age","age_band","sex","bp_status","glucose_status","spo2_status","temp_status","symptom_onset","chest_pain_or_shock","pleuritic_or_dehydration_or_bleed","palpitations","pain_free_window","hemodynamic_unstable","pulse_absent","dka_ckd_or_high_k","fever_or_cocaine_or_sodium_blocker","has_pacemaker","tremor_or_nebulizer_or_loose_lead","syncope_or_family_scd","post_emotional_stress","is_competitive_athlete","asymptomatic_nocturnal"] as const).forEach((k) => {
+      const v = features[k];
+      if (v != null && v !== false && v !== "unknown" && v !== "normal" && !(k === "symptom_onset" && v === "acute")) payload[k] = v;
+    });
+    return JSON.stringify(payload);
+  }, [
+    features.age, features.age_band, features.sex, features.bp_status, features.glucose_status,
+    features.spo2_status, features.temp_status, features.symptom_onset, features.chest_pain_or_shock,
+    features.pleuritic_or_dehydration_or_bleed, features.palpitations, features.pain_free_window,
+    features.hemodynamic_unstable, features.pulse_absent, features.dka_ckd_or_high_k,
+    features.fever_or_cocaine_or_sodium_blocker, features.has_pacemaker,
+    features.tremor_or_nebulizer_or_loose_lead, features.syncope_or_family_scd,
+    features.post_emotional_stress, features.is_competitive_athlete, features.asymptomatic_nocturnal,
+  ]);
+  useEffect(() => {
+    if (analysisPhase !== "ready" || !rawServerModalDataRef.current) return;
+    if (activeCardPayloadJson === lastRecomputeCardSigRef.current) return;
+    lastRecomputeCardSigRef.current = activeCardPayloadJson;
+    const myRecomputeSeq = ++recomputeSeqRef.current;
+    const cm = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("cards") === "legacy" ? "legacy" : "scoped";
+    let cardsObj: Record<string, unknown> = {};
+    try { cardsObj = JSON.parse(activeCardPayloadJson); } catch { /* noop */ }
+    void fetch("/api/ecg-recompute", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ modalData: rawServerModalDataRef.current, cards: cardsObj, cardMode: cm }),
+    }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (myRecomputeSeq !== recomputeSeqRef.current || !d?.ok || !d.hybrid_diagnosis) return;
+      if (rawServerModalDataRef.current) {
+        rawServerModalDataRef.current = {
+          ...rawServerModalDataRef.current,
+          card_mode: d.card_mode,
+          cards_received: d.cards_received,
+          ignored_card_tokens: d.ignored_card_tokens,
+          hybrid_diagnosis: d.hybrid_diagnosis,
+        };
+      }
+    }).catch(() => { /* local hybridResult still keeps UI responsive offline */ });
+  }, [activeCardPayloadJson, analysisPhase]);
   const hybridResult = useMemo(() => {
     if (!showResults || layoutMode === "single_lead") return null;
     const cm = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("cards") === "legacy" ? "legacy" : "scoped";

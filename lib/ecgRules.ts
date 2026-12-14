@@ -966,7 +966,9 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
         const nonAnteriorStd = ["I", "aVL", "II", "III", "aVF", "V4", "V5", "V6"].filter(
           (ld) => catDep.has(ld) || (stMap[ld] != null && stMap[ld]! <= stCfg.posterior_mi_v1_v3_st_depression_mm)
         );
-        const localizedPosteriorMirror = v1v3Std.length >= 2 && nonAnteriorStd.length <= 2;
+        const isPixelEst = ecg.st_provenance === "pixel_estimate";
+        const deepPixelV1V3Std = ["V1", "V2", "V3"].filter((ld) => stMap[ld] != null && stMap[ld]! <= -1.0);
+        const localizedPosteriorMirror = v1v3Std.length >= 2 && nonAnteriorStd.length <= 2 && (!isPixelEst || deepPixelV1V3Std.length >= 2);
         if (postLeads.length >= 2 || (!(hasRbbbCtx || hasLbbbCtx || hasPacedCtx || hasLvhCtx) && localizedPosteriorMirror && (ecg.tall_r_v1_v2 || ecg.upright_t_v1_v3))) {
           findings.push(makeFinding("POSTERIOR_STEMI", posteriorEv));
         }

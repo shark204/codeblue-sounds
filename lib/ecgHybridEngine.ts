@@ -1054,6 +1054,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   for (const pred of aiPreds) {
     const isAiMiCode =
       pred?.code === "STEMI" ||
+      pred?.code === "POSTERIOR_STEMI" ||
       pred?.code === "ANTERIOR_SEPTAL_MI" ||
       pred?.code === "INFERIOR_POSTERIOR_MI" ||
       pred?.code === "LATERAL_MI";
@@ -1160,7 +1161,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
           ? "تحقق فوراً من التخطيط الكامل 12-lead وقيّم استقرار المريض الحركي."
           : "اربط النتيجة بأعراض المريض والعلامات الحيوية وأعد التخطيط للمتابعة.",
       source: "ai_model",
-      strength: pred.prob,
+      strength: isV4CorroboratedStemi ? Math.max(pred.prob, 0.58) : pred.prob,
       availability: aiAvailability,
     });
   }
@@ -1389,6 +1390,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     survivingAbnormalCodes.has("THIRD_DEGREE_COMPLETE_AV_BLOCK") ||
     survivingAbnormalCodes.has("MOBITZ_II_AV_BLOCK") ||
     survivingAbnormalCodes.has("MOBITZ_TYPE_2_AV_BLOCK");
+  let suppressedVtForNarrowQrs = false;
   const filteredAbnormalActive = abnormalActive.filter((x) => {
     if (isSuppressedAi2to1(x)) return false;
     if (x.code === "BRADYCARDIA" && hasRealSpecificBrady) return false;
@@ -1397,6 +1399,29 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     if (x.code === "TACHYCARDIA_UNSPECIFIED" && hasSpecificTachy) return false;
     if (x.code === "LONG_QT" && activeCodeSet.has("LONG_QT_CRITICAL")) return false;
     if (x.code === "WELLENS_SYNDROME" && x.source === "rules" && (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN"))) return false;
+    // v5.9 physiological narrow-QRS guard: monomorphic VT requires wide QRS (>=120 ms).
+    // If model-only VENTRICULAR_TACHYCARDIA fires on a verified narrow QRS (<105 ms) with active Sinus Tachycardia
+    // (and no hemodynamic instability / pulselessness), suppress it into postSuppressed instead of false CRITICAL.
+    if (
+      (x.code === "VENTRICULAR_TACHYCARDIA" || x.code === "VT_MONOMORPHIC") &&
+      x.source === "ai_model" &&
+      !f.hemodynamic_unstable &&
+      !f.pulse_absent &&
+      typeof f.qrs_ms === "number" &&
+      f.qrs_ms > 40 &&
+      f.qrs_ms < 105 &&
+      (activeCodeSet.has("SINUS_TACHYCARDIA") || (typeof f.hr_bpm === "number" && f.hr_bpm >= 100 && f.hr_bpm <= 155 && !activeCodeSet.has("LBBB") && !activeCodeSet.has("RBBB")))
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: `Narrow QRS (${Math.round(f.qrs_ms)} ms) with Sinus Tachycardia — monomorphic VT physiologically excluded; verify rhythm strip`,
+          suppressedReasonAr: `مركب QRS ضيق (${Math.round(f.qrs_ms)} مللي ثانية) مع تسارع جيبي — تسارع البطين أحادي الشكل مستبعد فسيولوجياً؛ راجع الشريط`,
+        });
+      }
+      suppressedVtForNarrowQrs = true;
+      return false;
+    }
     if (x.code === "DEXTROCARDIA_LEAD_REVERSAL" && (activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM"))) return false;
     // Suppress uncorroborated STEMI/MI mimic (capped below CRITICAL or AI-only without measured ST elevation)
     // when LBBB, confirmed WPW, Pacemaker, AFib/AFLT, or benign vagal pattern explains secondary ST changes
@@ -1405,8 +1430,13 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     const hasWideConductionMimic = activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM");
     const hasRbbbOrLvhMimic = activeCodeSet.has("RBBB") || activeCodeSet.has("LVH");
     const hasSgarbossaPositive = activeCodeSet.has("SGARBOSSA_POSITIVE");
+    const isV4CorroboratedFinding = Boolean(
+      isStemiFamily &&
+      (f.ai_predictions ?? []).some((p) => p?.code === x.code && Boolean(p.v4_corroborated))
+    );
     const isUncorroboratedStemi =
       isStemiFamily &&
+      !isV4CorroboratedFinding &&
       !f.chest_pain_or_shock &&
       !hasSgarbossaPositive &&
       (x.urgency !== "CRITICAL" ||
@@ -1571,12 +1601,16 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     }
     return true;
   });
-  if (suppressedSvtForSinusTachy && !filteredAbnormalActive.some((x) => x.code === "SINUS_TACHYCARDIA")) {
-    const rescuedSt = mergedFindings.find((x) => x.code === "SINUS_TACHYCARDIA");
+  if ((suppressedSvtForSinusTachy || suppressedVtForNarrowQrs) && !filteredAbnormalActive.some((x) => x.code === "SINUS_TACHYCARDIA")) {
+    const rescuedSt =
+      mergedFindings.find((x) => x.code === "SINUS_TACHYCARDIA") ??
+      postSuppressed.find((x) => x.code === "SINUS_TACHYCARDIA");
     if (rescuedSt) {
-      filteredAbnormalActive.push({ ...rescuedSt, isDemoted: false, demotionReason: undefined });
-      const idx = demotedMerged.findIndex((d) => d.code === "SINUS_TACHYCARDIA");
-      if (idx >= 0) demotedMerged.splice(idx, 1);
+      filteredAbnormalActive.push({ ...rescuedSt, isDemoted: false, demotionReason: undefined, suppressedReasonEn: undefined, suppressedReasonAr: undefined });
+      const dIdx = demotedMerged.findIndex((d) => d.code === "SINUS_TACHYCARDIA");
+      if (dIdx >= 0) demotedMerged.splice(dIdx, 1);
+      const sIdx = postSuppressed.findIndex((s) => s.code === "SINUS_TACHYCARDIA");
+      if (sIdx >= 0) postSuppressed.splice(sIdx, 1);
     }
   }
   if (suppressedWpwForBbb && !filteredAbnormalActive.some((x) => x.code === "RBBB" || x.code === "LBBB" || x.code === "IVCD")) {
@@ -1746,10 +1780,12 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     );
   }
   rankedActive = [...rankedActive].sort((a, b) => {
+    if (isStemiRankCode(a.code) && b.code === "WELLENS_SYNDROME") return -1;
+    if (isStemiRankCode(b.code) && a.code === "WELLENS_SYNDROME") return 1;
     const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
     if (uDiff !== 0) return uDiff;
-    if (isStemiRankCode(a.code) && (b.code === "NSTEMI_ISCHEMIA" || b.code === "WELLENS_SYNDROME")) return -1;
-    if (isStemiRankCode(b.code) && (a.code === "NSTEMI_ISCHEMIA" || a.code === "WELLENS_SYNDROME")) return 1;
+    if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
+    if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
     if (isSecondaryBlindNstemi) {
       if (a.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code)) return 1;
       if (b.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code)) return -1;
