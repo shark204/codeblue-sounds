@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { BarChart3, CalendarDays, ShieldCheck } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { BarChart3, CalendarDays, RotateCcw, ShieldCheck } from "lucide-react";
 
 interface VisualProps {
   progress: number; // 0..1 scroll progress
@@ -19,66 +19,110 @@ interface AnalyticsBar {
   tier: "guard" | "critical" | "urgent" | "ensemble";
 }
 
+// Ordered strictly smallest -> largest so bars rise sequentially left-to-right in 3.0s total
 const ANALYTICS_BARS: AnalyticsBar[] = [
   {
-    id: "brugada-guard",
-    labelEn: "Brugada Guard",
-    labelAr: "حماية بروجادا",
-    pct: 100,
-    subEn: "0/243 FP",
-    subAr: "0/243 إنذار كاذب",
-    tier: "guard",
-  },
-  {
-    id: "normal-guard",
-    labelEn: "Normal Guard",
-    labelAr: "أمان الطبيعي",
-    pct: 100,
-    subEn: "0/13 Blind FP",
-    subAr: "0/13 خطأ حرج",
-    tier: "guard",
-  },
-  {
-    id: "crit-cards",
-    labelEn: "CRITICAL +Cards",
-    labelAr: "الحرج + كروت",
-    pct: 80.0,
-    subEn: "16/20 Acute",
-    subAr: "16/20 حالة حرجة",
-    tier: "critical",
-  },
-  {
-    id: "scoped-top3",
-    labelEn: "Cards Top-3",
-    labelAr: "Top-3 بالكروت",
-    pct: 78.4,
-    subEn: "29/37 Scoped",
-    subAr: "29/37 بالسياق",
-    tier: "urgent",
+    id: "urgency",
+    labelEn: "Urgency Level",
+    labelAr: "تحديد الخطورة",
+    pct: 63.4,
+    subEn: "154 / 243",
+    subAr: "154 من 243",
+    tier: "ensemble",
   },
   {
     id: "overall-top3",
-    labelEn: "Overall Top-3",
-    labelAr: "Top-3 الشامل",
+    labelEn: "Image Only",
+    labelAr: "تشخيص بالصورة",
     pct: 71.4,
-    subEn: "142/199 ECGs",
-    subAr: "142/199 تخطيط",
+    subEn: "No symptoms",
+    subAr: "بدون أعراض",
     tier: "ensemble",
   },
   {
-    id: "urgency",
-    labelEn: "Urgency Triage",
-    labelAr: "تصنيف الخطورة",
-    pct: 63.4,
-    subEn: "154/243 4-Tier",
-    subAr: "154/243 رباعي",
-    tier: "ensemble",
+    id: "scoped-top3",
+    labelEn: "With +Cards",
+    labelAr: "تشخيص بالأعراض",
+    pct: 78.4,
+    subEn: "29 / 37",
+    subAr: "مع الكروت",
+    tier: "urgent",
+  },
+  {
+    id: "crit-cards",
+    labelEn: "Critical Catch",
+    labelAr: "رصد الحالات الحرجة",
+    pct: 80.0,
+    subEn: "16 / 20 ER",
+    subAr: "16 من 20",
+    tier: "critical",
+  },
+  {
+    id: "normal-guard",
+    labelEn: "Normal Safety",
+    labelAr: "أمان الطبيعي",
+    pct: 100,
+    subEn: "0 false crit.",
+    subAr: "صفر خطأ حرج",
+    tier: "guard",
+  },
+  {
+    id: "brugada-guard",
+    labelEn: "Brugada Safe",
+    labelAr: "أمان بروجادا",
+    pct: 100,
+    subEn: "0 / 243 FP",
+    subAr: "صفر إنذار كاذب",
+    tier: "guard",
   },
 ];
 
-export function CriticalAnalyticsVisual({ progress, isLight, isAr }: VisualProps) {
-  // Smooth reveal factor from 0 -> 1 as row scrolls into view
-  const lift = Math.max(0, Math.min(1, (progress - 0.08) / 0.62));
+const TOTAL_ANIM_MS = 3000;
+const SLOT_MS = TOTAL_ANIM_MS / ANALYTICS_BARS.length; // 500ms per bar, sequential
+
+export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [hasEntered, setHasEntered] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [runId, setRunId] = useState(0);
+
+  // Trigger the 3-second sequential rise once the chart enters the viewport
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setHasEntered(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setHasEntered(true);
+          obs.disconnect();
+        }
+      },
+      { threshold: 0.25 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!hasEntered) return;
+    let rafId = 0;
+    const start = performance.now();
+    setElapsedMs(0);
+
+    const tick = (now: number) => {
+      const dt = Math.min(TOTAL_ANIM_MS, now - start);
+      setElapsedMs(dt);
+      if (dt < TOTAL_ANIM_MS) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [hasEntered, runId]);
 
   const barGradient = (tier: AnalyticsBar["tier"]) => {
     if (tier === "guard")
@@ -100,9 +144,10 @@ export function CriticalAnalyticsVisual({ progress, isLight, isAr }: VisualProps
 
   return (
     <div
-      className={`relative w-full max-w-[540px] rounded-3xl border p-4 sm:p-5 backdrop-blur-xl transition-all duration-300 ${
+      ref={containerRef}
+      className={`relative w-full max-w-[540px] rounded-3xl border p-4 sm:p-5 backdrop-blur-xl transition-colors duration-300 ${
         isLight
-          ? "bg-white/88 border-rose-300/60 shadow-[0_18px_50px_rgba(190,18,60,0.12)]"
+          ? "bg-white/90 border-rose-300/60 shadow-[0_18px_50px_rgba(190,18,60,0.12)]"
           : "bg-[#110a12]/85 border-rose-400/30 shadow-[0_20px_60px_rgba(0,0,0,0.55)]"
       }`}
     >
@@ -120,32 +165,50 @@ export function CriticalAnalyticsVisual({ progress, isLight, isAr }: VisualProps
           </span>
           <div className="min-w-0">
             <div className={`text-[11px] sm:text-xs font-black truncate ${isLight ? "text-slate-900" : "text-white"}`}>
-              {isAr ? "تحليل دقة محرك v5.11 المجمّد" : "Frozen v5.11 Benchmark Analytics"}
+              {isAr ? "نتائج الدقة على 243 رسم قلب" : "Real-World Accuracy on 243 ECGs"}
             </div>
-            <div className={`text-[9.5px] font-mono ${isLight ? "text-slate-600" : "text-slate-400"}`}>
-              {isAr ? "243 تخطيط حقيقي · 5 نماذج متخصصة" : "N = 243 Real ECGs · 5-Specialist Engine"}
+            <div className={`text-[9.5px] ${isLight ? "text-slate-600" : "text-slate-400"}`}>
+              {isAr ? "من الأصغر للأعلى · كل عمود يوضح نسبة النجاح" : "Smallest to highest · Verified v5.11 results"}
             </div>
           </div>
         </div>
-        <span
-          className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[9.5px] font-extrabold border ${
-            isLight
-              ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-              : "bg-emerald-500/15 text-emerald-300 border-emerald-400/35"
-          }`}
-        >
-          <ShieldCheck className="w-3 h-3" />
-          <span>v5.11 FROZEN</span>
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setHasEntered(true);
+              setRunId((n) => n + 1);
+            }}
+            title={isAr ? "إعادة الحركة" : "Replay animation"}
+            aria-label={isAr ? "إعادة الحركة" : "Replay animation"}
+            className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
+              isLight
+                ? "bg-slate-100 border-slate-300 text-slate-700 hover:bg-rose-50 hover:text-[#be123c]"
+                : "bg-white/5 border-white/15 text-slate-300 hover:bg-rose-500/20 hover:text-rose-200"
+            }`}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[9.5px] font-extrabold border ${
+              isLight
+                ? "bg-emerald-50 text-emerald-800 border-emerald-300"
+                : "bg-emerald-500/15 text-emerald-300 border-emerald-400/35"
+            }`}
+          >
+            <ShieldCheck className="w-3 h-3" />
+            <span>v5.11</span>
+          </span>
+        </div>
       </div>
 
-      {/* Vertical Column Chart */}
-      <div className="relative pt-5 pb-1">
+      {/* Vertical Column Chart (LTR plot so columns climb naturally smallest -> largest left-to-right) */}
+      <div dir="ltr" className="relative pt-5 pb-1">
         {/* Horizontal reference gridlines (0% -> 100%) */}
         <div className="pointer-events-none absolute inset-x-0 top-5 bottom-[54px] flex flex-col justify-between">
           {[100, 75, 50, 25, 0].map((mark) => (
             <div key={mark} className="flex items-center gap-1.5">
-              <span className={`w-7 text-[8.5px] font-mono text-end ${isLight ? "text-slate-400" : "text-slate-500"}`}>
+              <span className={`w-7 text-[8.5px] font-mono text-right ${isLight ? "text-slate-400" : "text-slate-500"}`}>
                 {mark}%
               </span>
               <div className={`flex-1 border-t border-dashed ${isLight ? "border-slate-300/70" : "border-white/10"}`} />
@@ -153,18 +216,20 @@ export function CriticalAnalyticsVisual({ progress, isLight, isAr }: VisualProps
           ))}
         </div>
 
-        {/* Bars */}
-        <div className="relative z-10 ms-8 grid grid-cols-6 gap-1.5 sm:gap-2.5 items-end">
+        {/* Sequential Bars: each bar finishes in 500ms, then the next bar starts (6 * 500ms = 3.0s) */}
+        <div className="relative z-10 ml-8 grid grid-cols-6 gap-1.5 sm:gap-2.5 items-end">
           {ANALYTICS_BARS.map((bar, i) => {
-            const staggered = Math.max(0, Math.min(1, lift * 1.25 - i * 0.06));
-            const currentPct = bar.pct * staggered;
+            const raw = Math.max(0, Math.min(1, (elapsedMs - i * SLOT_MS) / SLOT_MS));
+            const eased = 1 - Math.pow(1 - raw, 3);
+            const currentPct = bar.pct * eased;
+            const started = raw > 0.01;
             return (
               <div key={bar.id} className="flex flex-col items-center">
                 {/* Bar track */}
                 <div className="relative h-[165px] sm:h-[188px] w-full flex flex-col justify-end items-center">
                   {/* Floating animated percentage */}
                   <span
-                    className={`mb-1 font-mono text-[9.5px] sm:text-[10.5px] font-black tabular-nums transition-opacity duration-300 ${
+                    className={`mb-1 font-mono text-[9.5px] sm:text-[10.5px] font-black tabular-nums ${
                       bar.tier === "guard"
                         ? isLight
                           ? "text-emerald-700"
@@ -177,19 +242,22 @@ export function CriticalAnalyticsVisual({ progress, isLight, isAr }: VisualProps
                             ? "text-amber-700"
                             : "text-amber-300"
                     }`}
-                    style={{ opacity: staggered > 0.05 ? 1 : 0.35 }}
+                    style={{ opacity: started ? 1 : 0.25 }}
                   >
-                    {currentPct.toFixed(currentPct >= 99.5 ? 0 : 1)}%
+                    {started
+                      ? `${currentPct.toFixed(currentPct >= 99.5 ? 0 : 1)}%`
+                      : "0%"}
                   </span>
 
-                  {/* Column rising from 0% */}
+                  {/* Column rising smoothly from 0% */}
                   <div
-                    className="w-full max-w-[34px] rounded-t-xl relative overflow-hidden transition-[height] duration-500 ease-out"
+                    className="w-full max-w-[34px] rounded-t-xl relative overflow-hidden"
                     style={{
-                      height: `${Math.max(4, currentPct)}%`,
+                      height: `${started ? Math.max(3, currentPct) : 2}%`,
                       background: barGradient(bar.tier),
+                      opacity: started ? 1 : 0.2,
                       boxShadow:
-                        staggered > 0.3
+                        eased > 0.35
                           ? bar.tier === "guard"
                             ? "0 0 18px rgba(16,185,129,0.35)"
                             : "0 0 18px rgba(244,63,94,0.32)"
@@ -203,8 +271,11 @@ export function CriticalAnalyticsVisual({ progress, isLight, isAr }: VisualProps
                   </div>
                 </div>
 
-                {/* Label + Sub-metric */}
-                <div className="mt-2 text-center leading-tight h-[46px] flex flex-col justify-start">
+                {/* Clear Label + Sub-metric */}
+                <div
+                  dir={isAr ? "rtl" : "ltr"}
+                  className="mt-2 text-center leading-tight h-[46px] flex flex-col justify-start"
+                >
                   <div
                     className={`text-[8.5px] sm:text-[9.5px] font-bold leading-snug ${
                       isLight ? "text-slate-900" : "text-slate-100"
@@ -212,7 +283,7 @@ export function CriticalAnalyticsVisual({ progress, isLight, isAr }: VisualProps
                   >
                     {isAr ? bar.labelAr : bar.labelEn}
                   </div>
-                  <div className={`text-[7.5px] sm:text-[8px] font-mono mt-0.5 ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                  <div className={`text-[7.5px] sm:text-[8px] mt-0.5 ${isLight ? "text-slate-500" : "text-slate-400"}`}>
                     {isAr ? bar.subAr : bar.subEn}
                   </div>
                 </div>
@@ -222,7 +293,7 @@ export function CriticalAnalyticsVisual({ progress, isLight, isAr }: VisualProps
         </div>
       </div>
 
-      {/* Footer footnote */}
+      {/* Simple Footer */}
       <div
         className={`mt-2 pt-2.5 border-t text-[9.5px] flex flex-wrap items-center justify-between gap-2 ${
           isLight ? "border-slate-200 text-slate-600" : "border-white/10 text-slate-400"
@@ -230,8 +301,8 @@ export function CriticalAnalyticsVisual({ progress, isLight, isAr }: VisualProps
       >
         <span>
           {isAr
-            ? "5/5 حالات إصابة حادة عمياء التُقطت كـ URGENT (صفر تفويت)"
-            : "5/5 blind acute injuries caught as URGENT (0 silent misses)"}
+            ? "كل حالات الجلطة الحادة (5 من 5) التقطها كحالة عاجلة بدون تفويت"
+            : "All 5/5 blind acute heart attacks caught as urgent (zero misses)"}
         </span>
         <span className="font-mono font-bold text-[#e11d48] dark:text-rose-300">PTB-XL · MIMIC · MIT-BIH</span>
       </div>

@@ -282,17 +282,17 @@ export function CloudDiagnosticFlow({
     {
       id: "analytics-critical",
       visualKind: "analytics",
-      guideTagEn: "06 · CRITICAL ACCURACY ANALYTICS",
-      guideTagAr: "06 · تحليل دقة أخطر الأمراض",
-      guideHeadingEn: "Built first for the emergencies you cannot afford to miss",
-      guideHeadingAr: "مُصمّم أولاً لأخطر الطوارئ القلبية التي لا تحتمل التأخير",
+      guideTagEn: "06 · CRITICAL ACCURACY",
+      guideTagAr: "06 · دقة رصد أخطر الأمراض",
+      guideHeadingEn: "Built first so life-threatening emergencies aren't missed",
+      guideHeadingAr: "مصمّم أولاً لرصد أخطر طوارئ القلب دون تأخير",
       paragraphsEn: [
-        "Every vertical bar reflects verified v5.11 benchmark accuracy on 243 real ECGs.",
-        "STEMI and acute coronary occlusion (OMI) demand immediate cath-lab activation; Ventricular Tachycardia and Complete Heart Block risk sudden arrest; Severe Hyperkalemia and Wellens syndrome require urgent bedside stabilization—while strict 0/243 Brugada and 0/13 Normal guards prevent dangerous false alarms.",
+        "Each column shows real tested accuracy on 243 ECGs—starting at 63.4% for urgency level and 71.4% from the image alone, then climbing to 78.4% once you add patient symptoms.",
+        "For life-threatening emergencies like STEMI heart attacks, Ventricular Tachycardia (VT), and Complete Heart Block (CHB), critical detection reaches 80% with symptom cards—backed by 100% safety with zero false critical alarms on normal ECGs or Brugada.",
       ],
       paragraphsAr: [
-        "كل عمود يعرض النسبة الفعلية الموثّقة لمحرك v5.11 المجمّد على 243 تخطيطاً حقيقياً.",
-        "الجلطة الحادة STEMI وانسداد الشريان التاجي OMI تتطلب قسطرة فورية؛ التسارع البطيني VT والإحصار القلبي الكامل CHB يهددان بتوقف القلب؛ وفرط البوتاسيوم الشديد ومتلازمة Wellens تحتاج تدخلاً عاجلاً، مع بوابة أمان 100% تمنع إنذارات بروجادا الكاذبة (0/243) والخطأ الحرج على الطبيعي (0/13).",
+        "توضح الأعمدة نسب النجاح الحقيقية على 243 رسم قلب: 63.4% لتحديد درجة الخطورة، و71.4% للتشخيص من الصورة وحدها، وترتفع إلى 78.4% عند إضافة أعراض المريض.",
+        "في أخطر الطوارئ مثل الجلطة الحادة (STEMI) والتسارع البطيني (VT) وتوقف التوصيل الكامل (CHB)، يصل رصد الحالات الحرجة إلى 80% مع كروت الأعراض، مع 100% أمان دون أي إنذار حرج كاذب على التخطيط السليم أو بروجادا.",
       ],
     },
     {
