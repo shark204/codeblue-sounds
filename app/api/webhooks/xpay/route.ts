@@ -7,7 +7,7 @@ export const runtime = "nodejs";
  * XPay Callback / Webhook Receiver (Hardened v2):
  * 1) Verifies XPAY_WEBHOOK_SECRET signature/header
  * 2) Checks Card BIN / issuer country vs EGP pricing (anti-VPN arbitrage flag)
- * 3) Activates or revokes Pro subscription & increments official promo usage
+ * 3) Activates or revokes Pro subscription
  */
 export async function POST(req: NextRequest) {
   const secret = process.env.XPAY_WEBHOOK_SECRET;
@@ -54,7 +54,6 @@ export async function POST(req: NextRequest) {
     }
     const userId = String(customFields.user_id || body?.user_id || "");
     const email = String(body?.billing_data?.email || customFields.email || body?.email || "").toLowerCase();
-    const promoCodeUsed = String(customFields.promo_code || "").trim().toUpperCase();
     const planRaw = String(customFields.plan || body?.plan || (grossAmount >= 600 || (paidCurrency === "USD" && grossAmount >= 50) ? "yearly" : "monthly")).toLowerCase();
     const plan = planRaw === "yearly" ? "yearly" : "monthly";
 
@@ -96,19 +95,6 @@ export async function POST(req: NextRequest) {
         { onConflict: "user_id" }
       );
 
-      if (!vpnBinMismatch && promoCodeUsed && promoCodeUsed !== "NONE") {
-        const { data: pRow } = await admin
-          .from("promo_codes")
-          .select("code, used_count")
-          .eq("code", promoCodeUsed)
-          .maybeSingle();
-        if (pRow) {
-          await admin
-            .from("promo_codes")
-            .update({ used_count: Number(pRow.used_count || 0) + 1 })
-            .eq("code", promoCodeUsed);
-        }
-      }
     } else if (txStatus === "REFUNDED" || txStatus === "VOIDED" || txStatus === "CHARGEBACK" || txStatus === "DISPUTED") {
       await admin
         .from("subscriptions")

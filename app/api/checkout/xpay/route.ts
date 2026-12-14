@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabaseAdmin, verifyBearerUser } from "@/lib/supabaseAdmin";
+import { verifyBearerUser } from "@/lib/supabaseAdmin";
 
 export const runtime = "nodejs";
 
@@ -13,38 +13,16 @@ function detectServerCurrency(req: NextRequest): { country: string; currency: "E
     .trim()
     .toUpperCase();
 
-  // Localhost dev fallback (no geo header present) -> EGP; in production outside EG -> USD
   if (!country || country === "EG") {
     return { country: country || "EG", currency: "EGP" };
   }
   return { country, currency: "USD" };
 }
 
-/** GET /api/checkout/xpay -> returns server-verified region currency and optional promo validation */
+/** GET /api/checkout/xpay -> returns server-verified region currency */
 export async function GET(req: NextRequest) {
   const { country, currency } = detectServerCurrency(req);
-  const rawPromo = (req.nextUrl.searchParams.get("promo_code") || "").trim().toUpperCase();
-  if (!rawPromo) {
-    return NextResponse.json({ ok: true, country, currency });
-  }
-  const admin = getSupabaseAdmin();
-  if (!admin || rawPromo.length < 4) {
-    return NextResponse.json({ ok: true, country, currency, promo_valid: false, discount_percent: 0 });
-  }
-  const { data: promo } = await admin
-    .from("promo_codes")
-    .select("code, active, max_uses, used_count, expires_at")
-    .eq("code", rawPromo)
-    .maybeSingle();
-  if (
-    promo &&
-    promo.active &&
-    (!promo.expires_at || new Date(promo.expires_at).getTime() > Date.now()) &&
-    (!promo.max_uses || promo.used_count < promo.max_uses)
-  ) {
-    return NextResponse.json({ ok: true, country, currency, promo_valid: true, discount_percent: 20, kind: "promo" });
-  }
-  return NextResponse.json({ ok: true, country, currency, promo_valid: false, discount_percent: 0 });
+  return NextResponse.json({ ok: true, country, currency });
 }
 
 /**
@@ -61,42 +39,15 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const plan = body?.plan === "monthly" ? "monthly" : "yearly";
     const { country, currency } = detectServerCurrency(req);
-    const promoCode = typeof body?.promo_code === "string" ? body.promo_code.trim().toUpperCase() : "";
-    let hasYearlyDiscount = false;
-
-    // Server-side verification: discount ONLY applies if code belongs to an active official promo code
-    if (plan === "yearly" && promoCode.length >= 4) {
-      const admin = getSupabaseAdmin();
-      if (admin) {
-        const { data: promo } = await admin
-          .from("promo_codes")
-          .select("code, active, max_uses, used_count, expires_at")
-          .eq("code", promoCode)
-          .maybeSingle();
-
-        if (
-          promo &&
-          promo.active &&
-          (!promo.expires_at || new Date(promo.expires_at).getTime() > Date.now()) &&
-          (!promo.max_uses || promo.used_count < promo.max_uses)
-        ) {
-          hasYearlyDiscount = true;
-        }
-      }
-    }
 
     const amount =
       currency === "EGP"
         ? plan === "monthly"
           ? 149
-          : hasYearlyDiscount
-            ? 999
-            : 1249
+          : 1249
         : plan === "monthly"
           ? 11.99
-          : hasYearlyDiscount
-            ? 71.99
-            : 89.99;
+          : 89.99;
 
     const apiKey = process.env.XPAY_API_KEY;
     const communityId = process.env.XPAY_COMMUNITY_ID;
@@ -132,7 +83,6 @@ export async function POST(req: NextRequest) {
         { field_label: "user_id", field_value: user.id },
         { field_label: "plan", field_value: plan },
         { field_label: "country", field_value: country },
-        { field_label: "promo_code", field_value: promoCode || "none" },
       ],
     };
 

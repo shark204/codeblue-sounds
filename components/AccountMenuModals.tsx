@@ -6,7 +6,6 @@ import {
   X,
   ArrowLeft,
   Settings,
-  Tag,
   RotateCcw,
   Mail,
   Phone,
@@ -19,7 +18,6 @@ import {
   ChevronRight,
   ShieldAlert,
   ExternalLink,
-  CheckCircle2,
   Clock,
   ShieldCheck,
   Trash2,
@@ -30,7 +28,6 @@ import { isNativeAndroidBillingAvailable, restoreNativePlayPurchases } from "@/l
 export type AccountModalType =
   | null
   | "settings"
-  | "promo"
   | "contact"
   | "help"
   | "ifu";
@@ -62,8 +59,6 @@ export function AccountMenuModals({
 }) {
   void userEmail;
   const [mounted, setMounted] = useState(false);
-  const [promoInput, setPromoInput] = useState("");
-  const [promoStatus, setPromoStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [restoreMsg, setRestoreMsg] = useState<string | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [deleteStep, setDeleteStep] = useState<"idle" | "confirm" | "deleting">("idle");
@@ -142,27 +137,6 @@ export function AccountMenuModals({
       setDeleteMsg(isAr ? "تعذر الاتصال بالسيرفر لحذف الحساب." : "Network error while deleting account.");
       setDeleteStep("idle");
     }
-  };
-
-  const handleApplyPromo = (e: React.FormEvent) => {
-    e.preventDefault();
-    const code = promoInput.trim().toUpperCase();
-    if (code.length < 4) {
-      setPromoStatus({
-        ok: false,
-        text: isAr ? "أدخل برومو كود صحيح (4 أحرف على الأقل)." : "Enter a valid promo code (min 4 characters).",
-      });
-      return;
-    }
-    try {
-      localStorage.setItem("codeblue_pending_promo", code);
-    } catch {}
-    setPromoStatus({
-      ok: true,
-      text: isAr
-        ? `تم حفظ الكود ${code} — سيتم تطبيق خصم 20% تلقائيًا عند الاشتراك السنوي عبر الدفع الإلكتروني على الويب أو Google Play.`
-        : `Code ${code} saved — 20% discount will apply automatically on your yearly Web or Google Play checkout.`,
-    });
   };
 
   const faqs = isAr
@@ -274,20 +248,8 @@ export function AccountMenuModals({
               </button>
             </div>
 
-            {/* Group 1: Promo & Restore */}
+            {/* Group 1: Restore Subscription */}
             <div className="rounded-2xl border border-white/10 bg-white/[0.04] divide-y divide-white/10 overflow-hidden text-xs">
-              <button
-                type="button"
-                onClick={() => onNavigate("promo")}
-                className="flex w-full items-center justify-between px-3.5 py-3 hover:bg-white/5 cursor-pointer"
-              >
-                <span className="flex items-center gap-2.5 font-semibold text-slate-100">
-                  <Tag className="h-4 w-4 text-amber-400" />
-                  <span>{isAr ? "إضافة برومو كود" : "Add Promo Code"}</span>
-                </span>
-                <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
-              </button>
-
               <button
                 type="button"
                 onClick={handleRestorePurchase}
@@ -417,83 +379,6 @@ export function AccountMenuModals({
                 {deleteMsg && <div className="text-[11px] text-amber-300">{deleteMsg}</div>}
               </div>
             )}
-          </div>
-        )}
-
-        {/* 2. ADD PROMO CODE MODAL */}
-        {modal === "promo" && (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-500/15 border border-rose-400/30 text-rose-300">
-                <Tag className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-extrabold text-white">
-                  {isAr ? "إضافة برومو كود" : "Add Promo Code"}
-                </h3>
-                <p className="text-xs text-slate-400">
-                  {isAr ? "خصم 20% فوري على الاشتراك السنوي" : "Instant 20% off your yearly Pro subscription"}
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-[11px] text-slate-300 space-y-1">
-              <div className="flex items-center gap-1.5 text-emerald-300 font-semibold">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>{isAr ? "الأكواد المدعومة:" : "Supported codes:"}</span>
-              </div>
-              <p>
-                {isAr
-                  ? "أكواد الحملات الرسمية فقط — تعمل على الباقة السنوية عبر الويب و Google Play."
-                  : "Official campaign promo codes — valid for Web & Google Play Yearly."}
-              </p>
-            </div>
-
-            <form onSubmit={handleApplyPromo} className="space-y-3">
-              <input
-                type="text"
-                value={promoInput}
-                onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                placeholder={isAr ? "أدخل البرومو كود هنا" : "Enter promo code"}
-                className="w-full rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 font-mono text-sm uppercase tracking-wider text-white placeholder:text-slate-500 outline-none focus:border-rose-400/70"
-              />
-              {promoStatus && (
-                <div
-                  className={`rounded-xl border px-3 py-2.5 text-xs space-y-2.5 ${
-                    promoStatus.ok
-                      ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-100"
-                      : "border-rose-400/35 bg-rose-500/15 text-rose-200"
-                  }`}
-                >
-                  <div>{promoStatus.text}</div>
-                  {promoStatus.ok && (
-                    <div className="pt-1 border-t border-emerald-400/25 space-y-2">
-                      <div className="font-bold text-amber-200">
-                        {isAr
-                          ? "أنت على بُعد خطوة واحدة فقط من الحصول على خصم 20%!"
-                          : "You're just 1 step away from claiming your 20% discount!"}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          window.dispatchEvent(new CustomEvent("codeblue:open-pricing"));
-                        }}
-                        className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 py-2 px-3 text-xs font-black text-white shadow-md hover:brightness-110 cursor-pointer"
-                      >
-                        {isAr ? "الذهاب للخطط والاشتراك الآن" : "Go to Plans & Subscribe Now"}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-              <button
-                type="submit"
-                className="w-full rounded-2xl bg-gradient-to-r from-[#be123c] to-[#881337] py-2.5 text-sm font-bold text-white shadow-lg hover:brightness-110 cursor-pointer"
-              >
-                {isAr ? "تطبيق الكود" : "Apply Code"}
-              </button>
-            </form>
           </div>
         )}
 

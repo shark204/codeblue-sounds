@@ -7,7 +7,6 @@ import {
   Crown,
   Check,
   ShieldCheck,
-  Tag,
   Loader2,
   MessageCircle,
 } from "lucide-react";
@@ -40,8 +39,6 @@ export function PricingModal({
 }) {
   const [mounted, setMounted] = useState(false);
   const [currency, setCurrency] = useState<CurrencyMode>("EGP");
-  const [promoCode, setPromoCode] = useState("");
-  const [appliedCode, setAppliedCode] = useState<string | null>(null);
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
   const [isNativeAndroid, setIsNativeAndroid] = useState(false);
   const [resetTimer, setResetTimer] = useState("");
@@ -64,11 +61,6 @@ export function PricingModal({
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
       setCurrency(tz.includes("Cairo") ? "EGP" : "USD");
-      const saved = localStorage.getItem("codeblue_pending_promo");
-      if (saved && saved.length >= 4) {
-        setAppliedCode(saved.toUpperCase());
-        setPromoCode(saved.toUpperCase());
-      }
     } catch {}
 
     const nativeApp = isNativeAndroidBillingAvailable();
@@ -116,7 +108,6 @@ export function PricingModal({
   if (!open || !mounted) return null;
 
   const isEgp = currency === "EGP";
-  const hasDiscount = Boolean(appliedCode);
   const unit = isEgp ? (isAr ? "ج.م" : "EGP") : "";
 
   const monthlyList = isEgp ? "189" : "$14.99";
@@ -130,59 +121,8 @@ export function PricingModal({
     : isEgp
     ? "1,249"
     : "$89.99";
-  const yearlyFinal = isNativeAndroid && nativePrices.yearlyPrice
-    ? nativePrices.yearlyPrice
-    : hasDiscount
-    ? isEgp
-      ? "999"
-      : "$71.99"
-    : yearlyList;
+  const yearlyFinal = yearlyList;
   const showUnit = unit && !(isNativeAndroid && (nativePrices.monthlyPrice || nativePrices.yearlyPrice));
-
-  const handleApplyCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const c = promoCode.trim().toUpperCase();
-    if (c.length < 4) {
-      setStatusMsg({
-        ok: false,
-        text: isAr ? "أدخل برومو كود صحيح (4 أحرف على الأقل)." : "Enter a valid promo code (min 4 characters).",
-      });
-      return;
-    }
-    try {
-      const { data: sess } = await supabase.auth.getSession();
-      const token = sess?.session?.access_token;
-      const res = await fetch(`/api/checkout/xpay?promo_code=${encodeURIComponent(c)}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.promo_valid) {
-        setAppliedCode("");
-        setStatusMsg({
-          ok: false,
-          text: isAr
-            ? `الكود ${c} غير صالح أو منتهي الصلاحية.`
-            : `Code ${c} is invalid, expired, or ineligible.`,
-        });
-        return;
-      }
-      setAppliedCode(c);
-      try {
-        localStorage.setItem("codeblue_pending_promo", c);
-      } catch {}
-      setStatusMsg({
-        ok: true,
-        text: isAr
-          ? `تم تفعيل خصم 20% بالكود ${c} — سعر السنوي أصبح ${isEgp ? "999 ج.م" : "$71.99"}!`
-          : `20% off applied with ${c} — Yearly Pro is now ${isEgp ? "999 EGP" : "$71.99"}!`,
-      });
-    } catch {
-      setStatusMsg({
-        ok: false,
-        text: isAr ? "تعذر التحقق من الكود حالياً. حاول مرة أخرى." : "Unable to verify promo code right now. Please retry.",
-      });
-    }
-  };
 
   const startCheckout = async (plan: PlanId) => {
     setStatusMsg(null);
@@ -234,7 +174,7 @@ export function PricingModal({
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ plan, promo_code: appliedCode }),
+        body: JSON.stringify({ plan }),
       });
       const data = await res.json();
       if (res.ok && data.checkout_url) {
@@ -265,7 +205,7 @@ export function PricingModal({
 
   const waPlan = statusMsg?.plan || "yearly";
   const waText = encodeURIComponent(
-    `Hello Code Blue ECG, I want to activate Pro (${waPlan.toUpperCase()} - ${currency}${appliedCode ? ` - Code: ${appliedCode}` : ""}) for: ${userEmail || ""}`
+    `Hello Code Blue ECG, I want to activate Pro (${waPlan.toUpperCase()} - ${currency}) for: ${userEmail || ""}`
   );
 
   // Theme-aware Code Blue Burgundy + Glass surface tokens
@@ -418,18 +358,11 @@ export function PricingModal({
             </div>
             <div className={`mt-1 inline-flex mx-auto rounded-full px-2.5 py-0.5 text-[11px] font-extrabold border ${isLight ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-emerald-500/15 text-emerald-300 border-emerald-400/35"}`}>
               {isEgp
-                ? hasDiscount
-                  ? isAr ? "وفّر 44% · ~83 ج.م/شهر" : "Save 44% · ~83 EGP/mo"
-                  : isAr ? "وفّر 30% · ~104 ج.م/شهر" : "Save 30% · ~104 EGP/mo"
-                : hasDiscount
-                  ? isAr ? "وفّر 50% · ~$6.00/شهر" : "Save 50% · ~$6.00/mo"
-                  : isAr ? "وفّر 37% · ~$7.50/شهر" : "Save 37% · ~$7.50/mo"}
+                ? isAr ? "وفّر 30% · ~104 ج.م/شهر" : "Save 30% · ~104 EGP/mo"
+                : isAr ? "وفّر 37% · ~$7.50/شهر" : "Save 37% · ~$7.50/mo"}
             </div>
 
             <div className="mt-4 flex items-baseline justify-center gap-2 flex-wrap">
-              {hasDiscount && (
-                <span className="text-lg font-bold text-slate-400 line-through">{yearlyList}</span>
-              )}
               <span className={`text-3xl font-black ${isLight ? "text-[#9f1239]" : "text-rose-300"}`}>
                 {yearlyFinal}
               </span>
@@ -523,41 +456,6 @@ export function PricingModal({
             </ul>
           </div>
         </div>
-
-        {/* Inline Promo Code Bar (Web only — Google Play uses native offers) */}
-        {!isNativeAndroid && <form onSubmit={handleApplyCode} className="mt-6 flex items-center gap-2 max-w-lg mx-auto">
-          <div className="relative flex-1">
-            <Tag className={`pointer-events-none absolute top-1/2 -translate-y-1/2 h-3.5 w-3.5 ltr:left-3 rtl:right-3 ${mutedText}`} />
-            <input
-              type="text"
-              value={promoCode}
-              onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-              placeholder={isAr ? "برومو كود" : "Promo Code"}
-              className={`w-full rounded-xl border py-2 text-xs font-mono uppercase outline-none ltr:pl-8 ltr:pr-3 rtl:pr-8 rtl:pl-3 focus:border-rose-500 ${
-                isLight
-                  ? "border-slate-300 bg-white text-slate-900 placeholder:text-slate-400"
-                  : "border-white/15 bg-slate-900/90 text-white placeholder:text-slate-500"
-              }`}
-            />
-          </div>
-          <button
-            type="submit"
-            className={`shrink-0 rounded-xl border px-3.5 py-2 text-xs font-bold cursor-pointer ${
-              isLight
-                ? "border-rose-300 bg-rose-50 text-[#9f1239] hover:bg-rose-100"
-                : "border-rose-400/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
-            }`}
-          >
-            {isAr ? "تطبيق الكود" : "Apply"}
-          </button>
-        </form>}
-        {!isNativeAndroid && (
-          <p className={`mt-1.5 text-center text-[11px] ${mutedText}`}>
-            {isAr
-              ? "أكواد الحملات الرسمية تمنحك خصم 20% فوريًا على الباقة السنوية."
-              : "Official campaign promo codes grant 20% off Yearly Pro at checkout."}
-          </p>
-        )}
 
         {statusMsg && (
           <div
