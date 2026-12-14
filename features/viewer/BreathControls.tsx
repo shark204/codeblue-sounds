@@ -11,7 +11,7 @@ import {
   Wind,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useBreathStore } from "@/stores/breathStore";
 import { useSceneStore } from "@/stores/sceneStore";
@@ -21,6 +21,9 @@ import {
   BREATH_GROUPS,
   BREATH_PATTERN_LIST,
   BREATH_PATTERNS,
+  primeBreathSound,
+  setBreathSoundVolume,
+  stopBreathSound,
   type BreathPattern,
 } from "./breathing";
 import { OVERLAY_CHIP, OVERLAY_CHIP_ACTION } from "./overlayChrome";
@@ -83,11 +86,8 @@ function formatTwoLineDiseaseLabel(
 
 /**
  * Full Chest & Respiratory Auscultation Panel (`BreathControls.tsx`).
- * - Plays the real clinical YouTube auscultation audio in a completely hidden 0x0 offscreen iframe
- *   (`اصوات التنفس رجعها لاصوات اليوتيوب بدون عرض شاشة اليوتيوب وبالمواصفات اللي ذكرتها سابقا`).
- * - Skips the "Let's listen" intro by starting at `pattern.youtubeStart` and looping cleanly within
- *   `[pattern.youtubeStart, pattern.youtubeEnd]`.
- * - Includes an interactive Audio Timeline Scrollbar (`شريط تمرير الصوت`) + vertical panel scrollbar.
+ * - Uses the built-in real-time Web Audio Stethoscope Auscultation Synthesizer (`breathing.ts`),
+ *   synchronized with the 3D diaphragm/ribcage cycle (100% offline & commercial-safe).
  * - Keeps the 3D scene completely empty when closed.
  */
 
@@ -163,133 +163,34 @@ export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
 
   const { phase, fillPct } = useBreathTelemetry(enabled);
   const pattern = BREATH_PATTERNS[patternId] ?? BREATH_PATTERNS.quiet;
-  const clipDuration = Math.max(4, pattern.youtubeEnd - pattern.youtubeStart);
 
   const [panelMinimized, setPanelMinimized] = useState(false);
   const [volumePct, setVolumePct] = useState(100);
   const [muted, setMuted] = useState(false);
-  const [audioElapsed, setAudioElapsed] = useState(0);
-
-  const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
-
-  const sendYouTubeCommand = useCallback((func: string, args: unknown[] = []) => {
-    const win = ytIframeRef.current?.contentWindow;
-    if (!win) return;
-    try {
-      win.postMessage(
-        JSON.stringify({ event: "command", func, args }),
-        "*",
-      );
-    } catch {}
-  }, []);
 
   useEffect(() => {
     if (enabled) {
       setPanelMinimized(false);
       clearSelection();
-      setAudioElapsed(0);
       setSound(false);
+      stopBreathSound();
+    } else {
+      stopBreathSound();
     }
   }, [enabled, clearSelection, setSound]);
 
-  const ytReadyRef = useRef(false);
-  const initialVideoRef = useRef<{ id: string; start: number; end: number } | null>(null);
-  if (!initialVideoRef.current && pattern.youtubeVideoId) {
-    initialVideoRef.current = { id: pattern.youtubeVideoId, start: pattern.youtubeStart, end: pattern.youtubeEnd };
-  }
-
-  const fadeIntervalRef = useRef<number | null>(null);
-
-  // Fast instant switching + smooth 3-second volume fade-in (10% -> target volume)
   useEffect(() => {
-    if (fadeIntervalRef.current) {
-      window.clearInterval(fadeIntervalRef.current);
-      fadeIntervalRef.current = null;
-    }
-    setAudioElapsed(0);
-    if (!enabled) return;
-    if (!sound) {
-      sendYouTubeCommand("pauseVideo", []);
+    if (!enabled || !sound) {
+      stopBreathSound();
       return;
     }
-    const targetVol = muted ? 0 : volumePct;
-    const startVol = muted ? 0 : Math.min(10, targetVol);
-    const triggerPlay = () => {
-      if (pattern.youtubeVideoId) {
-        sendYouTubeCommand("loadVideoById", [{
-          videoId: pattern.youtubeVideoId,
-          startSeconds: pattern.youtubeStart,
-          endSeconds: pattern.youtubeEnd,
-        }]);
-      }
-      sendYouTubeCommand("setVolume", [startVol]);
-      if (muted) sendYouTubeCommand("mute", []);
-      else sendYouTubeCommand("unMute", []);
-      sendYouTubeCommand("playVideo", []);
-
-      if (!muted && targetVol > startVol) {
-        const steps = 20; // 20 x 150ms = 3.0 seconds smooth rise
-        let step = 0;
-        fadeIntervalRef.current = window.setInterval(() => {
-          step += 1;
-          const v = Math.round(startVol + ((targetVol - startVol) * step) / steps);
-          sendYouTubeCommand("setVolume", [v]);
-          if (step >= steps && fadeIntervalRef.current) {
-            window.clearInterval(fadeIntervalRef.current);
-            fadeIntervalRef.current = null;
-          }
-        }, 150);
-      }
-    };
-    if (ytReadyRef.current) {
-      triggerPlay();
-      return () => {
-        if (fadeIntervalRef.current) {
-          window.clearInterval(fadeIntervalRef.current);
-          fadeIntervalRef.current = null;
-        }
-      };
-    }
-    const initTimer = window.setTimeout(triggerPlay, 25);
-    return () => {
-      window.clearTimeout(initTimer);
-      if (fadeIntervalRef.current) {
-        window.clearInterval(fadeIntervalRef.current);
-        fadeIntervalRef.current = null;
-      }
-    };
-  }, [enabled, sound, pattern.id, pattern.youtubeVideoId, pattern.youtubeStart, pattern.youtubeEnd, sendYouTubeCommand]);
-
-  // Loop cleanly inside [youtubeStart, youtubeEnd] so "Let's listen" is never heard and track the scrollbar position
-  useEffect(() => {
-    if (!enabled || !sound) return;
-    const interval = window.setInterval(() => {
-      setAudioElapsed((prev) => {
-        const next = prev + 0.25;
-        if (next >= clipDuration) {
-          sendYouTubeCommand("seekTo", [pattern.youtubeStart, true]);
-          sendYouTubeCommand("playVideo", []);
-          return 0;
-        }
-        return Number(next.toFixed(2));
-      });
-    }, 250);
-    return () => window.clearInterval(interval);
-  }, [enabled, sound, clipDuration, pattern.youtubeStart, sendYouTubeCommand]);
-
-  const handleSeekAudio = (offsetSec: number) => {
-    const clamped = Math.max(0, Math.min(clipDuration, offsetSec));
-    setAudioElapsed(clamped);
-    if (!sound) {
-      setSound(true);
-    }
-    sendYouTubeCommand("seekTo", [pattern.youtubeStart + clamped, true]);
-    sendYouTubeCommand("playVideo", []);
-  };
+    primeBreathSound();
+    setBreathSoundVolume(volumePct, muted);
+  }, [enabled, sound, pattern.id, volumePct, muted]);
 
   const stopAndClose = () => {
     setSound(false);
-    sendYouTubeCommand("pauseVideo", []);
+    stopBreathSound();
     setPanelMinimized(false);
     clearIsolation();
     clearSelection();
@@ -302,42 +203,9 @@ export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
 
   const activeFormatted = formatTwoLineDiseaseLabel(pattern, isAr);
   const breathInfo = BREATH_CLINICAL_INFO[pattern.id] ?? BREATH_CLINICAL_INFO.quiet!;
-  const initVid = initialVideoRef.current ?? { id: pattern.youtubeVideoId, start: pattern.youtubeStart, end: pattern.youtubeEnd };
-  const ytEmbedUrl = `https://www.youtube.com/embed/${initVid.id}?enablejsapi=1&autoplay=0&mute=0&controls=0&modestbranding=1&rel=0&playsinline=1&start=${initVid.start}&end=${initVid.end}`;
 
   return (
     <div dir={isAr ? "rtl" : "ltr"} className="pointer-events-auto w-full flex flex-col items-stretch md:items-start gap-1.5">
-      {/* Persistent hidden 1x1 YouTube audio player: stays warm so switching breath sounds is ~10x faster */}
-      {initVid.id && (
-        <iframe
-          ref={ytIframeRef}
-          src={ytEmbedUrl}
-          title={pattern.label}
-          allow="autoplay; encrypted-media"
-          onLoad={() => {
-            ytReadyRef.current = true;
-            if (!sound) {
-              sendYouTubeCommand("pauseVideo", []);
-              return;
-            }
-            if (pattern.youtubeVideoId && pattern.youtubeVideoId !== initVid.id) {
-              sendYouTubeCommand("loadVideoById", [{
-                videoId: pattern.youtubeVideoId,
-                startSeconds: pattern.youtubeStart,
-                endSeconds: pattern.youtubeEnd,
-              }]);
-            } else {
-              sendYouTubeCommand("seekTo", [pattern.youtubeStart, true]);
-            }
-            sendYouTubeCommand("setVolume", [muted ? 0 : volumePct]);
-            if (!muted) sendYouTubeCommand("unMute", []);
-            sendYouTubeCommand("playVideo", []);
-          }}
-          aria-hidden="true"
-          tabIndex={-1}
-          className="pointer-events-none fixed -left-[9999px] -top-[9999px] h-[1px] w-[1px] border-0 opacity-0"
-        />
-      )}
 
       {panelMinimized && (
         <div className="flex items-center gap-1">
@@ -437,10 +305,13 @@ export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
                 type="button"
                 onClick={() => {
                   const next = !sound;
-                  setSound(next);
-                  if (!next) {
-                    sendYouTubeCommand("pauseVideo", []);
+                  if (next) {
+                    primeBreathSound();
+                    setBreathSoundVolume(volumePct, muted);
+                  } else {
+                    stopBreathSound();
                   }
+                  setSound(next);
                 }}
                 className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-[10.5px] font-bold transition ${
                   sound
@@ -466,11 +337,7 @@ export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
                 onClick={() => {
                   const nextMuted = !muted;
                   setMuted(nextMuted);
-                  if (nextMuted) sendYouTubeCommand("mute", []);
-                  else {
-                    sendYouTubeCommand("unMute", []);
-                    sendYouTubeCommand("setVolume", [volumePct]);
-                  }
+                  setBreathSoundVolume(volumePct, nextMuted);
                 }}
                 title={muted ? at("إلغاء كتم الصوت", "Unmute") : at("كتم الصوت", "Mute")}
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition ${
@@ -481,25 +348,6 @@ export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
               >
                 {muted ? <VolumeX size={14} /> : <Volume2 size={14} className="text-[#d98a96]" />}
               </button>
-            </div>
-
-            {/* Interactive Audio Timeline Scrollbar (`شريط السكرول للصوت المطلوب`) */}
-            <div className="mt-2.5 space-y-1">
-              <div className="flex items-center justify-between font-mono text-[9px] text-[#94a3b8]">
-                <span>{at("شريط تمرير الصوت (Audio Scrollbar)", "Audio Timeline Scrollbar")}</span>
-                <span className="text-[#f1f5f9]">
-                  {audioElapsed.toFixed(1)}s / {clipDuration.toFixed(1)}s
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={clipDuration}
-                step={0.1}
-                value={Math.min(clipDuration, audioElapsed)}
-                onChange={(e) => handleSeekAudio(Number(e.target.value))}
-                className="h-2 w-full cursor-pointer accent-[#d98a96]"
-              />
             </div>
 
             {/* Volume Slider */}
@@ -516,11 +364,11 @@ export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
                 onChange={(e) => {
                   const v = Number(e.target.value);
                   setVolumePct(v);
+                  const nextMuted = v > 0 ? false : muted;
                   if (v > 0 && muted) {
                     setMuted(false);
-                    sendYouTubeCommand("unMute", []);
                   }
-                  sendYouTubeCommand("setVolume", [v]);
+                  setBreathSoundVolume(v, nextMuted);
                 }}
                 className="h-1.5 flex-1 cursor-pointer accent-[#d98a96]"
               />

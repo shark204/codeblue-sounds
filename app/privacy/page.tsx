@@ -18,7 +18,7 @@ export default function PrivacyAndTermsPage() {
               {isAr ? "الخصوصية، شروط الاستخدام، وسياسة الاستخدام العادل" : "Privacy Policy, Terms of Use & Fair-Use Policy"}
             </h1>
             <p className="text-xs text-rose-300 mt-1">
-              Code Blue: ECG &amp; Sounds · Code Blue Bank · {isAr ? "آخر تحديث: 13 ديسمبر 2026" : "Updated December 13, 2026"}
+              Code Blue: ECG &amp; Sounds · Code Blue Bank · {isAr ? "آخر تحديث: 14 ديسمبر 2026" : "Updated December 14, 2026"}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -186,6 +186,26 @@ export default function PrivacyAndTermsPage() {
               ·{" "}
               <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">
                 ODbL 1.0
+              </a>
+            </li>
+            <li>
+              <strong>Human Atlas 3D Viewer Architecture (ashemag/human-atlas)</strong> — Open-source 3D anatomy viewer foundation.{" "}
+              <a href="https://github.com/ashemag/human-atlas" target="_blank" rel="noopener noreferrer" className="text-rose-300 underline">
+                GitHub (ashemag/human-atlas)
+              </a>{" "}
+              ·{" "}
+              <a href="https://opensource.org/licenses/MIT" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">
+                MIT License
+              </a>
+            </li>
+            <li>
+              <strong>BodyParts3D / Anatomography 3D Anatomical Models (v4.0)</strong> — Database Center for Life Science (DBCLS), Research Organization of Information and Systems.{" "}
+              <a href="https://lifesciencedb.jp/bp3d/" target="_blank" rel="noopener noreferrer" className="text-rose-300 underline">
+                DBCLS BodyParts3D
+              </a>{" "}
+              ·{" "}
+              <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">
+                CC BY 4.0
               </a>
             </li>
           </ul>
