@@ -1776,12 +1776,21 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const isPvcCode = (c: string) => c === "VENTRICULAR_ECTOPY" || c === "PVC_VENTRICULAR_ECTOPY";
   const isStemiRankCode = (c: string) =>
     c === "STEMI" || c === "ANTERIOR_SEPTAL_MI" || c === "INFERIOR_POSTERIOR_MI" || c === "LATERAL_MI" || c === "POSTERIOR_STEMI" || c === "RV_STEMI";
-  // v5.1: Exclude LVH from competing rhythm primaries (hypertrophy must not displace active NSTEMI)
+  // v5.11 Freeze: Root-cause ranking precedence
+  // 1) Primary rhythm/conduction disorders outrank secondary structural/voltage findings (LVH, RVH, RAE, LOW_QRS_VOLTAGE)
+  // 2) Blind image-only NSTEMI_ISCHEMIA (without chest pain or verified ST depression) does not steal Rank 1 from primary rhythm/conduction disorders
+  // 3) Confirmed STEMI ALWAYS outranks NSTEMI_ISCHEMIA (checked BEFORE urgency tie-break)
+  // 4) BRUGADA_TYPE_1 never hijacks competing STEMI / LBBB / Paced / Hyperkalemia unless explicitly selected by clinician
   const NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES = new Set([
     "ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA",
-    "PACEMAKER_RHYTHM", "PACED_RHYTHM", "LBBB", "RBBB", "IVCD",
+    "PACEMAKER_RHYTHM", "PACED_RHYTHM", "LBBB", "RBBB", "IVCD", "LAFB", "LPFB", "WPW_PATTERN",
+    "FIRST_DEGREE_AV_BLOCK", "MOBITZ_I_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "COMPLETE_HEART_BLOCK",
     "TRIFASCICULAR_BLOCK_PATTERN", "BIFASCICULAR_BLOCK",
-    "SINUS_BRADYCARDIA", "VENTRICULAR_ECTOPY", "PVC_VENTRICULAR_ECTOPY",
+    "SINUS_BRADYCARDIA", "SINUS_TACHYCARDIA", "PVC_BIGEMINY", "VENTRICULAR_TRIGEMINY",
+    "VENTRICULAR_ECTOPY", "PVC_VENTRICULAR_ECTOPY", "ATRIAL_ECTOPY",
+  ]);
+  const SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES = new Set([
+    "LVH", "RVH", "RIGHT_ATRIAL_ENLARGEMENT", "LOW_QRS_VOLTAGE",
   ]);
   const SECONDARY_ST_CONFOUNDER_PRIMARIES = new Set(["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN"]);
   const hasSecondaryStConfounderPrimary =
@@ -1789,13 +1798,25 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     !rankedActive.some((x) => x.code === "SGARBOSSA_POSITIVE");
   const hasCompetingNonIschemicPrimary = rankedActive.some((x) => NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(x.code));
   const hasAnyStemiInActive = rankedActive.some((x) => isStemiRankCode(x.code));
+  const hasBrugadaHijackConfounder =
+    hasAnyStemiInActive ||
+    hasSecondaryStConfounderPrimary ||
+    rankedActive.some((x) => x.code === "HYPERKALEMIA" || x.code === "HYPERKALEMIA_SEVERE");
+  if (hasBrugadaHijackConfounder && f.brugada_pattern !== "type_1") {
+    rankedActive = rankedActive.filter((x) => x.code !== "BRUGADA_TYPE_1");
+  }
   const nstemiCandidate = rankedActive.find((x) => x.code === "NSTEMI_ISCHEMIA");
   const hasVerifiedStDep =
     (f.st_depression_leads?.length ?? 0) > 0 &&
     (f.st_provenance === "manual" || f.st_provenance === "printed_header");
   const isStrongNstemi =
     !hasSecondaryStConfounderPrimary &&
-    Boolean(nstemiCandidate && ((nstemiCandidate.fusionConfidence ?? 0) >= 0.72 || hasVerifiedStDep));
+    Boolean(
+      nstemiCandidate &&
+      (hasVerifiedStDep ||
+        (f.st_depression_leads?.length ?? 0) >= 2 ||
+        (nstemiCandidate.fusionConfidence ?? 0) >= 0.88)
+    );
   const isSecondaryBlindNstemi =
     hasSecondaryStConfounderPrimary ||
     (!f.chest_pain_or_shock &&
@@ -1811,17 +1832,34 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
         : x
     );
   }
+  // If STEMI and NSTEMI_ISCHEMIA coexist without confounder, ensure STEMI urgency is at least CRITICAL
+  if (hasAnyStemiInActive && nstemiCandidate && !hasSecondaryStConfounderPrimary) {
+    rankedActive = rankedActive.map((x) =>
+      isStemiRankCode(x.code) && x.urgency !== "CRITICAL"
+        ? { ...x, urgency: "CRITICAL" as UrgencyLevel, priority: URGENCY_PRIORITY.CRITICAL, urgency_label_en: URGENCY_LABELS.CRITICAL.en, urgency_label_ar: URGENCY_LABELS.CRITICAL.ar }
+        : x
+    );
+  }
   rankedActive = [...rankedActive].sort((a, b) => {
     if (isStemiRankCode(a.code) && b.code === "WELLENS_SYNDROME") return -1;
     if (isStemiRankCode(b.code) && a.code === "WELLENS_SYNDROME") return 1;
-    const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
-    if (uDiff !== 0) return uDiff;
+    // Root-cause fix #1: Confirmed STEMI ALWAYS outranks NSTEMI_ISCHEMIA regardless of urgency tie-break
     if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
     if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
+    const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
+    if (uDiff !== 0) return uDiff;
+    // Root-cause fix #2: Blind NSTEMI_ISCHEMIA yields to primary rhythm/conduction disorders
     if (isSecondaryBlindNstemi) {
       if (a.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code)) return 1;
       if (b.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code)) return -1;
     }
+    // Root-cause fix #3: Secondary structural/voltage findings (LVH, RAE, LOW_QRS_VOLTAGE) yield to active primary rhythm/conduction disorders
+    const aIsStruct = SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES.has(a.code);
+    const bIsStruct = SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES.has(b.code);
+    const aIsPrimRhy = NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code) && (a.fusionConfidence ?? 0.5) >= 0.45;
+    const bIsPrimRhy = NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code) && (b.fusionConfidence ?? 0.5) >= 0.45;
+    if (aIsStruct && bIsPrimRhy) return 1;
+    if (bIsStruct && aIsPrimRhy) return -1;
     const scoreA = (a.rankScore ?? 0) + (isPvcCode(a.code) && (a.fusionConfidence ?? 0) >= 0.60 ? 0.12 : 0);
     const scoreB = (b.rankScore ?? 0) + (isPvcCode(b.code) && (b.fusionConfidence ?? 0) >= 0.60 ? 0.12 : 0);
     return scoreB - scoreA;

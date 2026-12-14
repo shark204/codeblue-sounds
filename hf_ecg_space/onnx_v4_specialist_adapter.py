@@ -142,12 +142,37 @@ class CodeBlueV4SpecialistEngine:
                     }
                 break
 
+        # (5) Code Blue v5.3 Chamber & Voltage Specialist (ConvNeXt-Small 448x672, 7 heads; 4 accepted)
+        self.cv_sess: Optional[ort.InferenceSession] = None
+        self.cv_meta: Optional[Dict[str, Any]] = None
+        cv_candidates = [
+            (os.path.join(models_dir, "codeblue_v5_chamber_voltage_fp32.onnx"), os.path.join(models_dir, "v5_chamber_voltage_report.json")),
+            ("/vol/models_v5/codeblue_v5_chamber_voltage_fp32.onnx", "/vol/models_v5/v5_chamber_voltage_report.json"),
+            ("/vol/codeblue_v5_chamber_voltage_fp32.onnx", "/vol/v5_chamber_voltage_report.json"),
+        ]
+        for cv_onnx, cv_rep in cv_candidates:
+            if os.path.exists(cv_onnx):
+                self.cv_sess = _ort_session(cv_onnx, threads)
+                if os.path.exists(cv_rep):
+                    with open(cv_rep, "r", encoding="utf-8") as f:
+                        self.cv_meta = json.load(f)
+                else:
+                    self.cv_meta = {
+                        "img_size": [448, 672],
+                        "heads": ["LAE", "RAE", "LOW_VOLTAGE", "VENTRICULAR_TRIGEMINY", "LONG_QT", "IVCD", "PURE_NSR"],
+                        "platt_a": {"LAE": 0.49368, "RAE": 0.87751, "LOW_VOLTAGE": 0.65983, "VENTRICULAR_TRIGEMINY": 0.56, "LONG_QT": 0.4539, "IVCD": 0.66943, "PURE_NSR": 1.03693},
+                        "platt_b": {"LAE": -1.68785, "RAE": -0.68328, "LOW_VOLTAGE": -0.49192, "VENTRICULAR_TRIGEMINY": -2.10946, "LONG_QT": -0.85936, "IVCD": -1.22621, "PURE_NSR": 1.07015},
+                        "thresholds": {"LAE": 0.52, "RAE": 0.24, "LOW_VOLTAGE": 0.5, "VENTRICULAR_TRIGEMINY": 0.15, "LONG_QT": 0.42, "IVCD": 0.54, "PURE_NSR": 0.47},
+                    }
+                break
+
     def status(self) -> Dict[str, bool]:
         return {
             "stemi_nstemi": self.st_sess is not None,
             "qt_specialist": self.qt_sess is not None,
             "rhythm_conduction": self.rhy_sess is not None,
             "rare_er_v5": self.rare_sess is not None,
+            "chamber_voltage_v5": self.cv_sess is not None,
         }
 
     def any_loaded(self) -> bool:
@@ -375,9 +400,12 @@ class CodeBlueV4SpecialistEngine:
             "PVC_ECTOPY": 0.45,
         }
 
+        # Commercial compliance: disable BRUGADA_TYPE_1 neural head (trained on Brugada-HUCA CC BY-SA 4.0).
+        # Type-1 Brugada is handled by strict textbook clinical morphology criteria in the hybrid engine.
+        probs["BRUGADA_TYPE_1"] = 0.0
         fired: List[str] = []
         for h in heads:
-            if h == "PURE_NSR":
+            if h in ("PURE_NSR", "BRUGADA_TYPE_1"):
                 continue
             p = probs[h]
             floor = min_floors.get(h, 0.45)
@@ -396,6 +424,57 @@ class CodeBlueV4SpecialistEngine:
             "nsr_guard_p": round(p_nsr_eff, 4),
         }
 
+    def predict_chamber_voltage(
+        self,
+        img_bgr: np.ndarray,
+        p_nsr_external: Optional[float] = None,
+    ) -> Optional[Dict[str, Any]]:
+        if self.cv_sess is None or self.cv_meta is None:
+            return None
+        img_sz = self.cv_meta.get("img_size", [448, 672])
+        img_h = int(self.cv_meta.get("img_h", img_sz[0] if isinstance(img_sz, list) and len(img_sz) >= 2 else 448))
+        img_w = int(self.cv_meta.get("img_w", img_sz[1] if isinstance(img_sz, list) and len(img_sz) >= 2 else 672))
+        x = _prep_clean_ink(img_bgr, img_h, img_w)
+        input_name = self.cv_sess.get_inputs()[0].name
+        (lg,) = self.cv_sess.run(None, {input_name: x})
+        heads = self.cv_meta["heads"]
+        pa = self.cv_meta.get("platt_a", {})
+        pb = self.cv_meta.get("platt_b", {})
+        thrs = self.cv_meta.get("thresholds", {})
+
+        probs: Dict[str, float] = {}
+        for i, h in enumerate(heads):
+            z = float(pa.get(h, 1.0)) * float(lg[0][i]) + float(pb.get(h, 0.0))
+            probs[h] = round(_sigmoid(z), 4)
+
+        p_nsr_own = float(probs.get("PURE_NSR", 0.0))
+        p_nsr_eff = max(p_nsr_own, float(p_nsr_external)) if p_nsr_external is not None else p_nsr_own
+
+        # Only fire the 4 Fold-10 validated high-AUROC heads; keep LAE (0.737) & IVCD (0.775) telemetry-only.
+        accepted_floors = {
+            "RAE": 0.30,
+            "LOW_VOLTAGE": 0.50,
+            "VENTRICULAR_TRIGEMINY": 0.25,
+            "LONG_QT": 0.45,
+        }
+        fired: List[str] = []
+        for h, floor in accepted_floors.items():
+            if h not in probs:
+                continue
+            p = probs[h]
+            eff_thr = max(float(thrs.get(h, floor)), floor)
+            if p_nsr_eff >= 0.70 and p < 0.75:
+                continue
+            if p >= eff_thr:
+                fired.append(h)
+
+        return {
+            "probs_v5_chamber_voltage": probs,
+            "fired_v5_chamber_voltage": fired,
+            "accepted_heads": list(accepted_floors.keys()),
+            "nsr_guard_p": round(p_nsr_eff, 4),
+        }
+
     def predict_all(self, img_bgr: np.ndarray) -> Dict[str, Any]:
         stemi = self.predict_stemi_nstemi(img_bgr)
         p_nsr_m1 = None
@@ -409,4 +488,5 @@ class CodeBlueV4SpecialistEngine:
             "qt": self.predict_qt(img_bgr),
             "rhythm": self.predict_rhythm_conduction(img_bgr, p_nsr_external=p_nsr_m1),
             "rare_er": self.predict_rare_er(img_bgr, p_nsr_external=p_nsr_m1),
+            "chamber_voltage": self.predict_chamber_voltage(img_bgr, p_nsr_external=p_nsr_m1),
         }

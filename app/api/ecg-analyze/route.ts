@@ -577,11 +577,10 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   }
   const v5RarePresent = Boolean(v4Pre?.rare_er && Array.isArray(v4Pre.rare_er.fired_v5_rare_er));
   const v5RareFiredSet = new Set(Array.isArray(v4Pre?.rare_er?.fired_v5_rare_er) ? v4Pre!.rare_er!.fired_v5_rare_er! : []);
-  // If calibrated v5 Rare-ER specialist ran and cleared BRUGADA_TYPE_1, strip coarse legacy BRUGADA_TYPE_1 from aiList
-  if (v5RarePresent && !v5RareFiredSet.has("BRUGADA_TYPE_1")) {
-    for (let idx = aiList.length - 1; idx >= 0; idx--) {
-      if (String(aiList[idx]?.code ?? "") === "BRUGADA_TYPE_1") aiList.splice(idx, 1);
-    }
+  // Commercial compliance & zero-hijack: strip legacy neural BRUGADA_TYPE_1 predictions;
+  // Type-1 Brugada is emitted strictly via textbook clinical morphology criteria (or explicit clinician card).
+  for (let idx = aiList.length - 1; idx >= 0; idx--) {
+    if (String(aiList[idx]?.code ?? "") === "BRUGADA_TYPE_1") aiList.splice(idx, 1);
   }
   if (v3?.enabled) {
     const v3Fired = new Set(Array.isArray(v3.fired_classes) ? v3.fired_classes : []);
@@ -602,8 +601,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       if (info.code === "STEMI" && v4StemiPresent && !v4StemiHasAcute) continue;
       // Do not allow coarse v3 HIGH_GRADE_AV_BLOCK to fabricate 2:1 AVB when v4 Rhythm specialist did not confirm high-grade/complete AVB (or already fired COMPLETE_HEART_BLOCK)
       if (cls === "HIGH_GRADE_AV_BLOCK" && v4RhythmPresent && (!v4RhythmHasHighAvb || v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK"))) continue;
-      // Do not allow coarse v3 BRUGADA_TYPE_1 to override the calibrated v5 Rare-ER specialist when it cleared Brugada
-      if (cls === "BRUGADA_TYPE_1" && v5RarePresent && !v5RareFiredSet.has("BRUGADA_TYPE_1")) continue;
+      // Commercial compliance & zero-hijack: never emit BRUGADA_TYPE_1 from coarse v3 neural head
+      if (cls === "BRUGADA_TYPE_1") continue;
       const pr = Number((v3Probs[cls] ?? 0).toFixed(4));
       if (pr <= 0) continue;
       const existing = aiList.find((d) => String(d.code) === info.code);
@@ -664,6 +663,12 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     fired_v5_rare_er?: string[];
     nsr_guard_p?: number;
   };
+  type V5ChamberVoltagePayload = {
+    probs_v5_chamber_voltage?: Record<string, number>;
+    fired_v5_chamber_voltage?: string[];
+    accepted_heads?: string[];
+    nsr_guard_p?: number;
+  };
   const v4 = modalData.v4_specialists && typeof modalData.v4_specialists === "object"
     ? (modalData.v4_specialists as {
         loaded?: Record<string, boolean>;
@@ -671,6 +676,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         qt?: V4QtPayload | null;
         rhythm?: V4RhythmPayload | null;
         rare_er?: V5RareErPayload | null;
+        chamber_voltage?: V5ChamberVoltagePayload | null;
       })
     : null;
 
@@ -843,7 +849,6 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     const rareProbs = v4.rare_er.probs_v5_rare_er ?? {};
     const rareFired = new Set(Array.isArray(v4.rare_er.fired_v5_rare_er) ? v4.rare_er.fired_v5_rare_er : []);
     const V5_RARE_ER_MAP: Record<string, { code: string; label: string }> = {
-      BRUGADA_TYPE_1: { code: "BRUGADA_TYPE_1", label: "Brugada Syndrome Type 1 (v5 Rare-ER Specialist)" },
       DE_WINTER_T_WAVES: { code: "DE_WINTER_T_WAVES", label: "De Winter T-Wave Pattern (v5 Rare-ER Specialist)" },
       HYPERKALEMIA: { code: "HYPERKALEMIA", label: "Hyperkalemia (v5 Rare-ER Specialist)" },
       ACUTE_PERICARDITIS: { code: "ACUTE_PERICARDITIS", label: "Acute Pericarditis (v5 Rare-ER Specialist)" },
@@ -859,6 +864,53 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       const pr = Number((rareProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;
       upsertV4Ai(info.code, info.label, pr, "v5_rare_er_specialist");
+    }
+  }
+
+  // --- V5.3_CHAMBER_VOLTAGE_MERGE (Accepted Fold-10 Heads: RAE, LOW_VOLTAGE, VENTRICULAR_TRIGEMINY, LONG_QT) ---
+  if (v4?.chamber_voltage && typeof v4.chamber_voltage === "object") {
+    const cvProbs = v4.chamber_voltage.probs_v5_chamber_voltage ?? {};
+    const cvFired = new Set(Array.isArray(v4.chamber_voltage.fired_v5_chamber_voltage) ? v4.chamber_voltage.fired_v5_chamber_voltage : []);
+    const V5_CV_MAP: Record<string, { code: string; label: string }> = {
+      RAE: { code: "RIGHT_ATRIAL_ENLARGEMENT", label: "Right Atrial Enlargement (v5.3 Specialist)" },
+      LOW_VOLTAGE: { code: "LOW_QRS_VOLTAGE", label: "Low QRS Voltage (v5.3 Specialist)" },
+      VENTRICULAR_TRIGEMINY: { code: "VENTRICULAR_TRIGEMINY", label: "Ventricular Trigeminy (v5.3 Specialist)" },
+      LONG_QT: { code: "LONG_QT", label: "Prolonged QTc / Long QT (v5.3 Specialist)" },
+    };
+    for (const h of cvFired) {
+      if (h === "LONG_QT" && v4QtReliableNoLongQt) continue;
+      const info = V5_CV_MAP[h];
+      if (!info) continue;
+      const pr = Number((cvProbs[h] ?? 0).toFixed(4));
+      if (pr <= 0) continue;
+      upsertV4Ai(info.code, info.label, pr, "v5_chamber_voltage_specialist");
+    }
+  }
+
+  // --- STRICT TEXTBOOK TYPE-1 BRUGADA MORPHOLOGY DETECTOR (Commercial-Safe, Zero Hijack) ---
+  // Only emits BRUGADA_TYPE_1 when isolated V1/V2 coved ST >= 2.0 mm + negative T-wave in V1/V2
+  // with NO competing acute STEMI territory, LBBB, LVH strain, Pacemaker, or Hyperkalemia.
+  {
+    const stJ60 = (v4?.stemi?.st_j60_mm_v4 && typeof v4.stemi.st_j60_mm_v4 === "object") ? v4.stemi.st_j60_mm_v4 : {};
+    const tAmp = (v4?.stemi?.t_amp_mv_v4 && typeof v4.stemi.t_amp_mv_v4 === "object") ? v4.stemi.t_amp_mv_v4 : {};
+    const v1St = Math.max(Number(stJ60["V1"] ?? 0), Number(stMap["V1"] ?? 0));
+    const v2St = Math.max(Number(stJ60["V2"] ?? 0), Number(stMap["V2"] ?? 0));
+    const v1NegT = (typeof tAmp["V1"] === "number" && tAmp["V1"] <= -0.15) || twi.includes("V1");
+    const v2NegT = (typeof tAmp["V2"] === "number" && tAmp["V2"] <= -0.15) || twi.includes("V2");
+    const hasIsolatedCovedV1V2 = (v1St >= 2.0 && v1NegT) || (v2St >= 2.0 && v2NegT);
+    const otherLeadsSte = ["V3", "V4", "V5", "V6", "II", "III", "aVF", "I", "aVL"].some(
+      (ld) => Math.max(Number(stJ60[ld] ?? 0), Number(stMap[ld] ?? 0)) >= 1.0
+    );
+    const hasBrugadaConfounder =
+      v4StemiHasAcute ||
+      v4StemiFiredSet.has("MIMIC_LBBB") ||
+      v4StemiFiredSet.has("MIMIC_LVH_STRAIN") ||
+      v4RhythmFiredSet.has("LBBB") ||
+      v4RhythmFiredSet.has("PACEMAKER_RHYTHM") ||
+      v5RareFiredSet.has("HYPERKALEMIA") ||
+      otherLeadsSte;
+    if (hasIsolatedCovedV1V2 && !hasBrugadaConfounder) {
+      upsertV4Ai("BRUGADA_TYPE_1", "Brugada Type 1 Coved ST Morphology (V1-V2 >= 2 mm + Inverted T)", 0.82, "clinical_morphology_type1");
     }
   }
 

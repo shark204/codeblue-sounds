@@ -28,52 +28,34 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
   NORMAL_SINUS_RHYTHM: mk({
     title_en: "No Confirmed Abnormality Detected (Apparent Sinus Pattern)",
     title_ar: "لا توجد نتيجة غير طبيعية مؤكدة (نمط جيبي ظاهري)",
-    explanation_en:
-      "Regular SA-node rhythm (60–100 bpm) with upright P waves in I, II, aVF (inverted in aVR), constant PR (120–200 ms), and narrow QRS (<120 ms) without acute ischemic ST-T shifts.",
-    explanation_ar:
-      "نظم جيبي منتظم (60–100 نبضة/دقيقة) مع موجات P موجبة في I وII وaVF (ومقلوبة في aVR)، وفترة PR ثابتة (120–200 مللي ثانية)، وQRS ضيق (<120 مللي ثانية) دون تغيرات إقفارية حادة.",
-    inv_en:
-      "If chest pain persists, do NOT rely on one normal ECG: repeat serial ECGs every 15–30 min, order high-sensitivity Troponin (0h/1h or 0h/3h), CBC, BMP, and Chest X-ray as clinically indicated.",
-    inv_ar:
-      "إذا استمر ألم الصدر لا تعتمد على تخطيط واحد طبيعي: أعد الـ ECG كل 15–30 دقيقة، واطلب تروبونين عالي الحساسية متسلسل، وصورة دم، وشوارد، وأشعة صدر حسب الحالة.",
-    ttt_en:
-      "No acute arrhythmia intervention required. Reassure if asymptomatic; if ischemic symptoms exist, monitor on telemetry and evaluate non-ECG causes of chest pain or dyspnea.",
-    ttt_ar:
-      "لا حاجة لتدخل طارئ لاضطراب نظم. طمئن المريض إذا كان بدون أعراض؛ أما مع وجود أعراض إقفارية فضعه على المراقبة وقيّم الأسباب الأخرى.",
+    explanation_en: "Regular SA-node rhythm (60–100 bpm) with upright P waves in I, II, aVF (inverted in aVR), constant PR (120–200 ms), and narrow QRS (<120 ms) without acute ischemic ST-T shifts.",
+    explanation_ar: "نظم جيبي منتظم (60–100 نبضة/دقيقة) مع موجات P موجبة في I وII وaVF (ومقلوبة في aVR)، وفترة PR ثابتة (120–200 مللي ثانية)، وQRS ضيق (<120 مللي ثانية) دون تغيرات إقفارية حادة.",
+    inv_en: "If chest pain persists, do NOT rely on one normal ECG: repeat serial ECGs every 15–30 min, order high-sensitivity Troponin (0h/1h or 0h/3h), CBC, BMP, and Chest X-ray as clinically indicated.",
+    inv_ar: "إذا استمر ألم الصدر لا تعتمد على تخطيط واحد طبيعي: أعد الـ ECG كل 15–30 دقيقة، واطلب تروبونين عالي الحساسية متسلسل، وصورة دم، وشوارد، وأشعة صدر حسب الحالة.",
+    ttt_en: "No acute arrhythmia intervention required. Reassure if asymptomatic; if ischemic symptoms exist, monitor on telemetry and evaluate non-ECG causes of chest pain or dyspnea.",
+    ttt_ar: "لا حاجة لتدخل طارئ لاضطراب نظم. طمئن المريض إذا كان بدون أعراض؛ أما مع وجود أعراض إقفارية فضعه على المراقبة وقيّم الأسباب الأخرى.",
   }),
 
   ANTERIOR_SEPTAL_MI: mk({
     title_en: "Anterior / Septal STEMI (LAD Territory)",
     title_ar: "احتشاء أمامي / حاجزي حاد (Anterior / Septal STEMI)",
-    explanation_en:
-      "Convex ST-segment elevation in V1–V4 (or STEMI equivalents such as De Winter upsloping ST depression + tall symmetric T waves in V2–V4) indicating acute LAD coronary occlusion, frequently with reciprocal ST depression in II, III, aVF.",
-    explanation_ar:
-      "ارتفاع محدّب في قطعة ST بـ V1–V4 (أو معادلات الجلطة مثل نمط De Winter: انخفاض ST صاعد مع موجات T ضخمة متماثلة في V2–V4) يدل على انسداد حاد في الشريان الأمامي النازل (LAD) مع انخفاض عكسي في II وIII وaVF.",
-    inv_en:
-      "Do NOT delay reperfusion for labs. Draw stat hs-Troponin, CBC, BMP (K+/Mg2+), coagulation profile, lipid panel, and bedside Echo (if mechanical complication or dissection suspected).",
-    inv_ar:
-      "لا تؤخر القسطرة بانتظار التحاليل. اسحب تروبونين عاجل، صورة دم، شوارد (K+/Mg2+)، سيولة، دهون، وإيكو بجانب السرير عند الاشتباه بمضاعفات ميكانيكية.",
-    ttt_en:
-      "Activate Cath Lab immediately (Primary PCI <90 min; fibrinolysis if PCI >120 min and no contraindications). Give Aspirin 300 mg chewed, P2Y12 inhibitor, IV Heparin, O2 only if SpO2 <90%, and defibrillator pads.",
-    ttt_ar:
-      "تفعيل معمل القسطرة فوراً (قسطرة أولية <90 دقيقة؛ أو مذيب جلطة إذا تعذرت خلال 120 دقيقة دون موانع). أعطِ أسبرين 300 مجم مضغاً، مثبط P2Y12، هيبارين وريدي، وأكسجين فقط إذا SpO2 <90%.",
+    explanation_en: "Convex ST-segment elevation in V1–V4 (or STEMI equivalents such as De Winter upsloping ST depression + tall symmetric T waves in V2–V4) indicating acute LAD coronary occlusion, frequently with reciprocal ST depression in II, III, aVF.",
+    explanation_ar: "ارتفاع محدّب في قطعة ST بـ V1–V4 (أو معادلات الجلطة مثل نمط De Winter: انخفاض ST صاعد مع موجات T ضخمة متماثلة في V2–V4) يدل على انسداد حاد في الشريان الأمامي النازل (LAD) مع انخفاض عكسي في II وIII وaVF.",
+    inv_en: "Do NOT delay reperfusion for labs. Draw stat hs-Troponin, CBC, BMP (K+/Mg2+), coagulation profile, lipid panel, and bedside Echo (if mechanical complication or dissection suspected).",
+    inv_ar: "لا تؤخر القسطرة بانتظار التحاليل. اسحب تروبونين عاجل، صورة دم، شوارد (K+/Mg2+)، سيولة، دهون، وإيكو بجانب السرير عند الاشتباه بمضاعفات ميكانيكية.",
+    ttt_en: "Activate Cath Lab immediately (Primary PCI <90 min; fibrinolysis if PCI >120 min and no contraindications). Give Aspirin 300 mg chewed, P2Y12 inhibitor, IV Heparin, O2 only if SpO2 <90%, and defibrillator pads.",
+    ttt_ar: "تفعيل معمل القسطرة فوراً (قسطرة أولية <90 دقيقة؛ أو مذيب جلطة إذا تعذرت خلال 120 دقيقة دون موانع). أعطِ أسبرين 300 مجم مضغاً، مثبط P2Y12، هيبارين وريدي، وأكسجين فقط إذا SpO2 <90%.",
   }),
 
   INFERIOR_POSTERIOR_MI: mk({
     title_en: "Inferior / Posterior STEMI (RCA / LCx Territory)",
     title_ar: "احتشاء سفلي / خلفي حاد (Inferior / Posterior STEMI)",
-    explanation_en:
-      "ST elevation in II, III, aVF with reciprocal ST depression in I and aVL (RCA likely if ST III > II). Horizontal ST depression with tall R waves in V1–V3 indicates true posterior wall extension.",
-    explanation_ar:
-      "ارتفاع ST في II وIII وaVF مع انخفاض عكسي في I وaVL (غالباً RCA إذا كان ارتفاع III > II). انخفاض ST الأفقي مع موجة R طويلة في V1–V3 يدل على امتداد خلفي حقيقي.",
-    inv_en:
-      "Obtain Right-Sided ECG (V4R) immediately to rule out RV infarction BEFORE nitrates, plus Posterior leads (V7–V9) if V1–V3 ST depression is present. Draw stat Troponin, CBC, BMP, coagulation.",
-    inv_ar:
-      "اعمل أقطاباً يمنى (V4R) فوراً لاستبعاد Right Ventricular Myocardial Infarction (RV MI) قبل النيترات، وأقطاباً خلفية (V7–V9) إذا وُجد انخفاض ST في V1–V3، مع تروبونين وشوارد وسيولة.",
-    ttt_en:
-      "Activate Cath Lab immediately (Primary PCI). Give Aspirin + P2Y12 + Heparin. AVOID nitrates/morphine if RV MI or BP is low — give cautious IV crystalloid boluses instead. Keep Atropine/pacing pads ready.",
-    ttt_ar:
-      "تفعيل القسطرة فوراً مع أسبرين + P2Y12 + هيبارين. تجنّب النيترات والمورفين تماماً مع Right Ventricular Myocardial Infarction (RV MI) أو هبوط الضغط وأعطِ محاليل وريدية بحذر، وجهّز الأتروبين والمنظم الخارجي.",
+    explanation_en: "ST elevation in II, III, aVF with reciprocal ST depression in I and aVL (RCA likely if ST III > II). Horizontal ST depression with tall R waves in V1–V3 indicates true posterior wall extension.",
+    explanation_ar: "ارتفاع ST في II وIII وaVF مع انخفاض عكسي في I وaVL (غالباً RCA إذا كان ارتفاع III > II). انخفاض ST الأفقي مع موجة R طويلة في V1–V3 يدل على امتداد خلفي حقيقي.",
+    inv_en: "Obtain Right-Sided ECG (V4R) immediately to rule out RV infarction BEFORE nitrates, plus Posterior leads (V7–V9) if V1–V3 ST depression is present. Draw stat Troponin, CBC, BMP, coagulation.",
+    inv_ar: "اعمل أقطاباً يمنى (V4R) فوراً لاستبعاد Right Ventricular Myocardial Infarction (RV MI) قبل النيترات، وأقطاباً خلفية (V7–V9) إذا وُجد انخفاض ST في V1–V3، مع تروبونين وشوارد وسيولة.",
+    ttt_en: "Activate Cath Lab immediately (Primary PCI). Give Aspirin + P2Y12 + Heparin. AVOID nitrates/morphine if RV MI or BP is low — give cautious IV crystalloid boluses instead. Keep Atropine/pacing pads ready.",
+    ttt_ar: "تفعيل القسطرة فوراً مع أسبرين + P2Y12 + هيبارين. تجنّب النيترات والمورفين تماماً مع Right Ventricular Myocardial Infarction (RV MI) أو هبوط الضغط وأعطِ محاليل وريدية بحذر، وجهّز الأتروبين والمنظم الخارجي.",
   }),
 
   LATERAL_MI: mk({
@@ -295,6 +277,57 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
       "Normal capture/sensing needs no acute change. Failure to capture/sense or symptomatic bradycardia → apply transcutaneous pacing pads, correct K+, and call EP/Cardiology urgently.",
     ttt_ar:
       "إذا كان الالتقاط والاستشعار سليمين لا حاجة لتدخل طارئ. مع فشل الالتقاط أو بطء نبض بأعراض: منظم خارجي، تصحيح البوتاسيوم، واستدعاء كهرباء القلب.",
+  }),
+
+  RIGHT_ATRIAL_ENLARGEMENT: mk({
+    title_en: "Right Atrial Enlargement (P Pulmonale)",
+    title_ar: "تضخم الأذين الأيمن (Right Atrial Enlargement / P Pulmonale)",
+    explanation_en:
+      "Tall, peaked P waves (>2.5 mm in leads II, III, or aVF, or initial positive P component >1.5 mm in V1) reflecting right atrial pressure or volume overload (COPD, pulmonary hypertension, tricuspid disease, or congenital heart disease).",
+    explanation_ar:
+      "موجات P عالية ومدببة (>2.5 مم في II أو III أو aVF أو الجزء الموجب الأول >1.5 مم في V1) تعكس زيادة الحمل على الأذين الأيمن (COPD، ارتفاع ضغط الشريان الرئوي، أو أمراض الصمام الثلاثي).",
+    inv_en:
+      "Transthoracic Echocardiogram (RA/RV size & estimated RVSP), SpO2/ABG if dyspneic, Chest X-ray, and pulmonary function tests if COPD suspected.",
+    inv_ar:
+      "إيكو على القلب لتقييم حجم الأذين والبطين الأيمن وضغط الشريان الرئوي، قياس الأكسجين، وأشعة صدر حسب الأعراض.",
+    ttt_en:
+      "Treat the underlying cardiopulmonary cause (COPD optimization, oxygen therapy if hypoxic, pulmonary hypertension or valvular management).",
+    ttt_ar:
+      "علاج السبب القلبي أو الرئوي الأساسي (ضبط COPD، الأكسجين عند نقص الأكسجة، أو علاج ارتفاع ضغط الشريان الرئوي).",
+  }),
+
+  LOW_QRS_VOLTAGE: mk({
+    title_en: "Low QRS Voltage",
+    title_ar: "انخفاض جهد QRS (Low QRS Voltage)",
+    explanation_en:
+      "Diminished QRS amplitude (<5 mm in all limb leads and/or <10 mm in all precordial leads at standard 10 mm/mV gain), caused by pericardial effusion/tamponade, infiltrative cardiomyopathy (amyloidosis), COPD/emphysema, obesity, hypothyroidism, or extensive myocardial loss.",
+    explanation_ar:
+      "انخفاض سعة مركبات QRS (<5 مم في جميع الأطراف أو <10 مم في جميع الصدرية عند معايرة 10 مم/مللي فولت)، وقد ينتج عن انصباب تأموري، اعتلال عضلة قلب ارتشاحي (Amyloidosis)، COPD، سمنة، أو قصور الغدة الدرقية.",
+    inv_en:
+      "Verify standard 10 mm/mV calibration first. If dyspneic, hypotensive, or electrical alternans present, perform urgent bedside Echo (POCUS) to exclude pericardial effusion/tamponade; otherwise consider Echo, TSH, and CXR.",
+    inv_ar:
+      "تأكد أولاً من معايرة 10 مم/مللي فولت. إذا وُجد ضيق نفس أو هبوط ضغط اعمل إيكو عاجل لاستبعاد الانصباب التأموري (Tamponade)، وإلا اطلب إيكو وTSH وأشعة صدر.",
+    ttt_en:
+      "Manage according to etiology: urgent pericardiocentesis if tamponade physiology is present; otherwise treat underlying cardiopulmonary, endocrine, or infiltrative disease.",
+    ttt_ar:
+      "العلاج حسب السبب: بزل تأموري عاجل عند وجود انضغاط قلبي (Tamponade)، أو علاج السبب الرئوي أو الغدي أو الارتشاحي.",
+  }),
+
+  VENTRICULAR_TRIGEMINY: mk({
+    title_en: "Ventricular Trigeminy (PVC Every Third Beat)",
+    title_ar: "نبضات بطينية ثلاثية (Ventricular Trigeminy)",
+    explanation_en:
+      "Repeating pattern of two normal sinus beats followed by one premature ventricular contraction (wide bizarre QRS without preceding P wave), indicating increased ventricular ectopy burden.",
+    explanation_ar:
+      "نمط متكرر من نبضتين جيبيتين طبيعيتين تليهما نبضة بطينية مبكرة (PVC عريضة بدون موجة P سابقة)، مما يعكس زيادة في البؤر البطينية المبكرة.",
+    inv_en:
+      "Check BMP (K+, Mg2+, Ca2+), hs-Troponin if ischemic symptoms, TSH, QTc interval, and consider 24–48h Holter monitoring + Echocardiogram to quantify PVC burden.",
+    inv_ar:
+      "افحص الشوارد (K+, Mg2+, Ca2+)، تروبونين عند وجود أعراض إقفار، TSH، فترة QTc، وفكّر في هولتر وإيكو لتقييم عبء الـ PVCs.",
+    ttt_en:
+      "Replete K+ (>4.0 mEq/L) and Mg2+ (>2.0 mg/dL), address ischemia or stimulants, and consider beta-blocker if symptomatic or high PVC burden.",
+    ttt_ar:
+      "عوّض البوتاسيوم والمغنيسيوم، عالج الإقفار أو المنبهات، ويمكن استخدام حاصر بيتا إذا كانت الأعراض مزعجة أو العبء مرتفعاً.",
   }),
 
   PVC_BIGEMINY: mk({
