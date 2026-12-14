@@ -233,10 +233,10 @@ export function CloudDiagnosticFlow({
       id: "step2-four-models",
       visualKind: "icon",
       artworkSrc: "/flow-step-2.png",
-      guideTagEn: "02 · 4-MODEL SPECIALIST ENSEMBLE",
-      guideTagAr: "02 · منظومة الـ 4 نماذج المتخصصة",
-      guideHeadingEn: "Four coordinated neural models mapped to 37 diagnostic codes",
-      guideHeadingAr: "أربعة نماذج متخصصة تعمل بالتوازي لتغطية 37 كوداً تشخيصياً",
+      guideTagEn: "02 · 5-MODEL SPECIALIST ENSEMBLE",
+      guideTagAr: "02 · منظومة الـ 5 نماذج المتخصصة",
+      guideHeadingEn: "Five coordinated neural modules mapped to 37+ diagnostic codes",
+      guideHeadingAr: "خمسة نماذج متخصصة تعمل بالتوازي لتغطية 37+ كوداً تشخيصياً",
       paragraphsEn: [
         "No single model is asked to do everything alone.",
         "Code Blue runs five specialized neural diagnostic modules in parallel—a Core Multi-Label Engine, a Broad-Spectrum Morphology Classifier, a Rhythm & Conduction Specialist (trained on 45,000+ multi-center ECGs), an Acute Coronary & ST-Mimic Specialist, and a Rare Emergency & Channelopathy Specialist—unified into 37 canonical diagnostic codes and 45 clinical display forms.",
@@ -727,8 +727,8 @@ export function CloudDiagnosticFlow({
             </div>
             <p className={`text-xs sm:text-[13px] leading-relaxed max-w-xs ${isLight ? "text-slate-600" : "text-slate-400"}`}>
               {isAr
-                ? "منصة تعليمية طبية للأطباء وطلاب الطب: تحليل رسم القلب بمنظومة 4 نماذج متخصصة ومعمل تفاعلي لأصوات القلب والصدر."
-                : "Medical education platform for clinicians and medical students: 4-model specialist ECG analysis paired with interactive heart and lung auscultation."}
+                ? "منصة تعليمية طبية للأطباء وطلاب الطب: تحليل رسم القلب بمنظومة نماذج متخصصة ومعمل تفاعلي لأصوات القلب والصدر."
+                : "Medical education platform for clinicians and medical students: multi-specialist ECG analysis paired with interactive heart and lung auscultation."}
             </p>
             <div>
               <button

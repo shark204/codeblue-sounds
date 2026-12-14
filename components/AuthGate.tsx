@@ -85,10 +85,6 @@ export function AuthHeaderButton({
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      const ref = params.get("ref");
-      if (ref && ref.trim().length >= 4) {
-        localStorage.setItem("codeblue_pending_promo", ref.trim().toUpperCase());
-      }
       if (params.get("plans") === "1" || params.get("pricing") === "1") {
         setPricingOpen(true);
       }

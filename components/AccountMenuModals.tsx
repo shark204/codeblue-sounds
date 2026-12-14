@@ -142,12 +142,16 @@ export function AccountMenuModals({
   const faqs = isAr
     ? [
         {
-          q: "ما هو المجاني وما هو المدفوع في Code Blue Bank؟",
-          a: "أصوات الصدر والتنفس (أمامي/خلفي/جانبي) مجانية بالكامل بلا حدود، مع تحليل ECG واحد مجاني يوميًا. باقة Pro تفتح أصوات القلب واللغط القلبي كاملةً، و20 تحليلًا يوميًا بنموذج Fine-Tuned ووصولاً موحدًا عبر تطبيقات Code Blue بحساب واحد.",
+          q: "ما هو الاستخدام المقصود للمنصة (Intended Use)؟",
+          a: "منصة Code Blue Bank أداة تعليمية وتدريبية ومرجعية لدعم التفكير السريري لطلاب الطب والأطباء في قراءة تخطيط القلب (ECG) وأصوات القلب والصدر. المنصة ليست جهازاً طبياً معتمداً (غير مصنّفة كـ SaMD تشخيصي مستقل) ولا تُغني عن التقييم المستقل للطبيب المختص أو قرارات الطوارئ السريرية؛ يجب دائماً مراجعة جميع المخرجات والقياسات الآلية ومطابقتها مع الحالة الإكلينيكية الكاملة للمريض.",
         },
         {
-          q: "كيف يعمل محرك تحليل الـ ECG (Fine-Tuned Model)؟",
-          a: "يعتمد المحرك على تجميع 3 شبكات عصبية عميقة (ConvNeXt-Small + EfficientNetV2-S + DenseNet121) مدربة على أكثر من 75,800 تخطيط ECG حقيقي، مع قراءة قياسات الجهاز (OCR) وخرائط الحرارة (Grad-CAM) وبطاقات إكلينيكية تكيفية.",
+          q: "ما هو المجاني وما هو المدفوع في Code Blue Bank؟",
+          a: "أصوات الصدر والتنفس (أمامي/خلفي/جانبي) مجانية بالكامل بلا حدود، مع تحليل ECG واحد مجاني يوميًا. باقة Pro تفتح أصوات القلب واللغط القلبي كاملةً، و20 تحليلًا يوميًا بمحرك التشخيص المتخصص ووصولاً موحدًا عبر تطبيقات Code Blue بحساب واحد.",
+        },
+        {
+          q: "كيف يعمل محرك تحليل الـ ECG في Code Blue؟",
+          a: "يعمل المحرك بمنظومة هجينة متعددة المتخصصين (5 وحدات عصبية متخصصة + معايرة شبكية + خرائط Grad-CAM + قواعد طوارئ حتمية) مدربة على قواعد بيانات سريرية مفتوحة مرخّصة للاستخدام التجاري (PTB-XL وChapman–Shaoxing–Ningbo وPhysioNet Challenge 2021 وMIT-BIH وMIMIC-IV-ECG). يمكنك مراجعة تفاصيل التدقيق والرخص كاملة في صفحة التحقق العلمي (/validations).",
         },
         {
           q: "كيف ألتقط أفضل صورة لورقة رسم القلب (12-Lead)؟",
@@ -164,12 +168,16 @@ export function AccountMenuModals({
       ]
     : [
         {
-          q: "What is included in Free vs. Pro?",
-          a: "Chest & Breath auscultation audio across all 3 thoracic views (Anterior/Posterior/Lateral) is 100% free, plus 1 free Fine-Tuned Model ECG per day. Pro unlocks full Heart Sounds & Murmurs, 20 Fine-Tuned Model ECGs/day, and unified access across Code Blue Bank apps.",
+          q: "What is the Intended Use of Code Blue Bank?",
+          a: "Code Blue Bank is an educational, training, and clinical reference tool designed for medical students and healthcare professionals practicing ECG interpretation and cardiopulmonary auscultation. It is NOT a standalone medical device (not FDA-cleared or CE-marked SaMD) and does not replace independent physician interpretation or emergency clinical judgment. All automated outputs and measurements must be verified by a qualified clinician in the full clinical context.",
         },
         {
-          q: "How does the Fine-Tuned 12-Lead ECG Model work?",
-          a: "It runs a calibrated 3-model ensemble (ConvNeXt-Small + EfficientNetV2-S + DenseNet121) trained on 75,800+ real ECGs, combined with header OCR, Grad-CAM visual heatmaps, and clinical pitfall rules.",
+          q: "What is included in Free vs. Pro?",
+          a: "Chest & Breath auscultation audio across all 3 thoracic views (Anterior/Posterior/Lateral) is 100% free, plus 1 free specialist ECG analysis per day. Pro unlocks full Heart Sounds & Murmurs, 20 specialist ECG analyses/day, and unified access across Code Blue Bank apps.",
+        },
+        {
+          q: "How does the Code Blue 12-Lead ECG Engine work?",
+          a: "It uses a multi-specialist hybrid architecture (5 specialized neural modules, grid-physics calibration, Grad-CAM localization, and deterministic clinical rules) trained on open commercially permissive datasets (PTB-XL, Chapman–Shaoxing–Ningbo, PhysioNet Challenge 2021, MIT-BIH, and MIMIC-IV-ECG). Full technical audits and dataset licenses are published at /validations.",
         },
         {
           q: "How do I capture the cleanest ECG photo?",
