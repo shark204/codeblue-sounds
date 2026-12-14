@@ -26,7 +26,7 @@ const TREE_FRUITS: TreeFruitOutput[] = [
     num: "01",
     leftPct: 14,
     topPct: 51,
-    floatDelay: "0s",
+    floatDelay: "-0s",
     shortAr: "التشخيص التفريقي",
     shortEn: "Multi-Diagnosis",
     titleAr: "تشخيص تفريقي مرتّب وبوابة يقين",
@@ -43,7 +43,7 @@ const TREE_FRUITS: TreeFruitOutput[] = [
     num: "02",
     leftPct: 17,
     topPct: 28,
-    floatDelay: "0.7s",
+    floatDelay: "-0.7s",
     shortAr: "فرز الخطورة",
     shortEn: "Urgency Triage",
     titleAr: "فرز خطورة رباعي وحراسة الطوارئ",
@@ -60,7 +60,7 @@ const TREE_FRUITS: TreeFruitOutput[] = [
     num: "03",
     leftPct: 35,
     topPct: 11,
-    floatDelay: "1.4s",
+    floatDelay: "-1.4s",
     shortAr: "القياسات والشبكة",
     shortEn: "Intervals & Grid",
     titleAr: "قياسات معايرة ومصدر كل رقم",
@@ -77,7 +77,7 @@ const TREE_FRUITS: TreeFruitOutput[] = [
     num: "04",
     leftPct: 56,
     topPct: 6,
-    floatDelay: "2.1s",
+    floatDelay: "-2.1s",
     shortAr: "خريطة Grad-CAM",
     shortEn: "Grad-CAM Map",
     titleAr: "خريطة التركيز البصري وكشف الفخاخ",
@@ -94,7 +94,7 @@ const TREE_FRUITS: TreeFruitOutput[] = [
     num: "05",
     leftPct: 78,
     topPct: 16,
-    floatDelay: "2.8s",
+    floatDelay: "-2.8s",
     shortAr: "الكروت التكيفية",
     shortEn: "Clinical Cards",
     titleAr: "بطاقات إكلينيكية تكيفية لحسم المتشابهات",
@@ -111,7 +111,7 @@ const TREE_FRUITS: TreeFruitOutput[] = [
     num: "06",
     leftPct: 85,
     topPct: 40,
-    floatDelay: "3.5s",
+    floatDelay: "-3.5s",
     shortAr: "خطة التعامل",
     shortEn: "Bedside Plan",
     titleAr: "خطة التعامل والدرر السريرية والتقرير",
@@ -200,7 +200,9 @@ export function NeuralDiagnosticTree({
           50% { transform: translate(-50%, -50%) translateY(-4px) scale(1.04); }
         }
         .cb-apple-node {
-          animation: cbAppleFloat 4.6s ease-in-out infinite;
+          transform: translate(-50%, -50%);
+          animation: cbAppleFloat 4.6s ease-in-out infinite both;
+          will-change: transform;
         }
         @keyframes cbFruitCardIn {
           from { opacity: 0; transform: translateY(10px) scale(0.97); }
@@ -264,6 +266,7 @@ export function NeuralDiagnosticTree({
                 style={{
                   left: `${fruit.leftPct}%`,
                   top: `${fruit.topPct}%`,
+                  transform: "translate(-50%, -50%)",
                   animationDelay: fruit.floatDelay,
                 }}
                 className="cb-apple-node group absolute z-20 flex flex-col items-center cursor-pointer focus:outline-none"

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import {
   Heart,
   Home,
@@ -14,8 +15,7 @@ import {
 } from "lucide-react";
 import { NeuralDiagnosticTree } from "@/components/NeuralDiagnosticTree";
 import { CloudDiagnosticFlow } from "@/components/CloudDiagnosticFlow";
-import { useHeartStore, startHeartRhythm } from "@/stores/heartStore";
-import type { RhythmId } from "@/features/viewer/rhythms";
+import { useHeartStore } from "@/stores/heartStore";
 import { useBreathStore } from "@/stores/breathStore";
 import { useUIStore } from "@/stores/uiStore";
 import { primeHeartSound } from "@/features/viewer/heartSound";
@@ -49,8 +49,6 @@ export default function SoundsLabPage() {
   const [isDesktop, setIsDesktop] = useState(false);
   const [view, setView] = useState<"landing" | "workspace">("landing");
   const [mode, setMode] = useState<"heart" | "breath" | "ecg-ai">("heart");
-  const [ecgMounted, setEcgMounted] = useState(false);
-  const [returnToEcg, setReturnToEcg] = useState(false);
 
   const heartEnabled = useHeartStore((s) => s.enabled);
   const toggleHeart = useHeartStore((s) => s.toggle);
@@ -141,33 +139,9 @@ export default function SoundsLabPage() {
         if (heartEnabled) toggleHeart();
         if (breathEnabled) toggleBreath();
       }
-      if (target === "ecg-ai") setEcgMounted(true);
-      setReturnToEcg(false);
       setMode(target);
       setView("workspace");
     });
-  };
-
-  const handleOpenRhythmFromEcg = (rhythmId: RhythmId) => {
-    if (!isPro) {
-      openPricingModal();
-      return;
-    }
-    if (breathEnabled) toggleBreath();
-    setBreathSound(false);
-    // Prime & start rhythm directly inside click handler (zero browser autoplay block)
-    startHeartRhythm(rhythmId, true);
-    setEcgMounted(true);
-    setReturnToEcg(true);
-    setMode("heart");
-    setView("workspace");
-  };
-
-  const handleReturnToEcgResult = () => {
-    setHeartSound(false);
-    if (heartEnabled) toggleHeart();
-    setReturnToEcg(false);
-    setMode("ecg-ai");
   };
 
   if (view === "landing") {
@@ -213,7 +187,7 @@ export default function SoundsLabPage() {
           <div className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs shrink-0">
             <InstallAppButton isAr={isAr} isLight={isLight} />
             <AuthHeaderButton isAr={isAr} isLight={isLight} onToggleLocale={() => setLocale(isAr ? "en" : "ar")} onToggleTheme={handleToggleTheme} />
-            <a
+            <Link prefetch
               href="/validations"
               title={isAr ? "التحقق العلمي (STARD-AI)" : "Clinical Validations (STARD-AI)"}
               className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-xl border font-bold whitespace-nowrap shrink-0 transition ${
@@ -223,7 +197,7 @@ export default function SoundsLabPage() {
               }`}
             >
               <span>{isAr ? "التحقق العلمي" : "Validations"}</span>
-            </a>
+            </Link>
             <button
               type="button"
               disabled
@@ -466,7 +440,7 @@ export default function SoundsLabPage() {
               )}</span>
             </button>
           )}
-          <a
+          <Link prefetch
             href="/validations"
             title={isAr ? "التحقق العلمي (STARD-AI)" : "Clinical Validations (STARD-AI)"}
             className={`hidden sm:inline-flex items-center px-2.5 py-1.5 rounded-lg border font-bold whitespace-nowrap transition ${
@@ -476,7 +450,7 @@ export default function SoundsLabPage() {
             }`}
           >
             {isAr ? "التحقق العلمي" : "Validations"}
-          </a>
+          </Link>
           <button
             type="button"
             onClick={() => setLocale(isAr ? "en" : "ar")}
@@ -500,24 +474,10 @@ export default function SoundsLabPage() {
           isEcgMode ? "overflow-hidden" : "overflow-y-auto md:overflow-hidden"
         }`}
       >
-        {(isEcgMode || ecgMounted) && (
-          <div className={isEcgMode ? "h-full w-full" : "hidden"}>
-            <EcgDiagnosticStudio onOpenHeartRhythm={handleOpenRhythmFromEcg} />
-          </div>
-        )}
-        {!isEcgMode && (
+        {isEcgMode ? (
+          <EcgDiagnosticStudio />
+        ) : (
           <div className="flex flex-col items-center md:block pb-12 md:pb-0">
-            {mode === "heart" && returnToEcg && (
-              <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40">
-                <button
-                  type="button"
-                  onClick={handleReturnToEcgResult}
-                  className="cb-btn-primary inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs sm:text-sm font-black shadow-2xl cursor-pointer"
-                >
-                  <span>{isAr ? "← العودة لنتيجة الـ ECG" : "← Back to ECG Result"}</span>
-                </button>
-              </div>
-            )}
             <SoundsSpecimenCanvas mode={mode} />
             <div className="pointer-events-none relative md:fixed md:inset-x-0 md:top-16 md:bottom-3 z-20 w-full flex items-start justify-center md:justify-start px-3 lg:px-12 xl:px-20 mt-1 md:mt-0">
               <div className="pointer-events-none w-full max-w-[380px] md:max-w-[340px]">

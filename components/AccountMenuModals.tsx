@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import {
   X,
   ArrowLeft,
@@ -316,7 +317,7 @@ export function AccountMenuModals({
                 <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
               </button>
 
-              <a
+              <Link prefetch
                 href="/validations"
                 onClick={onClose}
                 className="flex w-full items-center justify-between px-3.5 py-3 hover:bg-white/5"
@@ -326,9 +327,9 @@ export function AccountMenuModals({
                   <span>{isAr ? "التحقق العلمي (STARD-AI)" : "Clinical Validations (STARD-AI)"}</span>
                 </span>
                 <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
-              </a>
+              </Link>
 
-              <a
+              <Link prefetch
                 href="/privacy"
                 onClick={onClose}
                 className="flex w-full items-center justify-between px-3.5 py-3 hover:bg-white/5"
@@ -338,7 +339,7 @@ export function AccountMenuModals({
                   <span>{isAr ? "الخصوصية والشروط" : "Privacy & Terms"}</span>
                 </span>
                 <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
-              </a>
+              </Link>
             </div>
 
             {!isAdmin && (

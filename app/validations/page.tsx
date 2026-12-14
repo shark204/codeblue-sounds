@@ -94,7 +94,7 @@ export default function ValidationsPage() {
   return (
     <div
       dir={isAr ? "rtl" : "ltr"}
-      className="min-h-screen bg-[#0b0e14] text-slate-200 selection:bg-slate-700 selection:text-white"
+      className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden bg-[#0b0e14] text-slate-200 selection:bg-slate-700 selection:text-white"
     >
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0b0e14]/95 backdrop-blur-sm">
