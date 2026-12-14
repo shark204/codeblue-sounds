@@ -9,6 +9,10 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Volume2,
+  ClipboardCopy,
+  Check,
+  Printer,
   Loader2,
   Flame, GraduationCap,
   FlaskConical,
@@ -22,7 +26,9 @@ import { HybridDiagnosisResult, WizardFeatures } from "@/lib/ecgHybridEngine";
 import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
 import { getClinicalInvTtt } from "@/lib/ecgClinicalLibrary";
 import { buildClinicalSynthesis, explainExtractedIntervals, ExtractedMeasurementsInput, getEducationalPearlsForFindings } from "@/lib/ecgEducationalPearls";
-import { downloadEcgReportSlide } from "@/lib/ecgReportSlide";
+import { downloadEcgReportSlide, buildClinicalHandoffText } from "@/lib/ecgReportSlide";
+import { getHeartRhythmForEcgCode } from "@/lib/ecgSoundMap";
+import type { RhythmId } from "@/features/viewer/rhythms";
 import {
   MeasurementValueKey,
   measurementSourceBadgeLabel,
@@ -61,6 +67,7 @@ interface Props {
   paperScale?: { speed_mm_s?: number | null; gain_mm_mv?: number | null; gain_source?: string | null; gain_assumed_default?: boolean } | null;
   /** Evaluated V2 ONNX neural heads that fired on this ECG (surfaced transparently as model signals). */
   v2FiredSignals?: { head: string; code: string; label: string; prob: number; evaluated: boolean; reason?: string | null; source?: string }[] | null;
+  onListenRhythm?: (rhythmId: RhythmId) => void;
 }
 
 /** Short, localized labels for the four engine urgency levels (display only — engine order untouched). */
@@ -122,8 +129,11 @@ export function EcgResultsPanel({
   headerPrintState = null,
   paperScale = null,
   v2FiredSignals = null,
+  onListenRhythm,
 }: Props) {
   const [exportingSlide, setExportingSlide] = useState(false);
+  const [exportingLight, setExportingLight] = useState(false);
+  const [copiedHandoff, setCopiedHandoff] = useState(false);
   // Expandable inline Inv/TTT drawer for each Co-Existing Confirmed Diagnosis inside the main panel
   const [expandedCoDx, setExpandedCoDx] = useState<string | null>(null);
 
@@ -431,7 +441,22 @@ export function EcgResultsPanel({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto sm:shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto sm:shrink-0">
+              {(() => {
+                const primarySound = !isInsufficient ? getHeartRhythmForEcgCode(primary?.code) : null;
+                if (!primarySound || !onListenRhythm) return null;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onListenRhythm(primarySound.rhythmId)}
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[42px] px-3 py-1.5 rounded-full border border-emerald-400/60 bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-100 text-[11px] sm:text-xs font-extrabold cursor-pointer transition"
+                    title={isAr ? `استمع لصوت ${primarySound.labelAr}` : `Listen to ${primarySound.labelEn}`}
+                  >
+                    <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{isAr ? "اسمع الصوت" : "Listen Sound"}</span>
+                  </button>
+                );
+              })()}
               <button
                 type="button"
                 disabled={exportingSlide}
@@ -447,19 +472,94 @@ export function EcgResultsPanel({
                       aiIntervals,
                       manualMeasurementKeys,
                       qtcSource,
+                      theme: "dark",
                     });
                   } finally {
                     setExportingSlide(false);
                   }
                 }}
-                className="cb-btn-primary inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 py-2 rounded-full text-[11px] sm:text-xs font-extrabold cursor-pointer sm:shrink-0 disabled:opacity-60"
+                className="cb-btn-primary inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[42px] px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold cursor-pointer disabled:opacity-60"
               >
                 {exportingSlide ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                 ) : (
                   <Download className="w-3.5 h-3.5 shrink-0" />
                 )}
-                <span className="truncate">{isAr ? "تحميل تقرير سلايد" : "Download Slide Report"}</span>
+                <span className="truncate">{isAr ? "سلايد داكن" : "Dark Slide"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={exportingLight}
+                onClick={async () => {
+                  setExportingLight(true);
+                  try {
+                    await downloadEcgReportSlide({
+                      result,
+                      isAr,
+                      ecgImageDataUrl,
+                      measurementSource,
+                      measurementProvenance,
+                      aiIntervals,
+                      manualMeasurementKeys,
+                      qtcSource,
+                      theme: "light",
+                    });
+                  } finally {
+                    setExportingLight(false);
+                  }
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[42px] px-3 py-1.5 rounded-full border text-[11px] sm:text-xs font-bold cursor-pointer disabled:opacity-60 ${
+                  isLight
+                    ? "bg-white border-slate-300 text-slate-900 hover:bg-slate-50"
+                    : "bg-white/10 hover:bg-white/20 border-white/25 text-white"
+                }`}
+              >
+                {exportingLight ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                ) : (
+                  <Printer className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span className="truncate">{isAr ? "تقرير طباعة" : "Print Light"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const text = buildClinicalHandoffText({
+                    result,
+                    isAr,
+                    ecgImageDataUrl,
+                    measurementSource,
+                    measurementProvenance,
+                    aiIntervals,
+                    manualMeasurementKeys,
+                    qtcSource,
+                  });
+                  try {
+                    await navigator.clipboard.writeText(text);
+                    setCopiedHandoff(true);
+                    setTimeout(() => setCopiedHandoff(false), 2200);
+                  } catch {}
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[42px] px-3 py-1.5 rounded-full border text-[11px] sm:text-xs font-bold cursor-pointer ${
+                  isLight
+                    ? "bg-white border-slate-300 text-slate-900 hover:bg-slate-50"
+                    : "bg-black/30 hover:bg-black/45 border-white/20 text-white"
+                }`}
+              >
+                {copiedHandoff ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                ) : (
+                  <ClipboardCopy className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span className="truncate">
+                  {copiedHandoff
+                    ? isAr
+                      ? "تم النسخ"
+                      : "Copied"
+                    : isAr
+                      ? "نسخ لواتساب"
+                      : "Copy Summary"}
+                </span>
               </button>
               {!isSingleLead && (
                 <button
@@ -598,12 +698,12 @@ export function EcgResultsPanel({
                   const certPct = "fusionConfidence" in dx ? Math.round(dx.fusionConfidence * 100) : null;
                   return (
                     <div key={dx.code} className="rounded-xl bg-black/25 border border-white/15 overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedCoDx((cur) => (cur === dx.code ? null : dx.code))}
-                        className="w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2 text-start hover:bg-white/5 transition cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <div className="w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2 hover:bg-white/5 transition">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedCoDx((cur) => (cur === dx.code ? null : dx.code))}
+                          className="flex items-center gap-2.5 min-w-0 flex-1 text-start cursor-pointer"
+                        >
                           <span className="w-5 h-5 rounded-md bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
                             {isOpen ? <Minus className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
                           </span>
@@ -618,8 +718,26 @@ export function EcgResultsPanel({
                           >
                             {isAr && dx.name_ar ? dx.name_ar : formatDxTitle(dx.code, dx.name_en)}
                           </span>
-                        </div>
-                      </button>
+                        </button>
+                        {(() => {
+                          const dxSound = getHeartRhythmForEcgCode(dx.code);
+                          if (!dxSound || !onListenRhythm) return null;
+                          return (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onListenRhythm(dxSound.rhythmId);
+                              }}
+                              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-emerald-400/50 bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-100 text-[10.5px] font-extrabold cursor-pointer transition"
+                              title={isAr ? `استمع لصوت ${dxSound.labelAr}` : `Listen to ${dxSound.labelEn}`}
+                            >
+                              <Volume2 className="w-3 h-3 shrink-0" />
+                              <span>{isAr ? "الصوت" : "Sound"}</span>
+                            </button>
+                          );
+                        })()}
+                      </div>
 
                       {isOpen && (
                         <div className="px-3 pb-3 pt-1 border-t border-white/10 space-y-2">

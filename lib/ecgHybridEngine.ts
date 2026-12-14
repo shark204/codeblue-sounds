@@ -1434,14 +1434,17 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       isStemiFamily &&
       (f.ai_predictions ?? []).some((p) => p?.code === x.code && Boolean(p.v4_corroborated))
     );
+    const isMimicSecondaryPosterior =
+      x.code === "POSTERIOR_STEMI" &&
+      (hasWideConductionMimic || activeCodeSet.has("RBBB") || activeCodeSet.has("ATRIAL_FLUTTER"));
     const isUncorroboratedStemi =
       isStemiFamily &&
-      !isV4CorroboratedFinding &&
+      (!isV4CorroboratedFinding || isMimicSecondaryPosterior) &&
       !f.chest_pain_or_shock &&
       !hasSgarbossaPositive &&
       (x.urgency !== "CRITICAL" ||
         hasWideConductionMimic ||
-        (x.source === "ai_model" && activeCodeSet.has("RBBB") && x.code === "POSTERIOR_STEMI") ||
+        isMimicSecondaryPosterior ||
         (x.source === "ai_model" && !hasMeasuredStElev && (
           hasWideConductionMimic ||
           (activeCodeSet.has("RBBB") && (x.code === "POSTERIOR_STEMI" || (x.fusionConfidence ?? 0) < 0.85)) ||

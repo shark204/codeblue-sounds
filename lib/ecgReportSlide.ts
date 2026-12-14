@@ -1,3 +1,4 @@
+import type { SerialEcgDeltaReport } from "@/lib/ecgSerialDelta";
 "use client";
 
 import { HybridDiagnosisResult } from "@/lib/ecgHybridEngine";
@@ -25,6 +26,8 @@ export interface ReportSlideOptions {
   manualMeasurementKeys?: MeasurementValueKey[] | null;
   /** Server-side QTc provenance (`rules_qtc.source`). */
   qtcSource?: "printed_header" | "ai_intervals" | "manual" | null;
+  /** "dark" (default aurora slide) or "light" (clean clinical print report). */
+  theme?: "dark" | "light";
 }
 
 // Verified ISO/IEC 18004 Version 3-M QR matrix for https://ecg.codebluebank.com
@@ -182,13 +185,19 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  // 1. Aurora Night Sky Background
-  const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, "#070B14");
-  bg.addColorStop(0.55, "#0F172A");
-  bg.addColorStop(1, "#180B16");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
+  const isLightTheme = opts.theme === "light";
+  // 1. Background (Aurora Night Sky vs Clean Light Clinical Print)
+  if (isLightTheme) {
+    ctx.fillStyle = "#F8FAFC";
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, "#070B14");
+    bg.addColorStop(0.55, "#0F172A");
+    bg.addColorStop(1, "#180B16");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+  }
 
   // Subtle Burgundy + Teal aurora glow
   const glow1 = ctx.createRadialGradient(220, 120, 10, 220, 120, 420);
@@ -205,9 +214,9 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
 
   // Outer Glass Frame
   drawRoundedRect(ctx, 28, 28, W - 56, H - 56, 28);
-  ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+  ctx.fillStyle = isLightTheme ? "rgba(255, 255, 255, 0.96)" : "rgba(15, 23, 42, 0.72)";
   ctx.fill();
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.strokeStyle = isLightTheme ? "rgba(15, 23, 42, 0.14)" : "rgba(255, 255, 255, 0.14)";
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
@@ -430,7 +439,7 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
   ctx.fillText(`${urgency}  •  ${evLabel}`, rTextX, heroY + 34);
 
   // Primary Diagnosis Name
-  ctx.fillStyle = "#FFFFFF";
+  ctx.fillStyle = isLightTheme ? "#0F172A" : "#FFFFFF";
   ctx.font = "800 22px system-ui, -apple-system, Segoe UI, sans-serif";
   const primaryTitle = primary
     ? (isAr ? primary.name_ar : primary.name_en)
@@ -440,7 +449,19 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
     ctx.fillText(ln, rTextX, heroY + 68 + idx * 29);
   });
 
-  const afterTitleY = heroY + 68 + titleLines.length * 29 + 6;
+  let afterTitleY = heroY + 68 + titleLines.length * 29 + 4;
+  const cardWarnText = isAr
+    ? result.cardWarningAr || result.cardWarningEn
+    : result.cardWarningEn || result.cardWarningAr;
+  if (cardWarnText && !isInsufficient) {
+    ctx.fillStyle = isLightTheme ? "#9F1239" : "#FDE68A";
+    ctx.font = "700 12.5px system-ui, sans-serif";
+    const warnLines = wrapText(ctx, `⚠ ${cardWarnText}`, rightW - 48, 2);
+    warnLines.forEach((ln, idx) => {
+      ctx.fillText(ln, rTextX, afterTitleY + idx * 17);
+    });
+    afterTitleY += warnLines.length * 17 + 6;
+  }
   if (isInsufficient) {
     ctx.fillStyle = "#FEF3C7";
     ctx.font = "700 14px system-ui, sans-serif";
@@ -454,9 +475,9 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
     ctx.fillStyle = "#FDA4AF";
     ctx.font = "700 12.5px system-ui, sans-serif";
     ctx.fillText(isAr ? "تشخيصات مصاحبة مؤكدة:" : "Co-existing Confirmed Diagnoses:", rTextX, afterTitleY);
-    ctx.fillStyle = "#E2E8F0";
+    ctx.fillStyle = isLightTheme ? "#334155" : "#E2E8F0";
     ctx.font = "600 13px system-ui, sans-serif";
-    coExisting.slice(0, 6).forEach((d, idx) => {
+    coExisting.slice(0, cardWarnText ? 3 : 5).forEach((d, idx) => {
       const lbl = `• ${isAr ? d.name_ar : d.name_en}`;
       const line = wrapText(ctx, lbl, rightW - 48, 1)[0] || lbl;
       ctx.fillText(line, rTextX, afterTitleY + 20 + idx * 20);
@@ -573,7 +594,124 @@ export async function downloadEcgReportSlide(opts: ReportSlideOptions): Promise<
   // Trigger instant PNG download
   const ts = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 12);
   const link = document.createElement("a");
-  link.download = `CodeBlue-ECG-Slide-${ts}.png`;
+  link.download = `CodeBlue-ECG-${isLightTheme ? "PrintReport" : "Slide"}-${ts}.png`;
   link.href = canvas.toDataURL("image/png");
   link.click();
+}
+
+
+/**
+ * Generates a clean, structured consultation summary ready for WhatsApp / ER handoff.
+ * Always reflects `result.finalUrgency`, active clinical card warnings, and exact measurement provenance.
+ */
+export function buildClinicalHandoffText(opts: ReportSlideOptions): string {
+  const { result, isAr, aiIntervals, measurementProvenance, qtcSource } = opts;
+  const active = (result.primaryFindings ?? []).filter(
+    (f) => !("isDemoted" in f && f.isDemoted),
+  );
+  const topList = active.slice(0, 3);
+  const urgency = result.finalUrgency;
+  const lines: string[] = [];
+
+  lines.push(
+    isAr
+      ? `🫀 *تقرير Code Blue ECG* — درجة الخطورة: *${urgency}*`
+      : `🫀 *Code Blue ECG Summary* — Urgency: *${urgency}*`,
+  );
+
+  if (topList.length > 0) {
+    lines.push(isAr ? "📌 *التشخيصات المؤكدة:*" : "📌 *Confirmed Findings:*");
+    topList.forEach((f, idx) => {
+      const name = isAr ? f.name_ar || f.name_en : f.name_en;
+      lines.push(`${idx + 1}. ${name} (${f.urgency})`);
+    });
+  }
+
+  const cardWarn = isAr
+    ? result.cardWarningAr || result.cardWarningEn
+    : result.cardWarningEn || result.cardWarningAr;
+  if (cardWarn) {
+    lines.push(
+      isAr
+        ? `⚠️ *السياق السريري (الكروت):* ${cardWarn}`
+        : `⚠️ *Clinical Context Alert:* ${cardWarn}`,
+    );
+  }
+
+  const iv = aiIntervals;
+  if (iv) {
+    const parts: string[] = [];
+    if (iv.hr_bpm) parts.push(`HR: ${Math.round(iv.hr_bpm)} bpm`);
+    if (iv.pr_ms) parts.push(`PR: ${Math.round(iv.pr_ms)} ms`);
+    if (iv.qrs_ms) parts.push(`QRS: ${Math.round(iv.qrs_ms)} ms`);
+    if (iv.qtc_ms) {
+      const qTag = qtcSource === "printed_header" ? "printed" : qtcSource === "manual" ? "manual" : "AI est.";
+      parts.push(`QTc: ${Math.round(iv.qtc_ms)} ms (${qTag})`);
+    }
+    if (parts.length > 0) {
+      const provLabel =
+        measurementProvenance && Object.values(measurementProvenance).some((v) => v === "device_ocr" || v === "printed_header")
+          ? isAr ? "مطبوع/هجين" : "Printed/Hybrid"
+          : isAr ? "تقدير AI" : "AI Estimate";
+      lines.push(
+        isAr
+          ? `📏 *القياسات (${provLabel}):* ${parts.join(" | ")}`
+          : `📏 *Intervals (${provLabel}):* ${parts.join(" | ")}`,
+      );
+    }
+  }
+
+  lines.push(
+    isAr
+      ? "⚖️ _دعم قرار سريري للتعليم فقط — يُراجع التخطيط الأصلي مع الطبيب المعالج._"
+      : "⚖️ _AI clinical decision-support only — verify against the original tracing before action._",
+  );
+  lines.push("https://ecg.codebluebank.com");
+  return lines.join("\n");
+}
+
+export function buildSerialDeltaHandoffText(
+  delta: SerialEcgDeltaReport,
+  baselineTime: string,
+  followupTime: string,
+  isAr: boolean,
+): string {
+  const lines: string[] = [];
+  lines.push(
+    isAr
+      ? `🔄 *مقارنة Serial ECG (Code Blue)* — ${delta.verdictTitleAr}`
+      : `🔄 *Serial ECG Comparison (Code Blue)* — ${delta.verdictTitleEn}`,
+  );
+  lines.push(
+    isAr
+      ? `الخطورة: ${delta.baselineUrgency} ← ${delta.followupUrgency} (${baselineTime} ← ${followupTime})`
+      : `Urgency: ${delta.baselineUrgency} -> ${delta.followupUrgency} (${baselineTime} -> ${followupTime})`,
+  );
+
+  if (delta.newFindings.length > 0) {
+    lines.push(
+      (isAr ? "➕ *جديد:* " : "➕ *New:* ") +
+        delta.newFindings.map((f) => (isAr ? f.nameAr : f.nameEn)).join(", "),
+    );
+  }
+  if (delta.resolvedFindings.length > 0) {
+    lines.push(
+      (isAr ? "➖ *اختفى:* " : "➖ *Resolved:* ") +
+        delta.resolvedFindings.map((f) => (isAr ? f.nameAr : f.nameEn)).join(", "),
+    );
+  }
+  if (delta.clinicalAlerts.length > 0) {
+    delta.clinicalAlerts.forEach((a) => {
+      lines.push(`⚠️ ${isAr ? a.titleAr : a.titleEn}: ${isAr ? a.detailAr : a.detailEn}`);
+    });
+  }
+
+  const ivParts = delta.intervalDeltas
+    .filter((d) => d.delta !== null)
+    .map((d) => `${d.labelEn}: ${d.baseline}->${d.followup} (${d.delta! > 0 ? "+" : ""}${d.delta} ${d.unit})`);
+  if (ivParts.length > 0) {
+    lines.push(`📏 ${ivParts.join(" | ")}`);
+  }
+  lines.push("https://ecg.codebluebank.com");
+  return lines.join("\n");
 }

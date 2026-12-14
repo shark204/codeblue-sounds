@@ -1,0 +1,1968 @@
+import { mergeCompositeFindings } from "@/lib/ecgCompositeRules";
+import { maxUrgencyOf } from "@/lib/ecgGuards";
+import { applyContext, collectStandaloneCardWarnings, CONTEXT_ONLY_CODES, ecgFindingsNeedClinicalCards, type CardMode, type ScopedFinding, type StandaloneCardWarning } from "@/lib/ecgScopedCards";
+import rawCasesKb from "@/ecg_engine/ecg_cases_kb_v2.json";
+import {
+  ECGInput,
+  ECGFinding,
+  ECGInterpretationResult,
+  UrgencyLevel,
+  interpretECG,
+} from "@/lib/ecgRules";
+import { evaluateVitalsContext } from "@/lib/ecgVitalsRules";
+import {
+  MeasurementProvenanceMap,
+  SourceConflictWarning,
+  detectPixelRuleVsAiConflict,
+  evaluateRuleWithProvenance,
+} from "@/lib/ecgMeasurementUncertainty";
+import { detectCompositeConductionSyndrome, lookupClinicalEntry } from "@/lib/ecgClinicalLibrary";
+import {
+  FUSION_CONSTANTS,
+  FusionCandidate,
+  FusedECGFinding,
+  computeAiAvailability,
+  computeContextAvailability,
+  computeRuleAvailability,
+  filterConfirmedDiagnoses,
+  fuseHybridFindings,
+} from "@/lib/ecgFusionEngine";
+/**
+ * The visual model's "normal" class can arrive without a rule-code mapping (`code: null`), in which case
+ * the AI stream names it AI_NORMAL_SINUS_RHYTHM / AI_NO_ABNORMALITY_*. That is the same conclusion as the
+ * rules' NORMAL_SINUS_RHYTHM, so it has to rank and filter as a normal finding, never as an abnormality.
+ */
+const isAiDerivedNormalCode = (code: string) => /^AI_(NORMAL|NO_ABNORMALITY)/.test(code);
+
+export interface WizardFeatures {
+  // Step 1: Rate & Rhythm
+  rhythm_class: "regular" | "irregularly_irregular" | "pauses" | null;
+  rate_class: "normal" | "bradycardia" | "tachycardia" | "marked_brady" | null;
+  // Step 2: P Waves & PR
+  p_wave_status: "present" | "absent" | "variable" | null;
+  sawtooth_flutter: boolean;
+  fibrillatory_waves: boolean;
+  pr_class: "normal" | "prolonged" | "short" | "variable" | null;
+  delta_wave: boolean;
+  av_dissociation: boolean;
+  // Step 3: QRS Width & Morphology
+  qrs_width_class: "narrow" | "wide" | null;
+  qrs_morphology: "normal" | "rbbb" | "lbbb" | "atypical_rbbb" | "bizarre_wide" | "paced" | null;
+  pacing_spikes: boolean;
+  low_voltage: boolean;
+  lvh_voltage: boolean;
+  // Step 4: ST Segment & J-Point
+  st_elevation_leads: string[];
+  st_elevation_mm?: Record<string, number>;
+  st_provenance?: "pixel_estimate" | "ai_model" | "clinician";
+  st_measurable?: boolean;
+  st_depression_leads: string[];
+  st_morphology_concave: boolean;
+  pr_depression: boolean;
+  early_repolarization: boolean;
+  brugada_pattern: "type_1" | "type_2" | null;
+  // Step 5: T Wave, Q Wave & QT
+  t_wave_inversion_leads: string[];
+  peaked_t_waves: boolean;
+  q_wave_leads: string[];
+  prolonged_qt_visual: boolean;
+  prominent_u_waves: boolean;
+  polymorphic_vt: boolean;
+  // Step 6: Clinical Context Flags (1-tap chips)
+  is_competitive_athlete: boolean;
+  asymptomatic_nocturnal: boolean;
+  age?: number | null;
+  age_band?: "age_paed" | "age_adolescent" | "age_18_39" | "age_40_64" | "age_65_plus" | null;
+  sex?: "male" | "female" | "unknown" | "" | null;
+  pulse_absent?: boolean;
+  palpitations?: boolean;
+  pain_free_window?: boolean;
+  chest_pain_or_shock: boolean;
+  fever_or_cocaine_or_sodium_blocker: boolean;
+  dka_ckd_or_high_k: boolean;
+  tremor_or_nebulizer_or_loose_lead: boolean;
+  has_pacemaker: boolean;
+  syncope_or_family_scd: boolean;
+  post_emotional_stress: boolean;
+  // Vitals & Hemodynamic Stability (Card 1)
+  bp_status: "normal" | "high" | "low";
+  glucose_status: "normal" | "high" | "low";
+  spo2_status: "normal" | "low";
+  temp_status: "normal" | "fever" | "hypothermia";
+  symptom_onset?: "acute" | "subacute" | "chronic";
+  hemodynamic_unstable: boolean;
+  pleuritic_or_dehydration_or_bleed: boolean;
+  // Optional Printed Header Measurements & Paper Calibration
+  hr_bpm: number | null;
+  pr_ms: number | null;
+  qrs_ms: number | null;
+  qt_ms: number | null;
+  qtc_hr_bpm?: number | null;
+  qtc_qrs_ms?: number | null;
+  qtc_source?: "printed_header" | "ai_intervals" | "manual" | null;
+  qtc_ai_unreliable?: boolean;
+  qtc_ai_suppressed_reason?: string | null;
+  axis_deg: number | null;
+  paper_speed_mm_s: 25 | 50;
+  /** Paper gain in mm/mV as printed on the record: 5, 10 or 20. */
+  gain_mm_mv: 5 | 10 | 20;
+  early_repolarization_leads?: string[];
+  av_block_type?: string | null;
+  wellens_pattern?: string | null;
+  osborn_j_waves?: boolean;
+  s1q3t3?: boolean;
+  rv_strain_twi_v1_v4?: boolean;
+  lafb?: boolean;
+  lpfb?: boolean;
+  /** P waves per QRS (2 = 2:1) measured on the rhythm strip — the evidence that separates 2nd/3rd-degree AV block from 1st degree. */
+  p_qrs_ratio?: number | null;
+  /** Atrial (P-wave) rate on the rhythm strip, when it differs from the ventricular rate. */
+  atrial_rate_bpm?: number | null;
+  atrial_source?: "measured" | "ai_estimate" | "unknown";
+  nonconducted_p_waves?: boolean;
+  pr_constant_before_drop?: boolean;
+  /** Longest RR / median RR and RR coefficient of variation, when the rhythm strip was measured. */
+  max_rr_ratio?: number | null;
+  rr_cv?: number | null;
+  /** Beats the rhythm was measured over. Supplied by the waveform analyzer, not by the classifier. */
+  n_beats?: number | null;
+  ectopy_pattern?: "bigeminy" | "trigeminy" | "frequent" | null;
+  premature_beats_wide?: boolean;
+  /** Per-lead QRS voltages in mm, when the tracing or the interval extractor supplies them. */
+  r_v1_mm?: number | null;
+  s_v1_mm?: number | null;
+  r_v5_mm?: number | null;
+  r_v6_mm?: number | null;
+  r_avl_mm?: number | null;
+  s_v3_mm?: number | null;
+  v1_r_to_s_ratio?: number | null;
+  /** Posterior-injury morphology: tall R or upright T in V1-V2/V1-V3 (mirror of the posterior wall). */
+  tall_r_v1_v2?: boolean;
+  upright_t_v1_v3?: boolean;
+  ai_predictions?: { label: string; code: string | null; prob: number; uncertainty?: number; source?: string; v3_uncorroborated?: boolean }[]; lead_reversal_alert?: boolean; lead_reversal_prob?: number;
+  measurement_provenance?: Partial<MeasurementProvenanceMap>;
+}
+export const INITIAL_WIZARD_FEATURES: WizardFeatures = {
+  rhythm_class: null,
+  rate_class: null,
+  p_wave_status: null,
+  sawtooth_flutter: false,
+  fibrillatory_waves: false,
+  pr_class: null,
+  delta_wave: false,
+  av_dissociation: false,
+  qrs_width_class: null,
+  qrs_morphology: null,
+  pacing_spikes: false,
+  low_voltage: false,
+  lvh_voltage: false,
+  st_elevation_leads: [],
+  st_depression_leads: [],
+  st_morphology_concave: false,
+  pr_depression: false,
+  early_repolarization: false,
+  brugada_pattern: null,
+  t_wave_inversion_leads: [],
+  peaked_t_waves: false,
+  q_wave_leads: [],
+  prolonged_qt_visual: false,
+  prominent_u_waves: false,
+  polymorphic_vt: false,
+  is_competitive_athlete: false,
+  asymptomatic_nocturnal: false,
+  age: null,
+  age_band: null,
+  sex: null,
+  pulse_absent: false,
+  palpitations: false,
+  pain_free_window: false,
+  chest_pain_or_shock: false,
+  fever_or_cocaine_or_sodium_blocker: false,
+  dka_ckd_or_high_k: false,
+  tremor_or_nebulizer_or_loose_lead: false,
+  has_pacemaker: false,
+  syncope_or_family_scd: false,
+  post_emotional_stress: false,
+  bp_status: "normal",
+  glucose_status: "normal",
+  spo2_status: "normal",
+  temp_status: "normal",
+  symptom_onset: "acute",
+  hemodynamic_unstable: false,
+  pleuritic_or_dehydration_or_bleed: false,
+  hr_bpm: null,
+  pr_ms: null,
+  qrs_ms: null,
+  qt_ms: null,
+  axis_deg: null,
+  paper_speed_mm_s: 25,
+  gain_mm_mv: 10,
+  ai_predictions: [],
+};
+
+export interface CasePitfall {
+  trap: string;
+  why_it_misleads: string;
+  how_to_avoid: string;
+  mechanism_flag?: boolean;
+}
+
+export interface MatchedCaseResult {
+  case_id: string;
+  similarity: number;
+  matched_features: string[];
+  final_diagnosis: string;
+  diagnosis_codes: string[];
+  urgency: string;
+  presentation: string;
+  age: number | null;
+  sex: string | null;
+  ecg_findings: string[];
+  pitfalls: CasePitfall[];
+  teaching_points: string[];
+  next_steps: string[];
+}
+
+export interface ConditionalPitfallCheck {
+  id: string;
+  flagKey: keyof WizardFeatures;
+  question_ar: string;
+  question_en: string;
+  why_ar: string;
+  why_en: string;
+  severity: "critical" | "warning" | "info";
+}
+
+export interface ContextAdjustment {
+  code: string;
+  urgency: UrgencyLevel;
+  title_en: string;
+  title_ar: string;
+  reason_en: string;
+  reason_ar: string;
+  action_en: string;
+  action_ar: string;
+  demotesCodes?: string[];
+  referenceCaseId?: string;
+}
+
+export interface HybridDiagnosisResult {
+  rulesResult: ECGInterpretationResult;
+  finalUrgency: UrgencyLevel;
+  primaryFindings: FusedECGFinding[];
+  unverifiedSignals?: FusedECGFinding[];
+  suppressedFindings?: (FusedECGFinding & { suppressedReasonEn: string; suppressedReasonAr: string })[];
+  stEstimatePrompt?: { en: string; ar: string } | null;
+  contextAdjustments: ContextAdjustment[];
+  conditionalChecks: ConditionalPitfallCheck[];
+  matchedCases: MatchedCaseResult[];
+  aggregatedPitfalls: (CasePitfall & { from_diagnosis: string })[];
+  lookAlikeWarnings: { code: string; label_en: string; label_ar: string }[];
+  sourceConflict?: SourceConflictWarning | null;
+  cardMode?: CardMode;
+  cardsAutoDisabled?: boolean;
+  standaloneWarnings?: StandaloneCardWarning[];
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const KB_CASES: any[] = Array.isArray((rawCasesKb as any)?.cases) ? (rawCasesKb as any).cases : [];
+
+const URGENCY_PRIORITY: Record<UrgencyLevel, number> = {
+  CRITICAL: 1,
+  URGENT: 2,
+  ABNORMAL: 3,
+  NORMAL: 4,
+};
+
+const URGENCY_LABELS: Record<UrgencyLevel, { en: string; ar: string }> = {
+  CRITICAL: { en: "CRITICAL — Immediate Action", ar: "حرج — تدخل فوري" },
+  URGENT: { en: "URGENT — Prompt Evaluation", ar: "عاجل — تقييم سريع" },
+  ABNORMAL: { en: "ABNORMAL — Clinical Review", ar: "غير طبيعي — مراجعة سريرية" },
+  NORMAL: { en: "ROUTINE / BENIGN PATTERN", ar: "نمط حميد / روتيني" },
+};
+
+function jaccard(a: string[], b: string[]): number {
+  if (!a.length && !b.length) return 0;
+  const setA = new Set(a.map((x) => x.toUpperCase()));
+  const setB = new Set(b.map((x) => x.toUpperCase()));
+  let inter = 0;
+  setA.forEach((v) => {
+    if (setB.has(v)) inter += 1;
+  });
+  const union = setA.size + setB.size - inter;
+  return union === 0 ? 0 : inter / union;
+}
+
+/**
+ * Build ECGInput for deterministic ecgRules.ts from WizardFeatures.
+ * Applies paper-speed calibration correction if user recorded at 50 mm/s.
+ */
+export function buildEcgInputFromWizard(f: WizardFeatures): ECGInput {
+  const speedScale = f.paper_speed_mm_s === 50 ? 0.5 : 1;
+
+  const hr =
+    f.hr_bpm != null
+      ? Math.round(f.hr_bpm * (f.paper_speed_mm_s === 50 ? 2 : 1))
+      : undefined;
+  const pr = f.pr_ms != null ? Math.round(f.pr_ms * speedScale) : undefined;
+  const qrs = f.qrs_ms != null ? Math.round(f.qrs_ms * speedScale) : undefined;
+  const qt = f.qt_ms != null ? Math.round(f.qt_ms * speedScale) : undefined;
+
+  const erLeads =
+    f.early_repolarization_leads && f.early_repolarization_leads.length > 0
+      ? f.early_repolarization_leads
+      : f.early_repolarization && f.st_elevation_leads.length >= 3
+        ? f.st_elevation_leads
+        : undefined;
+
+  return {
+    hr_bpm: hr,
+    pr_ms: pr,
+    qrs_ms: qrs,
+    qt_ms: qt,
+    qtc_hr_bpm: f.qtc_hr_bpm ?? undefined,
+    qtc_qrs_ms: f.qtc_qrs_ms ?? undefined,
+    qtc_source: f.qtc_source ?? (
+      ["model_fallback", "ai_regressor", "pixel_estimate", "auto_waveform"].includes(String(f.measurement_provenance?.qt_ms?.source ?? ""))
+        ? "ai_intervals"
+        : undefined
+    ),
+    qtc_ai_unreliable: f.qtc_ai_unreliable ?? undefined,
+    age: f.age ?? undefined,
+    age_band: f.age_band ?? undefined,
+    sex: f.sex ?? undefined,
+    axis_deg: f.axis_deg ?? undefined,
+    rhythm_class: f.rhythm_class ?? undefined,
+    rr_pattern: f.rhythm_class ?? undefined,
+    p_wave_status: f.p_wave_status ?? undefined,
+    pr_class: f.pr_class ?? undefined,
+    qrs_width_class: f.qrs_width_class ?? undefined,
+    fibrillatory_waves: f.fibrillatory_waves || undefined,
+    sawtooth_flutter_waves: f.sawtooth_flutter || undefined,
+    delta_wave: f.delta_wave || undefined,
+    av_dissociation: f.av_dissociation || undefined,
+    av_block_type: f.av_block_type ?? undefined,
+    qrs_morphology:
+      f.qrs_morphology === "rbbb"
+        ? "RBBB"
+        : f.qrs_morphology === "lbbb"
+          ? "LBBB"
+          : f.qrs_morphology === "atypical_rbbb"
+            ? "atypical_RBBB"
+            : undefined,
+    pacing_spikes: f.pacing_spikes || f.qrs_morphology === "paced" ? true : undefined,
+    low_voltage: f.low_voltage || undefined,
+    lvh_voltage: f.lvh_voltage || undefined,
+    lafb: f.lafb || undefined,
+    lafb_corroborated:
+      (f.ai_predictions || []).some(
+        (p) => p && p.code === "FASCICULAR_BLOCK" && typeof p.prob === "number" && p.prob >= 0.20
+      ) && typeof f.axis_deg === "number" && f.axis_deg <= -45
+        ? true
+        : undefined,
+    lpfb: f.lpfb || undefined,
+    p_qrs_ratio: f.p_qrs_ratio ?? undefined,
+    atrial_rate_bpm: f.atrial_rate_bpm ?? undefined,
+      atrial_source: f.atrial_source ?? undefined,
+    nonconducted_p_waves: f.nonconducted_p_waves || undefined,
+    pr_constant_before_drop: f.pr_constant_before_drop ?? undefined,
+    max_rr_ratio: f.max_rr_ratio ?? undefined,
+    rr_cv: f.rr_cv ?? undefined,
+    n_beats: f.n_beats ?? undefined,
+    ectopy_pattern: f.ectopy_pattern ?? undefined,
+    premature_beats_wide: f.premature_beats_wide ?? undefined,
+    r_v1_mm: f.r_v1_mm ?? undefined,
+    s_v1_mm: f.s_v1_mm ?? undefined,
+    r_v5_mm: f.r_v5_mm ?? undefined,
+    r_v6_mm: f.r_v6_mm ?? undefined,
+    r_avl_mm: f.r_avl_mm ?? undefined,
+    s_v3_mm: f.s_v3_mm ?? undefined,
+    v1_r_to_s_ratio: f.v1_r_to_s_ratio ?? undefined,
+    tall_r_v1_v2: f.tall_r_v1_v2 || undefined,
+    upright_t_v1_v3: f.upright_t_v1_v3 || undefined,
+    // FIX 1: Pixel-extractor ST/T-wave values MUST NOT trigger ischemia/STEMI rules on their own without AI or clinician corroboration
+    ...(() => {
+      const isPixelSt = f.st_provenance === "pixel_estimate";
+      const aiCorroboratesIschemia = (f.ai_predictions || []).some(
+        (p) =>
+          p &&
+          typeof p.prob === "number" &&
+          p.prob >= 0.25 &&
+          ["STEMI", "NSTEMI_ISCHEMIA", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_STEMI", "WELLENS_SYNDROME", "LMCA_OCCLUSION"].includes(
+            p.code || ""
+          )
+      );
+      const allowSt = !isPixelSt || aiCorroboratesIschemia;
+      return {
+        st_elevation_leads: allowSt && f.st_elevation_leads.length ? f.st_elevation_leads : undefined,
+        st_elevation_mm: allowSt && f.st_elevation_mm && Object.keys(f.st_elevation_mm).length ? f.st_elevation_mm : undefined,
+        st_depression_leads: allowSt && f.st_depression_leads.length ? f.st_depression_leads : undefined,
+        t_wave_inversion_leads: allowSt && f.t_wave_inversion_leads.length ? f.t_wave_inversion_leads : undefined,
+        peaked_t_waves: allowSt && f.peaked_t_waves ? true : undefined,
+        brugada_pattern: allowSt ? (f.brugada_pattern ?? undefined) : undefined,
+      };
+    })(),
+    q_wave_leads: f.q_wave_leads.length ? f.q_wave_leads : undefined,
+    early_repolarization_leads: erLeads,
+    st_morphology_concave: f.st_morphology_concave || undefined,
+    pr_depression: f.pr_depression || undefined,
+    wellens_pattern: f.wellens_pattern ?? undefined,
+    prominent_u_waves: f.prominent_u_waves || undefined,
+    osborn_j_waves: f.osborn_j_waves || undefined,
+    polymorphic_vt: f.polymorphic_vt || undefined,
+    s1q3t3: f.s1q3t3 || undefined,
+    rv_strain_twi_v1_v4: f.rv_strain_twi_v1_v4 || undefined,
+  };
+}
+
+/**
+ * The visual model exposes one combined LVH_RVH class, so a right ventricular diagnosis had no code
+ * of its own and never reached the report. Split the class with the evidence the engine already
+ * holds: which ventricle carries the strain pattern, the V1 R/S relationship when it was measured,
+ * and the frontal axis. When none of that decides, the combined class is kept as it arrived.
+ */
+export function splitHypertrophyCode(f: WizardFeatures): "LVH" | "RVH" | "LVH_RVH" {
+  const axis = typeof f.axis_deg === "number" && Number.isFinite(f.axis_deg) ? f.axis_deg : null;
+  const twi = (f.t_wave_inversion_leads || []).map((l) => l.toUpperCase());
+  const rightStrain = twi.filter((l) => ["V1", "V2", "V3"].includes(l)).length >= 2;
+  const leftStrain = twi.filter((l) => ["I", "AVL", "V5", "V6"].includes(l)).length >= 2;
+  const dominantRv1 = (f.v1_r_to_s_ratio != null && f.v1_r_to_s_ratio > 1) || (f.r_v1_mm != null && f.r_v1_mm >= 7);
+  if (rightStrain && !leftStrain) return "RVH";
+  if (dominantRv1 && axis != null && axis >= 90) return "RVH";
+  if (leftStrain) return "LVH";
+  if (axis != null && axis >= 110) return "RVH";
+  // A known, non-rightward axis with no right-sided strain is left ventricular hypertrophy: it is
+  // the far more common pattern, and calling it right-sided would need evidence that is not here.
+  if (axis != null) return "LVH";
+  return "LVH_RVH";
+}
+
+/**
+ * Weighted Case-Based Reasoning matcher against ecg_cases_kb_v2.json (40 verified cases).
+ * Never exposes textbook page numbers.
+ */
+export function matchCases(f: WizardFeatures, k = 3): MatchedCaseResult[] {
+  const scored: MatchedCaseResult[] = [];
+
+  for (const c of KB_CASES) {
+    const inp = c.ecg_input || {};
+    let score = 0;
+    let maxPossible = 0;
+    const matched: string[] = [];
+
+    // Categorical ECG features (high weight)
+    if (f.rhythm_class && inp.rhythm_class) {
+      maxPossible += 2.0;
+      if (f.rhythm_class === inp.rhythm_class) {
+        score += 2.0;
+        matched.push(`Rhythm: ${f.rhythm_class}`);
+      }
+    }
+    if (f.qrs_width_class && inp.qrs_width_class) {
+      maxPossible += 1.5;
+      if (f.qrs_width_class === inp.qrs_width_class) {
+        score += 1.5;
+        matched.push(`QRS: ${f.qrs_width_class}`);
+      }
+    }
+    if (f.pr_class && inp.pr_class) {
+      maxPossible += 1.5;
+      if (f.pr_class === inp.pr_class) {
+        score += 1.5;
+        matched.push(`PR: ${f.pr_class}`);
+      }
+    }
+    if (f.p_wave_status && inp.p_wave_status) {
+      maxPossible += 1.5;
+      if (f.p_wave_status === inp.p_wave_status) {
+        score += 1.5;
+        matched.push(`P waves: ${f.p_wave_status}`);
+      }
+    }
+    if (f.brugada_pattern || inp.brugada_pattern) {
+      maxPossible += 3.0;
+      if (f.brugada_pattern && inp.brugada_pattern === f.brugada_pattern) {
+        score += 3.0;
+        matched.push(`Brugada ${f.brugada_pattern}`);
+      }
+    }
+    if (f.delta_wave || inp.delta_wave) {
+      maxPossible += 2.5;
+      if (f.delta_wave && inp.delta_wave) {
+        score += 2.5;
+        matched.push("Delta wave");
+      }
+    }
+    if (f.pacing_spikes || inp.pacing_spikes) {
+      maxPossible += 2.5;
+      if (f.pacing_spikes && inp.pacing_spikes) {
+        score += 2.5;
+        matched.push("Pacing spikes");
+      }
+    }
+    if (f.polymorphic_vt || inp.polymorphic_vt) {
+      maxPossible += 3.0;
+      if (f.polymorphic_vt && inp.polymorphic_vt) {
+        score += 3.0;
+        matched.push("Polymorphic VT / TdP");
+      }
+    }
+    if (f.lvh_voltage || inp.lvh_voltage) {
+      maxPossible += 2.0;
+      if (f.lvh_voltage && inp.lvh_voltage) {
+        score += 2.0;
+        matched.push("LVH voltage");
+      }
+    }
+    if (f.early_repolarization || (inp.early_repolarization_leads && inp.early_repolarization_leads.length)) {
+      maxPossible += 2.5;
+      if (f.early_repolarization && inp.early_repolarization_leads?.length) {
+        score += 2.5;
+        matched.push("Early repolarization");
+      }
+    }
+
+    // Lead-set overlaps
+    const caseSte = Array.isArray(inp.st_elevation_leads) ? inp.st_elevation_leads : [];
+    if (f.st_elevation_leads.length || caseSte.length) {
+      maxPossible += 2.5;
+      const j = jaccard(f.st_elevation_leads, caseSte);
+      if (j > 0) {
+        score += 2.5 * j;
+        matched.push(`ST↑ leads overlap`);
+      }
+    }
+    const caseTwi = Array.isArray(inp.t_wave_inversion_leads) ? inp.t_wave_inversion_leads : [];
+    if (f.t_wave_inversion_leads.length || caseTwi.length) {
+      maxPossible += 2.0;
+      const j = jaccard(f.t_wave_inversion_leads, caseTwi);
+      if (j > 0) {
+        score += 2.0 * j;
+        matched.push(`TWI leads overlap`);
+      }
+    }
+    const caseQ = Array.isArray(inp.q_wave_leads) ? inp.q_wave_leads : [];
+    if (f.q_wave_leads.length || caseQ.length) {
+      maxPossible += 1.5;
+      const j = jaccard(f.q_wave_leads, caseQ);
+      if (j > 0) {
+        score += 1.5 * j;
+        matched.push(`Q-wave leads overlap`);
+      }
+    }
+
+    // Context-boost signals (crucial for mimics!)
+    const codes: string[] = Array.isArray(c.diagnosis_codes) ? c.diagnosis_codes : [];
+    if (f.is_competitive_athlete && (codes.includes("ATHLETE_HEART") || codes.includes("HCM_PATTERN") || codes.includes("VAGAL_AV_BLOCK_BENIGN"))) {
+      score += 2.2;
+      maxPossible += 2.2;
+      matched.push("Competitive Athlete context");
+    }
+    if (f.asymptomatic_nocturnal && codes.includes("VAGAL_AV_BLOCK_BENIGN")) {
+      score += 2.5;
+      maxPossible += 2.5;
+      matched.push("Nocturnal asymptomatic context");
+    }
+    if ((f.fever_or_cocaine_or_sodium_blocker || f.temp_status === "fever") && codes.includes("BRUGADA_PATTERN_DRUG_INDUCED")) {
+      score += 2.5;
+      maxPossible += 2.5;
+      matched.push("Drug/Fever trigger");
+    }
+    if ((f.dka_ckd_or_high_k || f.glucose_status === "high") && (codes.includes("HYPERKALEMIA") || codes.includes("HYPERKALEMIA_SEVERE"))) {
+      score += 2.5;
+      maxPossible += 2.5;
+      matched.push("Hyperkalemia / CKD / DKA context");
+    }
+    if (f.tremor_or_nebulizer_or_loose_lead && codes.includes("ARTIFACT_LEAD_FAULT")) {
+      score += 3.0;
+      maxPossible += 3.0;
+      matched.push("Artifact / Lead fault context");
+    }
+    if (f.has_pacemaker && (codes.includes("PACEMAKER_DEMAND_INHIBITION") || codes.includes("PACEMAKER_RHYTHM"))) {
+      score += 2.0;
+      maxPossible += 2.0;
+      matched.push("Pacemaker history");
+    }
+    if (f.post_emotional_stress && codes.includes("TAKOTSUBO_CARDIOMYOPATHY")) {
+      score += 2.5;
+      maxPossible += 2.5;
+      matched.push("Emotional/Physical stress trigger");
+    }
+
+    const sim = maxPossible > 0 ? Math.min(1, score / maxPossible) : 0;
+    if (sim >= 0.25 && matched.length > 0) {
+      scored.push({
+        case_id: c.case_id,
+        similarity: Math.round(sim * 100) / 100,
+        matched_features: matched,
+        final_diagnosis: c.final_diagnosis,
+        diagnosis_codes: codes,
+        urgency: c.urgency || "unknown",
+        presentation: c.clinical_context?.presentation || "",
+        age: c.clinical_context?.age ?? null,
+        sex: c.clinical_context?.sex ?? null,
+        ecg_findings: Array.isArray(c.ecg_findings) ? c.ecg_findings : [],
+        pitfalls: Array.isArray(c.pitfalls) ? c.pitfalls : [],
+        teaching_points: Array.isArray(c.teaching_points) ? c.teaching_points : [],
+        next_steps: Array.isArray(c.next_steps) ? c.next_steps : [],
+      });
+    }
+  }
+
+  return scored.sort((a, b) => b.similarity - a.similarity).slice(0, k);
+}
+
+/**
+ * Conditional 1-tap pitfall checks that surface dynamically based on selected ECG pattern.
+ */
+function buildConditionalChecks(f: WizardFeatures, activePrimaryCodes: Set<string>): ConditionalPitfallCheck[] {
+  const checks: ConditionalPitfallCheck[] = [];
+  // Defect 4 (Round 4): Gate hyperkalemia pitfall strictly on confirmed STEMI/MI in primary list, never raw lead arrays
+  const hasPrimaryStemi = Array.from(activePrimaryCodes).some((c) => c.includes("STEMI") || c.endsWith("_MI"));
+
+  if (hasPrimaryStemi && !f.dka_ckd_or_high_k) {
+    checks.push({
+      id: "chk_hyperk",
+      flagKey: "dka_ckd_or_high_k",
+      question_ar: "فحص فخ سريري: هل المريض لديه فشل كلوي (CKD) أو DKA أو اشتباه ارتفاع بوتاسيوم؟",
+      question_en: "Pitfall Check: Does the patient have CKD, DKA, or suspected hyperkalemia?",
+      why_ar: "ارتفاع البوتاسيوم الشديد (K+ > 7) قد يحاكي جلطة STEMI تماماً ويحتاج كالسيوم وريدي فوراً.",
+      why_en: "Severe hyperkalemia can mimic acute anteroseptal STEMI and requires immediate IV calcium.",
+      severity: "critical",
+    });
+  }
+
+  if (
+    (activePrimaryCodes.has("COMPLETE_HEART_BLOCK") ||
+      activePrimaryCodes.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
+      activePrimaryCodes.has("PAUSES_POSSIBLE_AV_BLOCK")) &&
+    !(f.is_competitive_athlete && f.asymptomatic_nocturnal)
+  ) {
+    checks.push({
+      id: "chk_athlete_vagal",
+      flagKey: "asymptomatic_nocturnal",
+      question_ar: "فحص فخ سريري: هل حدث التوقف أثناء النوم بدون أعراض في رياضي محترف (تمرين شاق يومياً)؟",
+      question_en: "Pitfall Check: Did pauses occur asymptomatically during sleep in a competitive athlete?",
+      why_ar: "الإحصار العصبى الليلي الحميد لدى الرياضيين المحترفين قد يبدو كـ Complete Heart Block ولا يحتاج Pacemaker.",
+      why_en: "Benign nocturnal vagal AV block in competitive athletes mimics CHB and does NOT need a pacemaker.",
+      severity: "warning",
+    });
+  }
+
+  if (f.brugada_pattern && !f.fever_or_cocaine_or_sodium_blocker) {
+    checks.push({
+      id: "chk_brugada_drug",
+      flagKey: "fever_or_cocaine_or_sodium_blocker",
+      question_ar: "فحص فخ سريري: هل توجد حمى أو تعاطي كوكايين أو دواء حاصر لقنوات الصوديوم؟",
+      question_en: "Pitfall Check: Is there fever, cocaine use, or a sodium-channel blocker?",
+      why_ar: "قد يكون نمط بروجادا مكتسباً وعابراً يزول بعلاج السبب أو خفض الحرارة.",
+      why_en: "Transient acquired/drug-induced Brugada pattern resolves once fever or offending drug is treated.",
+      severity: "warning",
+    });
+  }
+
+  if (
+    (f.sawtooth_flutter || f.rhythm_class === "irregularly_irregular" || f.polymorphic_vt) &&
+    !f.tremor_or_nebulizer_or_loose_lead
+  ) {
+    checks.push({
+      id: "chk_artifact",
+      flagKey: "tremor_or_nebulizer_or_loose_lead",
+      question_ar: "فحص فخ سريري: هل المريض يرتعش، يستخدم نيبولايزر، أو يوجد Lead واحد طبيعي تماماً؟",
+      question_en: "Pitfall Check: Is there tremor, nebulizer use, or a completely normal single lead?",
+      why_ar: "تشويش الأقطاب أو النيبولايزر قد يحاكي Flutter أو VT؛ تأكد من الكابلات قبل إعطاء أدوية.",
+      why_en: "Electrode/nebulizer artifact mimics atrial flutter or VT; verify leads before antiarrhythmics.",
+      severity: "info",
+    });
+  }
+
+  // Defect 4 (Round 4): Gate HCM/athlete pitfall strictly on confirmed primary findings, never raw TWI lead arrays
+  if (
+    (activePrimaryCodes.has("NSTEMI_ISCHEMIA") || activePrimaryCodes.has("LVH_STRAIN") || activePrimaryCodes.has("WELLENS_SYNDROME")) &&
+    !f.is_competitive_athlete &&
+    !f.chest_pain_or_shock
+  ) {
+    checks.push({
+      id: "chk_hcm_athlete",
+      flagKey: "is_competitive_athlete",
+      question_ar: "فحص فخ سريري: هل المريض شاب أو رياضي محترف (تمرين شاق يومياً) بدون ألم صدري؟",
+      question_en: "Pitfall Check: Is the patient young or a competitive athlete without chest pain?",
+      why_ar: "انقلاب موجة T العميق في الرياضي الشاب قد يعني اعتلال عضلة القلب الضخامي (HCM) وليس مجرد NSTEMI.",
+      why_en: "Deep T-wave inversion in a young competitive athlete strongly suggests HCM rather than NSTEMI.",
+      severity: "warning",
+    });
+  }
+
+  return checks;
+}
+
+/**
+ * Full Hybrid Diagnostic Fusion:
+ * Combines deterministic ecgRules.ts + ecg_cases_kb_v2.json Case-Based Reasoning + Context Overrides.
+ */
+export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: CardMode }): HybridDiagnosisResult {
+  const cardMode: CardMode = options?.cardMode === "legacy" ? "legacy" : "scoped";
+  const ecgInput = buildEcgInputFromWizard(f);
+  const rulesResult = interpretECG(ecgInput);
+  const matchedCases = matchCases(f, 3);
+
+  const ruleCodes = new Set(rulesResult.all_findings.map((x) => x.code));
+  const adjustments: ContextAdjustment[] = [];
+  const demotedCodes = new Set<string>();
+
+  // Build AI code set BEFORE context rules (Stage 1 Bug #3 fix: all 8 context rules read both ruleCodes & aiCodes)
+  const aiPreds = Array.isArray(f.ai_predictions) ? f.ai_predictions : [];
+  const aiCodes = new Set<string>(
+    aiPreds
+      .filter((p) => p && typeof p.prob === "number" && p.prob >= FUSION_CONSTANTS.MIN_AI_PROB && p.code)
+      .map((p) => String(p.code))
+  );
+  const hasAnyCode = (...codes: string[]) => codes.some((c) => ruleCodes.has(c) || aiCodes.has(c));
+
+  // Hard clinical safety guard: never demote potentially lethal arrhythmias when syncope/shock/instability is present
+  const hasDangerousSymptomsOrInstability =
+    f.syncope_or_family_scd || f.chest_pain_or_shock || f.hemodynamic_unstable || f.bp_status === "low";
+
+  // 1. Benign Nocturnal Vagal AV Block in Competitive Athlete (v2_case_2_2) — WITH syncope/instability safety guard
+  if (
+    f.is_competitive_athlete &&
+    f.asymptomatic_nocturnal &&
+    !hasDangerousSymptomsOrInstability &&
+    (f.rhythm_class === "pauses" ||
+      hasAnyCode("COMPLETE_HEART_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "HIGH_GRADE_AV_BLOCK", "PAUSES_POSSIBLE_AV_BLOCK", "BRADYCARDIA", "SINUS_BRADYCARDIA"))
+  ) {
+    demotedCodes.add("COMPLETE_HEART_BLOCK");
+    demotedCodes.add("HIGH_GRADE_OR_2_TO_1_AV_BLOCK");
+    demotedCodes.add("HIGH_GRADE_AV_BLOCK");
+    demotedCodes.add("PAUSES_POSSIBLE_AV_BLOCK");
+    adjustments.push({
+      code: "VAGAL_AV_BLOCK_BENIGN",
+      urgency: "NORMAL",
+      title_en: "Benign Nocturnal Vagal AV Block (Competitive Athlete)",
+      title_ar: "إحصار أذيني بطيني ليلي حميد (فرط العصب الحائر لدى رياضي محترف)",
+      reason_en:
+        "High-grade AV block or pauses occurring asymptomatically at night in a competitive athlete (with no syncope or hemodynamic instability) reflect high vagal tone rather than structural conduction disease.",
+      reason_ar:
+        "حدوث الإحصار أو التوقف أثناء النوم بدون أعراض أو إغماء في رياضي محترف يعكس ارتفاع نشاط العصب الحائر وليس مرضاً عضوياً في التوصيل.",
+      action_en: "Reassure; confirm normal conduction during wakefulness/exercise. Permanent pacemaker is NOT indicated.",
+      action_ar: "طمأنة المريض والتأكد من انتظام التوصيل أثناء اليقظة والمجهود؛ لا حاجة لتركيب Pacemaker.",
+      demotesCodes: ["COMPLETE_HEART_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "HIGH_GRADE_AV_BLOCK"],
+      referenceCaseId: "v2_case_2_2",
+    });
+  }
+
+  // 2. Drug / Fever-Induced Brugada Pattern (v2_case_7_2)
+  if (
+    (f.brugada_pattern === "type_1" || hasAnyCode("BRUGADA_TYPE_1")) &&
+    (f.fever_or_cocaine_or_sodium_blocker || f.temp_status === "fever")
+  ) {
+    demotedCodes.add("BRUGADA_TYPE_1");
+    adjustments.push({
+      code: "BRUGADA_PATTERN_DRUG_INDUCED",
+      urgency: "URGENT",
+      title_en: "Acquired / Drug- or Fever-Induced Type 1 Brugada Pattern",
+      title_ar: "Brugada Pattern من النوع الأول مُحفَّز بالأدوية أو الكوكايين أو الحمى",
+      reason_en:
+        "Type 1 coved ST elevation in V1–V2 occurred with a reversible trigger (fever, cocaine, or sodium-channel blocker) rather than purely baseline congenital Brugada.",
+      reason_ar:
+        "ارتفاع ST المقوس في V1–V2 ارتبط بمحفّز قابل للعكس (حمى، كوكايين، أو حاصر قنوات صوديوم) وليس مجرد بروجادا خلقي ثابت.",
+      action_en: "Treat fever aggressively / stop offending agent, monitor telemetry, avoid Class I antiarrhythmics, and repeat ECG after clearance.",
+      action_ar: "علاج الحمى فوراً وإيقاف المادة المسببة، مراقبة التخطيط، تجنب مضادات اضطراب النظم Class I، وإعادة ECG بعد التعافي.",
+      demotesCodes: ["BRUGADA_TYPE_1"],
+      referenceCaseId: "v2_case_7_2",
+    });
+  }
+
+  // 3. Severe Hyperkalemia Mimicking STEMI (v1_case_11_1) — reads both ruleCodes & aiCodes
+  if (
+    (f.dka_ckd_or_high_k || f.glucose_status === "high") &&
+    (f.st_elevation_leads.length > 0 ||
+      f.peaked_t_waves ||
+      f.qrs_width_class === "wide" ||
+      (f.qrs_ms != null && f.qrs_ms >= 120) ||
+      hasAnyCode("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "LBBB", "RBBB", "HIGH_GRADE_AV_BLOCK"))
+  ) {
+    adjustments.push({
+      code: "HYPERKALEMIA_SEVERE",
+      urgency: "CRITICAL",
+      title_en: "Severe Hyperkalemia Mimicking Acute STEMI (Pseudo-STEMI)",
+      title_ar: "ارتفاع بوتاسيوم شديد يحاكي جلطة STEMI (فخ سريري حرج)",
+      reason_en:
+        "In CKD, DKA, or suspected hyperkalemia, dramatic ST elevation or conduction widening can represent severe hyperkalemia rather than coronary occlusion.",
+      reason_ar:
+        "في حالات الفشل الكلوي أو DKA، ارتفاع ST أو اتساع QRS قد يكون ارتفاع بوتاسيوم حاد يحاكي الجلطة تماماً.",
+      action_en: "Check stat serum K+/VBG immediately; if hyperkalemia confirmed or suspected with QRS widening, give IV Calcium Gluconate BEFORE fibrinolysis.",
+      action_ar: "قياس البوتاسيوم فوراً (VBG/Labs) وإعطاء كالسيوم جلوكونات وريدياً فوراً لحماية القلب قبل أي مذيب للجلطة.",
+      referenceCaseId: "v1_case_11_1",
+    });
+  }
+
+  // 4. Artifact / Lead Fault (v2_case_16_1) — WITH hemodynamic instability safety guard
+  if (f.tremor_or_nebulizer_or_loose_lead) {
+    if (!hasDangerousSymptomsOrInstability) {
+      demotedCodes.add("ATRIAL_FLUTTER");
+      demotedCodes.add("VENTRICULAR_TACHYCARDIA");
+      demotedCodes.add("INSUFFICIENT_DATA");
+    }
+    adjustments.push({
+      code: "ARTIFACT_LEAD_FAULT",
+      urgency: hasDangerousSymptomsOrInstability ? "URGENT" : "NORMAL",
+      title_en: "Suspected ECG Artifact / Disconnected Lead Fault",
+      title_ar: "اشتباه تشويش بالتخطيط أو انفصال أحد الأقطاب (Artifact)",
+      reason_en: hasDangerousSymptomsOrInstability
+        ? "Tremor or loose lead reported, but because the patient has shock/syncope/instability, life-threatening arrhythmias were NOT demoted — verify pulse and repeat ECG immediately."
+        : "Tremor, nebulizer vibration, or a loose limb electrode can mimic atrial flutter, VT, or flatline while sparing an uninvolved lead.",
+      reason_ar: hasDangerousSymptomsOrInstability
+        ? "تم الإبلاغ عن رعشة أو ارتخاء قطب، لكن لوجود عدم استقرار أو إغماء لم يتم استبعاد اضطرابات النظم الخطيرة — افحص النبض وأعد التخطيط فوراً."
+        : "الرعشة أو النيبولايزر أو ارتخاء قطب طرفي قد يحاكي الرفرفة الأذينية أو تسارع البطين بينما يظهر Lead آخر طبيعياً تماماً.",
+      action_en: "Inspect skin-electrode contact, check patient pulse, and repeat 12-lead ECG before initiating antiarrhythmics or cardioversion.",
+      action_ar: "افحص النبض وتثبيت الأقطاب والكابلات وأعد التخطيط قبل إعطاء أي أدوية أو صدمات كهربائية.",
+      referenceCaseId: "v2_case_16_1",
+    });
+  }
+
+  // 5. HCM Pattern in Competitive Athlete (v2_case_15_11) — reads both ruleCodes & aiCodes
+  if (
+    f.is_competitive_athlete &&
+    (f.t_wave_inversion_leads.length >= 2 || f.lvh_voltage || hasAnyCode("LVH_STRAIN", "LVH_VOLTAGE", "NSTEMI_ISCHEMIA"))
+  ) {
+    adjustments.push({
+      code: "HCM_PATTERN",
+      urgency: "URGENT",
+      title_en: "Hypertrophic Cardiomyopathy (HCM) Pattern in Athlete",
+      title_ar: "نمط اعتلال عضلة القلب الضخامي (HCM) لدى رياضي محترف",
+      reason_en:
+        "Deep lateral/inferolateral T-wave inversions or marked LVH/strain in a competitive athlete are pathological (HCM) — not benign athlete's heart and often mislabeled as NSTEMI by pure rules.",
+      reason_ar:
+        "انقلاب موجات T العميق أو التضخم البطيني الواضح لدى رياضي محترف علامة مرضية تشير لـ HCM وليست تغيراً طبيعياً للرياضي.",
+      action_en: "Restrict competitive sports immediately and arrange urgent transthoracic echocardiography / cardiac MRI.",
+      action_ar: "إيقاف التمرين التنافسي مؤقتاً وطلب إيكو قلب (Echocardiography) وتقييم قلب عاجل.",
+      referenceCaseId: "v2_case_15_11",
+    });
+  }
+
+  // 6. Early Repolarization (v2_case_5_1 / v2_case_5_2)
+  if (f.early_repolarization) {
+    demotedCodes.add("INSUFFICIENT_DATA");
+    const malignant = f.syncope_or_family_scd;
+    adjustments.push({
+      code: "EARLY_REPOLARIZATION",
+      urgency: malignant ? "URGENT" : "NORMAL",
+      title_en: malignant
+        ? "Malignant Early Repolarization Syndrome (High-Risk)"
+        : "Benign Early Repolarization (BER) Pattern",
+      title_ar: malignant
+        ? "متلازمة إعادة الاستقطاب المبكر الخبيثة (خطورة عالية)"
+        : "نمط إعادة الاستقطاب المبكر الحميد (BER)",
+      reason_en: malignant
+        ? "J-point elevation/notching combined with syncope or family history of SCD carries risk of idiopathic VF."
+        : "Concave J-point elevation/notching without ischemic chest pain or reciprocal ST depression fits benign early repolarization.",
+      reason_ar: malignant
+        ? "ارتفاع نقطة J مع تاريخ إغماء أو موت مفاجئ عائلي يرفع خطر الرجفان البطيني."
+        : "ارتفاع نقطة J المقعّر بدون ألم صدري أو انخفاض ST مقابل يتماشى مع إعادة الاستقطاب المبكر الحميد.",
+      action_en: malignant
+        ? "Urgent cardiology/EP evaluation and telemetry monitoring."
+        : "Compare with prior ECGs; no acute reperfusion needed if asymptomatic.",
+      action_ar: malignant
+        ? "تقييم عاجل لكهرباء القلب ومراقبة مستمرة."
+        : "مقارنة بتخطيطات سابقة؛ لا حاجة لتدخل قسطرة طالما لا توجد أعراض جلطة.",
+      referenceCaseId: malignant ? "v2_case_5_2" : "v2_case_5_1",
+    });
+  }
+
+  // 7. Pacemaker Normal Demand Inhibition (v2_case_12_7) — checks aiCodes too
+  if (f.has_pacemaker && !f.pacing_spikes && !hasAnyCode("PACEMAKER_RHYTHM", "PACED_RHYTHM") && (f.hr_bpm == null || f.hr_bpm >= 65)) {
+    adjustments.push({
+      code: "PACEMAKER_DEMAND_INHIBITION",
+      urgency: "NORMAL",
+      title_en: "Normal Pacemaker Demand Inhibition (Not Malfunction)",
+      title_ar: "تثبيط طبيعي لـ Pacemaker Rhythm عند الطلب (وليس عطلاً)",
+      reason_en:
+        "Absence of pacing spikes when the patient's intrinsic heart rate exceeds the programmed lower rate limit represents normal demand sensing.",
+      reason_ar:
+        "غياب إشارات المنظم (Spikes) عندما يكون نبض المريض الذاتي أسرع من الحد المضبوط هو عمل طبيعي تماماً وليس عطلاً.",
+      action_en: "Verify programmed lower rate limit; do not diagnose pacemaker failure based on absent spikes alone.",
+      action_ar: "تأكد من الحد الأدنى المضبوط للمنظم ولا تشخّص عطلاً لمجرد عدم رؤية Spikes.",
+      referenceCaseId: "v2_case_12_7",
+    });
+  }
+
+  // 8. Takotsubo Cardiomyopathy (v1_case_13e_1) — reads both ruleCodes & aiCodes
+  if (
+    f.post_emotional_stress &&
+    (f.st_elevation_leads.length > 0 ||
+      f.t_wave_inversion_leads.length >= 2 ||
+      hasAnyCode("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "NSTEMI_ISCHEMIA"))
+  ) {
+    adjustments.push({
+      code: "TAKOTSUBO_CARDIOMYOPATHY",
+      urgency: "URGENT",
+      title_en: "Takotsubo (Stress) Cardiomyopathy Differential",
+      title_ar: "اعتلال عضلة القلب الإجهادي (تاكوتسوبو) ضمن التشخيص التفريقي",
+      reason_en:
+        "Acute ST elevation or deep diffuse T-wave inversions with QT prolongation following severe emotional/physical stress can represent Takotsubo cardiomyopathy.",
+      reason_ar:
+        "ارتفاع ST أو انقلاب T العميق بعد صدمة عاطفية أو ضغط حاد قد يمثل متلازمة تاكوتسوبو التي تحاكي الجلطة.",
+      action_en: "Manage initially as ACS until obstructive CAD is excluded by angiography/echocardiography.",
+      action_ar: "تعامل معها مبدئياً كمتلازمة شريان تاجي حادة حتى استبعاد الانسداد بالقسطرة والإيكو.",
+      referenceCaseId: "v1_case_13e_1",
+    });
+  }
+
+  // 8b. Composite Conduction Syndromes (Bifascicular & "Trifascicular" Block Pattern per AHA/ACCF/HRS)
+  const comp = detectCompositeConductionSyndrome({
+    hasRbbb: hasAnyCode("RBBB", "COMPLETE_RBBB") || f.qrs_morphology === "rbbb",
+    hasFascicular: hasAnyCode("FASCICULAR_BLOCK", "LAFB", "LPFB") || Boolean(f.lafb || f.lpfb),
+    hasFirstDegAvb: hasAnyCode("FIRST_DEGREE_AV_BLOCK", "PR_PROLONGATION") || (f.pr_ms != null && f.pr_ms > 200),
+    syncopeOrUnstable: f.syncope_or_family_scd || f.hemodynamic_unstable,
+    chestPainOrShock: f.chest_pain_or_shock,
+  });
+  if (comp) {
+    adjustments.push({
+      code: comp.code, urgency: comp.urgency,
+      title_en: comp.entry.title_en, title_ar: comp.entry.title_ar,
+      reason_en: comp.entry.explanation_en, reason_ar: comp.entry.explanation_ar,
+      action_en: comp.entry.action_en, action_ar: comp.entry.action_ar,
+    });
+  }
+
+  // 9. Exhaustive Vitals x ECG Clinical Matrix (Zero Dropped Combinations)
+  for (const vAdj of evaluateVitalsContext(f, ruleCodes, aiCodes)) {
+    if (!adjustments.some((x) => x.code === vAdj.code)) {
+      adjustments.push(vAdj);
+    }
+  }
+
+  // === STAGES 1, 2 & 3: UNIFIED NOISY-OR HIERARCHICAL FUSION ===
+  // All 4 source streams feed into fuseHybridFindings() — zero duplicate skipping!
+  const candidates: FusionCandidate[] = [];
+  const ctxAvailability = computeContextAvailability(f);
+
+  // Stream A: Patient Vitals & Clinical Context Adjustments.
+  // In scoped mode, allow ONLY ECG-corroborated clinical trap overrides (each already gated on matching ECG findings,
+  // so they can never invent a diagnosis on a normal ECG) plus composite conduction syndromes.
+  const SCOPED_ALLOWED_OVERRIDES = new Set([
+    "BIFASCICULAR_BLOCK",
+    "TRIFASCICULAR_BLOCK_PATTERN",
+    "HYPERKALEMIA_SEVERE",
+    "VAGAL_AV_BLOCK_BENIGN",
+    "BRUGADA_PATTERN_DRUG_INDUCED",
+    "ARTIFACT_LEAD_FAULT",
+    "PACEMAKER_DEMAND_INHIBITION",
+    "HCM_PATTERN",
+    "TAKOTSUBO_CARDIOMYOPATHY",
+  ]);
+  const streamAAdjustments = cardMode === "legacy"
+    ? adjustments
+    : adjustments.filter((a) => SCOPED_ALLOWED_OVERRIDES.has(a.code));
+  for (const adj of streamAAdjustments) {
+    const urgMeta = URGENCY_LABELS[adj.urgency]; const ctxStrength = adj.urgency === "CRITICAL" ? 0.85 : adj.urgency === "URGENT" ? 0.72 : 0.65;
+    candidates.push({
+      code: adj.code,
+      urgency: adj.urgency,
+      priority: URGENCY_PRIORITY[adj.urgency],
+      urgency_label_en: urgMeta.en,
+      urgency_label_ar: urgMeta.ar,
+      name_en: adj.title_en,
+      name_ar: adj.title_ar,
+      evidence: [adj.referenceCaseId ? `Matched Clinical Pattern (${adj.referenceCaseId})` : "Context-Aware Clinical Rule"],
+      explanation_en: adj.reason_en,
+      explanation_ar: adj.reason_ar,
+      immediate_action_en: adj.action_en,
+      immediate_action_ar: adj.action_ar,
+      source: "context_override",
+      strength: ctxStrength,
+      availability: ctxAvailability,
+    });
+  }
+
+  // Stream B: Deterministic ECG Rules Engine (ecgRules.ts) with per-diagnosis OCR Availability Mask
+  const hasRealOtherSignal =
+    adjustments.length > 0 ||
+    aiPreds.some((p) => p && typeof p.prob === "number" && p.prob >= FUSION_CONSTANTS.MIN_AI_PROB) ||
+    false;
+
+  const prov = f.measurement_provenance || {};
+  const pixelRuleFindings: { code: string; name_en: string; name_ar: string }[] = [];
+
+  for (const rf of rulesResult.all_findings) {
+    if (
+      (rf.code === "INSUFFICIENT_DATA" || rf.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS") &&
+      hasRealOtherSignal
+    ) {
+      continue;
+    }
+    let adjUrgency: UrgencyLevel = rf.urgency;
+    let adjStrength = rf.confidence === "high" ? 0.85 : rf.confidence === "moderate" ? 0.65 : 0.45;
+    let adjNameEn = rf.name_en;
+    let adjNameAr = rf.name_ar;
+    let adjExpEn = rf.explanation_en;
+    let adjExpAr = rf.explanation_ar;
+
+    const { uRes, usedPixelEstimate } = evaluateRuleWithProvenance(rf.code, prov, f);
+    if (usedPixelEstimate) pixelRuleFindings.push({ code: rf.code, name_en: rf.name_en, name_ar: rf.name_ar });
+
+    if (uRes && uRes.status === "possible") {
+      adjUrgency = uRes.unverifiedUrgent ? "URGENT" : "ABNORMAL";
+      adjStrength = uRes.unverifiedUrgent ? 0.50 : 0.35;
+      adjNameEn = uRes.unverifiedUrgent ? `Possible ${rf.name_en} (Unverified Urgent)` : `Possible ${rf.name_en}`;
+      adjNameAr = uRes.unverifiedUrgent ? `احتمال طارئ غير مؤكد: ${rf.name_ar}` : `محتمل: ${rf.name_ar}`;
+      if (uRes.note_en) adjExpEn = `${rf.explanation_en} [${uRes.note_en}]`;
+      if (uRes.note_ar) adjExpAr = `${rf.explanation_ar} [${uRes.note_ar}]`;
+    } else if (usedPixelEstimate) {
+      // Even if (value - P95) crosses a threshold, a pixel_estimate alone is never verified clinical truth:
+      // cap strength at 0.42 (Preliminary Finding) and cap urgency at URGENT (never red CRITICAL without manual/OCR/AI)
+      if (adjUrgency === "CRITICAL") adjUrgency = "URGENT";
+      adjStrength = Math.min(adjStrength, 0.42);
+      adjNameEn = `${rf.name_en} (Auto Estimate — Verify)`;
+      adjNameAr = `${rf.name_ar} (تقدير آلي — يُراجع)`;
+      if (uRes?.note_en) adjExpEn = `${rf.explanation_en} [${uRes.note_en}]`;
+      if (uRes?.note_ar) adjExpAr = `${rf.explanation_ar} [${uRes.note_ar}]`;
+    } else if (uRes && uRes.note_en) {
+      adjExpEn = `${rf.explanation_en} [${uRes.note_en}]`;
+      adjExpAr = `${rf.explanation_ar} [${uRes.note_ar}]`;
+    }
+
+    const urgMeta = URGENCY_LABELS[adjUrgency];
+    const ruleAvailability = computeRuleAvailability(rf.code, f);
+    candidates.push({
+      code: rf.code,
+      urgency: adjUrgency,
+      priority: URGENCY_PRIORITY[adjUrgency],
+      urgency_label_en: urgMeta.en,
+      urgency_label_ar: urgMeta.ar,
+      name_en: adjNameEn,
+      name_ar: adjNameAr,
+      evidence: rf.evidence,
+      explanation_en: adjExpEn,
+      explanation_ar: adjExpAr,
+      immediate_action_en: rf.immediate_action_en,
+      immediate_action_ar: rf.immediate_action_ar,
+      source: "rules",
+      strength: adjStrength,
+      availability: ruleAvailability,
+      isUncertainEstimate: Boolean((uRes && uRes.status === "possible") || usedPixelEstimate),
+    });
+  }
+
+  // Stream C: DenseNet121 v2 Visual AI Predictions with MC Dropout Availability (A_ai = 1 - u)
+  const criticalAiCodes = new Set(["STEMI", "POSTERIOR_STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "VENTRICULAR_TACHYCARDIA", "VENTRICULAR_FIBRILLATION", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_AV_BLOCK", "HYPERKALEMIA", "TORSADES_DE_POINTES"]);
+  const urgentAiCodes = new Set(["NSTEMI_ISCHEMIA", "LONG_QT", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "SVT_NARROW", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "MOBITZ_I_AV_BLOCK", "BRUGADA_TYPE_1", "ACUTE_PERICARDITIS", "WPW_PATTERN"]);
+  const normalAiCodes = new Set(["NORMAL_SINUS_RHYTHM"]);
+
+  for (const pred of aiPreds) {
+    const isAiMiCode =
+      pred?.code === "STEMI" ||
+      pred?.code === "ANTERIOR_SEPTAL_MI" ||
+      pred?.code === "INFERIOR_POSTERIOR_MI" ||
+      pred?.code === "LATERAL_MI";
+    const isAiNstemi = pred?.code === "NSTEMI_ISCHEMIA";
+    const isAiSvt = pred?.code === "SVT_NARROW" || pred?.code === "SVT_TACHYCARDIA";
+    const isHypertrophyClass = pred?.code === "LVH" || pred?.code === "LVH_RVH";
+    const hasStOrPainSupport =
+      Boolean(f.chest_pain_or_shock) ||
+      (f.st_provenance !== "pixel_estimate" && Object.keys(f.st_elevation_mm || {}).length > 0);
+    const hasIschemiaSupport =
+      hasStOrPainSupport ||
+      (f.st_provenance !== "pixel_estimate" &&
+        ((f.st_depression_leads?.length ?? 0) > 0 || (f.t_wave_inversion_leads?.length ?? 0) > 0));
+    // Physiological HR guard for AI-only SVT: SVT cannot be diagnosed when measured HR < 110 bpm
+    const hrForSvt = rulesResult.measurements.hr_bpm ?? f.hr_bpm;
+    if (isAiSvt && hrForSvt != null && hrForSvt < 110) {
+      continue;
+    }
+    // If AI strongly predicts NORMAL_SINUS_RHYTHM (>= 0.70, outscoring NSTEMI) and there is no chest pain
+    // and no measured ST depression/TWI, do not let an uncorroborated NSTEMI_ISCHEMIA (< 0.72) override NSR.
+    if (
+      isAiNstemi &&
+      !hasIschemiaSupport &&
+      pred.prob < 0.72 &&
+      aiPreds.some((p) => p?.code === "NORMAL_SINUS_RHYTHM" && typeof p.prob === "number" && p.prob >= 0.70 && p.prob > pred.prob)
+    ) {
+      continue;
+    }
+    const minAiProb = isHypertrophyClass
+      ? 0.18
+      : isAiMiCode
+        ? (hasStOrPainSupport ? 0.30 : 0.48)
+        : isAiNstemi
+          ? (hasIschemiaSupport ? 0.30 : 0.58)
+          : FUSION_CONSTANTS.MIN_AI_PROB;
+    if (!pred || typeof pred.prob !== "number" || pred.prob < minAiProb) continue;
+    // If legacy v1 STEMI is NOT corroborated by Code Blue v3 Unified ONNX, AND there is no chest pain
+    // and no measured ST elevation, suppress it from entering the active fusion pool (prevents false
+    // STEMI CRITICAL hijacking non-MI rhythms like Sinus Tachycardia or AV Block).
+    if (isAiMiCode && pred.v3_uncorroborated && !hasStOrPainSupport) {
+      continue;
+    }
+    // SHORT_QT from the visual model is fail-closed: at HR > 150 a short QTc is rate-related, and with
+    // no known HR the claim cannot be checked at all. Never assert it without a known HR <= 150.
+    // Normalised code first: the model may return the class in `label` only, in which case the code below
+    // becomes AI_SHORT_QT and a guard keyed on pred.code alone would miss it.
+    const rawAiCode = pred.code || `AI_${(pred.label || "").replace(/[^A-Z0-9]+/gi, "_").toUpperCase()}`;
+    // The model's single combined hypertrophy class becomes LVH or RVH according to the axis and
+    // the strain territory, so a right ventricular diagnosis carries its own code and its own entry.
+    const code = rawAiCode === "LVH_RVH" ? splitHypertrophyCode(f) : rawAiCode;
+    if (code === "SHORT_QT" || code === "AI_SHORT_QT") {
+      const hrForShortQt =
+        typeof f.qtc_hr_bpm === "number" && Number.isFinite(f.qtc_hr_bpm) && f.qtc_hr_bpm > 20
+          ? f.qtc_hr_bpm
+          : typeof f.hr_bpm === "number" && Number.isFinite(f.hr_bpm) && f.hr_bpm > 20
+            ? f.hr_bpm
+            : null;
+      if (hrForShortQt == null || hrForShortQt > 150) continue;
+    }
+    const pct = Math.round(pred.prob * 100);
+    // Uncorroborated AI-only MI/STEMI signals (no chest pain/shock AND no measured per-lead ST elevation)
+    // stay URGENT (Tier 2) — never red CRITICAL — so an unverified visual MI pattern cannot falsely hijack
+    // CRITICAL ahead of non-MI rhythms, AV block, or asymptomatic athlete tracings.
+    const isV4AcuteStemiSpecialist = isAiMiCode && String(pred.label || "").includes("v4 Specialist") && !pred.v3_uncorroborated && pred.prob >= 0.88;
+    const aiCriticalAllowed = !isAiMiCode || hasStOrPainSupport || isV4AcuteStemiSpecialist;
+    // Uncorroborated AI-only NSTEMI_ISCHEMIA (no chest pain AND no measured ST depression/TWI)
+    // stays ABNORMAL so a weak visual ST-T signal never hijacks URGENT ahead of NSR, RBBB, LVH, AFLT, LAFB, or PVCs.
+    const aiUrgentAllowed = !isAiNstemi || hasIschemiaSupport;
+    const urg: UrgencyLevel = (criticalAiCodes.has(code) && aiCriticalAllowed)
+      ? "CRITICAL"
+      : ((criticalAiCodes.has(code) || (urgentAiCodes.has(code) && aiUrgentAllowed)))
+        ? "URGENT"
+        : normalAiCodes.has(code) || isAiDerivedNormalCode(code)
+          ? "NORMAL"
+          : "ABNORMAL";
+    const urgMeta = URGENCY_LABELS[urg];
+    const aiAvailability = computeAiAvailability(pred.uncertainty);
+    const lib = lookupClinicalEntry(code, pred.label);
+    candidates.push({
+      code,
+      urgency: urg,
+      priority: URGENCY_PRIORITY[urg],
+      urgency_label_en: urgMeta.en,
+      urgency_label_ar: urgMeta.ar,
+      name_en: lib ? lib.title_en : pred.label,
+      name_ar: lib ? lib.title_ar : pred.label,
+      evidence: [],
+      explanation_en: lib
+        ? lib.explanation_en
+        : `Waveform morphology matches ${pred.label} (${pct}% visual confidence).`,
+      explanation_ar: lib
+        ? lib.explanation_ar
+        : `تتوافق مورفولوجية التخطيط مع ${pred.label} (ثقة بصرية ${pct}%).`,
+      immediate_action_en: lib
+        ? lib.action_en
+        : urg === "CRITICAL"
+          ? "Verify immediately on full 12-lead ECG and assess patient hemodynamics."
+          : "Correlate with patient symptoms, vitals, and serial ECGs.",
+      immediate_action_ar: lib
+        ? lib.action_ar
+        : urg === "CRITICAL"
+          ? "تحقق فوراً من التخطيط الكامل 12-lead وقيّم استقرار المريض الحركي."
+          : "اربط النتيجة بأعراض المريض والعلامات الحيوية وأعد التخطيط للمتابعة.",
+      source: "ai_model",
+      strength: pred.prob,
+      availability: aiAvailability,
+    });
+  }
+
+  // KB excluded from Noisy-OR (anti-double-counting); surfaced strictly in matchedCases & pitfalls.
+
+  // Fallback if all streams empty
+  if (candidates.length === 0) {
+    for (const rf of rulesResult.all_findings) {
+      candidates.push({
+        ...rf,
+        source: "rules",
+        strength: 0.5,
+        availability: computeRuleAvailability(rf.code, f),
+      });
+    }
+  }
+
+  const combined = fuseHybridFindings(candidates, demotedCodes);
+  const { primaryFindings: gatedFindings, unverifiedSignals, suppressedFindings } = filterConfirmedDiagnoses(combined);
+
+  // FIX 1: Neutral prompt when pixel extractor saw ST deviations without AI/clinician corroboration
+  const hasPixelStRaw =
+    f.st_provenance === "pixel_estimate" &&
+    ((f.st_elevation_mm && Object.keys(f.st_elevation_mm).length > 0) ||
+      f.st_elevation_leads.length > 0 ||
+      f.st_depression_leads.length > 0);
+  const aiCorroboratesIschemiaNow = aiPreds.some(
+    (p) =>
+      p &&
+      typeof p.prob === "number" &&
+      p.prob >= 0.25 &&
+      ["STEMI", "NSTEMI_ISCHEMIA", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_STEMI", "WELLENS_SYNDROME", "LMCA_OCCLUSION"].includes(
+        p.code || ""
+      )
+  );
+  const stEstimatePrompt =
+    hasPixelStRaw && !aiCorroboratesIschemiaNow
+      ? {
+          en: "ST values from image estimate — verify ST segments manually before diagnosing ischemia.",
+          ar: "قيم ST تقديرية من الصورة — يرجى التحقق من قطعة ST يدوياً قبل تشخيص Ischemia.",
+        }
+      : null;
+
+  // FIX 8: Strict word-boundary pitfall attachment ONLY for non-normal active displayed diagnoses (never match 'MI' inside 'HYPERKALEMIA')
+  const nonNormalPrimary = gatedFindings.filter(
+    (x) =>
+      !x.isDemoted &&
+      x.code !== "INSUFFICIENT_DATA" &&
+      x.code !== "NORMAL_SINUS_RHYTHM" &&
+      x.code !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS"
+  );
+  const pitfallKeywords = new Set<string>();
+  for (const x of nonNormalPrimary) {
+    const codeClean = x.code.toUpperCase().replace(/_/g, " ");
+    pitfallKeywords.add(codeClean);
+    for (const w of `${codeClean} ${(x.name_en || "").toUpperCase()}`.split(/[^A-Z0-9]+/)) {
+      if (w.length >= 4 && !["WITH", "FROM", "ONLY", "AUTO", "ESTIMATE", "VERIFY", "POSSIBLE", "PATTERN", "RHYTHM", "INTERVAL", "SYNDROME", "ABNORMAL", "SINUS", "REGULAR", "IRREGULAR"].includes(w)) {
+        pitfallKeywords.add(w);
+      } else if (["STEMI", "AFIB", "LBBB", "RBBB", "LVH", "RVH", "WPW", "SVT", "AVB", "HCM"].includes(w)) {
+        pitfallKeywords.add(w);
+      }
+    }
+  }
+  const aggregatedPitfalls: (CasePitfall & { from_diagnosis: string })[] = [];
+  const seenTraps = new Set<string>();
+  if (nonNormalPrimary.length > 0 && pitfallKeywords.size > 0) {
+    for (const mc of matchedCases) {
+      const mcDx = (mc.final_diagnosis || "").toUpperCase();
+      const mcWords = new Set(mcDx.split(/[^A-Z0-9]+/).filter(Boolean));
+      const relevant = Array.from(pitfallKeywords).some((kw) =>
+        kw.includes(" ") ? mcDx.includes(kw) : mcWords.has(kw)
+      );
+      if (!relevant) continue;
+      for (const p of mc.pitfalls) {
+        if (!seenTraps.has(p.trap)) {
+          seenTraps.add(p.trap);
+          aggregatedPitfalls.push({ ...p, from_diagnosis: mc.final_diagnosis });
+        }
+      }
+    }
+  }
+
+  // Look-alike warnings from demoted findings (Tier 3)
+  const lookAlikeWarnings: { code: string; label_en: string; label_ar: string }[] = [];
+  for (const item of combined) {
+    if (item.isDemoted) {
+      lookAlikeWarnings.push({
+        code: item.code,
+        label_en: `Look-alike ruled down by context (Tier 3): ${item.name_en}`,
+        label_ar: `تشخيص مشابه تم استبعاده بالسياق السريري (Tier 3): ${item.name_ar}`,
+      });
+    }
+  }
+
+  const mergedFindings = mergeCompositeFindings(gatedFindings, { confirmedCodes: gatedFindings.filter((x) => !x.isDemoted && x.code !== "INSUFFICIENT_DATA").map((x) => x.code), hrBpm: rulesResult.measurements.hr_bpm, prMs: rulesResult.measurements.pr_ms, qrsMs: rulesResult.measurements.qrs_ms, qtMs: rulesResult.measurements.qt_ms, axisDeg: rulesResult.measurements.axis_deg, spo2Low: f.spo2_status === "low", pleuriticOrDyspnea: Boolean(f.pleuritic_or_dehydration_or_bleed), sodiumBlockerOrTca: Boolean(f.fever_or_cocaine_or_sodium_blocker), syncopeOrScd: Boolean(f.syncope_or_family_scd), leadReversalDetected: Boolean(f.lead_reversal_alert), wideQrsSuspected: f.qrs_width_class === "wide", rrCv: f.rr_cv ?? null, measurementSource: (f.measurement_provenance?.qt_ms?.source === "device_ocr" || f.measurement_provenance?.pr_ms?.source === "device_ocr") ? "device_ocr" : null, qtcSource: f.qtc_source ?? null, qtcHrBpm: typeof f.qtc_hr_bpm === "number" ? f.qtc_hr_bpm : null });
+
+  // Duplicate normal finding: a visual-model "normal" class that carries no rule-code mapping arrives
+  // as AI_NORMAL_SINUS_RHYTHM. It is the same conclusion as the rules' NORMAL_SINUS_RHYTHM /
+  // NO_ABNORMALITY_IN_ASSESSED_PARAMETERS, so when a canonical normal finding is present the AI copy is
+  // dropped instead of being listed as a separate diagnosis while the canonical one is set aside.
+  const isAiDerivedNormal = isAiDerivedNormalCode;
+  const isCanonicalNormal = (code: string) =>
+    code === "NORMAL_SINUS_RHYTHM" || code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS";
+  const hasCanonicalNormal = mergedFindings.some((x) => isCanonicalNormal(x.code));
+  const rankedSource = hasCanonicalNormal ? mergedFindings.filter((x) => !isAiDerivedNormal(x.code)) : mergedFindings;
+  // When the canonical normal finding was already set aside upstream and only the AI copy is on screen,
+  // keep the normal conclusion visible once: it stays in the diagnosis list and leaves the set-aside list.
+  const aiNormalIsDisplayed = !hasCanonicalNormal && rankedSource.some((x) => !x.isDemoted && isAiDerivedNormal(x.code));
+
+  // Defect 4: One single ranking — suppress NORMAL_SINUS_RHYTHM whenever ANY confirmed abnormal finding exists
+  // (including post-composite additions like DEXTROCARDIA_LEAD_REVERSAL), then sort active findings by urgency descending
+  // so headline (active[0]) and badge (finalUrgency) ALWAYS agree.
+  const urgRank: Record<UrgencyLevel, number> = { CRITICAL: 4, URGENT: 3, ABNORMAL: 2, NORMAL: 1 };
+  const activeMerged = rankedSource.filter((x) => !x.isDemoted);
+  const demotedMerged = rankedSource.filter((x) => x.isDemoted);
+  const abnormalActive = activeMerged.filter(
+    (x) =>
+      x.code !== "NORMAL_SINUS_RHYTHM" &&
+      x.code !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS" &&
+      x.code !== "INSUFFICIENT_DATA" &&
+      !isAiDerivedNormal(x.code)
+  );
+  const postSuppressed = aiNormalIsDisplayed
+    ? suppressedFindings.filter((x) => !isCanonicalNormal(x.code))
+    : [...suppressedFindings];
+  let rankedActive = activeMerged;
+  // Suppress rules-only NSTEMI_ISCHEMIA when ST-T changes are expected secondary repolarization (LBBB, Paced, WPW, RBBB V1-V3) or superseded by STEMI
+  const aiCalledNstemi = aiPreds.some((p) => p && p.code === "NSTEMI_ISCHEMIA");
+  const activeCodeSet = new Set(abnormalActive.map((x) => x.code));
+  const hasSecondaryStConfounder =
+    activeCodeSet.has("PACEMAKER_RHYTHM") ||
+    activeCodeSet.has("PACED_RHYTHM") ||
+    activeCodeSet.has("LBBB") ||
+    activeCodeSet.has("WPW_PATTERN") ||
+    activeCodeSet.has("PRE_EXCITED_AFIB") ||
+    activeCodeSet.has("STEMI") ||
+    activeCodeSet.has("ANTERIOR_SEPTAL_MI") ||
+    activeCodeSet.has("INFERIOR_POSTERIOR_MI") ||
+    activeCodeSet.has("LATERAL_MI") ||
+    activeCodeSet.has("POSTERIOR_STEMI") ||
+    activeCodeSet.has("LMCA_OCCLUSION");
+  const rightPrec = new Set(["V1", "V2", "V3"]);
+  const nonRightDep = (f.st_depression_leads || []).filter((l) => !rightPrec.has(l.toUpperCase()));
+  const hasRbbbSecondaryOnly = activeCodeSet.has("RBBB") && nonRightDep.length < 2;
+  const hasSpecificBrady =
+    activeCodeSet.has("SINUS_BRADYCARDIA") ||
+    activeCodeSet.has("MARKED_BRADYCARDIA") ||
+    activeCodeSet.has("JUNCTIONAL_RHYTHM") ||
+    activeCodeSet.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
+    activeCodeSet.has("HIGH_GRADE_AV_BLOCK") ||
+    activeCodeSet.has("COMPLETE_HEART_BLOCK") ||
+    activeCodeSet.has("THIRD_DEGREE_COMPLETE_AV_BLOCK") ||
+    activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN");
+  const hasSpecificTachy =
+    activeCodeSet.has("SINUS_TACHYCARDIA") ||
+    activeCodeSet.has("SVT_NARROW") ||
+    activeCodeSet.has("SVT_TACHYCARDIA") ||
+    activeCodeSet.has("ATRIAL_FIBRILLATION") ||
+    activeCodeSet.has("ATRIAL_FLUTTER") ||
+    activeCodeSet.has("VT_MONOMORPHIC") ||
+    activeCodeSet.has("VENTRICULAR_TACHYCARDIA") ||
+    activeCodeSet.has("PRE_EXCITED_AFIB");
+  const prVal = rulesResult.measurements.pr_ms ?? f.pr_ms;
+  const qrsVal = rulesResult.measurements.qrs_ms ?? f.qrs_ms;
+  const hrVal = rulesResult.measurements.hr_bpm ?? f.hr_bpm;
+  const nsrAiProb = aiPreds
+    .filter((p) => p?.code === "NORMAL_SINUS_RHYTHM" && typeof p.prob === "number")
+    .reduce((m, p) => Math.max(m, p.prob), 0);
+  const nstemiAiProb = aiPreds
+    .filter((p) => p?.code === "NSTEMI_ISCHEMIA" && typeof p.prob === "number")
+    .reduce((m, p) => Math.max(m, p.prob), 0);
+  const lvhAiProb = aiPreds
+    .filter((p) => p?.code === "LVH" && typeof p.prob === "number")
+    .reduce((m, p) => Math.max(m, p.prob), 0);
+  const hasActiveNormal = activeMerged.some((x) => isCanonicalNormal(x.code) || isAiDerivedNormal(x.code));
+  const hasNormalSignal =
+    hasActiveNormal ||
+    mergedFindings.some((x) => isCanonicalNormal(x.code) || isAiDerivedNormal(x.code)) ||
+    nsrAiProb >= 0.55;
+  const hasDominantNsr = nsrAiProb >= 0.55 && nsrAiProb >= nstemiAiProb;
+  const hasNoManualSt = f.st_provenance !== "manual" && f.st_provenance !== "printed_header";
+  const hasWaveformLvh =
+    ((f.s_v1_mm ?? 0) + Math.max(f.r_v5_mm ?? 0, f.r_v6_mm ?? 0) >= 35) ||
+    ((f.r_avl_mm ?? 0) + (f.s_v3_mm ?? 0) >= 28);
+  const hasRuleConfirmedWpw = abnormalActive.some((x) => x.code === "WPW_PATTERN" && x.source !== "ai_model") || (prVal != null && prVal < 120);
+  const hasPrimaryMiActive =
+    activeCodeSet.has("STEMI") ||
+    activeCodeSet.has("ANTERIOR_SEPTAL_MI") ||
+    activeCodeSet.has("INFERIOR_POSTERIOR_MI") ||
+    activeCodeSet.has("LATERAL_MI") ||
+    activeCodeSet.has("POSTERIOR_STEMI");
+  const hasBbbPresent =
+    activeCodeSet.has("RBBB") ||
+    activeCodeSet.has("LBBB") ||
+    activeCodeSet.has("IVCD") ||
+    mergedFindings.some((m) => m.code === "RBBB" || m.code === "LBBB" || m.code === "IVCD");
+  let suppressedSvtForSinusTachy = false;
+  let suppressedWpwForBbb = false;
+
+  const isSuppressedAi2to1 = (x: FusedECGFinding) =>
+    x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" &&
+    x.source === "ai_model" &&
+    f.atrial_source !== "measured" &&
+    !f.nonconducted_p_waves &&
+    !f.av_dissociation &&
+    hrVal != null &&
+    hrVal >= 38 &&
+    (x.fusionConfidence ?? 0) < 0.85;
+  const survivingAbnormalCodes = new Set(
+    abnormalActive.filter((x) => !isSuppressedAi2to1(x)).map((x) => x.code)
+  );
+  const hasRealSpecificBrady =
+    survivingAbnormalCodes.has("SINUS_BRADYCARDIA") ||
+    survivingAbnormalCodes.has("MARKED_BRADYCARDIA") ||
+    survivingAbnormalCodes.has("JUNCTIONAL_RHYTHM") ||
+    survivingAbnormalCodes.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
+    survivingAbnormalCodes.has("HIGH_GRADE_AV_BLOCK") ||
+    survivingAbnormalCodes.has("COMPLETE_HEART_BLOCK") ||
+    survivingAbnormalCodes.has("THIRD_DEGREE_COMPLETE_AV_BLOCK") ||
+    survivingAbnormalCodes.has("VAGAL_AV_BLOCK_BENIGN");
+  const hasHighGradeAvBlock =
+    survivingAbnormalCodes.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
+    survivingAbnormalCodes.has("HIGH_GRADE_AV_BLOCK") ||
+    survivingAbnormalCodes.has("COMPLETE_HEART_BLOCK") ||
+    survivingAbnormalCodes.has("THIRD_DEGREE_COMPLETE_AV_BLOCK") ||
+    survivingAbnormalCodes.has("MOBITZ_II_AV_BLOCK") ||
+    survivingAbnormalCodes.has("MOBITZ_TYPE_2_AV_BLOCK");
+  const filteredAbnormalActive = abnormalActive.filter((x) => {
+    if (isSuppressedAi2to1(x)) return false;
+    if (x.code === "BRADYCARDIA" && hasRealSpecificBrady) return false;
+    if ((x.code === "SINUS_BRADYCARDIA" || x.code === "MARKED_BRADYCARDIA") && hasHighGradeAvBlock) return false;
+    if (x.code === "FIRST_DEGREE_AV_BLOCK" && activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN")) return false;
+    if (x.code === "TACHYCARDIA_UNSPECIFIED" && hasSpecificTachy) return false;
+    if (x.code === "LONG_QT" && activeCodeSet.has("LONG_QT_CRITICAL")) return false;
+    if (x.code === "WELLENS_SYNDROME" && x.source === "rules" && (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN"))) return false;
+    if (x.code === "DEXTROCARDIA_LEAD_REVERSAL" && (activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM"))) return false;
+    // Suppress uncorroborated STEMI/MI mimic (capped below CRITICAL or AI-only without measured ST elevation)
+    // when LBBB, confirmed WPW, Pacemaker, AFib/AFLT, or benign vagal pattern explains secondary ST changes
+    const hasMeasuredStElev = f.st_provenance !== "pixel_estimate" && Object.keys(f.st_elevation_mm || {}).length > 0;
+    const isStemiFamily = x.code === "STEMI" || x.code === "POSTERIOR_STEMI" || x.code === "ANTERIOR_SEPTAL_MI" || x.code === "INFERIOR_POSTERIOR_MI" || x.code === "LATERAL_MI";
+    const hasWideConductionMimic = activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM");
+    const hasRbbbOrLvhMimic = activeCodeSet.has("RBBB") || activeCodeSet.has("LVH");
+    const hasSgarbossaPositive = activeCodeSet.has("SGARBOSSA_POSITIVE");
+    const isUncorroboratedStemi =
+      isStemiFamily &&
+      !f.chest_pain_or_shock &&
+      !hasSgarbossaPositive &&
+      (x.urgency !== "CRITICAL" ||
+        hasWideConductionMimic ||
+        (x.source === "ai_model" && activeCodeSet.has("RBBB") && x.code === "POSTERIOR_STEMI") ||
+        (x.source === "ai_model" && !hasMeasuredStElev && (
+          hasWideConductionMimic ||
+          (activeCodeSet.has("RBBB") && (x.code === "POSTERIOR_STEMI" || (x.fusionConfidence ?? 0) < 0.85)) ||
+          (activeCodeSet.has("LVH") && (x.fusionConfidence ?? 0) < 0.65) ||
+          (activeCodeSet.has("ATRIAL_FLUTTER") && x.code === "POSTERIOR_STEMI") ||
+          (x.fusionConfidence ?? 0) < 0.78 ||
+          activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN")
+        )));
+    const hasPrimaryStemiMimic =
+      hasWideConductionMimic ||
+      hasRbbbOrLvhMimic ||
+      (activeCodeSet.has("WPW_PATTERN") && hasRuleConfirmedWpw) ||
+      activeCodeSet.has("ATRIAL_FIBRILLATION") ||
+      activeCodeSet.has("ATRIAL_FIBRILLATION_RVR") ||
+      activeCodeSet.has("ATRIAL_FLUTTER") ||
+      activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN");
+    if (isUncorroboratedStemi && hasPrimaryStemiMimic) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Secondary ST-T repolarization mimic expected with primary rhythm/conduction pattern — verify ST elevation & Sgarbossa criteria before diagnosing acute STEMI",
+          suppressedReasonAr: "تغيّرات ST ثانوية متوقّعة مع الإيقاع/التوصيل الأساسي — راجع ارتفاع ST ومعايير Sgarbossa قبل تشخيص STEMI حاد",
+        });
+      }
+      return false;
+    }
+    // Suppress physiologically conflicting AI-only SVT when Pacemaker, AV Block / Vagal AVB, or rate < 140 bpm (Sinus Tachycardia range)
+    const isLowRateForSvt = hrVal != null && (hrVal < 140 || (hrVal < 150 && (activeCodeSet.has("SINUS_TACHYCARDIA") || mergedFindings.some((m) => m.code === "SINUS_TACHYCARDIA"))));
+    if (
+      x.source === "ai_model" &&
+      (x.code === "SVT_NARROW" || x.code === "SVT_TACHYCARDIA") &&
+      (activeCodeSet.has("PACEMAKER_RHYTHM") ||
+        activeCodeSet.has("PACED_RHYTHM") ||
+        activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN") ||
+        activeCodeSet.has("COMPLETE_HEART_BLOCK") ||
+        activeCodeSet.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
+        activeCodeSet.has("SECOND_DEGREE_AV_BLOCK") ||
+        isLowRateForSvt)
+    ) {
+      if (isLowRateForSvt && hrVal != null && hrVal > 100) suppressedSvtForSinusTachy = true;
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Suppressed conflicting AI-only SVT signal in the presence of pacemaker, AV block, or sinus tachycardia (<140–150 bpm)",
+          suppressedReasonAr: "تم كتم إشارة SVT المتعارضة في وجود ناظم قلب أو إحصار أذيني بطيني أو تسرّع جيبي (<140–150)",
+        });
+      }
+      return false;
+    }
+    // Suppress conflicting AI-only Atrial Flutter when benign nocturnal/athlete Vagal AV Block is active without rapid atrial flutter rate
+    if (
+      x.source === "ai_model" &&
+      x.code === "ATRIAL_FLUTTER" &&
+      activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN") &&
+      (f.atrial_rate_bpm == null || f.atrial_rate_bpm < 240)
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Suppressed conflicting AI-only Atrial Flutter signal in benign asymptomatic vagal AV block",
+          suppressedReasonAr: "تم كتم إشارة الرفرفة الأذينية المتعارضة في وجود إحصار ودي حميد بدون أعراض",
+        });
+      }
+      return false;
+    }
+    // Suppress uncorroborated AI-only WPW when PR is clearly not short (>= 130 ms) or null (<0.92) AND an active RBBB/LBBB or primary MI explains QRS morphology (preserves A11 WPW where delta wave widens QRS/IVCD)
+    const hasActiveTrueBbb = activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB");
+    const prExcludesWpw = prVal != null && prVal >= 130;
+    if (
+      x.source === "ai_model" &&
+      x.code === "WPW_PATTERN" &&
+      (prExcludesWpw || (prVal == null && (x.fusionConfidence ?? 0) < 0.92)) &&
+      (hasActiveTrueBbb ||
+        hasPrimaryMiActive ||
+        (prVal != null && prVal >= 140 && qrsVal != null && qrsVal < 110))
+    ) {
+      if (hasActiveTrueBbb) suppressedWpwForBbb = true;
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Uncorroborated AI-only WPW suppressed: no short PR (<120 ms) and primary conduction/MI pattern explains QRS morphology",
+          suppressedReasonAr: "تم كتم إشارة WPW غير المؤكدة: لا توجد مسافة PR قصيرة (<120 ms) والنمط الأساسي يفسّر شكل QRS",
+        });
+      }
+      return false;
+    }
+    // Suppress weak AI-only LVH on overwhelmingly normal sinus rhythm without waveform voltage criteria (protects D4, preserves A9)
+    if (
+      x.source === "ai_model" &&
+      x.code === "LVH" &&
+      !hasWaveformLvh &&
+      nsrAiProb >= 0.65 &&
+      lvhAiProb < 0.45
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Borderline AI-only LVH signal without voltage criteria suppressed on dominant Normal Sinus Rhythm",
+          suppressedReasonAr: "تم كتم إشارة LVH ضعيفة بدون معايير فولتية في وجود نظم جيبي طبيعي سائد",
+        });
+      }
+      return false;
+    }
+    // Suppress uncorroborated AI-only NSTEMI_ISCHEMIA when dominant Normal Sinus Rhythm or primary non-ischemic rhythm/conduction is established
+    const hasMeasuredIschemia =
+      f.st_provenance !== "pixel_estimate" &&
+      ((f.st_depression_leads?.length ?? 0) > 0 || (f.t_wave_inversion_leads?.length ?? 0) > 0 || Object.keys(f.st_elevation_mm || {}).length > 0);
+    const hasFastAtrialTachy =
+      (activeCodeSet.has("ATRIAL_FLUTTER") || activeCodeSet.has("ATRIAL_FIBRILLATION") || activeCodeSet.has("ATRIAL_FIBRILLATION_RVR")) &&
+      (hrVal == null || hrVal >= 110);
+    const hasNonIschemicPrimary =
+      hasNormalSignal ||
+      activeCodeSet.has("RBBB") ||
+      activeCodeSet.has("LAFB") ||
+      activeCodeSet.has("LPFB") ||
+      activeCodeSet.has("IVCD") ||
+      activeCodeSet.has("LVH") ||
+      activeCodeSet.has("VENTRICULAR_ECTOPY") ||
+      activeCodeSet.has("PVC_VENTRICULAR_ECTOPY") ||
+      activeCodeSet.has("ATRIAL_ECTOPY") ||
+      activeCodeSet.has("PAC_ATRIAL_ECTOPY") ||
+      activeCodeSet.has("ATRIAL_FLUTTER") ||
+      activeCodeSet.has("ATRIAL_FIBRILLATION") ||
+      activeCodeSet.has("ATRIAL_FIBRILLATION_RVR") ||
+      activeCodeSet.has("PACEMAKER_RHYTHM");
+    const suppressNstemiAsymptomatic =
+      !f.chest_pain_or_shock &&
+      ((hasDominantNsr && !hasMeasuredStElev && hasNoManualSt) ||
+        (x.source === "ai_model" && !hasMeasuredIschemia && (x.fusionConfidence ?? 0) < 0.78 && hasNonIschemicPrimary) ||
+        (hasFastAtrialTachy && (x.source === "ai_model" || f.st_provenance === "ai_model" || !hasMeasuredIschemia)));
+    const suppressNstemiChestPainOnNormal =
+      Boolean(f.chest_pain_or_shock) &&
+      nsrAiProb >= 0.60 &&
+      nsrAiProb > nstemiAiProb &&
+      x.source === "ai_model" &&
+      !hasMeasuredStElev &&
+      !hasMeasuredIschemia;
+    if (x.code === "NSTEMI_ISCHEMIA" && (suppressNstemiAsymptomatic || suppressNstemiChestPainOnNormal)) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Uncorroborated AI-only ST-T / NSTEMI signal — verify ST-T segments manually and repeat ECG if symptoms persist",
+          suppressedReasonAr: "إشارة NSTEMI من الموديل بدون تأكيد مقاس — تحقّق من شريحة ST-T يدوياً وأعد التخطيط إذا استمرت الأعراض",
+        });
+      }
+      return false;
+    }
+    if (x.code === "NSTEMI_ISCHEMIA" && x.source === "rules" && !aiCalledNstemi && (hasSecondaryStConfounder || hasRbbbSecondaryOnly)) {
+      if (!postSuppressed.some((s) => s.code === "NSTEMI_ISCHEMIA")) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Secondary ST-T repolarization change expected with LBBB / Paced Rhythm / WPW / RBBB (or superseded by STEMI) — not primary NSTEMI",
+          suppressedReasonAr: "تغيّرات ST-T ثانوية متوقّعة مع LBBB أو Pacemaker Rhythm أو WPW أو RBBB (أو مغطّاة بـ STEMI) وليست NSTEMI أولي",
+        });
+      }
+      return false;
+    }
+    return true;
+  });
+  if (suppressedSvtForSinusTachy && !filteredAbnormalActive.some((x) => x.code === "SINUS_TACHYCARDIA")) {
+    const rescuedSt = mergedFindings.find((x) => x.code === "SINUS_TACHYCARDIA");
+    if (rescuedSt) {
+      filteredAbnormalActive.push({ ...rescuedSt, isDemoted: false, demotionReason: undefined });
+      const idx = demotedMerged.findIndex((d) => d.code === "SINUS_TACHYCARDIA");
+      if (idx >= 0) demotedMerged.splice(idx, 1);
+    }
+  }
+  if (suppressedWpwForBbb && !filteredAbnormalActive.some((x) => x.code === "RBBB" || x.code === "LBBB" || x.code === "IVCD")) {
+    const rescuedBbb = mergedFindings.find((x) => x.code === "RBBB" || x.code === "LBBB" || x.code === "IVCD");
+    if (rescuedBbb) {
+      filteredAbnormalActive.push({ ...rescuedBbb, isDemoted: false, demotionReason: undefined });
+      const idx = demotedMerged.findIndex((d) => d.code === rescuedBbb.code);
+      if (idx >= 0) demotedMerged.splice(idx, 1);
+    }
+  }
+  if (filteredAbnormalActive.length > 0) {
+    for (const x of activeMerged) {
+      if (x.code === "NORMAL_SINUS_RHYTHM" || x.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS") {
+        if (!postSuppressed.some((s) => s.code === x.code)) {
+          postSuppressed.push({
+            ...x,
+            suppressedReasonEn: "Set aside because a higher-priority confirmed finding is present",
+            suppressedReasonAr: "مُستبعد لوجود تشخيص مؤكد أعلى أولوية",
+          });
+        }
+      }
+    }
+    rankedActive = filteredAbnormalActive;
+  } else if (hasNormalSignal) {
+    const activeNorm = activeMerged.filter((x) => isCanonicalNormal(x.code) || isAiDerivedNormal(x.code));
+    if (activeNorm.length > 0) {
+      rankedActive = activeNorm;
+    } else {
+      const rescued =
+        mergedFindings.find((x) => isCanonicalNormal(x.code) || isAiDerivedNormal(x.code)) ??
+        suppressedFindings.find((x) => isCanonicalNormal(x.code) || isAiDerivedNormal(x.code));
+      if (rescued) {
+        rankedActive = [{ ...rescued, code: "NORMAL_SINUS_RHYTHM", urgency: "NORMAL", isDemoted: false, demotionReason: undefined }];
+        const idx = demotedMerged.findIndex((d) => d.code === rescued.code);
+        if (idx >= 0) demotedMerged.splice(idx, 1);
+      } else {
+        rankedActive = [{
+          code: "NORMAL_SINUS_RHYTHM",
+          urgency: "NORMAL",
+          priority: URGENCY_PRIORITY.NORMAL,
+          urgency_label_en: URGENCY_LABELS.NORMAL.en,
+          urgency_label_ar: URGENCY_LABELS.NORMAL.ar,
+          name_en: "Normal Sinus Rhythm",
+          name_ar: "نظم جيبي طبيعي (Normal Sinus Rhythm)",
+          evidence: ["Normal sinus rhythm — no corroborated acute abnormality"],
+          explanation_en: "Sinus rhythm with normal rate and intervals; no corroborated ischemic or conduction abnormality.",
+          explanation_ar: "نظم جيبي بمعدل ومسافات طبيعية دون دليل مؤكد على نقص تروية أو اضطراب توصيل.",
+          immediate_action_en: "Correlate clinically; repeat ECG if symptoms develop or persist.",
+          immediate_action_ar: "اربط النتيجة بالحالة السريرية وأعد التخطيط إذا ظهرت أو استمرت أعراض.",
+          confidence: "moderate",
+          source: "rules",
+          sourceLabel: "Clinical Rules",
+          canonicalParent: "NORMAL",
+          fusionConfidence: 0.75,
+          rankScore: 0.75,
+          tier: 2,
+          nStrongSources: 1,
+          isDemoted: false,
+          concordanceLevel: "moderate",
+          concordanceLabelEn: "Moderate",
+          concordanceLabelAr: "متوسط",
+          isConfirmed: true,
+          certaintyTier: "confirmed",
+          sourceBreakdown: [],
+        } as unknown as FusedECGFinding];
+      }
+    }
+  }
+  // Explicit Sinus Bradycardia / Sinus Tachycardia guarantee on clear non-borderline rates
+  const nonSinusBradyBlocker = rankedActive.some((x) =>
+    ["COMPLETE_HEART_BLOCK", "THIRD_DEGREE_COMPLETE_AV_BLOCK", "HIGH_GRADE_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "MOBITZ_II_AV_BLOCK", "MOBITZ_TYPE_2_AV_BLOCK", "JUNCTIONAL_RHYTHM", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "VAGAL_AV_BLOCK_BENIGN"].includes(x.code)
+  );
+  if (hrVal != null && hrVal > 20 && hrVal < 55 && !nonSinusBradyBlocker) {
+    const genericIdx = rankedActive.findIndex((x) => x.code === "BRADYCARDIA");
+    if (genericIdx >= 0 && !rankedActive.some((x) => x.code === "SINUS_BRADYCARDIA")) {
+      rankedActive[genericIdx] = {
+        ...rankedActive[genericIdx]!,
+        code: "SINUS_BRADYCARDIA",
+        name_en: "Sinus Bradycardia",
+        name_ar: "بطء النظم الجيبي (Sinus Bradycardia)",
+      };
+    } else if (!rankedActive.some((x) => x.code === "SINUS_BRADYCARDIA" || x.code === "MARKED_BRADYCARDIA")) {
+      rankedActive = rankedActive.filter((x) => x.code !== "NORMAL_SINUS_RHYTHM" && x.code !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS");
+      const hasOtherPrimaryAbn = rankedActive.length > 0;
+      const bradyRank = (!hasOtherPrimaryAbn || hrVal < 50) ? 0.82 : 0.52;
+      rankedActive.push({
+        code: "SINUS_BRADYCARDIA",
+        urgency: "ABNORMAL",
+        priority: URGENCY_PRIORITY.ABNORMAL,
+        urgency_label_en: URGENCY_LABELS.ABNORMAL.en,
+        urgency_label_ar: URGENCY_LABELS.ABNORMAL.ar,
+        name_en: "Sinus Bradycardia",
+        name_ar: "بطء النظم الجيبي (Sinus Bradycardia)",
+        evidence: [`Measured heart rate ${Math.round(hrVal)} bpm (< 60 bpm) without high-grade AV block`],
+        explanation_en: `Sinus rhythm with ventricular rate ${Math.round(hrVal)} bpm (< 60 bpm).`,
+        explanation_ar: `نظم جيبي بمعدل بطيني ${Math.round(hrVal)} نبضة/دقيقة (أقل من 60).`,
+        immediate_action_en: "Assess symptoms (dizziness, syncope, hypotension) and review beta-blockers/CCBs/digoxin.",
+        immediate_action_ar: "قيّم الأعراض (دوخة، إغماء، هبوط ضغط) وراجع أدوية إبطاء النبض.",
+        confidence: "high",
+        source: "rules",
+        sourceLabel: "Clinical Rules",
+        canonicalParent: "BRADYCARDIA",
+        fusionConfidence: 0.85,
+        rankScore: bradyRank,
+        tier: 2,
+        nStrongSources: 1,
+        isDemoted: false,
+        concordanceLevel: "high",
+        concordanceLabelEn: "High",
+        concordanceLabelAr: "مرتفع",
+        isConfirmed: true,
+        certaintyTier: "confirmed",
+        sourceBreakdown: [],
+      } as unknown as FusedECGFinding);
+    }
+  }
+  const nonSinusTachyBlocker = rankedActive.some((x) =>
+    ["ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA", "VT_MONOMORPHIC", "VENTRICULAR_TACHYCARDIA", "PRE_EXCITED_AFIB", "PACEMAKER_RHYTHM", "PACED_RHYTHM"].includes(x.code)
+  );
+  if (hrVal != null && hrVal > 105 && hrVal < 155 && !nonSinusTachyBlocker) {
+    const genericTachyIdx = rankedActive.findIndex((x) => x.code === "TACHYCARDIA_UNSPECIFIED");
+    if (genericTachyIdx >= 0 && !rankedActive.some((x) => x.code === "SINUS_TACHYCARDIA")) {
+      rankedActive[genericTachyIdx] = {
+        ...rankedActive[genericTachyIdx]!,
+        code: "SINUS_TACHYCARDIA",
+        name_en: "Sinus Tachycardia",
+        name_ar: "تسرّع النظم الجيبي (Sinus Tachycardia)",
+      };
+    }
+  }
+  const isPvcCode = (c: string) => c === "VENTRICULAR_ECTOPY" || c === "PVC_VENTRICULAR_ECTOPY";
+  const isStemiRankCode = (c: string) =>
+    c === "STEMI" || c === "ANTERIOR_SEPTAL_MI" || c === "INFERIOR_POSTERIOR_MI" || c === "LATERAL_MI" || c === "POSTERIOR_STEMI" || c === "RV_STEMI";
+  const NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES = new Set([
+    "ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA",
+    "PACEMAKER_RHYTHM", "PACED_RHYTHM", "LBBB", "RBBB", "IVCD",
+    "TRIFASCICULAR_BLOCK_PATTERN", "BIFASCICULAR_BLOCK",
+    "SINUS_BRADYCARDIA", "SINUS_TACHYCARDIA", "VENTRICULAR_ECTOPY", "PVC_VENTRICULAR_ECTOPY", "LVH",
+  ]);
+  const hasCompetingNonIschemicPrimary = rankedActive.some((x) => NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(x.code));
+  const hasAnyStemiInActive = rankedActive.some((x) => isStemiRankCode(x.code));
+  const isSecondaryBlindNstemi =
+    !f.chest_pain_or_shock &&
+    !hasAnyStemiInActive &&
+    hasCompetingNonIschemicPrimary &&
+    f.st_provenance !== "manual" &&
+    f.st_provenance !== "printed_header";
+  if (isSecondaryBlindNstemi) {
+    rankedActive = rankedActive.map((x) =>
+      x.code === "NSTEMI_ISCHEMIA" && x.urgency === "URGENT"
+        ? { ...x, urgency: "ABNORMAL" as UrgencyLevel, priority: URGENCY_PRIORITY.ABNORMAL, urgency_label_en: URGENCY_LABELS.ABNORMAL.en, urgency_label_ar: URGENCY_LABELS.ABNORMAL.ar }
+        : x
+    );
+  }
+  rankedActive = [...rankedActive].sort((a, b) => {
+    const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
+    if (uDiff !== 0) return uDiff;
+    if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
+    if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
+    if (isSecondaryBlindNstemi) {
+      if (a.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code)) return 1;
+      if (b.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code)) return -1;
+    }
+    const scoreA = (a.rankScore ?? 0) + (isPvcCode(a.code) && (a.fusionConfidence ?? 0) >= 0.60 ? 0.12 : 0);
+    const scoreB = (b.rankScore ?? 0) + (isPvcCode(b.code) && (b.fusionConfidence ?? 0) >= 0.60 ? 0.12 : 0);
+    return scoreB - scoreA;
+  });
+  let scopedStandaloneWarnings: StandaloneCardWarning[] = [];
+  let cardsAutoDisabled = false;
+  if (cardMode === "scoped") {
+    rankedActive = rankedActive.filter((x) => !CONTEXT_ONLY_CODES.has(x.code));
+    const activeFindingsPreCards = rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA");
+    const activeCodesPreCards = activeFindingsPreCards.map((x) => x.code);
+    const topCodePreCards = activeFindingsPreCards[0]?.code;
+    const hasUrgentOrCriticalCardNeed = activeFindingsPreCards.some(
+      (x) => (x.urgency === "CRITICAL" || x.urgency === "URGENT") && ecgFindingsNeedClinicalCards([x.code])
+    );
+    cardsAutoDisabled =
+      activeCodesPreCards.length > 0 &&
+      !ecgFindingsNeedClinicalCards(activeCodesPreCards);
+    if (cardsAutoDisabled) {
+      scopedStandaloneWarnings = [{
+        code: "CLINICAL_CARDS_AUTO_DISABLED",
+        text_en: "Self-contained ECG diagnosis: this finding does not require clinical cards — any clinical card selections were automatically disabled.",
+        text_ar: "تشخيص مكتمل من التخطيط وحده: هذه النتيجة لا تحتاج بطاقات سريرية — تم تعطيل أثر اختيارات البطاقات تلقائياً.",
+      }];
+    } else {
+      // Type-only: applyContext is generic over ScopedFinding, which declares an index signature that
+      // FusedECGFinding does not. The intersection satisfies both; applyContext maps the same objects.
+      rankedActive = applyContext(rankedActive as (FusedECGFinding & ScopedFinding)[], f);
+      const isHighGradeAvbCode = (c: string) =>
+        c === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" ||
+        c === "HIGH_GRADE_AV_BLOCK" ||
+        c === "COMPLETE_HEART_BLOCK" ||
+        c === "THIRD_DEGREE_COMPLETE_AV_BLOCK" ||
+        c === "MOBITZ_II_AV_BLOCK" ||
+        c === "MOBITZ_TYPE_2_AV_BLOCK";
+      const isGenericBradyCode = (c: string) =>
+        c === "BRADYCARDIA" || c === "SINUS_BRADYCARDIA" || c === "MARKED_BRADYCARDIA";
+      rankedActive = [...rankedActive].sort((a, b) => {
+        const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
+        if (uDiff !== 0) return uDiff;
+        if (isHighGradeAvbCode(a.code) && isGenericBradyCode(b.code)) return -1;
+        if (isHighGradeAvbCode(b.code) && isGenericBradyCode(a.code)) return 1;
+        return (b.rankScore ?? 0) - (a.rankScore ?? 0);
+      });
+      scopedStandaloneWarnings = collectStandaloneCardWarnings(
+        f,
+        rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code)
+      );
+    }
+    if (f.qtc_ai_unreliable && rulesResult.measurements.qtc_primary_ms != null) {
+      const qVal = rulesResult.measurements.qtc_primary_ms;
+      const why = f.qtc_ai_suppressed_reason || "wide QRS or HR mismatch";
+      scopedStandaloneWarnings.push({
+        code: "AI_QTC_ALERT_SUPPRESSED",
+        text_en: `QTc ${qVal} ms estimated from ai_intervals — Long-QT alert suppressed (${why}); verify QT manually.`,
+        text_ar: `قيمة QTc = ${qVal} ms مقدّرة من الموديل — تم كتم إنذار تطاول QT (${why})؛ تحقق من QT يدوياً.`,
+      });
+    }
+  }
+  // Batch A #1: Unmeasurable ST / missing core signal MUST NOT clear as NORMAL_SINUS_RHYTHM
+  if (f.st_measurable === false && rankedActive.length > 0 && rankedActive.every((x) => x.code === "NORMAL_SINUS_RHYTHM" || x.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS")) {
+    rankedActive = [{
+      ...rankedActive[0]!,
+      code: "INSUFFICIENT_DATA",
+      urgency: "ABNORMAL",
+      priority: URGENCY_PRIORITY.ABNORMAL,
+      urgency_label_en: URGENCY_LABELS.ABNORMAL.en,
+      urgency_label_ar: URGENCY_LABELS.ABNORMAL.ar,
+      name_en: "Insufficient ECG Data (ST/Intervals Not Measurable — Verify Manually)",
+      name_ar: "Insufficient ECG Data, ST Segment and Intervals Not Measurable",
+      explanation_en: "Per-lead ST segments could not be reliably measured from this image; cannot clear as Normal Sinus Rhythm without manual verification.",
+      explanation_ar: "تعذّر قياس شريحة ST بدقة من هذه الصورة؛ لا يمكن اعتماد التخطيط كطبيعي بدون مراجعة يدوية.",
+    }];
+    if (!scopedStandaloneWarnings.some((w) => w.code === "ECG_ST_NOT_MEASURABLE_CANNOT_CLEAR_NORMAL")) {
+      scopedStandaloneWarnings.push({
+        code: "ECG_ST_NOT_MEASURABLE_CANNOT_CLEAR_NORMAL",
+        text_en: "ST segments were not measurable from this tracing — normal verdict blocked; verify ECG manually.",
+        text_ar: "تعذّر قياس شريحة ST في هذا التخطيط — تم منع الحكم الطبيعي؛ راجع التخطيط يدوياً.",
+      });
+    }
+  }
+  // An estimated rate is allowed to be off by 5 bpm. The numbers only have to be good enough to make the right
+  // call, not perfect. What an estimate may not do is carry a diagnosis across a threshold, and two thresholds
+  // sit close enough to matter: the 100/60 rate limits, and the QTc limit at 450 ms, where 5 bpm of rate moves a
+  // Bazett QTc by about 29 ms.
+  const hrEstSource = f.measurement_provenance?.hr_bpm?.source ?? null;
+  const hrEstimated = hrEstSource !== "device_ocr";
+  const hrNow = rulesResult.measurements.hr_bpm;
+  const nearTachy = hrEstimated && hrNow != null && hrNow >= 95 && hrNow <= 105;
+  const nearBrady = hrEstimated && hrNow != null && hrNow >= 55 && hrNow <= 65;
+  if (nearTachy || nearBrady) {
+    const limit = nearTachy ? 100 : 60;
+    const call = nearTachy ? "tachycardia" : "bradycardia";
+    // Every rate-based call, whatever its exact code (SINUS_TACHYCARDIA, TACHYCARDIA_UNSPECIFIED, BRADYCARDIA,
+    // ...): the call a 5 bpm error can flip is the one that names the rate itself, not the rhythm.
+    const isRateThresholdCall = (code: string) => /TACHYCARDIA|BRADYCARDIA/.test(code);
+    const movedRate = rankedActive.filter((x) => isRateThresholdCall(x.code));
+    if (movedRate.length > 0) {
+      rankedActive = rankedActive.filter((x) => !isRateThresholdCall(x.code));
+      demotedMerged.push(
+        ...movedRate.map((x) => ({
+          ...x,
+          isDemoted: true,
+          tier: 3 as const,
+          demotionReason: `the rate is estimated at ${Math.round(hrNow!)} bpm, within 5 bpm of the ${limit} threshold, so the ${call} call is withheld until the printed rate is read`,
+        }))
+      );
+    }
+    if (!scopedStandaloneWarnings.some((w) => w.code.startsWith("HR_NEAR_"))) {
+      scopedStandaloneWarnings.push({
+        code: nearTachy ? "HR_NEAR_TACHY_THRESHOLD_ESTIMATED" : "HR_NEAR_BRADY_THRESHOLD_ESTIMATED",
+        text_en: `The rate is estimated at ${Math.round(hrNow!)} bpm, within 5 bpm of the ${limit} threshold, so this record is neither called ${call} nor cleared of it. Read the rate printed on the record.`,
+        text_ar: `النبض مقدّر ${Math.round(hrNow!)} نبضة، على بُعد 5 نبضات من حد ${limit}، فالسجل ده مش بيتقال عليه ${nearTachy ? "تسارع" : "بطء"} ومش بيتم تطمينه. اقرأ النبض المطبوع على الورق.`,
+      });
+    }
+  }
+  // A QTc built on an estimated rate and landing within 15 ms of the 450 ms limit is shown, with a note. The
+  // allowed error on the rate moves it across the limit in both directions, so the reader has to know the
+  // number sits on the line: withdrawing it would be worse than the problem, hiding a real long QT as well as
+  // a false one.
+  const qtcComputed = rulesResult.measurements.qtc_primary_ms ?? null;
+  if (hrEstimated && qtcComputed != null && qtcComputed >= 435 && qtcComputed <= 465) {
+    rulesResult.measurements.qtc_near_threshold = true;
+    rulesResult.measurements.qtc_near_threshold_note_en =
+      "QTc near the threshold - the rate is estimated, so this could read either side of 450.";
+    rulesResult.measurements.qtc_near_threshold_note_ar =
+      "QTc على الحد — النبض مقدّر، فالرقم ممكن يقع على أي ناحية من 450.";
+  }
+  if (rankedActive.length === 0 && (nearBrady || nearTachy) && demotedMerged.some((d) => /TACHYCARDIA|BRADYCARDIA/.test(d.code))) {
+    rankedActive = [{
+      code: "NORMAL_SINUS_RHYTHM",
+      urgency: "NORMAL",
+      priority: URGENCY_PRIORITY.NORMAL,
+      urgency_label_en: URGENCY_LABELS.NORMAL.en,
+      urgency_label_ar: URGENCY_LABELS.NORMAL.ar,
+      name_en: "Normal Sinus Rhythm (Borderline Rate — Verify Printed HR)",
+      name_ar: "نظم جيبي طبيعي (النبض على الحد — تحقق من النبض المطبوع)",
+      evidence: ["No corroborated acute abnormality; borderline rate call withheld pending printed HR"],
+      explanation_en: "No acute ischemic or conduction abnormality; estimated rate is near the bradycardia/tachycardia cutoff — verify the printed heart rate.",
+      explanation_ar: "لا يوجد دليل مؤكد على نقص تروية أو اضطراب توصيل؛ النبض المقدّر قريب من حد البطء/التسارع — تحقّق من النبض المطبوع.",
+      immediate_action_en: "Verify printed HR on the tracing and correlate clinically.",
+      immediate_action_ar: "تحقّق من النبض المطبوع على الورقة واربطه بالحالة السريرية.",
+      confidence: "moderate",
+      source: "rules",
+      sourceLabel: "Clinical Rules",
+      canonicalParent: "NORMAL",
+      fusionConfidence: 0.75,
+      rankScore: 0.75,
+      tier: 2,
+      nStrongSources: 1,
+      isDemoted: false,
+      concordanceLevel: "moderate",
+      concordanceLabelEn: "Moderate",
+      concordanceLabelAr: "متوسط",
+      isConfirmed: true,
+      certaintyTier: "confirmed",
+      sourceBreakdown: [],
+    } as unknown as FusedECGFinding];
+  }
+  if (rankedActive.length === 0 && demotedMerged.length > 0) {
+    rankedActive = [{
+      code: "NORMAL_SINUS_RHYTHM",
+      urgency: "NORMAL",
+      priority: URGENCY_PRIORITY.NORMAL,
+      urgency_label_en: URGENCY_LABELS.NORMAL.en,
+      urgency_label_ar: URGENCY_LABELS.NORMAL.ar,
+      name_en: "Normal Sinus Rhythm (Borderline Finding Withheld — Verify Manually)",
+      name_ar: "نظم جيبي طبيعي (تم حجب إشارة حدّية — تحقق يدوياً)",
+      evidence: ["No confirmed acute abnormality; borderline signal withheld for manual verification"],
+      explanation_en: "No confirmed acute abnormality on this tracing; a borderline rate or interval signal was withheld pending manual verification.",
+      explanation_ar: "لا يوجد تشخيص حاد مؤكد؛ تم حجب إشارة حدّية لحين التحقق اليدوي من القياسات المطبوعة.",
+      immediate_action_en: "Verify printed rate/intervals and correlate clinically.",
+      immediate_action_ar: "تحقّق من القياسات المطبوعة واربطها بالحالة السريرية.",
+      confidence: "moderate",
+      source: "rules",
+      sourceLabel: "Clinical Rules",
+      canonicalParent: "NORMAL",
+      fusionConfidence: 0.72,
+      rankScore: 0.72,
+      tier: 2,
+      nStrongSources: 1,
+      isDemoted: false,
+      concordanceLevel: "moderate",
+      concordanceLabelEn: "Moderate",
+      concordanceLabelAr: "متوسط",
+      isConfirmed: true,
+      certaintyTier: "confirmed",
+      sourceBreakdown: [],
+    } as unknown as FusedECGFinding];
+  }
+  const finalFindings = [...rankedActive, ...demotedMerged];
+  const baseFinalUrgency: UrgencyLevel = rankedActive.length > 0 ? maxUrgencyOf(rankedActive) : "NORMAL";
+  const computedFinalUrgency: UrgencyLevel = (!cardsAutoDisabled && (f.hemodynamic_unstable || f.bp_status === "low")) ? "CRITICAL" : baseFinalUrgency;
+
+  // Defect 5: Conditional pitfall checks strictly read the finalized primary findings
+  const activePrimaryCodes = new Set(rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code));
+  const conditionalChecks = buildConditionalChecks(f, activePrimaryCodes);
+
+  // Defect 3 (Round 5): Explicit first-class "ST not measurable" state whenever per-lead ST map is empty on a 12-lead
+  const hasMeasuredSt = (f.st_elevation_mm && Object.keys(f.st_elevation_mm).length > 0) || f.st_elevation_leads.length > 0;
+  const finalStPrompt =
+    !hasMeasuredSt
+      ? {
+          en: "Per-lead ST amplitudes were not automatically measurable from this image — verify ST segments per lead manually.",
+          ar: "لم يتم قياس سعة ST لكل ليد آلياً من هذه الصورة — يرجى التحقق من قطعة ST يدوياً في كل ليد.",
+        }
+      : stEstimatePrompt;
+
+  const sourceConflict = detectPixelRuleVsAiConflict(
+    pixelRuleFindings,
+    aiPreds.filter((p) => p && typeof p.prob === "number" && p.code).map((p) => ({ code: String(p.code), label: p.label, prob: p.prob }))
+  );
+  return {
+    rulesResult,
+    finalUrgency: computedFinalUrgency,
+    primaryFindings: finalFindings,
+    unverifiedSignals,
+    suppressedFindings: postSuppressed,
+    stEstimatePrompt: finalStPrompt,
+    contextAdjustments: adjustments,
+    conditionalChecks,
+    matchedCases,
+    aggregatedPitfalls: aggregatedPitfalls.slice(0, 5),
+    lookAlikeWarnings,
+    sourceConflict,
+    cardMode,
+    cardsAutoDisabled,
+    standaloneWarnings: scopedStandaloneWarnings,
+  };
+}

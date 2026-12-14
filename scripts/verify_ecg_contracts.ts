@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { buildServerHybridDiagnosis, parseCardsFromForm } from "../app/api/ecg-analyze/route";
 import { interpretECG } from "../lib/ecgRules";
-import { INITIAL_WIZARD_FEATURES, type WizardFeatures } from "../lib/ecgHybridEngine";
+import { INITIAL_WIZARD_FEATURES, runHybridEcgDiagnosis, type WizardFeatures } from "../lib/ecgHybridEngine";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -124,7 +124,6 @@ test("5. Clinical cards escalate server finalUrgency=CRITICAL with cardWarningEn
   const cases: { name: string; baseCode: string; cardStr: string; expectWarning: boolean }[] = [
     { name: "LBBB + chest_pain (MEGA_217-219)", baseCode: "LBBB", cardStr: "chest_pain", expectWarning: true },
     { name: "NSTEMI + syncope (MEGA_225/227/228)", baseCode: "NSTEMI_ISCHEMIA", cardStr: "syncope", expectWarning: true },
-    { name: "LVH + syncope (MEGA_242/243)", baseCode: "LVH", cardStr: "syncope", expectWarning: true },
     { name: "SINUS_BRADYCARDIA + syncope (MEGA_241)", baseCode: "SINUS_BRADYCARDIA", cardStr: "syncope", expectWarning: true },
     { name: "Hypotension (MEGA_221-224)", baseCode: "ATRIAL_FIBRILLATION", cardStr: "hypotension", expectWarning: false },
   ];
@@ -161,6 +160,45 @@ test("6. Low un-fired Brugada probability (0.12) does not enter primaryFindings"
   const res = buildServerHybridDiagnosis(modalData, {}, "scoped");
   assert.ok(res);
   assert.ok(!res.primaryFindings.some((f) => f.code === "BRUGADA_TYPE_1"), "Un-fired Brugada must not enter primaryFindings");
+});
+
+
+// 7. CB2_24 regression: RBBB + v4_corroborated POSTERIOR_STEMI without chest pain must NOT fire false CRITICAL
+test("7. RBBB mimic suppresses v4_corroborated POSTERIOR_STEMI when asymptomatic (CB2_24)", () => {
+  const res = runHybridEcgDiagnosis({
+    ...INITIAL_WIZARD_FEATURES,
+    ai_predictions: [
+      { label: "RBBB", code: "RBBB", prob: 0.91, source: "v4_rhythm" },
+      { label: "Posterior STEMI (v4 Specialist)", code: "POSTERIOR_STEMI", prob: 0.28, source: "v4_stemi", v4_corroborated: true },
+    ],
+  });
+  assert.notEqual(res.finalUrgency, "CRITICAL");
+  assert.ok(!res.primaryFindings.some((f) => f.code === "POSTERIOR_STEMI"));
+});
+
+// 8. MEGA_044 regression: ai_model automated mild V1-V3 STD (-0.6mm) + upright T alone must NOT fire false POSTERIOR_STEMI CRITICAL
+test("8. Automated ai_model mild V1-V3 STD (-0.6mm) without tall R/chest pain does not fire POSTERIOR_STEMI CRITICAL (MEGA_044)", () => {
+  const res = runHybridEcgDiagnosis({
+    ...INITIAL_WIZARD_FEATURES,
+    st_provenance: "ai_model",
+    st_depression_mm: { V1: -0.6, V2: -0.6, V3: -0.5 },
+    upright_t_v1_v3: true,
+    tall_r_v1_v2: false,
+  });
+  assert.notEqual(res.finalUrgency, "CRITICAL");
+  assert.ok(!res.primaryFindings.some((f) => f.code === "POSTERIOR_STEMI"));
+});
+
+// 9. Tiered Card Escalation: LVH + syncope -> URGENT (with warning), while LBBB + chest_pain -> CRITICAL
+test("9. Tiered card escalation: LVH + syncope escalates to URGENT (not uniform CRITICAL) with warning", () => {
+  const res = runHybridEcgDiagnosis({
+    ...INITIAL_WIZARD_FEATURES,
+    syncope_or_family_scd: true,
+    ai_predictions: [{ label: "LVH", code: "LVH", prob: 0.88, source: "v3_unified" }],
+  });
+  assert.equal(res.finalUrgency, "URGENT");
+  const topWarn = res.primaryFindings.find((f) => f.code === "LVH")?.cardWarningEn;
+  assert.ok(Boolean(topWarn && topWarn.length > 10));
 });
 
 console.log(`\nDone: ${passed} contract tests passed.`);

@@ -7,6 +7,17 @@ import {
 import { INITIAL_WIZARD_FEATURES, WizardFeatures, HybridDiagnosisResult, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
 import { EcgResultsPanel, EcgGradCamPanel } from "@/features/ecg/EcgDiagnosisView";
+import { EcgSerialCompareView } from "@/features/ecg/EcgSerialCompareView";
+import { assessEcgImageQuality, type EcgImageQualityReport } from "@/lib/ecgImageQuality";
+import {
+  listEcgScans,
+  saveEcgScan,
+  deleteEcgScan,
+  createCompressedThumbnail,
+  type EcgHistoryRecord,
+} from "@/lib/ecgHistoryDb";
+import type { RhythmId } from "@/features/viewer/rhythms";
+import { History, GitCompareArrows, Trash2 } from "lucide-react";
 import { EcgSingleLeadCard } from "@/features/ecg/EcgSingleLeadCard";
 import { EcgSmartCameraModal } from "@/features/ecg/EcgSmartCameraModal";
 import { EcgQuickCropModal } from "@/features/ecg/EcgQuickCropModal";
@@ -95,7 +106,7 @@ async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   const res = await fetch(dataUrl);
   return res.blob();
 }
-export function EcgDiagnosticStudio() {
+export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?: (rhythmId: RhythmId) => void } = {}) {
   const { locale } = useAtlasLocale(); const { openPricingModal } = useAppAuth();
   const theme = useUIStore((s) => s.theme);
   const isAr = locale === "ar";
@@ -112,7 +123,27 @@ export function EcgDiagnosticStudio() {
   const [pasteMenu, setPasteMenu] = useState<{ x: number; y: number } | null>(null);
   const [pasteHint, setPasteHint] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState<boolean>(false); const [cropOpen, setCropOpen] = useState(false); const [compareOpen, setCompareOpen] = useState(false);
+  // Client-side Image Quality Gate state (Soft Gate + <250px Hard Block)
+  const [qualityGatePending, setQualityGatePending] = useState<{
+    report: EcgImageQualityReport;
+    dataUrl: string;
+    file: File;
+    imageId: string;
+    batchSeq: number;
+  } | null>(null);
+  // Local IndexedDB History & Serial ECG Compare state
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyScans, setHistoryScans] = useState<EcgHistoryRecord[]>([]);
+  const [compareBaseline, setCompareBaseline] = useState<EcgHistoryRecord | null>(null);
+  const [serialComparePair, setSerialComparePair] = useState<{
+    baseline: EcgHistoryRecord;
+    followup: EcgHistoryRecord;
+  } | null>(null);
+  const savedScanIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => { fetch("/api/ecg-analyze?warmup=1").catch(() => {}); }, []);
+  useEffect(() => {
+    void listEcgScans().then(setHistoryScans);
+  }, []);
   const handlePasteFromClipboard = async () => {
     setPasteMenu(null);
     setPasteHint(null);
@@ -648,7 +679,24 @@ export function EcgDiagnosticStudio() {
         const newId = `${Date.now()}-${Math.random()}`;
         const kind: "image" | "pdf" = uploadKindOf(file) === "pdf" ? "pdf" : "image";
         setImages((prev) => { const next = [...prev, { id: newId, name: file.name, dataUrl, kind }]; setActiveImgIdx(next.length - 1); return next; });
-        void runImageExtraction(dataUrl, file, undefined, newId, batchSeq, kind);
+        if (kind === "image") {
+          void assessEcgImageQuality(dataUrl).then((qReport) => {
+            if (batchSeq !== uploadSeqRef.current) return;
+            if (qReport.hardBlocked) {
+              setQualityGatePending({ report: qReport, dataUrl, file, imageId: newId, batchSeq });
+              return;
+            }
+            if (!qReport.ok && qReport.warnings.length > 0) {
+              setQualityGatePending({ report: qReport, dataUrl, file, imageId: newId, batchSeq });
+              return;
+            }
+            setQualityGatePending(null);
+            void runImageExtraction(dataUrl, file, undefined, newId, batchSeq, kind);
+          });
+        } else {
+          setQualityGatePending(null);
+          void runImageExtraction(dataUrl, file, undefined, newId, batchSeq, kind);
+        }
       };
       reader.readAsDataURL(file);
     });
@@ -952,6 +1000,50 @@ export function EcgDiagnosticStudio() {
           : "cb-glass-nested hover:bg-white/10 hover:border-teal-400/50 text-slate-100"
     }`;
   const activeImage = images[activeImgIdx] || null;
+  // Auto-save analyzed ECG scan into local IndexedDB history & launch Serial Compare if baseline is active
+  useEffect(() => {
+    if (!hybridResult || !activeImage || analysisPhase === "analyzing") return;
+    const scanKey = `${activeImage.id}::${hybridResult.finalUrgency}::${hybridResult.primaryFindings?.[0]?.code ?? ""}`;
+    if (savedScanIdsRef.current.has(scanKey)) return;
+    savedScanIdsRef.current.add(scanKey);
+
+    void (async () => {
+      const thumb = activeImage.kind === "image" ? await createCompressedThumbnail(activeImage.dataUrl) : null;
+      const top =
+        hybridResult.primaryFindings.find((f) => !("isDemoted" in f && f.isDemoted)) ??
+        hybridResult.primaryFindings[0];
+      const rec: EcgHistoryRecord = {
+        id: activeImage.id,
+        createdAt: Date.now(),
+        label: activeImage.name || "ECG Scan",
+        thumbnailDataUrl: thumb,
+        gradcamDataUrl: gradcamUrl,
+        finalUrgency: hybridResult.finalUrgency,
+        topFindingCode: top?.code ?? "UNKNOWN",
+        topFindingEn: top?.name_en ?? "ECG Finding",
+        topFindingAr: top?.name_ar ?? top?.name_en ?? "نتيجة التخطيط",
+        result: hybridResult,
+        measurements: {
+          hr_bpm: features.hr_bpm ?? remoteAnalysis?.ai_intervals?.hr_bpm ?? null,
+          pr_ms: features.pr_ms ?? remoteAnalysis?.ai_intervals?.pr_ms ?? null,
+          qrs_ms: features.qrs_ms ?? remoteAnalysis?.ai_intervals?.qrs_ms ?? null,
+          qt_ms: features.qt_ms ?? remoteAnalysis?.ai_intervals?.qt_ms ?? null,
+          qtc_ms: remoteAnalysis?.ai_intervals?.qtc_ms ?? null,
+          axis_deg: features.axis_deg ?? remoteAnalysis?.ai_intervals?.axis_deg ?? null,
+          st_provenance: features.st_provenance ?? null,
+          per_lead_st_mm: null,
+        },
+      };
+      await saveEcgScan(rec);
+      const updated = await listEcgScans();
+      setHistoryScans(updated);
+      if (compareBaseline && compareBaseline.id !== rec.id) {
+        setSerialComparePair({ baseline: compareBaseline, followup: rec });
+        setCompareBaseline(null);
+      }
+    })();
+  }, [hybridResult, activeImage, analysisPhase, gradcamUrl, features, remoteAnalysis, compareBaseline]);
+
   return (
     <div
       dir={isAr ? "rtl" : "ltr"}
@@ -1025,6 +1117,182 @@ export function EcgDiagnosticStudio() {
             ⚠️ {freeRecoveryBanner}
           </div>
         )}
+        {/* Local IndexedDB History & Serial Compare Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen((o) => !o)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-extrabold cursor-pointer transition ${
+              isLight
+                ? "bg-white border-slate-300 text-slate-800 hover:bg-slate-50"
+                : "bg-slate-900/75 border-white/15 text-slate-100 hover:bg-slate-800"
+            }`}
+          >
+            <History className="w-3.5 h-3.5 text-cyan-400" />
+            <span>
+              {isAr
+                ? `سجل الفحوصات والمقارنة (${historyScans.length})`
+                : `Local ECG History & Serial Compare (${historyScans.length})`}
+            </span>
+          </button>
+
+          {compareBaseline && (
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-amber-400/55 bg-amber-500/15 text-amber-200 text-xs font-bold">
+              <GitCompareArrows className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {isAr
+                  ? `وضع المقارنة نشط — ارفع الرسمة الجديدة للمقارنة مع: ${compareBaseline.topFindingAr}`
+                  : `Serial Compare active — upload follow-up ECG to compare against: ${compareBaseline.topFindingEn}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCompareBaseline(null)}
+                className="underline font-black cursor-pointer"
+              >
+                {isAr ? "إلغاء" : "Cancel"}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {historyOpen && (
+          <div className={`rounded-2xl border p-3 space-y-2 ${cardCls}`}>
+            {historyScans.length === 0 ? (
+              <p className="text-xs opacity-70">
+                {isAr
+                  ? "لا توجد فحوصات محفوظة محلياً بعد — يتم الحفظ تلقائياً على جهازك (IndexedDB) بعد كل تحليل."
+                  : "No local scans saved yet — completed ECG analyses are saved privately on this device (IndexedDB)."}
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-64 overflow-y-auto">
+                {historyScans.map((scan) => (
+                  <div
+                    key={scan.id}
+                    className={`rounded-xl border p-2.5 flex items-center gap-2.5 ${
+                      isLight ? "bg-slate-50 border-slate-200" : "bg-black/30 border-white/10"
+                    }`}
+                  >
+                    {scan.thumbnailDataUrl ? (
+                      <img
+                        src={scan.thumbnailDataUrl}
+                        alt={scan.label}
+                        className="w-12 h-12 rounded-lg object-cover shrink-0 border border-white/15"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-lg bg-slate-800 shrink-0 flex items-center justify-center text-[10px] opacity-60">
+                        ECG
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="text-xs font-extrabold truncate">
+                        {isAr ? scan.topFindingAr : scan.topFindingEn}
+                      </div>
+                      <div className="text-[10px] opacity-70">
+                        {scan.finalUrgency} · {new Date(scan.createdAt).toLocaleString(isAr ? "ar-EG" : "en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                      </div>
+                      <div className="flex items-center gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCompareBaseline(scan);
+                            setSerialComparePair(null);
+                            setHistoryOpen(false);
+                            setShowResults(false);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/45 text-cyan-200 text-[10.5px] font-extrabold cursor-pointer"
+                        >
+                          <GitCompareArrows className="w-3 h-3" />
+                          <span>{isAr ? "مقارنة" : "Compare"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void deleteEcgScan(scan.id).then(() => listEcgScans().then(setHistoryScans));
+                          }}
+                          className="p-1 rounded-full hover:bg-rose-500/20 text-rose-300 cursor-pointer"
+                          title={isAr ? "حذف" : "Delete"}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Client-Side Image Quality Gate Banner */}
+        {qualityGatePending && (
+          <div
+            className={`rounded-2xl border-2 p-3.5 space-y-2.5 ${
+              qualityGatePending.report.hardBlocked
+                ? isLight
+                  ? "bg-rose-50 border-rose-400 text-rose-950"
+                  : "bg-rose-950/70 border-rose-500/70 text-rose-100"
+                : isLight
+                  ? "bg-amber-50 border-amber-400 text-amber-950"
+                  : "bg-amber-950/60 border-amber-400/65 text-amber-100"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs sm:text-sm font-black">
+                {qualityGatePending.report.hardBlocked
+                  ? isAr
+                    ? "⛔ الصورة غير صالحة للتحليل — الدقة أقل من الحد الأدنى (250px)"
+                    : "⛔ Image unreadable — resolution below minimum (250px)"
+                  : isAr
+                    ? `⚠️ تنبيه جودة الصورة (التقييم: ${qualityGatePending.report.score}/100)`
+                    : `⚠️ Image Quality Warning (Score: ${qualityGatePending.report.score}/100)`}
+              </div>
+            </div>
+            <ul className="space-y-1 text-xs">
+              {qualityGatePending.report.warnings.map((w) => (
+                <li key={w.code} className="leading-relaxed">
+                  <strong>• {isAr ? w.titleAr : w.titleEn}:</strong> {isAr ? w.tipAr : w.tipEn}
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setQualityGatePending(null);
+                  setImages([]);
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-current/30 text-xs font-extrabold cursor-pointer"
+              >
+                {isAr ? "اختيار / تصوير صورة أوضح" : "Retake / Choose Clearer Photo"}
+              </button>
+              {!qualityGatePending.report.hardBlocked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const p = qualityGatePending;
+                    setQualityGatePending(null);
+                    void runImageExtraction(p.dataUrl, p.file, undefined, p.imageId, p.batchSeq, "image");
+                  }}
+                  className="cb-btn-primary px-3.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer"
+                >
+                  {isAr ? "كمّل التحليل برضو" : "Proceed Anyway"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Dedicated Serial ECG Comparison View */}
+        {serialComparePair && (
+          <EcgSerialCompareView
+            baseline={serialComparePair.baseline}
+            followup={serialComparePair.followup}
+            isAr={isAr}
+            isLight={isLight}
+            onClose={() => setSerialComparePair(null)}
+          />
+        )}
+
         {/* Main 2-Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
           {/* LEFT: Auto-Analyzing ECG Image Uploader + Auto-Filled Printed Header Numbers */}
@@ -1616,7 +1884,7 @@ export function EcgDiagnosticStudio() {
             ) : layoutMode === "single_lead" ? (
               <EcgSingleLeadCard predictions={remoteAnalysis?.ai_diagnoses ?? features.ai_predictions ?? []} measurements={{ hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }} focusRegion={gradcamFocusRegion} isAr={isAr} isLight={isLight} cardCls={cardCls} onNewCase={resetAll} />
             ) : (
-              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => { userEditingInputsRef.current = true; setShowResults(false); }} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} v2FiredSignals={remoteAnalysis?.v2_fired_signals ?? null} />
+              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => { userEditingInputsRef.current = true; setShowResults(false); }} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} v2FiredSignals={remoteAnalysis?.v2_fired_signals ?? null} onListenRhythm={onOpenHeartRhythm} />
             )}
           </div>
         </div>

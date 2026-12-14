@@ -405,7 +405,7 @@ function evaluateCardRule(code: string, c: WizardFeatures, finding?: ScopedFindi
     case "LVH_STRAIN":
       if (hasSyncope(c)) {
         return {
-          urgencyDelta: "up_critical",
+          urgencyDelta: "up_urgent",
           warningEn: "Syncope with LVH raises urgent concern for severe aortic stenosis or hypertrophic cardiomyopathy (HCM) — restrict exertion and obtain urgent echocardiography.",
           warningAr: "إغماء مع تضخم البطين الأيسر (LVH) يستدعي استبعاد ضيق الصمام الأورطي الشديد أو HCM فوراً — ممنوع المجهود وإيكو عاجل.",
         };
