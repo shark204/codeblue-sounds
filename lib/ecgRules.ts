@@ -962,8 +962,14 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
         findings.push(makeFinding("INFERIOR_POSTEROLATERAL_MI", [...posteriorEv, "Inferior + lateral elevation with posterior mirror"]));
       } else if (posteriorMirror && inferiorSt) {
         findings.push(makeFinding("INFERIOR_POSTERIOR_MI", [...posteriorEv, "Inferior elevation with posterior mirror"]));
-      } else if (postLeads.length >= 2 || (!(hasRbbbCtx || hasLbbbCtx || hasPacedCtx || hasLvhCtx) && v1v3Std.length >= 2 && (ecg.tall_r_v1_v2 || ecg.upright_t_v1_v3))) {
-        findings.push(makeFinding("POSTERIOR_STEMI", posteriorEv));
+      } else {
+        const nonAnteriorStd = ["I", "aVL", "II", "III", "aVF", "V4", "V5", "V6"].filter(
+          (ld) => catDep.has(ld) || (stMap[ld] != null && stMap[ld]! <= stCfg.posterior_mi_v1_v3_st_depression_mm)
+        );
+        const localizedPosteriorMirror = v1v3Std.length >= 2 && nonAnteriorStd.length <= 2;
+        if (postLeads.length >= 2 || (!(hasRbbbCtx || hasLbbbCtx || hasPacedCtx || hasLvhCtx) && localizedPosteriorMirror && (ecg.tall_r_v1_v2 || ecg.upright_t_v1_v3))) {
+          findings.push(makeFinding("POSTERIOR_STEMI", posteriorEv));
+        }
       }
 
       const rvLeads = ["V3R", "V4R", "V5R", "V6R"].filter((ld) => (stMap[ld] ?? 0) >= stThreshold(ld, ecg.age, ecg.sex));

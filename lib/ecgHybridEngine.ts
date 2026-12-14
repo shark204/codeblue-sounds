@@ -139,7 +139,7 @@ export interface WizardFeatures {
   /** Posterior-injury morphology: tall R or upright T in V1-V2/V1-V3 (mirror of the posterior wall). */
   tall_r_v1_v2?: boolean;
   upright_t_v1_v3?: boolean;
-  ai_predictions?: { label: string; code: string | null; prob: number; uncertainty?: number; source?: string; v3_uncorroborated?: boolean }[]; lead_reversal_alert?: boolean; lead_reversal_prob?: number;
+  ai_predictions?: { label: string; code: string | null; prob: number; uncertainty?: number; source?: string; v3_uncorroborated?: boolean; v4_corroborated?: boolean }[]; lead_reversal_alert?: boolean; lead_reversal_prob?: number;
   measurement_provenance?: Partial<MeasurementProvenanceMap>;
 }
 export const INITIAL_WIZARD_FEATURES: WizardFeatures = {
@@ -1083,10 +1083,11 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     ) {
       continue;
     }
+    const isV4CorroboratedStemi = Boolean(isAiMiCode && pred?.v4_corroborated);
     const minAiProb = isHypertrophyClass
       ? 0.18
       : isAiMiCode
-        ? (hasStOrPainSupport ? 0.30 : 0.48)
+        ? (isV4CorroboratedStemi ? 0.20 : (hasStOrPainSupport ? 0.30 : 0.48))
         : isAiNstemi
           ? (hasIschemiaSupport ? 0.30 : (isV4StemiSpecialist ? 0.40 : 0.52))
           : FUSION_CONSTANTS.MIN_AI_PROB;
@@ -1118,7 +1119,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     // Uncorroborated AI-only MI/STEMI signals (no chest pain/shock AND no measured per-lead ST elevation)
     // stay URGENT (Tier 2) — never red CRITICAL — so an unverified visual MI pattern cannot falsely hijack
     // CRITICAL ahead of non-MI rhythms, AV block, or asymptomatic athlete tracings.
-    const isV4AcuteStemiSpecialist = isAiMiCode && String(pred.label || "").includes("v4 Specialist") && !pred.v3_uncorroborated && pred.prob >= 0.88;
+    const isV4AcuteStemiSpecialist = isAiMiCode && String(pred.label || "").includes("v4 Specialist") && !pred.v3_uncorroborated && (pred.prob >= 0.88 || Boolean(pred.v4_corroborated));
     const aiCriticalAllowed = !isAiMiCode || hasStOrPainSupport || isV4AcuteStemiSpecialist;
     // Uncorroborated AI-only NSTEMI_ISCHEMIA (no chest pain AND no measured ST depression/TWI)
     // stays ABNORMAL so a weak visual ST-T signal never hijacks URGENT ahead of NSR, RBBB, LVH, AFLT, LAFB, or PVCs.
@@ -1716,18 +1717,27 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     "TRIFASCICULAR_BLOCK_PATTERN", "BIFASCICULAR_BLOCK",
     "SINUS_BRADYCARDIA", "VENTRICULAR_ECTOPY", "PVC_VENTRICULAR_ECTOPY",
   ]);
+  const SECONDARY_ST_CONFOUNDER_PRIMARIES = new Set(["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN"]);
+  const hasSecondaryStConfounderPrimary =
+    rankedActive.some((x) => SECONDARY_ST_CONFOUNDER_PRIMARIES.has(x.code)) &&
+    !rankedActive.some((x) => x.code === "SGARBOSSA_POSITIVE");
   const hasCompetingNonIschemicPrimary = rankedActive.some((x) => NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(x.code));
   const hasAnyStemiInActive = rankedActive.some((x) => isStemiRankCode(x.code));
   const nstemiCandidate = rankedActive.find((x) => x.code === "NSTEMI_ISCHEMIA");
+  const hasVerifiedStDep =
+    (f.st_depression_leads?.length ?? 0) > 0 &&
+    (f.st_provenance === "manual" || f.st_provenance === "printed_header");
   const isStrongNstemi =
-    Boolean(nstemiCandidate && ((nstemiCandidate.fusionConfidence ?? 0) >= 0.62 || (f.st_depression_leads?.length ?? 0) > 0));
+    !hasSecondaryStConfounderPrimary &&
+    Boolean(nstemiCandidate && ((nstemiCandidate.fusionConfidence ?? 0) >= 0.72 || hasVerifiedStDep));
   const isSecondaryBlindNstemi =
-    !f.chest_pain_or_shock &&
-    !hasAnyStemiInActive &&
-    !isStrongNstemi &&
-    hasCompetingNonIschemicPrimary &&
-    f.st_provenance !== "manual" &&
-    f.st_provenance !== "printed_header";
+    hasSecondaryStConfounderPrimary ||
+    (!f.chest_pain_or_shock &&
+      !hasAnyStemiInActive &&
+      !isStrongNstemi &&
+      hasCompetingNonIschemicPrimary &&
+      f.st_provenance !== "manual" &&
+      f.st_provenance !== "printed_header");
   if (isSecondaryBlindNstemi) {
     rankedActive = rankedActive.map((x) =>
       x.code === "NSTEMI_ISCHEMIA" && x.urgency === "URGENT"
@@ -1738,8 +1748,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   rankedActive = [...rankedActive].sort((a, b) => {
     const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
     if (uDiff !== 0) return uDiff;
-    if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
-    if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
+    if (isStemiRankCode(a.code) && (b.code === "NSTEMI_ISCHEMIA" || b.code === "WELLENS_SYNDROME")) return -1;
+    if (isStemiRankCode(b.code) && (a.code === "NSTEMI_ISCHEMIA" || a.code === "WELLENS_SYNDROME")) return 1;
     if (isSecondaryBlindNstemi) {
       if (a.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code)) return 1;
       if (b.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code)) return -1;

@@ -428,6 +428,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     signal_only?: boolean;
     requires_confirmation?: boolean;
     v3_uncorroborated?: boolean;
+    v4_corroborated?: boolean;
   };
   if (!Array.isArray(modalData.ai_diagnoses)) modalData.ai_diagnoses = [];
   const aiList: AiListEntry[] = modalData.ai_diagnoses as AiListEntry[];
@@ -678,7 +679,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     label: string,
     prob: number,
     source: string,
-    opts?: { signal_only?: boolean; requires_confirmation?: boolean }
+    opts?: { signal_only?: boolean; requires_confirmation?: boolean; v4_corroborated?: boolean }
   ) => {
     const existing = aiList.find((d) => String(d.code) === code);
     if (!existing) {
@@ -689,10 +690,12 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         source,
         ...(opts?.signal_only ? { signal_only: true } : {}),
         ...(opts?.requires_confirmation ? { requires_confirmation: true } : {}),
+        ...(opts?.v4_corroborated ? { v4_corroborated: true } : {}),
       });
-    } else if (prob > existing.prob || existing.v3_uncorroborated) {
+    } else if (prob > existing.prob || existing.v3_uncorroborated || opts?.v4_corroborated) {
       existing.prob = Math.max(existing.prob, Number(prob.toFixed(4)));
       existing.source = source;
+      if (opts?.v4_corroborated) existing.v4_corroborated = true;
       if (!opts?.signal_only) {
         delete existing.signal_only;
         delete existing.v3_uncorroborated;
@@ -715,21 +718,39 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       MIMIC_LBBB: { code: "LBBB", label: "Left Bundle Branch Block (v4 Specialist)", signal_only: true },
       MIMIC_RBBB: { code: "RBBB", label: "Right Bundle Branch Block (v4 Specialist)", signal_only: true },
     };
+    const corroboratedTerritories = new Set(
+      (Array.isArray(v4.stemi.stemi_corroborated_territories) ? v4.stemi.stemi_corroborated_territories : [])
+        .map((t) => String(t).toLowerCase())
+    );
+    const isV4HeadCorroborated = (h: string): boolean => {
+      if (h === "ACUTE_STEMI_ANTERIOR") return corroboratedTerritories.has("anterior") || corroboratedTerritories.has("anteroseptal") || corroboratedTerritories.has("septal");
+      if (h === "ACUTE_STEMI_INFERIOR") return corroboratedTerritories.has("inferior");
+      if (h === "ACUTE_STEMI_LATERAL") return corroboratedTerritories.has("lateral") || corroboratedTerritories.has("high_lateral") || corroboratedTerritories.has("anterolateral");
+      if (h === "ACUTE_STEMI_POSTERIOR") return corroboratedTerritories.has("posterior");
+      return false;
+    };
+    const posteriorUncorroboratedLow =
+      stFired.has("ACUTE_STEMI_POSTERIOR") &&
+      !isV4HeadCorroborated("ACUTE_STEMI_POSTERIOR") &&
+      Number(stProbs["ACUTE_STEMI_POSTERIOR"] ?? 0) < 0.35;
     const v4StemiFired =
       stFired.has("ACUTE_STEMI_ANTERIOR") ||
       stFired.has("ACUTE_STEMI_INFERIOR") ||
       stFired.has("ACUTE_STEMI_LATERAL") ||
-      stFired.has("ACUTE_STEMI_POSTERIOR");
+      (stFired.has("ACUTE_STEMI_POSTERIOR") && !posteriorUncorroboratedLow);
     const v4NstemiFired = stFired.has("NSTEMI_STD_TWI");
 
     for (const h of stFired) {
       const info = V4_STEMI_MAP[h];
       if (!info) continue;
+      if (h === "ACUTE_STEMI_POSTERIOR" && posteriorUncorroboratedLow) continue;
       const pr = Number((stProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;
+      const headCorroborated = isV4HeadCorroborated(h);
       upsertV4Ai(info.code, info.label, pr, "v4_stemi_specialist", {
         signal_only: info.signal_only,
         requires_confirmation: info.signal_only,
+        v4_corroborated: headCorroborated,
       });
     }
 
@@ -819,14 +840,14 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   if (v4?.rare_er && typeof v4.rare_er === "object") {
     const rareProbs = v4.rare_er.probs_v5_rare_er ?? {};
     const rareFired = new Set(Array.isArray(v4.rare_er.fired_v5_rare_er) ? v4.rare_er.fired_v5_rare_er : []);
-    const V5_RARE_ER_MAP: Record<string, { code: string; label: string; minProb?: number }> = {
+    const V5_RARE_ER_MAP: Record<string, { code: string; label: string }> = {
       BRUGADA_TYPE_1: { code: "BRUGADA_TYPE_1", label: "Brugada Syndrome Type 1 (v5 Rare-ER Specialist)" },
-      DE_WINTER_T_WAVES: { code: "DE_WINTER_T_WAVES", label: "De Winter T-Wave Pattern (v5 Rare-ER Specialist)", minProb: 0.78 },
-      HYPERKALEMIA: { code: "HYPERKALEMIA", label: "Hyperkalemia (v5 Rare-ER Specialist)", minProb: 0.76 },
-      ACUTE_PERICARDITIS: { code: "ACUTE_PERICARDITIS", label: "Acute Pericarditis (v5 Rare-ER Specialist)", minProb: 0.74 },
-      VENTRICULAR_TACHYCARDIA: { code: "VENTRICULAR_TACHYCARDIA", label: "Ventricular Tachycardia (v5 Rare-ER Specialist)", minProb: 0.80 },
-      WELLENS_SYNDROME: { code: "WELLENS_SYNDROME", label: "Wellens Syndrome (v5 Rare-ER Specialist)", minProb: 0.78 },
-      ACUTE_STEMI_POSTERIOR: { code: "POSTERIOR_STEMI", label: "Acute Posterior STEMI (v5 Rare-ER Specialist)", minProb: 0.76 },
+      DE_WINTER_T_WAVES: { code: "DE_WINTER_T_WAVES", label: "De Winter T-Wave Pattern (v5 Rare-ER Specialist)" },
+      HYPERKALEMIA: { code: "HYPERKALEMIA", label: "Hyperkalemia (v5 Rare-ER Specialist)" },
+      ACUTE_PERICARDITIS: { code: "ACUTE_PERICARDITIS", label: "Acute Pericarditis (v5 Rare-ER Specialist)" },
+      VENTRICULAR_TACHYCARDIA: { code: "VENTRICULAR_TACHYCARDIA", label: "Ventricular Tachycardia (v5 Rare-ER Specialist)" },
+      WELLENS_SYNDROME: { code: "WELLENS_SYNDROME", label: "Wellens Syndrome (v5 Rare-ER Specialist)" },
+      ACUTE_STEMI_POSTERIOR: { code: "POSTERIOR_STEMI", label: "Acute Posterior STEMI (v5 Rare-ER Specialist)" },
       SINUS_BRADYCARDIA: { code: "SINUS_BRADYCARDIA", label: "Sinus Bradycardia (v5 Rare-ER Specialist)" },
       PVC_ECTOPY: { code: "VENTRICULAR_ECTOPY", label: "Premature Ventricular Contractions (PVCs, v5 Rare-ER Specialist)" },
     };
@@ -835,8 +856,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       if (!info) continue;
       const pr = Number((rareProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;
-      const effPr = info.minProb ? Math.max(pr, info.minProb) : pr;
-      upsertV4Ai(info.code, info.label, effPr, "v5_rare_er_specialist");
+      upsertV4Ai(info.code, info.label, pr, "v5_rare_er_specialist");
     }
   }
 
@@ -1150,7 +1170,14 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     const activePrimaryFindings = res.primaryFindings.filter(
       (f) => !(Boolean(f.isDemoted) || (nsrBlocked && NSR_CODES.has(f.code)) || isWithheld(String(f.code)))
     );
+    const cardCriticalEscalated =
+      !res.cardsAutoDisabled &&
+      res.finalUrgency === "CRITICAL" &&
+      (Boolean(cards.hemodynamic_unstable || cards.bp_status === "low") ||
+        (Boolean(cards.dka_ckd_or_high_k || cards.glucose_status === "high") &&
+          activePrimaryFindings.some((x) => x.code === "HYPERKALEMIA" || x.code === "HYPERKALEMIA_SEVERE")));
     const computedFinalUrgency = (() => {
+      if (cardCriticalEscalated) return "CRITICAL";
       if (printedForFindings.some((x) => x.urgency === "URGENT")) return "URGENT";
       if (activePrimaryFindings.length > 0) {
         let best = "NORMAL";
@@ -1209,6 +1236,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         urgency: f.urgency,
         name_en: f.name_en,
         name_ar: f.name_ar,
+        source: f.source ?? null,
+        sourceBreakdown: Array.isArray(f.sourceBreakdown) ? f.sourceBreakdown : [],
         cardWarningEn: (f as { cardWarningEn?: string | null }).cardWarningEn ?? null,
         cardWarningAr: (f as { cardWarningAr?: string | null }).cardWarningAr ?? null,
         isPlainNote: Boolean((f as { isPlainNote?: boolean }).isPlainNote),
