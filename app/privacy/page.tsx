@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import ThemeRainControls from "@/components/ThemeRainControls";
 
 export default function PrivacyAndTermsPage() {
   const [isAr, setIsAr] = useState<boolean>(true);
@@ -21,7 +22,8 @@ export default function PrivacyAndTermsPage() {
               Code Blue: ECG &amp; Sounds · Code Blue Bank · {isAr ? "آخر تحديث: 14 ديسمبر 2026" : "Updated December 14, 2026"}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <ThemeRainControls isAr={isAr} size="sm" />
             <button
               type="button"
               onClick={() => setIsAr((v) => !v)}

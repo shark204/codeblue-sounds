@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Mail, Phone, MapPin, ShieldCheck, ArrowLeft, MessageCircle, UserCheck } from "lucide-react";
+import ThemeRainControls from "@/components/ThemeRainControls";
 
 export const metadata: Metadata = {
   title: "Contact Us & Merchant Information | Code Blue Bank",
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function ContactPage() {
   return (
-    <main className="h-[100dvh] w-full overflow-y-auto bg-[#070b14] text-slate-100 px-4 py-10 sm:py-16">
+    <main className="h-[100dvh] w-full overflow-y-auto bg-transparent text-slate-100 px-4 py-10 sm:py-16">
       <div className="mx-auto max-w-2xl space-y-6">
         <div className="flex items-center justify-between">
           <Link
@@ -21,12 +22,15 @@ export default function ContactPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to Code Blue Bank</span>
           </Link>
-          <Link
-            href="/privacy"
-            className="text-xs font-semibold text-rose-300 underline-offset-4 hover:underline"
-          >
-            Privacy &amp; Terms
-          </Link>
+          <div className="flex items-center gap-2.5">
+            <Link
+              href="/privacy"
+              className="text-xs font-semibold text-rose-300 underline-offset-4 hover:underline"
+            >
+              Privacy &amp; Terms
+            </Link>
+            <ThemeRainControls size="sm" />
+          </div>
         </div>
 
         <section className="rounded-3xl border border-white/15 bg-slate-900/80 p-6 sm:p-8 shadow-2xl space-y-6">

@@ -41,6 +41,7 @@ const EcgDiagnosticStudio = dynamic(
 import { AuthHeaderButton, useAppAuth } from "@/components/AuthGate";
 import { PricingModal } from "@/components/PricingModal";
 import { InstallAppButton } from "@/components/InstallAppButton";
+import ThemeRainControls from "@/components/ThemeRainControls";
 
 
 export default function SoundsLabPage() {
@@ -57,6 +58,7 @@ export default function SoundsLabPage() {
   const toggleBreath = useBreathStore((s) => s.toggle);
   const setBreathSound = useBreathStore((s) => s.setSound);
   const theme = useUIStore((s) => s.theme);
+  const hydrateUI = useUIStore((s) => s.hydrate);
   const toggleTheme = useUIStore((s) => s.toggleTheme);
   const { locale, setLocale } = useAtlasLocale();
   const isAr = locale === "ar";
@@ -70,13 +72,6 @@ export default function SoundsLabPage() {
     // Defer non-critical background preconnect & desktop GLB warmup until after first paint
     const warm = () => {
       try {
-        ["https://www.youtube.com", "https://i.ytimg.com"].forEach((href) => {
-          if (!document.querySelector(`link[rel="preconnect"][href="${href}"]`)) {
-            const lk = document.createElement("link");
-            lk.rel = "preconnect"; lk.href = href; lk.crossOrigin = "anonymous";
-            document.head.appendChild(lk);
-          }
-        });
         if (mq.matches) {
           fetch("/holo-chest-heart.webp", { cache: "force-cache" }).catch(() => {});
           fetch("/holo-chest-lungs.webp", { cache: "force-cache" }).catch(() => {});
@@ -94,14 +89,8 @@ export default function SoundsLabPage() {
   }, []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem("codeblue_theme", theme);
-      localStorage.removeItem("sky:mode-override");
-      document.documentElement.dataset.theme = theme;
-      document.documentElement.classList.toggle("dark", theme === "dark");
-      document.documentElement.classList.toggle("light", theme === "light");
-    } catch {}
-  }, [theme]);
+    hydrateUI();
+  }, [hydrateUI]);
 
   useEffect(() => {
     if (view !== "workspace") return;
@@ -112,12 +101,6 @@ export default function SoundsLabPage() {
 
   const handleToggleTheme = () => {
     toggleTheme();
-    const next = theme === "dark" ? "light" : "dark";
-    try {
-      localStorage.setItem("codeblue_theme", next);
-      document.documentElement.dataset.theme = next;
-      document.documentElement.classList.toggle("dark", next === "dark");
-    } catch {}
   };
 
   const launchMode = (target: "heart" | "breath" | "ecg-ai") => {
@@ -232,18 +215,7 @@ export default function SoundsLabPage() {
             >
               {isAr ? "EN" : "AR"}
             </button>
-            <button
-              type="button"
-              onClick={handleToggleTheme}
-              className={`p-1.5 rounded-xl border transition cursor-pointer shrink-0 ${
-                isLight
-                  ? "bg-slate-100/80 hover:bg-slate-200/80 text-slate-800 border-slate-300/70"
-                  : "bg-white/5 hover:bg-white/10 text-slate-200 border-white/10"
-              }`}
-              aria-label="Toggle theme"
-            >
-              {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-            </button>
+            <ThemeRainControls isAr={isAr} size="sm" />
           </div>
         </header>
 
@@ -458,14 +430,7 @@ export default function SoundsLabPage() {
           >
             {isAr ? "EN" : "AR"}
           </button>
-          <button
-            type="button"
-            onClick={handleToggleTheme}
-            className={`p-1.5 rounded-lg border transition cursor-pointer ${isLight ? "bg-white/80 hover:bg-white text-slate-800 border-slate-300/80" : "bg-slate-800/70 hover:bg-slate-700/80 text-slate-200 border-slate-700/60"}`}
-            aria-label="Toggle theme"
-          >
-            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
+          <ThemeRainControls isAr={isAr} size="md" />
         </nav>
       </header>
 

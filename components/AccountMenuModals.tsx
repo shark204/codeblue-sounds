@@ -198,7 +198,7 @@ export function AccountMenuModals({
 
   const content = (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/80 p-3 sm:p-4 backdrop-blur-md"
+      className="cb-glass cb-modal-backdrop fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/80 p-3 sm:p-4 backdrop-blur-md"
       dir={isAr ? "rtl" : "ltr"}
       onClick={onClose}
     >

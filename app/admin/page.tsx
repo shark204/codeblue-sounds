@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import ThemeRainControls from "@/components/ThemeRainControls";
 import {
   ShieldCheck,
   RefreshCw,
@@ -97,7 +98,7 @@ export default function AdminDashboardPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#070b14] text-slate-200 flex items-center justify-center text-sm">
+      <div className="min-h-screen bg-transparent text-slate-200 flex items-center justify-center text-sm">
         Checking Admin Access...
       </div>
     );
@@ -105,7 +106,7 @@ export default function AdminDashboardPage() {
 
   if (!user || !isAdmin) {
     return (
-      <div className="min-h-screen bg-[#070b14] text-slate-100 flex flex-col items-center justify-center gap-4 p-6 text-center">
+      <div className="min-h-screen bg-transparent text-slate-100 flex flex-col items-center justify-center gap-4 p-6 text-center">
         <ShieldCheck className="h-10 w-10 text-rose-400" />
         <h1 className="text-xl font-extrabold">Admin Access Only</h1>
         <p className="text-xs text-slate-400 max-w-sm">
@@ -132,7 +133,7 @@ export default function AdminDashboardPage() {
   const activeCount = subs.filter((s) => s.status === "active").length;
 
   return (
-    <main className="h-[100dvh] w-full overflow-y-auto bg-[#070b14] text-slate-100 px-4 py-8" dir="rtl">
+    <main className="h-[100dvh] w-full overflow-y-auto bg-transparent text-slate-100 px-4 py-8" dir="rtl">
       <div className="mx-auto max-w-4xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -143,6 +144,7 @@ export default function AdminDashboardPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <ThemeRainControls isAr size="sm" />
             <button
               type="button"
               onClick={() => loadData()}

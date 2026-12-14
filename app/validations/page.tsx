@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import ThemeRainControls from "@/components/ThemeRainControls";
 import {
   ArrowLeft,
   Languages,
@@ -94,10 +95,10 @@ export default function ValidationsPage() {
   return (
     <div
       dir={isAr ? "rtl" : "ltr"}
-      className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden bg-[#0b0e14] text-slate-200 selection:bg-[#881337] selection:text-white"
+      className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden bg-transparent text-slate-200 selection:bg-[#881337] selection:text-white"
     >
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0b0e14]/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0b0e14]/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
           <Link
             href="/"
@@ -111,14 +112,17 @@ export default function ValidationsPage() {
             CODE BLUE BANK · TECHNICAL GOVERNANCE &amp; VALIDATION DOSSIER
           </div>
 
-          <button
-            type="button"
-            onClick={toggleLocale}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white cursor-pointer"
-          >
-            <Languages className="h-3.5 w-3.5" />
-            <span>{isAr ? "English" : "العربية"}</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={toggleLocale}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white cursor-pointer"
+            >
+              <Languages className="h-3.5 w-3.5" />
+              <span>{isAr ? "English" : "العربية"}</span>
+            </button>
+            <ThemeRainControls isAr={isAr} size="sm" />
+          </div>
         </div>
       </header>
 

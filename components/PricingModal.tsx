@@ -226,7 +226,7 @@ export function PricingModal({
 
   const modalNode = (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/75 p-3 sm:p-5 backdrop-blur-md"
+      className={`cb-glass cb-modal-backdrop fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 backdrop-blur-md ${isLight ? "bg-slate-900/35" : "bg-slate-950/75"}`}
       dir={isAr ? "rtl" : "ltr"}
       onClick={onClose}
     >

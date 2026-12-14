@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Check, X, Crown, ShieldCheck, ArrowLeft } from "lucide-react";
+import ThemeRainControls from "@/components/ThemeRainControls";
 
 export const metadata: Metadata = {
   title: "Pricing & Plans | Code Blue: ECG & Sounds",
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function PricingPage() {
   return (
-    <main className="h-[100dvh] w-full overflow-y-auto bg-[#070b14] text-slate-100 px-4 py-10 sm:py-14">
+    <main className="h-[100dvh] w-full overflow-y-auto bg-transparent text-slate-100 px-4 py-10 sm:py-14">
       <div className="mx-auto max-w-5xl space-y-8">
         <div className="flex items-center justify-between">
           <Link
@@ -28,6 +29,7 @@ export default function PricingPage() {
             <Link href="/privacy" className="text-rose-300 hover:underline">
               Privacy &amp; Terms
             </Link>
+            <ThemeRainControls size="sm" />
           </div>
         </div>
 

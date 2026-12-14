@@ -21,6 +21,7 @@ import {
   Settings,
   Sun,
   Moon,
+  CloudRain,
   Globe,
   ChevronRight,
 } from "lucide-react";
@@ -79,6 +80,8 @@ export function AuthHeaderButton({
 }) {
   const { user, isAdmin, loading, openAuthModal, signOut } = useAppAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const rain = useUIStore((s) => s.rain);
+  const toggleRain = useUIStore((s) => s.toggleRain);
   const [activeModal, setActiveModal] = useState<AccountModalType>(null);
   const [pricingOpen, setPricingOpen] = useState(false);
 
@@ -234,31 +237,42 @@ export function AuthHeaderButton({
               <ChevronRight className="h-3.5 w-3.5 text-slate-400 rtl:rotate-180" />
             </button>
 
-            {/* Theme + Language Row */}
-            {(onToggleTheme || onToggleLocale) && (
-              <div className="grid grid-cols-2 gap-1.5">
-                {onToggleTheme && (
-                  <button
-                    type="button"
-                    onClick={onToggleTheme}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-2 text-[11px] font-semibold text-slate-200 cursor-pointer"
-                  >
-                    {isLight ? <Moon className="h-3.5 w-3.5 text-indigo-300" /> : <Sun className="h-3.5 w-3.5 text-amber-300" />}
-                    <span>{isLight ? (isAr ? "داكن" : "Dark") : isAr ? "فاتح" : "Light"}</span>
-                  </button>
-                )}
-                {onToggleLocale && (
-                  <button
-                    type="button"
-                    onClick={onToggleLocale}
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-2 text-[11px] font-semibold text-slate-200 cursor-pointer"
-                  >
-                    <Globe className="h-3.5 w-3.5 text-rose-300" />
-                    <span>{isAr ? "English" : "العربية"}</span>
-                  </button>
-                )}
-              </div>
-            )}
+            {/* Theme + Rain + Language Row */}
+            <div className="grid grid-cols-3 gap-1.5">
+              {onToggleTheme && (
+                <button
+                  type="button"
+                  onClick={onToggleTheme}
+                  className="flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-2 text-[10.5px] font-semibold text-slate-200 cursor-pointer"
+                >
+                  {isLight ? <Moon className="h-3.5 w-3.5 text-indigo-300" /> : <Sun className="h-3.5 w-3.5 text-amber-300" />}
+                  <span>{isLight ? (isAr ? "داكن" : "Dark") : isAr ? "فاتح" : "Light"}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={toggleRain}
+                aria-pressed={rain}
+                className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-[10.5px] font-semibold cursor-pointer transition ${
+                  rain
+                    ? "border-sky-400/50 bg-sky-500/20 text-sky-200"
+                    : "border-white/10 bg-white/5 hover:bg-white/10 text-slate-200"
+                }`}
+              >
+                <CloudRain className="h-3.5 w-3.5 text-sky-300" />
+                <span>{isAr ? "مطر" : "Rain"}</span>
+              </button>
+              {onToggleLocale && (
+                <button
+                  type="button"
+                  onClick={onToggleLocale}
+                  className="flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-2 text-[10.5px] font-semibold text-slate-200 cursor-pointer"
+                >
+                  <Globe className="h-3.5 w-3.5 text-rose-300" />
+                  <span>{isAr ? "EN" : "عربي"}</span>
+                </button>
+              )}
+            </div>
 
             {/* Sign Out */}
             <button
@@ -299,6 +313,10 @@ export function AuthHeaderButton({
 }
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
+  const uiTheme = useUIStore((s) => s.theme);
+  const hydrateUI = useUIStore((s) => s.hydrate);
+  const isLightModal = uiTheme === "light";
+  useEffect(() => { hydrateUI(); }, [hydrateUI]);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -543,19 +561,31 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
       {modalOpen && !user && (
         <div
-          className="fixed inset-0 z-[100] overflow-y-auto bg-slate-950/75 backdrop-blur-md"
-          style={{ backgroundImage: "radial-gradient(circle at 20% 0%, rgba(190, 18, 60, 0.35), transparent 58%), radial-gradient(circle at 85% 100%, rgba(136, 19, 55, 0.32), transparent 55%)" }}
+          className={`fixed inset-0 z-[100] overflow-y-auto backdrop-blur-md ${isLightModal ? "bg-slate-900/35" : "bg-slate-950/75"}`}
+          style={{
+            backgroundImage: isLightModal
+              ? "radial-gradient(circle at 20% 0%, rgba(225, 29, 72, 0.14), transparent 58%), radial-gradient(circle at 85% 100%, rgba(14, 165, 233, 0.14), transparent 55%)"
+              : "radial-gradient(circle at 20% 0%, rgba(190, 18, 60, 0.35), transparent 58%), radial-gradient(circle at 85% 100%, rgba(136, 19, 55, 0.32), transparent 55%)",
+          }}
           dir={isAr ? "rtl" : "ltr"}
           onClick={() => setModalOpen(false)}
         >
           <div className="flex min-h-full items-center justify-center p-4 sm:p-6">
             <div
               className="relative w-full max-w-md rounded-3xl p-6 sm:p-7 shadow-2xl"
-              style={{
-                background: "linear-gradient(155deg, rgba(24, 10, 16, 0.96) 0%, rgba(15, 10, 18, 0.98) 100%)",
-                border: "1px solid rgba(244, 63, 94, 0.36)",
-                boxShadow: "0 24px 64px rgba(0, 0, 0, 0.72)",
-              }}
+              style={
+                isLightModal
+                  ? {
+                      background: "linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.98) 100%)",
+                      border: "1px solid rgba(225, 29, 72, 0.28)",
+                      boxShadow: "0 24px 64px rgba(15, 23, 42, 0.18)",
+                    }
+                  : {
+                      background: "linear-gradient(155deg, rgba(24, 10, 16, 0.96) 0%, rgba(15, 10, 18, 0.98) 100%)",
+                      border: "1px solid rgba(244, 63, 94, 0.36)",
+                      boxShadow: "0 24px 64px rgba(0, 0, 0, 0.72)",
+                    }
+              }
               onClick={(e) => e.stopPropagation()}
             >
               <div className="mb-4 flex items-center justify-between gap-2">

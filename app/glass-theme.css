@@ -822,139 +822,135 @@ html:not(.dark) .cb-ausc-panel [class*="text-emerald-300"],
 html:not(.dark) .cb-ausc-panel [class*="text-emerald-400"] {
   color: #047857 !important;
 }
-
-
 /* ═══════════════════════════════════════════════════════
-   Light Theme High-Contrast Calibration (WCAG AA/AAA)
-   Fixes washed-out pastel text & dark-tinted sub-cards on
-   daytime sky across ECG Diagnosis View & all .cb-glass pages.
+   Light Theme Global Calibration (Pages, Tables, Modals & Popups)
    Strictly scoped to html:not(.dark) — zero Dark Mode changes.
    ═══════════════════════════════════════════════════════ */
 
-/* 1) Tinted alert / info / pitfall surfaces -> crisp frosted daylight tints */
-html:not(.dark) .cb-glass [class*="bg-amber-950"],
-html:not(.dark) .cb-glass [class*="bg-amber-900"],
-html:not(.dark) .cb-glass [class*="bg-amber-500/1"],
-html:not(.dark) .cb-glass [class*="bg-amber-500/2"],
-html:not(.dark) .cb-glass [class*="bg-amber-400/1"],
-html:not(.dark) .cb-glass [class*="bg-amber-400/2"],
+/* 1) Modal & popup backdrops -> soft translucent daylight veil */
+html:not(.dark) .cb-glass.cb-modal-backdrop,
+html:not(.dark) .cb-glass .fixed.inset-0[class*="bg-slate-950"],
+html:not(.dark) .cb-glass .fixed.inset-0[class*="bg-black/8"] {
+  background-color: rgba(15, 23, 42, 0.34) !important;
+}
+
+/* 2) Hardcoded dark containers, sticky headers, modals, footers, & cards -> crisp frosted light surfaces */
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-[#0b0e14]"],
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-[#0d1527]"],
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-[#070b14]"],
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-[#0b1120]"],
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-[#0f172a]"],
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-[#131c31]"],
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-[#1e293b]"],
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-slate-950"],
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-slate-900"],
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-slate-800"],
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-zinc-900"],
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-gray-900"] {
+  background-color: rgba(255, 255, 255, 0.90) !important;
+  border-color: rgba(148, 163, 184, 0.45) !important;
+  color: #0f172a !important;
+}
+html:not(.dark) .cb-glass :is(div, section)[class*="from-rose-950"] {
+  background-image: linear-gradient(135deg, rgba(255, 241, 242, 0.96), rgba(248, 250, 252, 0.96)) !important;
+  border-color: rgba(225, 29, 72, 0.30) !important;
+}
+
+/* 3) Tables, form inputs, & neutral dark buttons/links -> light frosted controls */
+html:not(.dark) .cb-glass :is(thead, tr)[class*="bg-slate-900"] {
+  background-color: rgba(241, 245, 249, 0.94) !important;
+  color: #0f172a !important;
+}
+html:not(.dark) .cb-glass :is(input, select, textarea)[class*="bg-slate-9"],
+html:not(.dark) .cb-glass :is(input, select, textarea)[class*="bg-white/5"] {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-color: rgba(148, 163, 184, 0.55) !important;
+  color: #0f172a !important;
+}
+html:not(.dark) .cb-glass :is(button, a)[class*="bg-slate-900"],
+html:not(.dark) .cb-glass :is(button, a)[class*="bg-slate-950"],
+html:not(.dark) .cb-glass :is(button, a)[class*="bg-white/5"],
+html:not(.dark) .cb-glass :is(button, a)[class*="bg-white/10"] {
+  background-color: rgba(241, 245, 249, 0.88) !important;
+  border-color: rgba(148, 163, 184, 0.48) !important;
+  color: #0f172a !important;
+}
+html:not(.dark) .cb-glass [class*="border-slate-800"],
+html:not(.dark) .cb-glass [class*="border-white/10"],
+html:not(.dark) .cb-glass [class*="border-white/12"],
+html:not(.dark) .cb-glass [class*="border-white/15"] {
+  border-color: rgba(148, 163, 184, 0.42) !important;
+}
+
+/* 4) Tinted alert / info / pitfall surfaces -> crisp frosted daylight tints */
+html:not(.dark) .cb-glass [class*="bg-amber-950"], html:not(.dark) .cb-glass [class*="bg-amber-900"],
+html:not(.dark) .cb-glass [class*="bg-amber-500/1"], html:not(.dark) .cb-glass [class*="bg-amber-500/2"],
+html:not(.dark) .cb-glass [class*="bg-amber-400/1"], html:not(.dark) .cb-glass [class*="bg-amber-400/2"],
 html:not(.dark) .cb-glass [class*="bg-yellow-500/1"] {
   background-color: rgba(255, 251, 235, 0.94) !important;
   border-color: rgba(217, 119, 6, 0.48) !important;
 }
-
-html:not(.dark) .cb-glass [class*="bg-sky-950"],
-html:not(.dark) .cb-glass [class*="bg-sky-900"],
-html:not(.dark) .cb-glass [class*="bg-sky-500/1"],
-html:not(.dark) .cb-glass [class*="bg-sky-500/2"],
-html:not(.dark) .cb-glass [class*="bg-cyan-950"],
-html:not(.dark) .cb-glass [class*="bg-cyan-900"],
-html:not(.dark) .cb-glass [class*="bg-cyan-500/1"],
-html:not(.dark) .cb-glass [class*="bg-cyan-500/2"] {
+html:not(.dark) .cb-glass [class*="bg-sky-950"], html:not(.dark) .cb-glass [class*="bg-sky-900"],
+html:not(.dark) .cb-glass [class*="bg-sky-500/1"], html:not(.dark) .cb-glass [class*="bg-sky-500/2"],
+html:not(.dark) .cb-glass [class*="bg-cyan-950"], html:not(.dark) .cb-glass [class*="bg-cyan-900"],
+html:not(.dark) .cb-glass [class*="bg-cyan-500/1"], html:not(.dark) .cb-glass [class*="bg-cyan-500/2"] {
   background-color: rgba(240, 249, 255, 0.95) !important;
   border-color: rgba(2, 132, 199, 0.42) !important;
 }
-
-html:not(.dark) .cb-glass [class*="bg-rose-950"],
-html:not(.dark) .cb-glass [class*="bg-rose-900"],
-html:not(.dark) .cb-glass [class*="bg-rose-500/1"],
-html:not(.dark) .cb-glass [class*="bg-rose-500/2"],
-html:not(.dark) .cb-glass [class*="bg-red-950"],
-html:not(.dark) .cb-glass [class*="bg-red-500/1"],
+html:not(.dark) .cb-glass [class*="bg-rose-950"], html:not(.dark) .cb-glass [class*="bg-rose-900"],
+html:not(.dark) .cb-glass [class*="bg-rose-500/1"], html:not(.dark) .cb-glass [class*="bg-rose-500/2"],
+html:not(.dark) .cb-glass [class*="bg-red-950"], html:not(.dark) .cb-glass [class*="bg-red-500/1"],
 html:not(.dark) .cb-glass [class*="bg-red-500/2"] {
   background-color: rgba(255, 241, 242, 0.95) !important;
   border-color: rgba(225, 29, 72, 0.40) !important;
 }
-
-html:not(.dark) .cb-glass [class*="bg-emerald-950"],
-html:not(.dark) .cb-glass [class*="bg-emerald-900"],
-html:not(.dark) .cb-glass [class*="bg-emerald-500/1"],
-html:not(.dark) .cb-glass [class*="bg-emerald-500/2"] {
+html:not(.dark) .cb-glass [class*="bg-emerald-950"], html:not(.dark) .cb-glass [class*="bg-emerald-900"],
+html:not(.dark) .cb-glass [class*="bg-emerald-500/1"], html:not(.dark) .cb-glass [class*="bg-emerald-500/2"] {
   background-color: rgba(236, 253, 245, 0.95) !important;
   border-color: rgba(5, 150, 105, 0.40) !important;
 }
 
-/* 2) Dark slate translucent sub-cards -> clean light frosted cards */
-html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li)[class*="bg-slate-950"],
-html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li)[class*="bg-slate-900"],
-html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li)[class*="bg-slate-800"],
-html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li)[class*="bg-zinc-900"],
-html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li)[class*="bg-gray-900"] {
-  background-color: rgba(248, 250, 252, 0.94) !important;
-  border-color: rgba(148, 163, 184, 0.48) !important;
-  color: #0f172a !important;
-}
+/* 5) Pastel dark-mode ink -> deep WCAG AA/AAA daylight ink */
+html:not(.dark) .cb-glass [class*="text-amber-100"], html:not(.dark) .cb-glass [class*="text-amber-200"],
+html:not(.dark) .cb-glass [class*="text-amber-300"], html:not(.dark) .cb-glass [class*="text-amber-400"],
+html:not(.dark) .cb-glass [class*="text-yellow-100"], html:not(.dark) .cb-glass [class*="text-yellow-200"],
+html:not(.dark) .cb-glass [class*="text-yellow-300"] { color: #92400e !important; }
 
-/* 3) Pastel dark-mode text -> deep WCAG AAA ink on light surfaces */
-html:not(.dark) .cb-glass [class*="text-amber-100"],
-html:not(.dark) .cb-glass [class*="text-amber-200"],
-html:not(.dark) .cb-glass [class*="text-amber-300"],
-html:not(.dark) .cb-glass [class*="text-amber-400"],
-html:not(.dark) .cb-glass [class*="text-yellow-100"],
-html:not(.dark) .cb-glass [class*="text-yellow-200"],
-html:not(.dark) .cb-glass [class*="text-yellow-300"] {
-  color: #92400e !important;
-}
+html:not(.dark) .cb-glass [class*="text-sky-100"], html:not(.dark) .cb-glass [class*="text-sky-200"],
+html:not(.dark) .cb-glass [class*="text-sky-300"], html:not(.dark) .cb-glass [class*="text-sky-400"],
+html:not(.dark) .cb-glass [class*="text-cyan-100"], html:not(.dark) .cb-glass [class*="text-cyan-200"],
+html:not(.dark) .cb-glass [class*="text-cyan-300"], html:not(.dark) .cb-glass [class*="text-cyan-400"] { color: #0369a1 !important; }
 
-html:not(.dark) .cb-glass [class*="text-sky-100"],
-html:not(.dark) .cb-glass [class*="text-sky-200"],
-html:not(.dark) .cb-glass [class*="text-sky-300"],
-html:not(.dark) .cb-glass [class*="text-sky-400"],
-html:not(.dark) .cb-glass [class*="text-cyan-100"],
-html:not(.dark) .cb-glass [class*="text-cyan-200"],
-html:not(.dark) .cb-glass [class*="text-cyan-300"],
-html:not(.dark) .cb-glass [class*="text-cyan-400"] {
-  color: #0369a1 !important;
-}
+html:not(.dark) .cb-glass [class*="text-emerald-100"], html:not(.dark) .cb-glass [class*="text-emerald-200"],
+html:not(.dark) .cb-glass [class*="text-emerald-300"], html:not(.dark) .cb-glass [class*="text-emerald-400"],
+html:not(.dark) .cb-glass [class*="text-teal-200"], html:not(.dark) .cb-glass [class*="text-teal-300"] { color: #047857 !important; }
 
-html:not(.dark) .cb-glass [class*="text-emerald-100"],
-html:not(.dark) .cb-glass [class*="text-emerald-200"],
-html:not(.dark) .cb-glass [class*="text-emerald-300"],
-html:not(.dark) .cb-glass [class*="text-emerald-400"],
-html:not(.dark) .cb-glass [class*="text-teal-200"],
-html:not(.dark) .cb-glass [class*="text-teal-300"] {
-  color: #047857 !important;
-}
+html:not(.dark) .cb-glass [class*="text-rose-100"], html:not(.dark) .cb-glass [class*="text-rose-200"],
+html:not(.dark) .cb-glass [class*="text-rose-300"], html:not(.dark) .cb-glass [class*="text-red-100"],
+html:not(.dark) .cb-glass [class*="text-red-200"], html:not(.dark) .cb-glass [class*="text-red-300"] { color: #9f1239 !important; }
 
-html:not(.dark) .cb-glass [class*="text-rose-100"],
-html:not(.dark) .cb-glass [class*="text-rose-200"],
-html:not(.dark) .cb-glass [class*="text-rose-300"],
-html:not(.dark) .cb-glass [class*="text-red-100"],
-html:not(.dark) .cb-glass [class*="text-red-200"],
-html:not(.dark) .cb-glass [class*="text-red-300"] {
-  color: #9f1239 !important;
-}
+html:not(.dark) .cb-glass [class*="text-violet-100"], html:not(.dark) .cb-glass [class*="text-violet-200"],
+html:not(.dark) .cb-glass [class*="text-violet-300"], html:not(.dark) .cb-glass [class*="text-indigo-100"],
+html:not(.dark) .cb-glass [class*="text-indigo-200"], html:not(.dark) .cb-glass [class*="text-indigo-300"],
+html:not(.dark) .cb-glass [class*="text-purple-200"], html:not(.dark) .cb-glass [class*="text-purple-300"] { color: #4338ca !important; }
 
-html:not(.dark) .cb-glass [class*="text-violet-100"],
-html:not(.dark) .cb-glass [class*="text-violet-200"],
-html:not(.dark) .cb-glass [class*="text-violet-300"],
-html:not(.dark) .cb-glass [class*="text-indigo-100"],
-html:not(.dark) .cb-glass [class*="text-indigo-200"],
-html:not(.dark) .cb-glass [class*="text-indigo-300"],
-html:not(.dark) .cb-glass [class*="text-purple-200"],
-html:not(.dark) .cb-glass [class*="text-purple-300"] {
-  color: #4338ca !important;
-}
-
+html:not(.dark) .cb-glass :not(button):not(.cb-btn-primary)[class*="text-white"],
 html:not(.dark) .cb-glass :not(button):not(.cb-btn-primary)[class*="text-slate-100"],
-html:not(.dark) .cb-glass :not(button):not(.cb-btn-primary)[class*="text-slate-200"] {
-  color: #0f172a !important;
-}
+html:not(.dark) .cb-glass :not(button):not(.cb-btn-primary)[class*="text-slate-200"] { color: #0f172a !important; }
 
-html:not(.dark) .cb-glass :not(button):not(.cb-btn-primary)[class*="text-slate-300"] {
-  color: #334155 !important;
-}
+html:not(.dark) .cb-glass :not(button):not(.cb-btn-primary)[class*="text-slate-300"] { color: #334155 !important; }
+html:not(.dark) .cb-glass :not(button):not(.cb-btn-primary)[class*="text-slate-400"] { color: #475569 !important; }
 
-/* Preserve crisp dark/white ink inside solid colored action buttons (e.g. Yes - Update, Launch CTA) */
+/* 6) Preserve crisp ink inside solid colored action buttons */
 html:not(.dark) .cb-glass button[class~="bg-amber-500"],
-html:not(.dark) .cb-glass button[class~="bg-amber-400"] {
-  color: #0f172a !important;
-}
-html:not(.dark) .cb-glass button.cb-btn-primary,
-html:not(.dark) .cb-glass button[class~="bg-rose-600"],
-html:not(.dark) .cb-glass button[class~="bg-red-600"],
-html:not(.dark) .cb-glass button[class~="bg-emerald-600"],
-html:not(.dark) .cb-glass button[class~="bg-sky-600"],
-html:not(.dark) .cb-glass button[class~="bg-indigo-600"] {
-  color: #ffffff !important;
-}
+html:not(.dark) .cb-glass button[class~="bg-amber-400"] { color: #0f172a !important; }
+
+html:not(.dark) .cb-glass :is(button, a).cb-btn-primary,
+html:not(.dark) .cb-glass :is(button, a)[class~="bg-rose-600"],
+html:not(.dark) .cb-glass :is(button, a)[class~="bg-red-600"],
+html:not(.dark) .cb-glass :is(button, a)[class~="bg-emerald-600"],
+html:not(.dark) .cb-glass :is(button, a)[class~="bg-sky-600"],
+html:not(.dark) .cb-glass :is(button, a)[class~="bg-indigo-600"],
+html:not(.dark) .cb-glass :is(button, a)[class*="from-[#be123c]"],
+html:not(.dark) .cb-glass :is(button, a)[class*="bg-[#3a1622]"],
+html:not(.dark) .cb-glass :is(button, a)[class*="bg-[#133326]"] { color: #ffffff !important; }
