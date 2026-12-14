@@ -94,7 +94,7 @@ export default function ValidationsPage() {
   return (
     <div
       dir={isAr ? "rtl" : "ltr"}
-      className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden bg-[#0b0e14] text-slate-200 selection:bg-slate-700 selection:text-white"
+      className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden bg-[#0b0e14] text-slate-200 selection:bg-[#881337] selection:text-white"
     >
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0b0e14]/95 backdrop-blur-sm">
@@ -155,11 +155,20 @@ export default function ValidationsPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-medium transition cursor-pointer ${
+                style={
                   active
-                    ? "border-slate-300 bg-slate-100 text-slate-950"
-                    : "border-slate-800 bg-slate-900/50 text-slate-300 hover:border-slate-700 hover:bg-slate-900 hover:text-white"
-                }`}
+                    ? {
+                        backgroundColor: "#881337",
+                        borderColor: "#fb7185",
+                        color: "#ffffff",
+                      }
+                    : {
+                        backgroundColor: "rgba(15, 23, 42, 0.78)",
+                        borderColor: "#1e293b",
+                        color: "#cbd5e1",
+                      }
+                }
+                className="inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-semibold transition hover:brightness-110 cursor-pointer"
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
                 <span className="font-mono text-[10px] opacity-70">{tab.num}</span>
@@ -454,7 +463,7 @@ export default function ValidationsPage() {
                             href="https://physionet.org/content/ptb-xl/1.0.3/"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] text-slate-400 underline hover:text-slate-200"
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]"
                           >
                             DOI: 10.13026/kfzx-aw45 <ExternalLink className="h-3 w-3" />
                           </a>
@@ -477,7 +486,7 @@ export default function ValidationsPage() {
                             href="https://physionet.org/content/ecg-arrhythmia/1.0.0/"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] text-slate-400 underline hover:text-slate-200"
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]"
                           >
                             DOI: 10.13026/wgex-er52 <ExternalLink className="h-3 w-3" />
                           </a>
@@ -502,7 +511,7 @@ export default function ValidationsPage() {
                             href="https://physionet.org/content/challenge-2021/1.0.3/"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] text-slate-400 underline hover:text-slate-200"
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]"
                           >
                             PhysioNet Challenge 2021 <ExternalLink className="h-3 w-3" />
                           </a>
@@ -525,7 +534,7 @@ export default function ValidationsPage() {
                             href="https://physionet.org/content/mitdb/1.0.0/"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] text-slate-400 underline hover:text-slate-200"
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]"
                           >
                             PhysioNet MIT-BIH <ExternalLink className="h-3 w-3" />
                           </a>
@@ -546,7 +555,7 @@ export default function ValidationsPage() {
                             href="https://physionet.org/content/mimic-iv-ecg/1.0/"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] text-slate-400 underline hover:text-slate-200"
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]"
                           >
                             PhysioNet MIMIC-IV-ECG <ExternalLink className="h-3 w-3" />
                           </a>
@@ -567,7 +576,7 @@ export default function ValidationsPage() {
                             href="https://data.mendeley.com/datasets/gwbz3fsgp8/2"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] text-slate-400 underline hover:text-slate-200"
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]"
                           >
                             Mendeley Data v2 <ExternalLink className="h-3 w-3" />
                           </a>
@@ -805,7 +814,7 @@ export default function ValidationsPage() {
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500">
                   <span>REPORT 05 · EXTERNAL TECHNICAL VALIDATION PROTOCOL (1 MONTH)</span>
-                  <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300">
+                  <span style={{ backgroundColor: "rgba(136, 19, 55, 0.35)", borderColor: "rgba(251, 113, 133, 0.45)", color: "#fecdd3" }} className="rounded border px-2 py-0.5 text-[10px] font-medium">
                     {isAr
                       ? "مجدول بعد تجميد تعديلات التشخيص"
                       : "SCHEDULED POST-ENGINE FREEZE"}
@@ -924,10 +933,10 @@ export default function ValidationsPage() {
               : "Educational & clinical reference tool — not a substitute for independent physician judgment."}
           </div>
           <div className="flex items-center gap-4">
-            <Link href="/privacy" className="underline hover:text-slate-300">
+            <Link href="/privacy" className="font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]">
               {isAr ? "الخصوصية وإسناد البيانات" : "Privacy & Attributions"}
             </Link>
-            <Link href="/contact" className="underline hover:text-slate-300">
+            <Link href="/contact" className="font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]">
               {isAr ? "التواصل" : "Contact"}
             </Link>
           </div>
