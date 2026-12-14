@@ -294,8 +294,15 @@ function evaluateCardRule(code: string, c: WizardFeatures, finding?: ScopedFindi
       }
       return null;
 
-    // 5: NSTEMI/Ischemia + chest pain -> urgency only, no redundant warning line
+    // 5: NSTEMI/Ischemia + chest pain / syncope
     case "NSTEMI_ISCHEMIA":
+      if (hasSyncope(c)) {
+        return {
+          urgencyDelta: "up_critical",
+          warningEn: "Syncope with myocardial ischemia/NSTEMI is a high-risk ACS presentation — continuous telemetry, serial troponins, and urgent cardiology evaluation.",
+          warningAr: "إغماء مع نقص تروية قلبي (NSTEMI) علامة خطورة عالية — مراقبة مستمرة وتروبونين متكرر وعرض عاجل للقلب.",
+        };
+      }
       if (hasChestPain(c)) return { urgencyDelta: "up_urgent" };
       return null;
 
@@ -393,8 +400,16 @@ function evaluateCardRule(code: string, c: WizardFeatures, finding?: ScopedFindi
       }
       return null;
 
-    // 15: LVH_STRAIN + chest pain
+    // 15: LVH / LVH_STRAIN + chest pain or syncope
+    case "LVH":
     case "LVH_STRAIN":
+      if (hasSyncope(c)) {
+        return {
+          urgencyDelta: "up_critical",
+          warningEn: "Syncope with LVH raises urgent concern for severe aortic stenosis or hypertrophic cardiomyopathy (HCM) — restrict exertion and obtain urgent echocardiography.",
+          warningAr: "إغماء مع تضخم البطين الأيسر (LVH) يستدعي استبعاد ضيق الصمام الأورطي الشديد أو HCM فوراً — ممنوع المجهود وإيكو عاجل.",
+        };
+      }
       if (hasChestPain(c)) {
         return {
           warningEn: "LVH strain can mimic or mask STEMI — compare with a prior ECG and track serial troponins.",
