@@ -1214,33 +1214,61 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       x.code !== "NORMAL_SINUS_RHYTHM" &&
       x.code !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS"
   );
-  const pitfallKeywords = new Set<string>();
-  for (const x of nonNormalPrimary) {
-    const codeClean = x.code.toUpperCase().replace(/_/g, " ");
-    pitfallKeywords.add(codeClean);
-    for (const w of `${codeClean} ${(x.name_en || "").toUpperCase()}`.split(/[^A-Z0-9]+/)) {
-      if (w.length >= 4 && !["WITH", "FROM", "ONLY", "AUTO", "ESTIMATE", "VERIFY", "POSSIBLE", "PATTERN", "RHYTHM", "INTERVAL", "SYNDROME", "ABNORMAL", "SINUS", "REGULAR", "IRREGULAR"].includes(w)) {
-        pitfallKeywords.add(w);
-      } else if (["STEMI", "AFIB", "LBBB", "RBBB", "LVH", "RVH", "WPW", "SVT", "AVB", "HCM"].includes(w)) {
-        pitfallKeywords.add(w);
-      }
-    }
-  }
+  // Root-cause fix (v5.10.3): match Clinical Pitfalls directly against KB_CASES using EXACT confirmed
+  // diagnosis_codes (primary first, then up to 2 co-existing), never loose words like "BLOCK" or stale
+  // pre-AI matchedCases. Gate athlete/nocturnal traps strictly to athlete/nocturnal/vagal-block cases.
   const aggregatedPitfalls: (CasePitfall & { from_diagnosis: string })[] = [];
   const seenTraps = new Set<string>();
-  if (nonNormalPrimary.length > 0 && pitfallKeywords.size > 0) {
-    for (const mc of matchedCases) {
-      const mcDx = (mc.final_diagnosis || "").toUpperCase();
-      const mcWords = new Set(mcDx.split(/[^A-Z0-9]+/).filter(Boolean));
-      const relevant = Array.from(pitfallKeywords).some((kw) =>
-        kw.includes(" ") ? mcDx.includes(kw) : mcWords.has(kw)
-      );
-      if (!relevant) continue;
-      for (const p of mc.pitfalls) {
-        if (!seenTraps.has(p.trap)) {
-          seenTraps.add(p.trap);
-          aggregatedPitfalls.push({ ...p, from_diagnosis: mc.final_diagnosis });
-        }
+  const topActiveForPitfalls = nonNormalPrimary.slice(0, 3);
+  const pitfallCodeSet = new Set<string>(
+    topActiveForPitfalls.flatMap((x) => {
+      const c = x.code.toUpperCase();
+      const out = [c];
+      if (c.includes("STEMI")) out.push("STEMI");
+      if (c.includes("ATRIAL_FIBRILLATION") || c.includes("AFIB")) out.push("ATRIAL_FIBRILLATION");
+      if (c.includes("BRUGADA")) out.push("BRUGADA_TYPE_1");
+      if (c.includes("WPW") || c.includes("PREEXCIT")) out.push("WPW_PATTERN");
+      if (c.includes("VENTRICULAR_TACHYCARDIA")) out.push("VENTRICULAR_TACHYCARDIA");
+      if (c.includes("PACEMAKER") || c.includes("PACED")) out.push("PACEMAKER_RHYTHM");
+      return out;
+    })
+  );
+  const allowAthleteTrap = Boolean(
+    f.is_competitive_athlete ||
+      f.asymptomatic_nocturnal ||
+      pitfallCodeSet.has("VAGAL_AV_BLOCK_BENIGN") ||
+      pitfallCodeSet.has("ATHLETE_HEART")
+  );
+  if (topActiveForPitfalls.length > 0 && pitfallCodeSet.size > 0) {
+    // Pass 1: prioritize cases matching the #1 primary finding; Pass 2: secondary findings
+    const primaryCode = topActiveForPitfalls[0].code.toUpperCase();
+    const rankedKb = [...KB_CASES]
+      .map((c) => {
+        const codes: string[] = Array.isArray(c.diagnosis_codes)
+          ? c.diagnosis_codes.map((z: string) => String(z).toUpperCase())
+          : [];
+        const isAthleteCase = codes.includes("ATHLETE_HEART") || codes.includes("VAGAL_AV_BLOCK_BENIGN");
+        if (isAthleteCase && !allowAthleteTrap) return { c, hits: 0, primaryHit: false };
+        const hits = codes.filter((z) => pitfallCodeSet.has(z)).length;
+        const primaryHit =
+          codes.includes(primaryCode) ||
+          (primaryCode.includes("STEMI") && codes.includes("STEMI")) ||
+          (primaryCode.includes("ATRIAL_FIBRILLATION") && codes.includes("ATRIAL_FIBRILLATION")) ||
+          (primaryCode.includes("BRUGADA") && codes.includes("BRUGADA_TYPE_1"));
+        return { c, hits, primaryHit };
+      })
+      .filter((x) => x.hits > 0)
+      .sort((a, b) => Number(b.primaryHit) - Number(a.primaryHit) || b.hits - a.hits);
+
+    for (const { c } of rankedKb) {
+      if (aggregatedPitfalls.length >= 3) break;
+      const casePitfalls: CasePitfall[] = Array.isArray(c.pitfalls) ? c.pitfalls : [];
+      for (const pf of casePitfalls) {
+        if (aggregatedPitfalls.length >= 3) break;
+        if (!pf?.trap || seenTraps.has(pf.trap)) continue;
+        if (!allowAthleteTrap && /athlete|nocturnal/i.test(`${pf.trap} ${pf.why_it_misleads || ""}`)) continue;
+        seenTraps.add(pf.trap);
+        aggregatedPitfalls.push({ ...pf, from_diagnosis: c.final_diagnosis || "" });
       }
     }
   }

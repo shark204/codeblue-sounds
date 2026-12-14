@@ -3,7 +3,7 @@ import { getHeartRhythmForEcgCode } from "../lib/ecgSoundMap";
 import { analyzeGrayscalePixels } from "../lib/ecgImageQuality";
 import { computeSerialEcgDelta } from "../lib/ecgSerialDelta";
 import { buildClinicalHandoffText, buildSerialDeltaHandoffText } from "../lib/ecgReportSlide";
-import type { HybridDiagnosisResult } from "../lib/ecgHybridEngine";
+import { INITIAL_WIZARD_FEATURES, runHybridEcgDiagnosis, type HybridDiagnosisResult } from "../lib/ecgHybridEngine";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -160,6 +160,35 @@ test("4c. Serial Delta detects IMPROVEMENT on STEMI resolution", () => {
   assert.equal(delta.verdict, "IMPROVEMENT");
   assert.equal(delta.urgencyShift, "DEESCALATED");
   assert.ok(delta.clinicalAlerts.some((a) => a.code === "ISCHEMIA_RESOLUTION"));
+});
+
+
+// 5. Clinical Pitfalls root-cause regression: AFib + RBBB must NEVER show athlete nocturnal pacemaker trap
+test("5. Clinical Pitfalls never leaks athlete nocturnal pacemaker trap on AFib + RBBB", () => {
+  const res = runHybridEcgDiagnosis({
+    ...INITIAL_WIZARD_FEATURES,
+    ai_predictions: [
+      { label: "Atrial Fibrillation", code: "ATRIAL_FIBRILLATION", prob: 0.92, source: "v3_unified" },
+      { label: "Right Bundle Branch Block", code: "RBBB", prob: 0.85, source: "v3_unified" },
+    ],
+  });
+  const traps = (res.aggregatedPitfalls || []).map((p) => `${p.trap} ${p.why_it_misleads}`).join(" ");
+  assert.ok(!/nocturnal|athlete/i.test(traps), `Unexpected athlete/nocturnal trap leaked: ${traps}`);
+});
+
+// 6. Single-lead strip (1100x180) must NOT be hard-blocked by Client-Side Quality Gate
+test("6. Quality Gate accepts wide/short single-lead rhythm strips (1100x180) without hard block", () => {
+  const w = 160;
+  const h = 40;
+  const sharp = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      sharp[y * w + x] = (x % 8 === 0 || y % 8 === 0) ? 40 : 210;
+    }
+  }
+  const rep = analyzeGrayscalePixels(sharp, w, h, 1100, 180, "single_lead");
+  assert.equal(rep.hardBlocked, false);
+  assert.ok(!rep.warnings.some((x) => x.code === "TOO_SMALL_HARD_BLOCK" || x.code === "EXTREME_ASPECT"));
 });
 
 console.log(`\nDone: ${passed} v5.10 feature tests passed.`);

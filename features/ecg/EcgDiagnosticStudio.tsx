@@ -680,7 +680,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
         const kind: "image" | "pdf" = uploadKindOf(file) === "pdf" ? "pdf" : "image";
         setImages((prev) => { const next = [...prev, { id: newId, name: file.name, dataUrl, kind }]; setActiveImgIdx(next.length - 1); return next; });
         if (kind === "image") {
-          void assessEcgImageQuality(dataUrl).then((qReport) => {
+          void assessEcgImageQuality(dataUrl, selectedLayout).then((qReport) => {
             if (batchSeq !== uploadSeqRef.current) return;
             if (qReport.hardBlocked) {
               setQualityGatePending({ report: qReport, dataUrl, file, imageId: newId, batchSeq });
@@ -1882,7 +1882,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 onSkip={() => { setSmartConfirmOpen(false); setShowResults(true); }}
               />
             ) : layoutMode === "single_lead" ? (
-              <EcgSingleLeadCard predictions={remoteAnalysis?.ai_diagnoses ?? features.ai_predictions ?? []} measurements={{ hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }} focusRegion={gradcamFocusRegion} isAr={isAr} isLight={isLight} cardCls={cardCls} onNewCase={resetAll} />
+              <EcgSingleLeadCard predictions={remoteAnalysis?.ai_diagnoses ?? features.ai_predictions ?? []} measurements={{ hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }} focusRegion={gradcamFocusRegion} isAr={isAr} isLight={isLight} cardCls={cardCls} onNewCase={resetAll} onListenRhythm={onOpenHeartRhythm} />
             ) : (
               hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => { userEditingInputsRef.current = true; setShowResults(false); }} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} v2FiredSignals={remoteAnalysis?.v2_fired_signals ?? null} onListenRhythm={onOpenHeartRhythm} />
             )}

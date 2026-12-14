@@ -38,13 +38,15 @@ export function analyzeGrayscalePixels(
   gridH: number,
   origW: number,
   origH: number,
+  layoutMode: "12_lead" | "single_lead" = "12_lead",
 ): EcgImageQualityReport {
   const warnings: ImageQualityWarning[] = [];
   const minDim = Math.min(origW, origH);
   const aspect = origH > 0 ? origW / origH : 1;
+  const isSingleLeadStrip = layoutMode === "single_lead" || (origW >= 400 && origH >= 80 && aspect >= 2.6);
 
-  // 1. Resolution check (Hard block below 250px; soft warning below 550px)
-  if (minDim < 250) {
+  // 1. Resolution check (Single-lead strips are naturally wide & short; never hard-block valid strips)
+  if (isSingleLeadStrip ? (origW < 250 || origH < 60) : minDim < 250) {
     warnings.push({
       code: "TOO_SMALL_HARD_BLOCK",
       severity: "block",
@@ -53,7 +55,7 @@ export function analyzeGrayscalePixels(
       tipEn: "Please upload a clearer photo of the ECG tracing (at least 550 px on the shortest side).",
       tipAr: "ارفع صورة أوضح لتخطيط القلب (لا تقل عن 550 بكسل في أصغر ضلع).",
     });
-  } else if (minDim < 550) {
+  } else if (!isSingleLeadStrip && minDim < 550) {
     warnings.push({
       code: "LOW_RESOLUTION",
       severity: "warn",
@@ -131,7 +133,7 @@ export function analyzeGrayscalePixels(
   }
 
   // 4. Aspect ratio check (cropped vertical strip or extreme sliver)
-  if (aspect < 0.5 || aspect > 4.8) {
+  if (!isSingleLeadStrip && (aspect < 0.5 || aspect > 4.8)) {
     warnings.push({
       code: "EXTREME_ASPECT",
       severity: "warn",
@@ -163,7 +165,7 @@ export function analyzeGrayscalePixels(
  * Runs the Client-Side Image Quality Gate in <50ms using an offscreen HTMLCanvas.
  * Never throws; returns a clean pass if canvas decoding is unavailable.
  */
-export async function assessEcgImageQuality(dataUrl: string): Promise<EcgImageQualityReport> {
+export async function assessEcgImageQuality(dataUrl: string, layoutMode: "12_lead" | "single_lead" = "12_lead"): Promise<EcgImageQualityReport> {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return {
       ok: true,
@@ -213,7 +215,7 @@ export async function assessEcgImageQuality(dataUrl: string): Promise<EcgImageQu
         for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
           gray[i] = Math.round(0.299 * rgba[p]! + 0.587 * rgba[p + 1]! + 0.114 * rgba[p + 2]!);
         }
-        resolve(analyzeGrayscalePixels(gray, gridW, gridH, origW, origH));
+        resolve(analyzeGrayscalePixels(gray, gridW, gridH, origW, origH, layoutMode));
       } catch {
         resolve({
           ok: true,

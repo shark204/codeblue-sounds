@@ -134,6 +134,7 @@ export function EcgResultsPanel({
   const [exportingSlide, setExportingSlide] = useState(false);
   const [exportingLight, setExportingLight] = useState(false);
   const [copiedHandoff, setCopiedHandoff] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   // Expandable inline Inv/TTT drawer for each Co-Existing Confirmed Diagnosis inside the main panel
   const [expandedCoDx, setExpandedCoDx] = useState<string | null>(null);
 
@@ -222,9 +223,10 @@ export function EcgResultsPanel({
       : result.primaryFindings[0]);
   const isInsufficient = primary?.code === "INSUFFICIENT_DATA";
   // FIX 5: Render ALL confirmed co-existing findings (no .slice(1, 4) truncation)
+  // Cap co-existing confirmed diagnoses to max 2 (Primary + up to 2 secondary)
   const coExisting = isInsufficient
     ? []
-    : activeOnly.slice(1).filter((f) => !("isConfirmed" in f) || f.isConfirmed);
+    : activeOnly.slice(1).filter((f) => !("isConfirmed" in f) || f.isConfirmed).slice(0, 2);
 
   const isAfibCase = [primary, ...coExisting].some(
     (f) =>
@@ -410,32 +412,48 @@ export function EcgResultsPanel({
                     {formatDxTitle(primary.code, primary.name_en)}
                   </div>
                 )}
-                {/* Explicit severity ranking so the level is readable, not just a raw code */}
+                {/* Compact 4-color urgency indicator dots — active severity glows larger */}
                 {!allDemoted && (
                 <div
-                  className="flex flex-wrap items-center gap-1 mt-1.5"
+                  className={`inline-flex items-center gap-2 mt-2 px-2.5 py-1 rounded-full border ${
+                    isLight ? "bg-white/70 border-slate-200" : "bg-black/30 border-white/10"
+                  }`}
                   role="list"
-                  aria-label={isAr ? "ترتيب درجة الخطورة" : "Urgency ranking"}
+                  aria-label={isAr ? "درجة الخطورة" : "Urgency level"}
                 >
                   {URGENCY_LEVELS.map((lv) => {
                     const active = lv.key === result.finalUrgency;
+                    const dotColor =
+                      lv.key === "NORMAL"
+                        ? active
+                          ? "bg-emerald-400 shadow-[0_0_12px_3px_rgba(52,211,153,0.85)] ring-2 ring-emerald-200/80"
+                          : "bg-emerald-400/35"
+                        : lv.key === "ABNORMAL"
+                          ? active
+                            ? "bg-sky-400 shadow-[0_0_12px_3px_rgba(56,189,248,0.85)] ring-2 ring-sky-200/80"
+                            : "bg-sky-400/35"
+                          : lv.key === "URGENT"
+                            ? active
+                              ? "bg-amber-400 shadow-[0_0_12px_3px_rgba(251,191,36,0.9)] ring-2 ring-amber-200/80"
+                              : "bg-amber-400/35"
+                            : active
+                              ? "bg-rose-500 shadow-[0_0_14px_4px_rgba(244,63,94,0.95)] ring-2 ring-rose-200/90 animate-pulse"
+                              : "bg-rose-500/35";
                     return (
                       <span
                         key={lv.key}
                         role="listitem"
                         aria-current={active ? "true" : undefined}
-                        className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border whitespace-nowrap ${
-                          active
-                            ? urgencyBadgeCls(lv.key, isLight)
-                            : isLight
-                              ? "border-slate-300/80 text-slate-500 bg-white/55"
-                              : "border-white/15 text-slate-400 bg-black/20"
-                        }`}
-                      >
-                        {isAr ? lv.ar : lv.en}
-                      </span>
+                        title={isAr ? lv.ar : lv.en}
+                        className={`rounded-full transition-all duration-300 ${
+                          active ? "w-3.5 h-3.5 scale-110" : "w-2 h-2"
+                        } ${dotColor}`}
+                      />
                     );
                   })}
+                  <span className={`text-[10px] font-extrabold ps-1 ${isLight ? "text-slate-700" : "text-slate-200"}`}>
+                    {urgencyShortLabel(result.finalUrgency, isAr)}
+                  </span>
                 </div>
                 )}
               </div>
@@ -457,110 +475,127 @@ export function EcgResultsPanel({
                   </button>
                 );
               })()}
-              <button
-                type="button"
-                disabled={exportingSlide}
-                onClick={async () => {
-                  setExportingSlide(true);
-                  try {
-                    await downloadEcgReportSlide({
-                      result,
-                      isAr,
-                      ecgImageDataUrl,
-                      measurementSource,
-                      measurementProvenance,
-                      aiIntervals,
-                      manualMeasurementKeys,
-                      qtcSource,
-                      theme: "dark",
-                    });
-                  } finally {
-                    setExportingSlide(false);
-                  }
-                }}
-                className="cb-btn-primary inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[42px] px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold cursor-pointer disabled:opacity-60"
-              >
-                {exportingSlide ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                ) : (
-                  <Download className="w-3.5 h-3.5 shrink-0" />
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setExportMenuOpen((v) => !v)}
+                  className="cb-btn-primary inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[42px] px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold cursor-pointer"
+                >
+                  {exportingSlide || exportingLight ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  ) : copiedHandoff ? (
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {copiedHandoff ? (isAr ? "تم النسخ" : "Copied") : isAr ? "تصدير / طباعة" : "Export"}
+                  </span>
+                  <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${exportMenuOpen ? "rotate-180" : ""}`} />
+                </button>
+                {exportMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setExportMenuOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div
+                      className={`absolute end-0 mt-1.5 w-52 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl z-40 space-y-1 ${
+                        isLight
+                          ? "bg-white/95 border-slate-200 text-slate-900"
+                          : "bg-slate-950/95 border-white/15 text-slate-100"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        disabled={exportingSlide}
+                        onClick={async () => {
+                          setExportMenuOpen(false);
+                          setExportingSlide(true);
+                          try {
+                            await downloadEcgReportSlide({
+                              result,
+                              isAr,
+                              ecgImageDataUrl,
+                              measurementSource,
+                              measurementProvenance,
+                              aiIntervals,
+                              manualMeasurementKeys,
+                              qtcSource,
+                              theme: "dark",
+                            });
+                          } finally {
+                            setExportingSlide(false);
+                          }
+                        }}
+                        className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+                          isLight ? "hover:bg-slate-100" : "hover:bg-white/10"
+                        }`}
+                      >
+                        <Download className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                        <span>{isAr ? "سلايد داكن (صورة)" : "Dark Slide (PNG)"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={exportingLight}
+                        onClick={async () => {
+                          setExportMenuOpen(false);
+                          setExportingLight(true);
+                          try {
+                            await downloadEcgReportSlide({
+                              result,
+                              isAr,
+                              ecgImageDataUrl,
+                              measurementSource,
+                              measurementProvenance,
+                              aiIntervals,
+                              manualMeasurementKeys,
+                              qtcSource,
+                              theme: "light",
+                            });
+                          } finally {
+                            setExportingLight(false);
+                          }
+                        }}
+                        className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+                          isLight ? "hover:bg-slate-100" : "hover:bg-white/10"
+                        }`}
+                      >
+                        <Printer className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                        <span>{isAr ? "تقرير طباعة فاتح" : "Light Print Report"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setExportMenuOpen(false);
+                          const text = buildClinicalHandoffText({
+                            result,
+                            isAr,
+                            ecgImageDataUrl,
+                            measurementSource,
+                            measurementProvenance,
+                            aiIntervals,
+                            manualMeasurementKeys,
+                            qtcSource,
+                          });
+                          try {
+                            await navigator.clipboard.writeText(text);
+                            setCopiedHandoff(true);
+                            setTimeout(() => setCopiedHandoff(false), 2200);
+                          } catch {}
+                        }}
+                        className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+                          isLight ? "hover:bg-slate-100" : "hover:bg-white/10"
+                        }`}
+                      >
+                        <ClipboardCopy className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span>{isAr ? "نسخ ملخص للواتساب" : "Copy WhatsApp Summary"}</span>
+                      </button>
+                    </div>
+                  </>
                 )}
-                <span className="truncate">{isAr ? "سلايد داكن" : "Dark Slide"}</span>
-              </button>
-              <button
-                type="button"
-                disabled={exportingLight}
-                onClick={async () => {
-                  setExportingLight(true);
-                  try {
-                    await downloadEcgReportSlide({
-                      result,
-                      isAr,
-                      ecgImageDataUrl,
-                      measurementSource,
-                      measurementProvenance,
-                      aiIntervals,
-                      manualMeasurementKeys,
-                      qtcSource,
-                      theme: "light",
-                    });
-                  } finally {
-                    setExportingLight(false);
-                  }
-                }}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[42px] px-3 py-1.5 rounded-full border text-[11px] sm:text-xs font-bold cursor-pointer disabled:opacity-60 ${
-                  isLight
-                    ? "bg-white border-slate-300 text-slate-900 hover:bg-slate-50"
-                    : "bg-white/10 hover:bg-white/20 border-white/25 text-white"
-                }`}
-              >
-                {exportingLight ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                ) : (
-                  <Printer className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span className="truncate">{isAr ? "تقرير طباعة" : "Print Light"}</span>
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const text = buildClinicalHandoffText({
-                    result,
-                    isAr,
-                    ecgImageDataUrl,
-                    measurementSource,
-                    measurementProvenance,
-                    aiIntervals,
-                    manualMeasurementKeys,
-                    qtcSource,
-                  });
-                  try {
-                    await navigator.clipboard.writeText(text);
-                    setCopiedHandoff(true);
-                    setTimeout(() => setCopiedHandoff(false), 2200);
-                  } catch {}
-                }}
-                className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[42px] px-3 py-1.5 rounded-full border text-[11px] sm:text-xs font-bold cursor-pointer ${
-                  isLight
-                    ? "bg-white border-slate-300 text-slate-900 hover:bg-slate-50"
-                    : "bg-black/30 hover:bg-black/45 border-white/20 text-white"
-                }`}
-              >
-                {copiedHandoff ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                ) : (
-                  <ClipboardCopy className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span className="truncate">
-                  {copiedHandoff
-                    ? isAr
-                      ? "تم النسخ"
-                      : "Copied"
-                    : isAr
-                      ? "نسخ لواتساب"
-                      : "Copy Summary"}
-                </span>
-              </button>
+              </div>
               {!isSingleLead && (
                 <button
                   type="button"
@@ -1078,11 +1113,14 @@ export function EcgGradCamPanel({
   const [openPearls, setOpenPearls] = useState<Record<string, boolean>>({});
   const intervalNotes = explainExtractedIntervals(measurements);
   const narrowQrs = measurements?.qrs_ms != null && measurements.qrs_ms < 110;
+  // Cap educational pearls to max 2 total (Primary + at most 1 secondary)
   const pearls = getEducationalPearlsForFindings(
     extractedFindings && extractedFindings.length > 0
       ? extractedFindings
       : [{ code: primaryCode, label: primaryLabel }]
-  ).filter((p) => !(narrowQrs && p.code !== primaryCode && (p.code === "RBBB" || p.code === "LBBB")));
+  )
+    .filter((p) => !(narrowQrs && p.code !== primaryCode && (p.code === "RBBB" || p.code === "LBBB")))
+    .slice(0, 2);
   return (
     <div className={`rounded-2xl border p-3 space-y-2.5 ${cardCls}`}>
       <div className="flex flex-wrap items-center justify-between gap-1.5">
