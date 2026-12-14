@@ -7,7 +7,6 @@ import {
   RefreshCw,
   UserPlus,
   UserX,
-  Award,
   Activity,
   ArrowLeft,
   CheckCircle2,
@@ -31,7 +30,6 @@ export default function AdminDashboardPage() {
   const { user, isAdmin, loading, openAuthModal } = useAppAuth();
   const [subs, setSubs] = useState<SubRow[]>([]);
   const [totalAiToday, setTotalAiToday] = useState(0);
-  const [ambCount, setAmbCount] = useState(0);
   const [fetching, setFetching] = useState(false);
 
   const [emailInput, setEmailInput] = useState("");
@@ -58,7 +56,6 @@ export default function AdminDashboardPage() {
       } else {
         setSubs(data.subscriptions || []);
         setTotalAiToday(Number(data.total_ai_today || 0));
-        setAmbCount((data.ambassadors || []).filter((a: { is_ambassador?: boolean }) => a.is_ambassador).length);
       }
     } catch (e) {
       setFeedback({ ok: false, msg: e instanceof Error ? e.message : "Network error" });
@@ -89,7 +86,7 @@ export default function AdminDashboardPage() {
       } else {
         setFeedback({
           ok: true,
-          msg: data.message || `Confirmed ${data.confirmed_count ?? 0} due referrals.`,
+          msg: data.message || "Action completed successfully.",
         });
         void loadData();
       }
@@ -112,7 +109,7 @@ export default function AdminDashboardPage() {
         <ShieldCheck className="h-10 w-10 text-rose-400" />
         <h1 className="text-xl font-extrabold">Admin Access Only</h1>
         <p className="text-xs text-slate-400 max-w-sm">
-          Sign in with the administrator account to manage Code Blue Bank subscriptions, model usage, and ambassadors.
+          Sign in with the administrator account to manage Code Blue Bank subscriptions and model usage.
         </p>
         <div className="flex gap-2">
           {!user && (
@@ -142,18 +139,10 @@ export default function AdminDashboardPage() {
             <ShieldCheck className="h-6 w-6 text-emerald-400" />
             <div>
               <h1 className="text-xl font-extrabold text-white">لوحة تحكم الاشتراكات — Code Blue Admin</h1>
-              <p className="text-xs text-slate-400">إدارة XPay · Google Play · InstaPay · السفراء · استهلاك Modal</p>
+              <p className="text-xs text-slate-400">إدارة XPay · Google Play · InstaPay · استهلاك الموديل</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => runAction({ action: "confirm_referrals" })}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/35 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/25 cursor-pointer"
-            >
-              <Award className="h-3.5 w-3.5" />
-              <span>تأكيد الإحالات المستحقة</span>
-            </button>
             <button
               type="button"
               onClick={() => loadData()}
@@ -174,7 +163,7 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* KPI Row */}
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-4">
             <div className="text-[11px] text-slate-400">المشتركون النشطون (Pro)</div>
             <div className="mt-1 text-2xl font-black text-emerald-300">{activeCount}</div>
@@ -186,15 +175,11 @@ export default function AdminDashboardPage() {
             </div>
             <div className="mt-1 text-2xl font-black text-sky-300">{totalAiToday}</div>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-4">
-            <div className="text-[11px] text-slate-400">السفراء المعتمدون (20%)</div>
-            <div className="mt-1 text-2xl font-black text-amber-300">{ambCount}</div>
-          </div>
         </div>
 
-        {/* Quick Grant / Revoke / Ambassador Form */}
+        {/* Quick Grant / Revoke Subscription Form */}
         <section className="rounded-2xl border border-white/15 bg-slate-900/85 p-5 space-y-3">
-          <h2 className="text-sm font-extrabold text-white">تفعيل / إلغاء اشتراك أو سفير بالإيميل</h2>
+          <h2 className="text-sm font-extrabold text-white">تفعيل / إلغاء اشتراك بالإيميل</h2>
           <div className="grid gap-2.5 sm:grid-cols-4">
             <input
               type="email"
@@ -238,14 +223,6 @@ export default function AdminDashboardPage() {
             >
               <UserPlus className="h-3.5 w-3.5" />
               <span>تفعيل Pro</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => runAction({ action: "toggle_ambassador", email: emailInput, is_ambassador: true })}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 px-4 py-2 text-xs font-bold text-white cursor-pointer"
-            >
-              <Award className="h-3.5 w-3.5" />
-              <span>اعتماد كسفير (20%)</span>
             </button>
             <button
               type="button"

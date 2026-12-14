@@ -1,12 +1,12 @@
 import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Check, Plus, X, Crown, ShieldCheck, ArrowLeft } from "lucide-react";
+import { Check, X, Crown, ShieldCheck, ArrowLeft } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Pricing & Plans | Code Blue: ECG & Sounds",
   description:
-    "Official subscription plans and EGP pricing for Code Blue: ECG & Sounds — Free (0 EGP), Pro Monthly (149 EGP/month), and Pro Yearly (1,249 EGP/year, or 999 EGP/year with Verified Ambassador 20% code).",
+    "Official subscription plans and EGP pricing for Code Blue: ECG & Sounds — Free (0 EGP), Pro Monthly (149 EGP/month), and Pro Yearly (1,249 EGP/year).",
 };
 
 export default function PricingPage() {
@@ -39,15 +39,6 @@ export default function PricingPage() {
             باقات وأسعار الاشتراك الرسمية لمنصة Code Blue: ECG &amp; Sounds — تشخيص تخطيط القلب بنموذج Fine-Tuned مُدرَّب بدقة وأصوات القلب والتنفس.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2 text-xs pt-1">
-            <span
-              style={{
-                backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.16'/%3E%3C/svg%3E")`,
-                backgroundBlendMode: "overlay",
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 font-extrabold border bg-[#3a1622]/95 text-[#f5dce1] border-[#8b3a4f]/65 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-            >
-              <span>Save 20% with Verified Ambassador Code</span>
-            </span>
             <span
               style={{
                 backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.16'/%3E%3C/svg%3E")`,
@@ -97,10 +88,6 @@ export default function PricingPage() {
                 <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
                 <span className="line-through">Full Heart Sounds &amp; Murmurs</span>
               </li>
-              <li className="flex items-start gap-2 opacity-45">
-                <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
-                <span className="line-through">Verified Ambassador Code</span>
-              </li>
             </ul>
           </div>
 
@@ -138,12 +125,6 @@ export default function PricingPage() {
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
                 <span>Full Heart Sounds &amp; Murmurs (أصوات القلب والـ Murmurs)</span>
               </li>
-              <li className="flex items-start gap-2">
-                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span className="font-bold text-emerald-400">
-                  Verified Ambassador Code (20% off for friends + 1/2/3 mo Pro &amp; 20% rewards)
-                </span>
-              </li>
             </ul>
           </div>
 
@@ -173,10 +154,6 @@ export default function PricingPage() {
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
                 <span>Full Heart Sounds &amp; Murmurs</span>
-              </li>
-              <li className="flex items-start gap-2 opacity-45">
-                <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
-                <span className="line-through">Verified Ambassador Code</span>
               </li>
             </ul>
           </div>

@@ -3,7 +3,7 @@ import { findAuthUserByEmail, getSupabaseAdmin, verifyBearerUser } from "@/lib/s
 
 export const runtime = "nodejs";
 
-/** Strictly Admin-only API (mohama2468d@gmail.com) for managing subscriptions, usage & ambassadors. */
+/** Strictly Admin-only API (mohama2468d@gmail.com) for managing subscriptions & model usage. */
 export async function GET(req: NextRequest) {
   const user = await verifyBearerUser(req.headers.get("authorization"));
   if (!user || !user.isAdmin) {
@@ -15,10 +15,9 @@ export async function GET(req: NextRequest) {
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  const [subsRes, usageRes, refsRes] = await Promise.all([
+  const [subsRes, usageRes] = await Promise.all([
     admin.from("subscriptions").select("*").order("updated_at", { ascending: false }).limit(100),
     admin.from("ai_usage_daily").select("*").eq("usage_date", today).order("usage_count", { ascending: false }).limit(100),
-    admin.from("referral_profiles").select("*").order("successful_invites", { ascending: false }).limit(50),
   ]);
 
   const totalTodayAi = (usageRes.data || []).reduce((acc, r) => acc + Number(r.usage_count || 0), 0);
@@ -28,7 +27,6 @@ export async function GET(req: NextRequest) {
     total_ai_today: totalTodayAi,
     subscriptions: subsRes.data || [],
     usage_today: usageRes.data || [],
-    ambassadors: refsRes.data || [],
   });
 }
 
@@ -45,12 +43,6 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const action = String(body?.action || "grant");
-
-    if (action === "confirm_referrals") {
-      const { data, error } = await admin.rpc("confirm_due_referrals");
-      if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
-      return NextResponse.json({ ok: true, confirmed_count: data ?? 0 });
-    }
 
     const targetEmail = String(body?.email || "").trim().toLowerCase();
     if (!targetEmail) {
@@ -81,24 +73,6 @@ export async function POST(req: NextRequest) {
         { onConflict: "user_id" }
       );
       return NextResponse.json({ ok: true, message: `Revoked Pro for ${targetEmail}` });
-    }
-
-    if (action === "toggle_ambassador") {
-      const code = `CB${targetUser.id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 6).toUpperCase()}`;
-      const makeAmb = Boolean(body?.is_ambassador ?? true);
-      await admin.from("referral_profiles").upsert(
-        {
-          user_id: targetUser.id,
-          code,
-          is_ambassador: makeAmb,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id" }
-      );
-      return NextResponse.json({
-        ok: true,
-        message: `${targetEmail} ambassador status set to ${makeAmb ? "ON (20% cash)" : "OFF"}`,
-      });
     }
 
     // Default: grant or extend Pro subscription (monthly / yearly / custom days)

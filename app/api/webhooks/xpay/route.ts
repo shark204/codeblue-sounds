@@ -7,9 +7,7 @@ export const runtime = "nodejs";
  * XPay Callback / Webhook Receiver (Hardened v2):
  * 1) Verifies XPAY_WEBHOOK_SECRET signature/header
  * 2) Checks Card BIN / issuer country vs EGP pricing (anti-VPN arbitrage flag)
- * 3) Computes Net Settled Revenue after XPay MDR (2.5% + 2.5 EGP local / 2.75% + 2.5 EGP intl)
- * 4) Activates subscription & places referrals in 14-day hold
- * 5) Supports Negative Wallet Clawback on late Chargebacks / Refunds
+ * 3) Activates or revokes Pro subscription & increments official promo usage
  */
 export async function POST(req: NextRequest) {
   const secret = process.env.XPAY_WEBHOOK_SECRET;
@@ -98,45 +96,17 @@ export async function POST(req: NextRequest) {
         { onConflict: "user_id" }
       );
 
-      // Compute Net Settled Revenue in EGP (after XPay MDR: 2.5%+2.5 EGP local, 2.75%+2.5 EGP intl)
-      const fxFallback = Number(process.env.USD_TO_EGP_RATE || 50);
-      const grossEgp = paidCurrency === "USD" ? grossAmount * fxFallback : grossAmount;
-      const mdrRate = paidCurrency === "EGP" && (!cardCountry || cardCountry === "EG") ? 0.025 : 0.0275;
-      const netSettledEgp = Math.max(0, Number((grossEgp * (1 - mdrRate) - 2.5).toFixed(2)));
-
-      if (vpnBinMismatch) {
-        await admin
-          .from("referrals")
-          .update({ status: "fraud" })
-          .eq("referee_id", resolvedUserId)
-          .in("status", ["applied", "pending_hold"]);
-      } else {
-        // 14-day mandatory anti-fraud / refund hold before confirmation & commission credit
-        const holdUntil = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
-        await admin
-          .from("referrals")
-          .update({
-            status: "pending_hold",
-            payment_source: "xpay",
-            paid_amount_egp: netSettledEgp,
-            commission_egp: Number((netSettledEgp * 0.2).toFixed(2)),
-            hold_until: holdUntil,
-          })
-          .eq("referee_id", resolvedUserId)
-          .eq("status", "applied");
-
-        if (promoCodeUsed && promoCodeUsed !== "NONE") {
-          const { data: pRow } = await admin
+      if (!vpnBinMismatch && promoCodeUsed && promoCodeUsed !== "NONE") {
+        const { data: pRow } = await admin
+          .from("promo_codes")
+          .select("code, used_count")
+          .eq("code", promoCodeUsed)
+          .maybeSingle();
+        if (pRow) {
+          await admin
             .from("promo_codes")
-            .select("code, used_count")
-            .eq("code", promoCodeUsed)
-            .maybeSingle();
-          if (pRow) {
-            await admin
-              .from("promo_codes")
-              .update({ used_count: Number(pRow.used_count || 0) + 1 })
-              .eq("code", promoCodeUsed);
-          }
+            .update({ used_count: Number(pRow.used_count || 0) + 1 })
+            .eq("code", promoCodeUsed);
         }
       }
     } else if (txStatus === "REFUNDED" || txStatus === "VOIDED" || txStatus === "CHARGEBACK" || txStatus === "DISPUTED") {
@@ -150,38 +120,6 @@ export async function POST(req: NextRequest) {
         })
         .eq("user_id", resolvedUserId);
 
-      // Handle both pending referrals AND late chargeback clawback (allows negative ambassador wallet balance)
-      const { data: existingRef } = await admin
-        .from("referrals")
-        .select("id, referrer_id, status, commission_egp, reward_granted")
-        .eq("referee_id", resolvedUserId)
-        .maybeSingle();
-
-      if (existingRef) {
-        await admin
-          .from("referrals")
-          .update({ status: "refunded" })
-          .eq("id", existingRef.id);
-
-        if (existingRef.status === "confirmed" && existingRef.reward_granted && Number(existingRef.commission_egp) > 0) {
-          const { data: prof } = await admin
-            .from("referral_profiles")
-            .select("wallet_balance_egp")
-            .eq("user_id", existingRef.referrer_id)
-            .maybeSingle();
-
-          if (prof) {
-            const nextBalance = Number((Number(prof.wallet_balance_egp || 0) - Number(existingRef.commission_egp)).toFixed(2));
-            await admin
-              .from("referral_profiles")
-              .update({
-                wallet_balance_egp: nextBalance, // Can go negative on late chargeback; blocks payout until repaid
-                updated_at: new Date().toISOString(),
-              })
-              .eq("user_id", existingRef.referrer_id);
-          }
-        }
-      }
     }
 
     return NextResponse.json({

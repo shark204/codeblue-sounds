@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 /**
  * Permanent Account & Personal Data Deletion Endpoint
  * Required by Google Play & Apple App Store Data Safety policies.
- * ECG images are never stored on servers; this removes auth + subscription + usage + referral records.
+ * ECG images are never stored on servers; this removes auth + subscription + usage records.
  */
 export async function DELETE(req: NextRequest) {
   try {
@@ -42,10 +42,6 @@ export async function DELETE(req: NextRequest) {
     // 1) Remove associated user data across tables (best-effort per table)
     const cleanupOps = [
       admin.from("ai_usage_daily").delete().eq("user_id", uid),
-      admin.from("payout_requests").delete().eq("user_id", uid),
-      admin.from("referrals").delete().eq("referee_id", uid),
-      admin.from("referrals").delete().eq("referrer_id", uid),
-      admin.from("referral_profiles").delete().eq("user_id", uid),
       admin.from("subscriptions").delete().eq("user_id", uid),
     ];
     await Promise.allSettled(cleanupOps);

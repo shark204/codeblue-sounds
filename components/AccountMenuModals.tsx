@@ -1,15 +1,11 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   X,
   ArrowLeft,
   Settings,
-  Heart,
-  Copy,
-  Check,
-  Share2,
   Tag,
   RotateCcw,
   Mail,
@@ -22,14 +18,10 @@ import {
   ChevronDown,
   ChevronRight,
   ShieldAlert,
-  Sparkles,
-  Award,
   ExternalLink,
   CheckCircle2,
   Clock,
   ShieldCheck,
-  Wallet,
-  Lock,
   Trash2,
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
@@ -38,7 +30,6 @@ import { isNativeAndroidBillingAvailable, restoreNativePlayPurchases } from "@/l
 export type AccountModalType =
   | null
   | "settings"
-  | "invite"
   | "promo"
   | "contact"
   | "help"
@@ -51,12 +42,6 @@ export const SUPPORT_PHONE_LOCAL = "01036074403";
 export const SUPPORT_PHONE_INTL = "+20 103 607 4403";
 export const SUPPORT_ADDRESS_AR = "القاهرة - مصر";
 export const SUPPORT_ADDRESS_EN = "Cairo, Egypt";
-
-export function buildReferralCode(userId: string): string {
-  const clean = userId.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
-  const base = (clean.slice(0, 6) + clean.slice(-2)).padEnd(6, "X").slice(0, 6);
-  return `CB${base}`;
-}
 
 export function AccountMenuModals({
   modal,
@@ -75,80 +60,20 @@ export function AccountMenuModals({
   userId: string;
   userEmail: string;
 }) {
+  void userEmail;
   const [mounted, setMounted] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [promoInput, setPromoInput] = useState("");
   const [promoStatus, setPromoStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [restoreMsg, setRestoreMsg] = useState<string | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const [isYearlyPro, setIsYearlyPro] = useState(false);
-  const [confirmedInvites, setConfirmedInvites] = useState(0);
-  const [walletEgp, setWalletEgp] = useState(0);
-  const [payoutDest, setPayoutDest] = useState("");
-  const [payoutMethod, setPayoutMethod] = useState("instapay");
-  const [claimMsg, setClaimMsg] = useState<string | null>(null);
-  const [showAmbPop, setShowAmbPop] = useState(false);
   const [deleteStep, setDeleteStep] = useState<"idle" | "confirm" | "deleting">("idle");
   const [deleteMsg, setDeleteMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!userId || !isSupabaseConfigured || (modal !== "settings" && modal !== "invite")) return;
-    let active = true;
-    (async () => {
-      try {
-        const [subRes, refRes] = await Promise.all([
-          supabase.from("subscriptions").select("status, plan, expires_at").eq("user_id", userId).maybeSingle(),
-          supabase.from("referral_profiles").select("successful_invites, wallet_balance_egp, is_ambassador").eq("user_id", userId).maybeSingle(),
-        ]);
-        if (!active) return;
-        const s = subRes.data;
-        const activeYearly = Boolean(
-          isAdmin ||
-            (s && s.status === "active" && s.plan === "yearly" && (!s.expires_at || new Date(s.expires_at).getTime() > Date.now()))
-        );
-        setIsYearlyPro(activeYearly);
-        if (refRes.data) {
-          setConfirmedInvites(Number(refRes.data.successful_invites || 0));
-          setWalletEgp(Number(refRes.data.wallet_balance_egp || 0));
-        }
-      } catch {}
-    })();
-    return () => {
-      active = false;
-    };
-  }, [userId, isAdmin, modal]);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  const referralCode = useMemo(() => buildReferralCode(userId || userEmail), [userId, userEmail]);
-  const shareUrl = `https://ecg.codebluebank.com/?ref=${referralCode}`;
-
   if (!modal || !mounted) return null;
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(referralCode);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {}
-  };
-
-  const handleShare = async () => {
-    const text = isAr
-      ? `استخدم كودي ${referralCode} على Code Blue Bank واحصل على خصم 20% على الاشتراك السنوي (أصوات القلب والرئة + تحليل ECG بنموذج Fine-Tuned): ${shareUrl}`
-      : `Use my Code Blue Bank referral code ${referralCode} for 20% off your yearly Pro subscription (Heart/Lung Auscultation + 12-Lead ECG Fine-Tuned Model): ${shareUrl}`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: "Code Blue Bank — 20% Off", text, url: shareUrl });
-        return;
-      }
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {}
-  };
 
   const handleRestorePurchase = async () => {
     setRestoreMsg(isAr ? "جاري فحص حالة اشتراكك على السيرفر..." : "Verifying your subscription...");
@@ -225,14 +150,7 @@ export function AccountMenuModals({
     if (code.length < 4) {
       setPromoStatus({
         ok: false,
-        text: isAr ? "أدخل كود خصم أو دعوة صحيح (4 أحرف على الأقل)." : "Enter a valid promo or referral code (min 4 characters).",
-      });
-      return;
-    }
-    if (code === referralCode) {
-      setPromoStatus({
-        ok: false,
-        text: isAr ? "لا يمكنك استخدام كود الدعوة الخاص بك لنفس الحساب." : "You cannot redeem your own referral code.",
+        text: isAr ? "أدخل برومو كود صحيح (4 أحرف على الأقل)." : "Enter a valid promo code (min 4 characters).",
       });
       return;
     }
@@ -262,10 +180,6 @@ export function AccountMenuModals({
           a: "ضع الورقة على سطح مستوٍ بإضاءة متساوية بدون انعكاس فلاش، وأمسك الهاتف بشكل عمودي تمامًا بحيث تظهر الـ 12 Lead وشريط النظم السفلي كاملة داخل الإطار.",
         },
         {
-          q: "كيف يعمل نظام الدعوات ومكافآت السفير؟",
-          a: "صديقك يحصل على خصم 20% على الاشتراك السنوي. بعد تأكيد اشتراكه ومرور 7 أيام بدون استرجاع تحصل على: الصديق 1 (+شهر Pro)، الصديق 2 (+شهرين)، الصديق 3 (+3 شهور). وعند 5 مشتركين مؤكدين يمكنك تفعيل عضوية السفير بعمولة نقدية 20% بعد فترة تأكيد 14 يومًا.",
-        },
-        {
           q: "ما هي طرق الدفع المتاحة في مصر وخارجها؟",
           a: "على الويب عبر بوابة الدفع الإلكتروني المعتمدة في مصر (فيزا، ماستركارد، ميزة، فوري، ومحافظ إلكترونية)، وداخل تطبيق أندرويد عبر Google Play Billing.",
         },
@@ -286,10 +200,6 @@ export function AccountMenuModals({
         {
           q: "How do I capture the cleanest ECG photo?",
           a: "Place the printout flat under even lighting without flash glare, holding your phone parallel so all 12 leads and the rhythm strip are crisp and uncropped.",
-        },
-        {
-          q: "How does the Referral & Ambassador program work?",
-          a: "Friends get 20% off their yearly subscription. After their payment clears the 7-day verification hold, you receive +1 month Pro (1st), +2 months (2nd), +3 months (3rd). At 5+ confirmed paid invites, you qualify for Verified Ambassador 20% cash commissions (14-day hold).",
         },
         {
           q: "What payment methods are supported?",
@@ -364,25 +274,8 @@ export function AccountMenuModals({
               </button>
             </div>
 
-            {/* Group 1: Invite, Promo, Restore */}
+            {/* Group 1: Promo & Restore */}
             <div className="rounded-2xl border border-white/10 bg-white/[0.04] divide-y divide-white/10 overflow-hidden text-xs">
-              <button
-                type="button"
-                onClick={() => onNavigate("invite")}
-                className="flex w-full items-center justify-between px-3.5 py-3 hover:bg-white/5 cursor-pointer"
-              >
-                <span className="flex items-center gap-2.5 font-semibold text-slate-100">
-                  <Heart className="h-4 w-4 text-rose-400" />
-                  <span>{isAr ? "دعوة الأصدقاء ونظام السفراء" : "Invite Friends & Ambassadors"}</span>
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-300">
-                    20%
-                  </span>
-                  <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
-                </span>
-              </button>
-
               <button
                 type="button"
                 onClick={() => onNavigate("promo")}
@@ -407,39 +300,6 @@ export function AccountMenuModals({
                 <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
               </button>
 
-              <div className="relative flex w-full items-center justify-between px-3.5 py-3 hover:bg-white/5">
-                <button
-                  type="button"
-                  onClick={() => onNavigate("invite")}
-                  className="flex flex-1 items-center gap-2.5 font-semibold text-slate-100 text-start cursor-pointer"
-                >
-                  <CheckCircle2 className={`h-4 w-4 ${isYearlyPro ? "text-emerald-400" : "text-slate-500"}`} />
-                  <span>{isAr ? "السفير المعتمد" : "Verified Ambassador"}</span>
-                </button>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setShowAmbPop((v) => !v)}
-                    aria-label="Verified Ambassador Rules"
-                    className="flex h-5 w-5 items-center justify-center rounded-full border border-emerald-400/50 bg-emerald-500/15 text-[10px] font-black text-emerald-300 hover:bg-emerald-500/30 cursor-pointer"
-                  >
-                    !
-                  </button>
-                  <ChevronRight className="h-4 w-4 text-slate-500 rtl:rotate-180" />
-                </div>
-                {showAmbPop && (
-                  <div className="absolute top-full mt-1 ltr:right-3 rtl:left-3 z-50 w-72 rounded-2xl border border-emerald-400/35 bg-slate-950/98 p-3 text-[11px] text-slate-200 leading-relaxed shadow-2xl">
-                    <div className="font-bold text-emerald-300 mb-1">
-                      {isAr ? "نظام السفير المعتمد" : "Verified Ambassador Program"}
-                    </div>
-                    <p>
-                      {isAr
-                        ? "يتفعّل تلقائيًا لمشتركي Pro السنوي: يمنح أصدقاءك خصم 20% (في مصر بـ EGP وخارجها بـ USD)، وتكسب أيام Pro ثم عمولة 20% كاش قابلة للمطالبة بعد 5 دعوات مؤكدة وفترة تأكيد 14 يومًا."
-                        : "Activates automatically for Yearly Pro subscribers: friends save 20% in their local currency, you earn Pro days and unlock 20% cash payout claims at 5 confirmed yearly invites (14-day refund hold)."}
-                    </p>
-                  </div>
-                )}
-              </div>
             </div>
 
             {restoreMsg && (
@@ -529,8 +389,8 @@ export function AccountMenuModals({
                   <div className="space-y-2 text-[11px] text-rose-200">
                     <p className="leading-relaxed">
                       {isAr
-                        ? "سيتم حذف حسابك وسجل الاستخدام والإحالات نهائيًا (صور الـ ECG لا تُخزن لدينا أبدًا). تنبيه: حذف الحساب لا يلغي اشتراك Google Play/App Store تلقائيًا — يرجى إلغاؤه من المتجر لإيقاف التجديد. هل أنت متأكد؟"
-                        : "This permanently deletes your account, usage history, and referral data (ECG images are never stored). Note: deleting your account does not auto-cancel Google Play / App Store subscriptions—please cancel in your store settings. Are you sure?"}
+                        ? "سيتم حذف حسابك وسجل الاستخدام نهائيًا (صور الـ ECG لا تُخزن لدينا أبدًا). تنبيه: حذف الحساب لا يلغي اشتراك Google Play/App Store تلقائيًا — يرجى إلغاؤه من المتجر لإيقاف التجديد. هل أنت متأكد؟"
+                        : "This permanently deletes your account and usage history (ECG images are never stored). Note: deleting your account does not auto-cancel Google Play / App Store subscriptions—please cancel in your store settings. Are you sure?"}
                     </p>
                     <div className="flex items-center gap-2">
                       <button
@@ -560,177 +420,6 @@ export function AccountMenuModals({
           </div>
         )}
 
-        {/* 1. VERIFIED AMBASSADOR & REFERRAL MODAL */}
-        {modal === "invite" && (
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-rose-400/30 bg-gradient-to-br from-[#be123c]/25 via-slate-900/90 to-slate-950 p-4 text-center">
-              <div className="mx-auto mb-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-3 py-0.5 text-[10.5px] font-extrabold text-emerald-300">
-                {isYearlyPro ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5 text-amber-300" />}
-                <span>
-                  {isYearlyPro
-                    ? isAr
-                      ? "سفير معتمد مفعّل"
-                      : "Verified Ambassador · Active"
-                    : isAr
-                      ? "مغلق — يتفعّل بالاشتراك في Pro السنوي"
-                      : "Locked — Subscribe to Pro Yearly to Activate"}
-                </span>
-              </div>
-              <h3 className="text-base font-extrabold text-white">
-                {isAr ? "ادعُ زملاءك — خصم 20% لهم ومكافآت وأرباح لك" : "Invite Colleagues — 20% Off & Ambassador Rewards"}
-              </h3>
-              <p className="mt-1 text-[11.5px] text-slate-200 leading-relaxed">
-                {isAr
-                  ? "زميلك يحصل على خصم 20% بعملة بلده، وأنت تكسب مكافآت وأرباح بعد 14 يومًا من اشتراكه بدون استرداد."
-                  : "Your colleague gets 20% off in their local currency, and you earn rewards after a 14-day refund-free hold."}
-              </p>
-            </div>
-
-            {/* Progress Bar toward 5 Confirmed Invites (Cash Claim Unlock) */}
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-300 flex items-center gap-1.5 font-semibold">
-                  <Award className="h-3.5 w-3.5 text-rose-400" />
-                  {isAr ? "الدعوات السنوية المؤكدة" : "Confirmed Yearly Invites"}
-                </span>
-                <span className="font-mono font-extrabold text-white">{confirmedInvites} / 5</span>
-              </div>
-
-              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                <div className="h-full rounded-full bg-gradient-to-r from-[#be123c] to-emerald-400 transition-all duration-300" style={{ width: `${Math.min(100, (confirmedInvites / 5) * 100)}%` }} />
-              </div>
-
-              <div className="grid grid-cols-4 gap-1.5 pt-1 text-center text-[10px]">
-                <div className={`rounded-lg border p-1.5 ${confirmedInvites >= 1 ? "bg-emerald-500/15 border-emerald-400/40" : "bg-slate-900/80 border-white/10"}`}>
-                  <div className="font-bold text-rose-300">1</div>
-                  <div className="text-slate-300">{isAr ? "+شهر" : "+1 Mo Pro"}</div>
-                </div>
-                <div className={`rounded-lg border p-1.5 ${confirmedInvites >= 2 ? "bg-emerald-500/15 border-emerald-400/40" : "bg-slate-900/80 border-white/10"}`}>
-                  <div className="font-bold text-rose-300">2</div>
-                  <div className="text-slate-300">{isAr ? "+شهرين" : "+2 Mo Pro"}</div>
-                </div>
-                <div className={`rounded-lg border p-1.5 ${confirmedInvites >= 3 ? "bg-emerald-500/15 border-emerald-400/40" : "bg-slate-900/80 border-white/10"}`}>
-                  <div className="font-bold text-emerald-300">3</div>
-                  <div className="text-slate-300">{isAr ? "+3 شهور" : "+3 Mo Pro"}</div>
-                </div>
-                <div className={`rounded-lg border p-1.5 ${confirmedInvites >= 5 ? "bg-emerald-500/20 border-emerald-400/50" : "bg-rose-500/12 border-rose-400/30"}`}>
-                  <div className="font-bold text-emerald-300">5+</div>
-                  <div className="text-emerald-200">{isAr ? "سحب 20%" : "20% Cash"}</div>
-                </div>
-              </div>
-
-              <p className="text-[10.5px] text-slate-300 leading-relaxed pt-1">
-                {isAr
-                  ? "أول 3 دعوات = شهور Pro مجانية، ومن الدعوة الـ 5 تبدأ عمولة 20% كاش على كل اشتراك جديد (مثال: 1,249 ج.م = 250 ج.م لك)."
-                  : "Invites 1–3 earn bonus Pro months; from the 5th invite onward you earn 20% cash per new subscription (e.g. 1,249 EGP → 250 EGP)."}
-              </p>
-
-              <div className="border-t border-white/10 pt-2 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-300 flex items-center gap-1.5">
-                    <Wallet className="h-3.5 w-3.5 text-emerald-400" />
-                    {isAr ? "رصيد المحفظة (حد السحب 500 ج.م)" : "Ambassador Wallet (Min 500 EGP)"}
-                  </span>
-                  <span className="font-mono font-extrabold text-emerald-300">{walletEgp.toFixed(0)} / 500 EGP</span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                  <div className="h-full rounded-full bg-emerald-400 transition-all duration-300" style={{ width: `${Math.min(100, (walletEgp / 500) * 100)}%` }} />
-                </div>
-              </div>
-            </div>
-
-            {/* Verified Ambassador Code Box */}
-            <div className="flex items-center justify-between gap-2 rounded-2xl border border-rose-400/35 bg-slate-900/90 px-3.5 py-2.5">
-              <div>
-                <div className="text-[10px] text-slate-300">{isAr ? "كود السفير الخاص بك" : "Your Ambassador Code"}</div>
-                <span className="font-mono text-base font-extrabold tracking-widest text-rose-300">
-                  {isYearlyPro ? referralCode : "••••••••"}
-                </span>
-              </div>
-              {isYearlyPro ? (
-                <button type="button" onClick={handleCopy} className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20 cursor-pointer">
-                  {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                  <span>{copied ? (isAr ? "تم النسخ" : "Copied") : isAr ? "نسخ الكود" : "Copy Code"}</span>
-                </button>
-              ) : (
-                <button type="button" onClick={() => { onClose(); window.dispatchEvent(new CustomEvent("codeblue:open-pricing")); }} className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 px-3 py-1.5 text-xs font-extrabold text-white cursor-pointer">
-                  <span>{isAr ? "اشترك سنويًا لفتح كودك" : "Subscribe Yearly to Unlock"}</span>
-                </button>
-              )}
-            </div>
-
-            <button
-              type="button"
-              disabled={!isYearlyPro}
-              onClick={handleShare}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#be123c] to-[#881337] py-2.5 text-sm font-bold text-white shadow-lg hover:brightness-110 disabled:opacity-45 cursor-pointer"
-            >
-              <Share2 className="h-4 w-4" />
-              <span>{isAr ? "مشاركة رابط الدعوة" : "Share Invite Link"}</span>
-            </button>
-
-            {/* Claim Payout Form (Unlocks automatically once 5+ confirmed invites & >= 500 EGP) */}
-            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3.5 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-white flex items-center gap-1.5">
-                  <Wallet className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>{isAr ? "سحب الأرباح" : "Claim Ambassador Payout"}</span>
-                </span>
-                <span className="text-[10px] text-slate-400">
-                  {isAr ? "الحد الأدنى: 5 دعوات + 500 ج.م" : "Min: 5 invites + 500 EGP"}
-                </span>
-              </div>
-
-              {confirmedInvites >= 5 && walletEgp >= 500 ? (
-                <div className="space-y-2">
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={payoutMethod}
-                      onChange={(e) => setPayoutMethod(e.target.value)}
-                      className="rounded-xl border border-white/15 bg-slate-900 px-2.5 py-2 text-xs text-white"
-                    >
-                      <option value="instapay">InstaPay (Egypt)</option>
-                      <option value="vodafone_cash">Vodafone Cash</option>
-                      <option value="paypal">PayPal / Wise (Intl)</option>
-                    </select>
-                    <input
-                      type="text"
-                      value={payoutDest}
-                      onChange={(e) => setPayoutDest(e.target.value)}
-                      placeholder={isAr ? "رقم المحفظة / إنستاباي / إيميل" : "Phone / InstaPay / PayPal"}
-                      className="rounded-xl border border-white/15 bg-slate-900 px-2.5 py-2 text-xs text-white outline-none"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (payoutDest.trim().length < 5) {
-                        setClaimMsg(isAr ? "أدخل بيانات الاستلام بشكل صحيح." : "Enter valid payout destination.");
-                        return;
-                      }
-                      const msg = encodeURIComponent(
-                        `Ambassador Payout Claim — Code: ${referralCode} | Method: ${payoutMethod} | Dest: ${payoutDest} | Balance: ${walletEgp} EGP | Email: ${userEmail}`
-                      );
-                      window.open(`https://wa.me/201036074403?text=${msg}`, "_blank", "noopener,noreferrer");
-                      setClaimMsg(isAr ? "تم فتح طلب المطالبة لمراجعته وصرفه خلال 48 ساعة." : "Claim opened for review & payout within 48h.");
-                    }}
-                    className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 py-2 text-xs font-bold text-white cursor-pointer"
-                  >
-                    {isAr ? `طلب سحب ${walletEgp.toFixed(0)} ج.م` : `Request Payout (${walletEgp.toFixed(0)} EGP)`}
-                  </button>
-                  {claimMsg && <div className="text-[11px] text-emerald-300">{claimMsg}</div>}
-                </div>
-              ) : (
-                <p className="text-[11px] text-slate-300 leading-relaxed">
-                  {isAr
-                    ? "يُفتح السحب (InstaPay / فودافون كاش / PayPal) عند الوصول لـ 5 دعوات مؤكدة + 500 ج.م بعد 14 يومًا بدون استرداد. يُمنع استخدام الكود لنفس الحساب أو الجهاز أو الكارت، وتُخصم أي عمولة في حال الاسترجاع (Chargeback) مع مراجعة يدوية لأول سحب."
-                    : "Payouts (InstaPay / Vodafone Cash / PayPal) unlock at 5 confirmed invites + 500 EGP after the 14-day hold. Self-referrals (same account/device/card) are blocked, chargebacks are deducted, and first payout undergoes manual review."}
-                </p>
-              )}
-            </div>
-          </div>
-        )}
-
         {/* 2. ADD PROMO CODE MODAL */}
         {modal === "promo" && (
           <div className="space-y-4">
@@ -740,7 +429,7 @@ export function AccountMenuModals({
               </div>
               <div>
                 <h3 className="text-base font-extrabold text-white">
-                  {isAr ? "إضافة برومو كود أو كود دعوة" : "Add Promo or Referral Code"}
+                  {isAr ? "إضافة برومو كود" : "Add Promo Code"}
                 </h3>
                 <p className="text-xs text-slate-400">
                   {isAr ? "خصم 20% فوري على الاشتراك السنوي" : "Instant 20% off your yearly Pro subscription"}
@@ -755,8 +444,8 @@ export function AccountMenuModals({
               </div>
               <p>
                 {isAr
-                  ? "أكواد السفراء المعتمدين المشتركين في Pro السنوي (تبدأ بـ CB) وأكواد الحملات الرسمية — تعمل على الباقة السنوية عبر الويب و Google Play."
-                  : "Verified Pro Yearly Ambassador codes (starting with CB) and official campaign promo codes — valid for Web & Google Play Yearly."}
+                  ? "أكواد الحملات الرسمية فقط — تعمل على الباقة السنوية عبر الويب و Google Play."
+                  : "Official campaign promo codes — valid for Web & Google Play Yearly."}
               </p>
             </div>
 
@@ -765,7 +454,7 @@ export function AccountMenuModals({
                 type="text"
                 value={promoInput}
                 onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                placeholder={isAr ? "أدخل الكود هنا (مثال: CB9A4F2K)" : "Enter code (e.g. CB9A4F2K)"}
+                placeholder={isAr ? "أدخل البرومو كود هنا" : "Enter promo code"}
                 className="w-full rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 font-mono text-sm uppercase tracking-wider text-white placeholder:text-slate-500 outline-none focus:border-rose-400/70"
               />
               {promoStatus && (

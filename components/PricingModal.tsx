@@ -6,13 +6,10 @@ import {
   X,
   Crown,
   Check,
-  Plus,
   ShieldCheck,
   Tag,
   Loader2,
   MessageCircle,
-  AlertCircle,
-  CheckCircle2,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import {
@@ -44,8 +41,6 @@ export function PricingModal({
   const [mounted, setMounted] = useState(false);
   const [currency, setCurrency] = useState<CurrencyMode>("EGP");
   const [promoCode, setPromoCode] = useState("");
-  const [showRefTip, setShowRefTip] = useState(false);
-  const [showAmbTip, setShowAmbTip] = useState(false);
   const [appliedCode, setAppliedCode] = useState<string | null>(null);
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
   const [isNativeAndroid, setIsNativeAndroid] = useState(false);
@@ -150,7 +145,7 @@ export function PricingModal({
     if (c.length < 4) {
       setStatusMsg({
         ok: false,
-        text: isAr ? "أدخل كود دعوة أو خصم صحيح (4 أحرف على الأقل)." : "Enter a valid referral or promo code (min 4 characters).",
+        text: isAr ? "أدخل برومو كود صحيح (4 أحرف على الأقل)." : "Enter a valid promo code (min 4 characters).",
       });
       return;
     }
@@ -322,7 +317,7 @@ export function PricingModal({
           <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs">
             {[
               {
-                label: isAr ? "وفّر 20% إضافية بكود السفير المعتمد" : "Save 20% extra with Ambassador Code",
+                label: isAr ? "20 تحليل ECG يوميًا + أصوات القلب كاملة" : "20 Fine-Tuned Model ECGs / Day",
                 isProOpt: true,
               },
               {
@@ -473,38 +468,6 @@ export function PricingModal({
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
                 <span>{isAr ? "أصوات القلب والـ Murmurs كاملة" : "Full Heart Sounds & Murmurs"}</span>
               </li>
-              <li className="relative flex items-start gap-2">
-                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span className="flex items-center gap-1.5 font-bold text-emerald-400">
-                  <span>{isAr ? "كود السفير المعتمد" : "Verified Ambassador Code"}</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowAmbTip((v) => !v)}
-                    aria-label="Verified Ambassador Explanation"
-                    className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-emerald-400/55 bg-emerald-500/20 text-[10px] font-black text-emerald-200 hover:bg-emerald-500/35 cursor-pointer shrink-0"
-                  >
-                    !
-                  </button>
-                </span>
-                {showAmbTip && (
-                  <div
-                    className={`absolute bottom-full mb-2 left-1/2 -translate-x-1/2 z-50 w-64 rounded-2xl border p-3 text-start text-[11px] leading-relaxed shadow-2xl ${
-                      isLight
-                        ? "border-slate-200 bg-white text-slate-700"
-                        : "border-rose-400/35 bg-slate-950/98 text-slate-200"
-                    }`}
-                  >
-                    <div className="font-extrabold text-emerald-400 mb-1">
-                      {isAr ? "نظام السفير المعتمد" : "Verified Ambassador Program"}
-                    </div>
-                    <p>
-                      {isAr
-                        ? "يتفعّل تلقائيًا باشتراكك السنوي: أصدقاؤك يحصلون على خصم 20% (مصر EGP · دولي USD)، وأنت تكسب أيام Pro مجانية (1=+شهر، 2=+شهرين، 3=+3 شهور)، وعند 5 دعوات مؤكدة تُفتح لك خانة المطالبة بعمولة 20% كاش بعد فترة تأكيد 14 يومًا."
-                        : "Activates automatically with Yearly Pro: friends get 20% off in their local currency, you unlock Pro milestones (+1/+2/+3 mo Pro), and at 5 confirmed yearly invites you unlock 20% cash payout claims after the 14-day hold."}
-                    </p>
-                  </div>
-                )}
-              </li>
             </ul>
           </div>
 
@@ -561,7 +524,7 @@ export function PricingModal({
           </div>
         </div>
 
-        {/* Inline Promo / Referral Code Bar (Web only — Google Play uses native offers) */}
+        {/* Inline Promo Code Bar (Web only — Google Play uses native offers) */}
         {!isNativeAndroid && <form onSubmit={handleApplyCode} className="mt-6 flex items-center gap-2 max-w-lg mx-auto">
           <div className="relative flex-1">
             <Tag className={`pointer-events-none absolute top-1/2 -translate-y-1/2 h-3.5 w-3.5 ltr:left-3 rtl:right-3 ${mutedText}`} />
@@ -591,8 +554,8 @@ export function PricingModal({
         {!isNativeAndroid && (
           <p className={`mt-1.5 text-center text-[11px] ${mutedText}`}>
             {isAr
-              ? "كود السفير المعتمد يمنحك خصم 20% فوريًا على الباقة السنوية (كود واحد فقط، بدون إحالة ذاتية)."
-              : "A Verified Ambassador code gives 20% off Yearly Pro immediately (one code per checkout, no self-referrals)."}
+              ? "أكواد الحملات الرسمية تمنحك خصم 20% فوريًا على الباقة السنوية."
+              : "Official campaign promo codes grant 20% off Yearly Pro at checkout."}
           </p>
         )}
 

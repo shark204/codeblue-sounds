@@ -90,34 +90,11 @@ export async function POST(req: NextRequest) {
         { onConflict: "user_id" }
       );
 
-      // Put any applied referral for this user into 14-day verification hold with real net commission
-      const priceUsd = Number(ev.price || 0);
-      const fxRate = Number(process.env.USD_TO_EGP_RATE || 50);
-      const paidEgp = Number((priceUsd * fxRate).toFixed(2));
-      const storeFeeRate = source === "google_play" ? 0.15 : 0.05;
-      const netEgp = Math.max(0, Number((paidEgp * (1 - storeFeeRate)).toFixed(2)));
-      const holdUntil = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
-      await admin
-        .from("referrals")
-        .update({
-          status: "pending_hold",
-          payment_source: source,
-          paid_amount_egp: netEgp,
-          commission_egp: Number((netEgp * 0.2).toFixed(2)),
-          hold_until: holdUntil,
-        })
-        .eq("referee_id", userId)
-        .eq("status", "applied");
     } else if (eventType === "CANCELLATION" && ev.cancel_reason === "CUSTOMER_SUPPORT") {
       await admin
         .from("subscriptions")
         .update({ status: "canceled", daily_limit: 1, updated_at: new Date().toISOString() })
         .eq("user_id", userId);
-      await admin
-        .from("referrals")
-        .update({ status: "refunded" })
-        .eq("referee_id", userId)
-        .in("status", ["applied", "pending_hold"]);
     } else if (expireEvents.has(eventType)) {
       // Out-of-order protection: ignore delayed expiration if a newer active expiry is already stored
       const evTs = ev.event_timestamp_ms ? Number(ev.event_timestamp_ms) : Date.now();
