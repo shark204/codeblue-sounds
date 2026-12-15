@@ -13,13 +13,13 @@ export interface EcgApiError {
   message: string;
 }
 
-const CLIENT_COMPRESS_THRESHOLD_BYTES = 2 * 1024 * 1024; // 2 MB (safe below Vercel 4.5 MB limit)
-const MAX_ECG_DIMENSION = 2400;
+const CLIENT_COMPRESS_THRESHOLD_BYTES = 350 * 1024; // 350 KB — compresses all phone/high-res photos to ~180–280 KB JPEG
+const MAX_ECG_DIMENSION = 1600;
 
 /**
- * Downscales & compresses large phone-camera ECG photos (> 2 MB) in-browser
- * so uploads stay well below Vercel's 4.5 MB serverless body cap while keeping
- * ECG grid lines & waveforms crisp.
+ * Downscales & compresses ECG photos (> 350 KB) in-browser to max 1600px JPEG (86% quality).
+ * Keeps 12-lead grid lines & waveforms razor-sharp while slashing upload size by ~85–95%
+ * and speeding up both mobile uploads and backend image decoding.
  */
 async function compressImageBlobIfNeeded(file: Blob, fileName: string): Promise<{ blob: Blob; name: string }> {
   const type = (file.type || "").toLowerCase();
@@ -65,10 +65,54 @@ async function compressImageBlobIfNeeded(file: Blob, fileName: string): Promise<
   }
 }
 
+function buildErrorResult(
+  status: number,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  j: any,
+  isAr: boolean
+): { ok: false; err: EcgApiError } {
+  const message =
+    (isAr ? j?.error_ar || j?.error : j?.error) ||
+    (status === 413
+      ? isAr
+        ? "حجم الصورة كبير جدًا — يرجى تقليل حجم الملف عن 4 ميجابايت."
+        : "File is too large — please upload an image or PDF under 4 MB."
+      : status === 503
+      ? isAr
+        ? "السيرفر مشغول حاليًا بمعالجة حالتين. جرّب مرة أخرى خلال 20 ثانية — لم يتم خصم أي محاولة من رصيدك."
+        : "The ECG server is currently processing 2 scans. Please retry in 20 seconds — no quota was deducted."
+      : status === 504
+      ? isAr
+        ? "النموذج المُدرَّب (Fine-Tuned Model) يجري تشغيله الآن (Cold Start) — أعد المحاولة خلال ثوانٍ."
+        : "Fine-Tuned Model is warming up (cold start) — please retry in a few seconds."
+      : isAr
+      ? "تعذر إتمام تحليل رسم القلب حاليًا. حاول مرة أخرى."
+      : "Unable to complete ECG analysis right now. Please retry.");
+
+  return {
+    ok: false,
+    err: {
+      status,
+      authRequired: Boolean(j?.auth_required || status === 401),
+      quotaExceeded: Boolean(j?.quota_exceeded),
+      rateLimited: Boolean(j?.rate_limited),
+      timeout: Boolean(j?.timeout || status === 504),
+      backendState: j?.backend_state === "cold" || j?.backend_state === "warm" ? j.backend_state : undefined,
+      message,
+    },
+  };
+}
+
 /**
- * Sends an authenticated ECG analysis request to /api/ecg-analyze
- * attaching the user's Supabase Bearer JWT, compressing >2MB phone photos,
- * and handling cold-start timeouts.
+ * Sends an authenticated ECG analysis request using the Direct-to-OVH architecture:
+ * 1) Compresses large photos in-browser to max 1600px JPEG (~200 KB).
+ * 2) Requests a <500 B authorized ticket from /api/ecg-ticket (checks auth, quota, 2-slot gate).
+ * 3) Uploads the compressed image DIRECTLY to OVH (api.codebluebank.com/analyze-ecg) — zero image
+ *    or 5 MB Grad-CAM bytes ever pass through Vercel Fast Origin Transfer.
+ * 4) Strips gradcam_data_url locally and posts only the tiny (~15 KB) raw inference JSON to
+ *    /api/ecg-analyze (application/json) to run server hybrid clinical rules & release the slot.
+ * 5) Automatically falls back to compressed /api/ecg-analyze multipart upload if Direct-to-OVH
+ *    cannot be reached (e.g. strict hospital firewall or CORS rollout).
  */
 export async function postEcgAnalyze(
   fd: FormData,
@@ -90,22 +134,131 @@ export async function postEcgAnalyze(
     };
   }
 
-  // Compress large phone photos before upload to avoid Vercel's 4.5 MB body cap
+  // 1) Compress image in-browser before any upload (preserving layout_hint & cards)
   const rawFile = fd.get("file");
-  let uploadFd = fd;
-  if (rawFile instanceof Blob && rawFile.size > CLIENT_COMPRESS_THRESHOLD_BYTES) {
-    const origName = (rawFile as File).name || "ecg.jpg";
-    const { blob, name } = await compressImageBlobIfNeeded(rawFile, origName);
-    uploadFd = new FormData();
-    uploadFd.append("file", blob, name);
-    const hint = fd.get("layout_hint");
-    if (typeof hint === "string" && hint) uploadFd.append("layout_hint", hint);
+  const hint = fd.get("layout_hint");
+  const cardsRaw = fd.get("cards");
+  let preparedBlob: Blob | null = rawFile instanceof Blob ? rawFile : null;
+  let preparedName = rawFile instanceof File ? rawFile.name : "ecg.jpg";
+
+  if (preparedBlob && preparedBlob.size > CLIENT_COMPRESS_THRESHOLD_BYTES) {
+    const comp = await compressImageBlobIfNeeded(preparedBlob, preparedName);
+    preparedBlob = comp.blob;
+    preparedName = comp.name;
   }
 
+  const buildUploadForm = () => {
+    const out = new FormData();
+    if (preparedBlob) out.append("file", preparedBlob, preparedName);
+    if (typeof hint === "string" && hint) out.append("layout_hint", hint);
+    if (typeof cardsRaw === "string" && cardsRaw) out.append("cards", cardsRaw);
+    return out;
+  };
+
+  // 2) Direct-to-OVH Fast Path (keeps Vercel Origin Transfer ~25 KB instead of ~7 MB per scan)
+  if (preparedBlob) {
+    let ticketInfo: {
+      backend_url: string;
+      ticket: string;
+      job_id: string;
+      usage_date: string;
+      quota?: unknown;
+    } | null = null;
+
+    try {
+      const tResp = await fetch("/api/ecg-ticket", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(12_000),
+      });
+      const tJson = await tResp.json().catch(() => null);
+      if (!tResp.ok || !tJson?.ok) {
+        // Definitive auth / quota / 503 server-busy rejection — stop immediately
+        if (tResp.status === 401 || tResp.status === 409 || tResp.status === 429 || tResp.status === 503) {
+          return buildErrorResult(tResp.status, tJson, isAr);
+        }
+      } else if (typeof tJson.backend_url === "string" && tJson.backend_url.startsWith("https://")) {
+        ticketInfo = tJson;
+      }
+    } catch {
+      // Ticket endpoint unavailable -> fall through to standard compressed multipart upload
+    }
+
+    if (ticketInfo) {
+      const cancelTicket = async () => {
+        try {
+          await fetch("/api/ecg-ticket", {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ job_id: ticketInfo!.job_id, usage_date: ticketInfo!.usage_date }),
+          });
+        } catch {}
+      };
+
+      try {
+        const directFd = new FormData();
+        directFd.append("file", preparedBlob, preparedName);
+        if (typeof hint === "string" && hint) directFd.append("layout_hint", hint);
+
+        const ovhResp = await fetch(`${ticketInfo.backend_url}/analyze-ecg`, {
+          method: "POST",
+          headers: { "X-CodeBlue-Ticket": ticketInfo.ticket },
+          body: directFd,
+          signal: AbortSignal.timeout(55_000),
+        });
+
+        if (ovhResp.ok) {
+          const ovhData = (await ovhResp.json()) as Record<string, unknown>;
+          // Keep large base64 Grad-CAM image strictly in browser memory — never bounce it through Vercel!
+          const localGradcam =
+            typeof ovhData.gradcam_data_url === "string" ? ovhData.gradcam_data_url : null;
+          const slimBackendData: Record<string, unknown> = { ...ovhData };
+          delete slimBackendData.gradcam_data_url;
+
+          const finResp = await fetch("/api/ecg-analyze", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              raw_backend_data: slimBackendData,
+              cards: typeof cardsRaw === "string" ? cardsRaw : undefined,
+              quota: ticketInfo.quota ?? null,
+              job_id: ticketInfo.job_id,
+              usage_date: ticketInfo.usage_date,
+            }),
+            signal: AbortSignal.timeout(20_000),
+          });
+          const finJson = await finResp.json().catch(() => null);
+          if (finResp.ok && finJson && finJson.ok) {
+            if (localGradcam) finJson.gradcam_data_url = localGradcam;
+            return { ok: true, data: finJson as Record<string, unknown> };
+          }
+          return buildErrorResult(finResp.status, finJson, isAr);
+        }
+
+        // OVH answered with HTTP error (e.g. 503 busy or 400 bad file) -> release ticket & surface error
+        await cancelTicket();
+        const errJson = await ovhResp.json().catch(() => null);
+        if (ovhResp.status === 503 || (ovhResp.status >= 400 && ovhResp.status < 500)) {
+          return buildErrorResult(ovhResp.status, errJson, isAr);
+        }
+      } catch {
+        // Network/CORS failure reaching OVH directly -> release ticket and transparently fall back to Vercel proxy
+        await cancelTicket();
+      }
+    }
+  }
+
+  // 3) Automatic Safe Fallback: compressed (~200 KB) multipart upload through /api/ecg-analyze
   const resp = await fetch("/api/ecg-analyze", {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
-    body: uploadFd,
+    body: buildUploadForm(),
     signal: AbortSignal.timeout(56_000),
   });
 
@@ -113,33 +266,7 @@ export async function postEcgAnalyze(
   if (resp.ok && j && j.ok) {
     return { ok: true, data: j as Record<string, unknown> };
   }
-
-  const message =
-    (isAr ? j?.error_ar || j?.error : j?.error) ||
-    (resp.status === 413
-      ? isAr
-        ? "حجم الصورة كبير جدًا — يرجى تقليل حجم الملف عن 4 ميجابايت."
-        : "File is too large — please upload an image or PDF under 4 MB."
-      : resp.status === 504
-      ? isAr
-        ? "النموذج المُدرَّب (Fine-Tuned Model) يجري تشغيله الآن (Cold Start) — أعد المحاولة خلال ثوانٍ."
-        : "Fine-Tuned Model is warming up (cold start) — please retry in a few seconds."
-      : isAr
-      ? "تعذر إتمام تحليل رسم القلب حاليًا. حاول مرة أخرى."
-      : "Unable to complete ECG analysis right now. Please retry.");
-
-  return {
-    ok: false,
-    err: {
-      status: resp.status,
-      authRequired: Boolean(j?.auth_required || resp.status === 401),
-      quotaExceeded: Boolean(j?.quota_exceeded),
-      rateLimited: Boolean(j?.rate_limited),
-      timeout: Boolean(j?.timeout || resp.status === 504),
-      backendState: j?.backend_state === "cold" || j?.backend_state === "warm" ? j.backend_state : undefined,
-      message,
-    },
-  };
+  return buildErrorResult(resp.status, j, isAr);
 }
 
 export function formatUtcResetCountdown(isAr: boolean): string {

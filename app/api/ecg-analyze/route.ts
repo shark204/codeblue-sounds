@@ -1519,6 +1519,139 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Direct-to-OVH Finalize Mode: browser already uploaded compressed image directly to OVH
+    // and kept ~5 MB gradcam_data_url in browser memory, sending only ~15 KB raw_backend_data here.
+    const ct = (req.headers.get("content-type") || "").toLowerCase();
+    if (ct.includes("application/json")) {
+      const admin = getSupabaseAdmin();
+      const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+      const data = (body?.raw_backend_data && typeof body.raw_backend_data === "object"
+        ? { ...(body.raw_backend_data as Record<string, unknown>) }
+        : null) as Record<string, any> | null;
+      if (!data) {
+        return NextResponse.json({ ok: false, error: "Missing raw_backend_data payload." }, { status: 400 });
+      }
+      const cardMode: CardMode = req.nextUrl.searchParams.get("cards") === "legacy" ? "legacy" : "scoped";
+      const { cards: cardsParsed, ignored: ignoredCardTokens } = parseCardsFromForm(
+        typeof body?.cards === "string" ? body.cards : null
+      );
+      const quotaInfo =
+        body?.quota && typeof body.quota === "object"
+          ? (body.quota as { is_pro: boolean; daily_limit: number; used: number; remaining: number })
+          : null;
+      const jobId = typeof body?.job_id === "string" ? body.job_id : "";
+      const bodyUsageDate = typeof body?.usage_date === "string" ? body.usage_date : usageDateUtc;
+
+      if (quotaInfo) data.quota = quotaInfo;
+      data.card_mode = cardMode;
+      data.cards_received = cardsParsed;
+      data.ignored_card_tokens = ignoredCardTokens;
+      const hdrDemo = (data.demographics || {}) as { age?: number | null; age_band?: string | null; sex?: string | null };
+      const winAge = cardsParsed.age ?? hdrDemo.age ?? null;
+      const winBand =
+        cardsParsed.age_band ??
+        (winAge != null
+          ? winAge < 13
+            ? "age_paed"
+            : winAge <= 17
+              ? "age_adolescent"
+              : winAge <= 39
+                ? "age_18_39"
+                : winAge <= 64
+                  ? "age_40_64"
+                  : "age_65_plus"
+          : hdrDemo.age_band ?? null);
+      const winSex = cardsParsed.sex ?? (hdrDemo.sex === "male" || hdrDemo.sex === "female" ? hdrDemo.sex : "unknown");
+      data.demographics = {
+        age: winAge,
+        age_band: winBand,
+        sex: winSex,
+        sources: {
+          age: cardsParsed.age != null || cardsParsed.age_band != null ? "card" : hdrDemo.age != null ? "printed_header" : null,
+          sex: cardsParsed.sex != null ? "card" : hdrDemo.sex === "male" || hdrDemo.sex === "female" ? "printed_header" : null,
+        },
+      };
+
+      const serverHybrid = buildServerHybridDiagnosis(data, cardsParsed, cardMode);
+      if (serverHybrid) {
+        data.hybrid_diagnosis = serverHybrid;
+        data.measurement_provenance = serverHybrid.measurement_provenance;
+        data.header_bridge = serverHybrid.header_bridge;
+        data.paper_scale = serverHybrid.paper_scale;
+        if (serverHybrid.resolved_st) {
+          data.st_measurable = serverHybrid.resolved_st.st_measurable;
+          if (serverHybrid.v4_sync?.ruledOutAcuteStemi) {
+            data.st_elevation_mm = {};
+            data.st_elevation_leads = [];
+            const stripCodes = new Set(["STEMI", "POSTERIOR_STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "ACUTE_STEMI"]);
+            if (Array.isArray(data.top_diagnoses)) data.top_diagnoses = data.top_diagnoses.filter((d: { code?: string }) => !stripCodes.has(String(d?.code ?? "")));
+            if (Array.isArray(data.ai_predictions)) data.ai_predictions = data.ai_predictions.filter((d: { code?: string }) => !stripCodes.has(String(d?.code ?? "")));
+            if (data.v3_unified && Array.isArray(data.v3_unified.fired_classes)) {
+              data.v3_unified.fired_classes = data.v3_unified.fired_classes.filter((c: string) => !stripCodes.has(String(c)));
+            }
+            if (Array.isArray(data.st_depression_leads)) {
+              data.st_depression_leads = data.st_depression_leads.filter((ld: string) => ld !== "V1" && ld !== "V2" && ld !== "V3");
+            }
+          } else if (serverHybrid.resolved_st.st_elevation_mm && Object.keys(serverHybrid.resolved_st.st_elevation_mm).length > 0) {
+            data.st_elevation_mm = serverHybrid.resolved_st.st_elevation_mm;
+          }
+          if (!serverHybrid.v4_sync?.ruledOutAcuteStemi && serverHybrid.resolved_st.st_depression_leads.length > 0) {
+            data.st_depression_leads = serverHybrid.resolved_st.st_depression_leads;
+          }
+          if (serverHybrid.resolved_st.t_wave_inversion_leads.length > 0) {
+            data.t_wave_inversion_leads = serverHybrid.resolved_st.t_wave_inversion_leads;
+          }
+        }
+        if (serverHybrid.v4_sync?.suppressWaveformAvb) {
+          if (data.waveform?.av_block && typeof data.waveform.av_block === "object") {
+            data.waveform.av_block.p_qrs_ratio = null;
+            data.waveform.av_block.nonconducted_p_waves = 0;
+          }
+          if (data.v3_unified && Array.isArray(data.v3_unified.fired_classes)) {
+            data.v3_unified.fired_classes = data.v3_unified.fired_classes.filter((c: string) => c !== "HIGH_GRADE_AV_BLOCK");
+          }
+        }
+        const stUninterpCodes = new Set(["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN", "RBBB", "DEXTROCARDIA_LEAD_REVERSAL"]);
+        const stUninterpHit = serverHybrid.primaryFindings?.find((f) => stUninterpCodes.has(f.code));
+        if (stUninterpHit) {
+          data.st_uninterpretable_reason = stUninterpHit.code;
+          if (serverHybrid.resolved_st?.st_measurable !== true) data.st_measurable = false;
+        }
+        if (serverHybrid.rules_qtc && data.effective_measurements && typeof data.effective_measurements === "object") {
+          const em = data.effective_measurements as Record<string, unknown>;
+          const emSrc = (em.sources && typeof em.sources === "object" ? em.sources : {}) as Record<string, unknown>;
+          if (emSrc.qt_ms !== "printed_header" && serverHybrid.rules_qtc.qt_ms_in != null) {
+            em.qt_ms = Math.round(serverHybrid.rules_qtc.qt_ms_in);
+            em.qtc_ms = serverHybrid.rules_qtc.primary_ms != null ? Math.round(serverHybrid.rules_qtc.primary_ms) : null;
+            em.sources = {
+              ...emSrc,
+              qt_ms: serverHybrid.rules_qtc.source ?? emSrc.qt_ms,
+              qtc_ms: serverHybrid.rules_qtc.primary_ms != null ? (serverHybrid.rules_qtc.source ?? "v4_qt_specialist") : "withheld",
+            };
+          }
+        }
+      } else if (data.invalid_ecg_image) {
+        data.standaloneWarnings = [{
+          code: "INVALID_OR_UNREADABLE_ECG",
+          text_en: "Image is not a readable 12-lead ECG — cannot evaluate intervals or ST segments.",
+          text_ar: "الصورة ليست تخطيط ECG مقروءاً — لا يمكن تقييم الفترات أو شريحة ST.",
+        }];
+      }
+
+      const isLowConfResp = Boolean(data.low_confidence) || Boolean(data.invalid_ecg_image);
+      if (!authUser.isAdmin && !Boolean(quotaInfo?.is_pro) && isLowConfResp) {
+        await refundDailyQuotaOnce(admin, authUser.id, bodyUsageDate, refundState);
+      }
+      if (jobId) {
+        await releaseEcgSlot(
+          admin,
+          { jobId, userId: authUser.id, slotPosition: 1, etaSec: 15, released: false },
+          !isLowConfResp
+        );
+      }
+      return NextResponse.json(data);
+    }
+
     if (!authUser.isAdmin) {
       const rate = checkBurstLimit(authUser.id);
       if (!rate.allowed) {
