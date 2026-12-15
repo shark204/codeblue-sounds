@@ -1817,20 +1817,24 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const hasVerifiedStDep =
     (f.st_depression_leads?.length ?? 0) > 0 &&
     (f.st_provenance === "manual" || f.st_provenance === "printed_header");
+  const hasStrongLvhConfounder = rankedActive.some((x) => x.code === "LVH" && (x.fusionConfidence ?? 0) >= 0.70);
   const isStrongNstemi =
     !hasSecondaryStConfounderPrimary &&
     Boolean(
       nstemiCandidate &&
       (hasVerifiedStDep ||
-        (f.st_depression_leads?.length ?? 0) >= 2 ||
-        (nstemiCandidate.fusionConfidence ?? 0) >= 0.88)
+        Boolean(f.chest_pain_or_shock) ||
+        (!hasCompetingNonIschemicPrimary &&
+          !hasStrongLvhConfounder &&
+          ((f.st_depression_leads?.length ?? 0) >= 2 ||
+            (nstemiCandidate.fusionConfidence ?? 0) >= 0.88)))
     );
   const isSecondaryBlindNstemi =
     hasSecondaryStConfounderPrimary ||
     (!f.chest_pain_or_shock &&
       !hasAnyStemiInActive &&
       !isStrongNstemi &&
-      hasCompetingNonIschemicPrimary &&
+      (hasCompetingNonIschemicPrimary || hasStrongLvhConfounder) &&
       f.st_provenance !== "manual" &&
       f.st_provenance !== "printed_header");
   if (isSecondaryBlindNstemi) {
@@ -1856,10 +1860,10 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
     const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
     if (uDiff !== 0) return uDiff;
-    // Root-cause fix #2: Blind NSTEMI_ISCHEMIA yields to primary rhythm/conduction disorders
+    // Root-cause fix #2: Blind NSTEMI_ISCHEMIA yields to primary rhythm/conduction disorders and strong LVH strain
     if (isSecondaryBlindNstemi) {
-      if (a.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code)) return 1;
-      if (b.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code)) return -1;
+      if (a.code === "NSTEMI_ISCHEMIA" && (NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code) || (b.code === "LVH" && hasStrongLvhConfounder))) return 1;
+      if (b.code === "NSTEMI_ISCHEMIA" && (NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code) || (a.code === "LVH" && hasStrongLvhConfounder))) return -1;
     }
     // Root-cause fix #3: Secondary structural/voltage findings (LVH, RAE, LOW_QRS_VOLTAGE) yield to active primary rhythm/conduction disorders
     const aIsStruct = SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES.has(a.code);
