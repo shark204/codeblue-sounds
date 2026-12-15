@@ -187,7 +187,7 @@ export default function SoundsLabPage() {
               aria-disabled="true"
               title={isAr ? "بنك الأسئلة — قريباً" : "Main Bank — Soon"}
               aria-label={isAr ? "بنك الأسئلة — قريباً" : "Main Bank — Soon"}
-              className={`inline-flex items-center gap-1.5 px-2 lg:px-2.5 py-1 rounded-xl border whitespace-nowrap shrink-0 cursor-not-allowed select-none ${
+              className={`hidden md:inline-flex items-center gap-1.5 px-2 lg:px-2.5 py-1 rounded-xl border whitespace-nowrap shrink-0 cursor-not-allowed select-none ${
                 isLight
                   ? "bg-slate-100/60 text-slate-500 border-slate-300/60"
                   : "bg-white/[0.04] text-slate-400 border-white/10"
@@ -244,26 +244,26 @@ export default function SoundsLabPage() {
                     </>
                   )}
                 </p>
-                <div className="pt-1 flex flex-wrap gap-2">
+                <div className="pt-1 grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => launchMode("ecg-ai")}
-                    className="cb-btn-primary min-h-[42px] px-4 py-2 rounded-2xl font-black text-xs sm:text-sm inline-flex items-center gap-2 cursor-pointer"
+                    className="cb-btn-primary min-h-[42px] px-2.5 sm:px-4 py-2 rounded-2xl font-black text-[11px] sm:text-sm inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap"
                   >
-                    <Sparkles className="w-4 h-4" />
-                    {isAr ? "محرك تشخيص الـ ECG" : "ECG Diagnostic Engine"}
+                    <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                    <span className="truncate">{isAr ? "محرك تشخيص الـ ECG" : "ECG Diagnostic Engine"}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => launchMode(isPro ? "heart" : "breath")}
-                    className={`min-h-[42px] px-4 py-2 rounded-2xl border font-extrabold text-xs sm:text-sm inline-flex items-center gap-2 transition transform hover:scale-[1.02] cursor-pointer ${
+                    className={`min-h-[42px] px-2.5 sm:px-4 py-2 rounded-2xl border font-extrabold text-[11px] sm:text-sm inline-flex items-center justify-center gap-1.5 sm:gap-2 transition transform hover:scale-[1.02] cursor-pointer whitespace-nowrap ${
                       isLight
                         ? "cb-glass-nested border-rose-400/60 text-[#9f1239] hover:bg-rose-50/90"
                         : "cb-glass-nested border-rose-400/45 text-rose-100 hover:bg-rose-950/45"
                     }`}
                   >
-                    <Stethoscope className="w-4 h-4" />
-                    {isAr ? "أصوات القلب والتنفس" : "Heart & Breath Sounds"}
+                    <Stethoscope className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                    <span className="truncate">{isAr ? "أصوات القلب والتنفس" : "Heart & Breath Sounds"}</span>
                   </button>
                 </div>
               </div>
