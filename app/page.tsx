@@ -53,7 +53,7 @@ import ThemeRainControls from "@/components/ThemeRainControls";
 
 
 export default function SoundsLabPage() {
-  const { user, isAdmin, isPro, openAuthModal, openPricingModal, requireAuth } = useAppAuth();
+  const { user, isAdmin, isPro, activePlan, openAuthModal, openPricingModal, requireAuth } = useAppAuth();
   const [wsPricingOpen, setWsPricingOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
   const [view, setView] = useState<"landing" | "workspace">("landing");
@@ -467,6 +467,8 @@ export default function SoundsLabPage() {
         isAr={isAr}
         isLight={isLight}
         isAdmin={isAdmin}
+        isPro={isPro}
+        activePlan={activePlan}
         userEmail={user?.email || null}
         onRequireLogin={() => openAuthModal("signin")}
       />

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { User } from "@supabase/supabase-js";
 import {
   HeartPulse,
@@ -35,10 +36,13 @@ const ADMIN_EMAILS = new Set(["mohama2468d@gmail.com"]);
 
 type AuthMode = "signin" | "signup" | "reset";
 
+export type ActivePlanType = "monthly" | "yearly" | "lifetime" | null;
+
 export interface AppAuthState {
   user: User | null;
   isAdmin: boolean;
   isPro: boolean;
+  activePlan: ActivePlanType;
   hasAccess: boolean;
   loading: boolean;
   signOut: () => Promise<void>;
@@ -51,6 +55,7 @@ const AuthContext = createContext<AppAuthState>({
   user: null,
   isAdmin: false,
   isPro: false,
+  activePlan: null,
   hasAccess: false,
   loading: true,
   signOut: async () => {},
@@ -79,7 +84,7 @@ export function AuthHeaderButton({
   onToggleLocale?: () => void;
   onToggleTheme?: () => void;
 }) {
-  const { user, isAdmin, loading, openAuthModal, signOut } = useAppAuth();
+  const { user, isAdmin, isPro, activePlan, loading, openAuthModal, signOut } = useAppAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const rain = useUIStore((s) => s.rain);
   const toggleRain = useUIStore((s) => s.toggleRain);
@@ -161,50 +166,79 @@ export function AuthHeaderButton({
       >
         {isAdmin ? (
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+        ) : isPro ? (
+          <Crown className="h-3.5 w-3.5 text-amber-400 shrink-0" />
         ) : (
           <UserIcon className="h-3.5 w-3.5 text-slate-300 shrink-0" />
         )}
-        <span className="max-w-[85px] sm:max-w-[110px] truncate">{displayName}</span>
-        {isAdmin && (
+        <span className="max-w-[72px] sm:max-w-[110px] truncate">{displayName}</span>
+        {isAdmin ? (
           <span className="hidden sm:inline rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300 border border-emerald-400/30">
             ADMIN
           </span>
-        )}
+        ) : isPro ? (
+          <span className="inline-flex items-center gap-0.5 rounded-md bg-gradient-to-r from-amber-500/25 to-rose-500/20 px-1.5 py-0.5 text-[9px] font-black text-amber-300 border border-amber-400/45 leading-none shrink-0">
+            PRO
+          </span>
+        ) : null}
       </button>
 
-      {menuOpen && (
+      {menuOpen && typeof document !== "undefined" && createPortal(
         <>
-          <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+          <div className="fixed inset-0 z-[9980] bg-black/25 sm:bg-transparent" onClick={() => setMenuOpen(false)} />
           <div
-            className="absolute top-full mt-2 z-50 w-64 rounded-2xl border border-white/15 bg-slate-950/96 p-3 text-xs text-slate-100 shadow-2xl backdrop-blur-xl ltr:right-0 rtl:left-0 space-y-2.5"
+            className="fixed top-[58px] inset-x-3 mx-auto w-auto max-w-[310px] sm:inset-x-auto sm:mx-0 sm:top-[64px] sm:ltr:right-5 sm:rtl:left-5 sm:w-64 z-[9990] rounded-2xl border border-white/15 bg-slate-950/96 p-3 text-xs text-slate-100 shadow-2xl backdrop-blur-xl space-y-2.5"
             dir={isAr ? "rtl" : "ltr"}
           >
             {/* Profile Header */}
             <div className="flex items-center gap-2.5 pb-2.5 border-b border-white/10">
               <div
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold"
-                style={{ background: "rgba(244, 63, 94, 0.18)", color: "#fda4af" }}
+                style={{ background: isPro ? "rgba(245, 158, 11, 0.2)" : "rgba(244, 63, 94, 0.18)", color: isPro ? "#fcd34d" : "#fda4af" }}
               >
                 {displayName.slice(0, 2).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 font-bold truncate">
                   <span className="truncate">{displayName}</span>
-                  {isAdmin && (
-                    <span className="inline-flex items-center rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300 border border-emerald-400/30">
+                  {isAdmin ? (
+                    <span className="inline-flex items-center rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300 border border-emerald-400/30 shrink-0">
                       ADMIN
+                    </span>
+                  ) : isPro ? (
+                    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-black text-amber-300 border border-amber-400/40 shrink-0">
+                      <Crown className="h-2.5 w-2.5" />
+                      PRO
+                    </span>
+                  ) : null}
+                </div>
+                <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                  <span className="truncate text-[10.5px] text-slate-400">{user.email}</span>
+                  {isPro && !isAdmin && (
+                    <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.5 text-[8.5px] font-extrabold text-emerald-300 border border-emerald-400/30">
+                      {activePlan === "lifetime"
+                        ? isAr ? "مدى الحياة" : "Lifetime"
+                        : activePlan === "yearly"
+                          ? isAr ? "سنوي" : "Yearly"
+                          : activePlan === "monthly"
+                            ? isAr ? "شهري" : "Monthly"
+                            : "PRO"}
                     </span>
                   )}
                 </div>
-                <div className="truncate text-[10.5px] text-slate-400">{user.email}</div>
               </div>
             </div>
 
-            {isAdmin && (
+            {isAdmin ? (
               <div className="rounded-xl bg-emerald-500/10 px-2.5 py-1.5 text-[10.5px] text-emerald-200/95 border border-emerald-400/25">
                 {isAr ? "دخول أدمن كامل — بدون قيود اشتراك" : "Full Admin Access — Unlimited"}
               </div>
-            )}
+            ) : isPro ? (
+              <div className="rounded-xl bg-emerald-500/10 px-2.5 py-1.5 text-[10.5px] text-emerald-200/95 border border-emerald-400/25 flex items-center gap-1.5">
+                <Crown className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+                <span>{isAr ? "اشتراك Pro نشط — 20 ECG يومياً + كل الأصوات" : "Pro Active — 20 ECGs/day + All Sounds"}</span>
+              </div>
+            ) : null}
 
             {/* Premium Upgrade / Plans Button */}
             <button
@@ -288,7 +322,8 @@ export function AuthHeaderButton({
               <span>{isAr ? "تسجيل الخروج" : "Sign Out"}</span>
             </button>
           </div>
-        </>
+        </>,
+        document.body
       )}
 
       <AccountMenuModals
@@ -306,6 +341,8 @@ export function AuthHeaderButton({
         isAr={isAr}
         isLight={isLight}
         isAdmin={isAdmin}
+        isPro={isPro}
+        activePlan={activePlan}
         userEmail={user.email || null}
         onRequireLogin={() => openAuthModal("signin")}
       />
@@ -382,18 +419,17 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   const isAdmin = useMemo(() => isAdminEmail(user?.email), [user]);
   const [subActive, setSubActive] = useState(false);
+  const [activePlan, setActivePlan] = useState<ActivePlanType>(null);
 
   useEffect(() => {
     if (!user || isAdmin || !isSupabaseConfigured) {
       setSubActive(false);
+      setActivePlan(null);
       return;
     }
     let alive = true;
-    // Supabase query builders are PromiseLike, so `.catch` does not exist on the chain.
-    // Wrapping in a real Promise keeps the same single query execution and the same
-    // swallowed errors as before.
     Promise.resolve(
-      supabase.from("subscriptions").select("status, expires_at").eq("user_id", user.id).maybeSingle()
+      supabase.from("subscriptions").select("status, plan, expires_at").eq("user_id", user.id).maybeSingle()
     )
       .then(({ data }) => {
         if (!alive || !data) return;
@@ -401,6 +437,15 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           data.status === "active" &&
           (!data.expires_at || new Date(data.expires_at).getTime() > Date.now());
         setSubActive(Boolean(valid));
+        if (valid) {
+          const p = String(data.plan || "").toLowerCase();
+          if (p.includes("life")) setActivePlan("lifetime");
+          else if (p.includes("year") || p.includes("annual")) setActivePlan("yearly");
+          else if (p.includes("month")) setActivePlan("monthly");
+          else setActivePlan(null);
+        } else {
+          setActivePlan(null);
+        }
       })
       .catch(() => {});
     return () => {
@@ -448,6 +493,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       user,
       isAdmin,
       isPro,
+      activePlan,
       hasAccess: Boolean(user),
       loading,
       signOut,
@@ -455,7 +501,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       openPricingModal,
       requireAuth,
     }),
-    [user, isAdmin, isPro, loading, signOut, openAuthModal, openPricingModal, requireAuth]
+    [user, isAdmin, isPro, activePlan, loading, signOut, openAuthModal, openPricingModal, requireAuth]
   );
 
   const toggleLang = () => {

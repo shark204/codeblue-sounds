@@ -29,6 +29,8 @@ export function PricingModal({
   isAr,
   isLight = false,
   isAdmin,
+  isPro = false,
+  activePlan = null,
   userEmail,
   onRequireLogin,
 }: {
@@ -37,12 +39,16 @@ export function PricingModal({
   isAr: boolean;
   isLight?: boolean;
   isAdmin: boolean;
+  isPro?: boolean;
+  activePlan?: PlanId | null;
   userEmail: string | null;
   onRequireLogin: () => void;
 }) {
   const [mounted, setMounted] = useState(false);
   const [currency, setCurrency] = useState<CurrencyMode>("EGP");
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
+  const [justSubscribedPlan, setJustSubscribedPlan] = useState<PlanId | null>(null);
+  const currentActivePlan: PlanId | null = justSubscribedPlan || activePlan || null;
   const [instaPayPlan, setInstaPayPlan] = useState<PlanId | null>(null);
   const [isNativeAndroid, setIsNativeAndroid] = useState(false);
   const [resetTimer, setResetTimer] = useState("");
@@ -170,6 +176,7 @@ export function PricingModal({
         }
         const res = await purchaseNativePlayPlan(plan, userId);
         if (res.ok) {
+          setJustSubscribedPlan(plan);
           setStatusMsg({
             ok: true,
             text:
@@ -270,6 +277,11 @@ export function PricingModal({
   const centerLifetimeClass = isLight
     ? "border-2 border-amber-500 bg-gradient-to-b from-amber-50/80 via-white to-amber-50/40 text-slate-900 shadow-[0_14px_45px_rgba(217,119,6,0.18)]"
     : "border-2 border-amber-400/80 bg-gradient-to-b from-[#23190d] via-[#151218] to-[#0a0f1d] text-slate-100 shadow-[0_0_45px_rgba(245,158,11,0.24)]";
+
+  const subscribedCardClass = isLight
+    ? "border-2 border-emerald-500 bg-gradient-to-b from-emerald-50/90 via-white to-emerald-50/50 text-slate-900 shadow-[0_14px_45px_rgba(16,185,129,0.22)] ring-2 ring-emerald-400/35"
+    : "border-2 border-emerald-400 bg-gradient-to-b from-[#0b261f] via-[#0c1a1c] to-[#070b14] text-slate-100 shadow-[0_0_45px_rgba(16,185,129,0.32)] ring-2 ring-emerald-400/30";
+  const isSubscribed = (p: PlanId) => currentActivePlan === p;
 
   const mutedText = isLight ? "text-slate-600" : "text-slate-300/90";
   const bodyText = isLight ? "text-slate-700" : "text-slate-300";
@@ -405,7 +417,7 @@ export function PricingModal({
           </div>
 
           {/* 2) CENTER LARGE CARD #1: PRO YEARLY */}
-          <div className={`relative flex flex-col rounded-2xl p-5 sm:p-6 text-center lg:order-2 rtl:lg:order-3 lg:-my-2.5 lg:z-10 ${centerYearlyClass}`}>
+          <div className={`relative flex flex-col rounded-2xl p-5 sm:p-6 text-center lg:order-2 rtl:lg:order-3 lg:-my-2.5 lg:z-10 ${isSubscribed("yearly") ? subscribedCardClass : centerYearlyClass}`}>
             <div
               className={`mx-auto mb-2 inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[10px] font-black uppercase tracking-wider border ${
                 isLight
@@ -414,7 +426,7 @@ export function PricingModal({
               }`}
             >
               <Crown className="h-3 w-3" />
-              <span>{isAr ? "الأكثر اختيارًا" : "MOST POPULAR"}</span>
+              <span>{isSubscribed("yearly") ? (isAr ? "✓ باقتك الحالية · مُفعَّلة" : "✓ ACTIVE PLAN") : isAr ? "الأكثر اختيارًا" : "MOST POPULAR"}</span>
             </div>
 
             <div className="text-base sm:text-lg font-extrabold">
@@ -436,16 +448,19 @@ export function PricingModal({
 
             <button
               type="button"
-              disabled={loadingPlan !== null}
+              disabled={loadingPlan !== null || isSubscribed("yearly")}
               onClick={() => startCheckout("yearly")}
-              className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl py-3 text-xs font-black text-white shadow-lg transition hover:brightness-110 cursor-pointer disabled:opacity-60"
-              style={{
-                background: "linear-gradient(135deg, #be123c 0%, #881337 100%)",
-                boxShadow: "0 10px 26px rgba(190, 18, 60, 0.35)",
-              }}
+              className={`mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl py-3 text-xs font-black text-white shadow-lg transition ${isSubscribed("yearly") ? "cursor-default" : "hover:brightness-110 cursor-pointer"} disabled:opacity-90`}
+              style={
+                isSubscribed("yearly")
+                  ? { background: "linear-gradient(135deg, #059669 0%, #047857 100%)", boxShadow: "0 10px 26px rgba(16, 185, 129, 0.35)" }
+                  : { background: "linear-gradient(135deg, #be123c 0%, #881337 100%)", boxShadow: "0 10px 26px rgba(190, 18, 60, 0.35)" }
+              }
             >
               {loadingPlan === "yearly" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
+              ) : isSubscribed("yearly") ? (
+                <span className="inline-flex items-center gap-1"><Check className="h-4 w-4" />{isAr ? "مشترك حالياً (مُفعَّل)" : "Subscribed (Active)"}</span>
               ) : (
                 <span>{isAr ? "اشترك سنويًا" : "Get Started — Yearly"}</span>
               )}
@@ -468,7 +483,7 @@ export function PricingModal({
           </div>
 
           {/* 3) CENTER LARGE CARD #2: PRO LIFETIME ($299) */}
-          <div className={`relative flex flex-col rounded-2xl p-5 sm:p-6 text-center lg:order-3 rtl:lg:order-2 lg:-my-2.5 lg:z-10 ${centerLifetimeClass}`}>
+          <div className={`relative flex flex-col rounded-2xl p-5 sm:p-6 text-center lg:order-3 rtl:lg:order-2 lg:-my-2.5 lg:z-10 ${isSubscribed("lifetime") ? subscribedCardClass : centerLifetimeClass}`}>
             <div
               className={`mx-auto mb-2 inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[10px] font-black uppercase tracking-wider border ${
                 isLight
@@ -477,7 +492,7 @@ export function PricingModal({
               }`}
             >
               <Sparkles className="h-3 w-3" />
-              <span>{isAr ? "امتلاك كامل · دفعة واحدة" : "LIFETIME ACCESS"}</span>
+              <span>{isSubscribed("lifetime") ? (isAr ? "✓ باقتك الحالية · مدى الحياة" : "✓ ACTIVE LIFETIME") : isAr ? "امتلاك كامل · دفعة واحدة" : "LIFETIME ACCESS"}</span>
             </div>
 
             <div className="text-base sm:text-lg font-extrabold">
@@ -497,16 +512,19 @@ export function PricingModal({
 
             <button
               type="button"
-              disabled={loadingPlan !== null}
+              disabled={loadingPlan !== null || isSubscribed("lifetime")}
               onClick={() => startCheckout("lifetime")}
-              className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl py-3 text-xs font-black text-slate-950 shadow-lg transition hover:brightness-110 cursor-pointer disabled:opacity-60"
-              style={{
-                background: "linear-gradient(135deg, #fbbf24 0%, #d97706 100%)",
-                boxShadow: "0 10px 26px rgba(217, 119, 6, 0.32)",
-              }}
+              className={`mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl py-3 text-xs font-black shadow-lg transition ${isSubscribed("lifetime") ? "text-white cursor-default" : "text-slate-950 hover:brightness-110 cursor-pointer"} disabled:opacity-90`}
+              style={
+                isSubscribed("lifetime")
+                  ? { background: "linear-gradient(135deg, #059669 0%, #047857 100%)", boxShadow: "0 10px 26px rgba(16, 185, 129, 0.35)" }
+                  : { background: "linear-gradient(135deg, #fbbf24 0%, #d97706 100%)", boxShadow: "0 10px 26px rgba(217, 119, 6, 0.32)" }
+              }
             >
               {loadingPlan === "lifetime" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
+              ) : isSubscribed("lifetime") ? (
+                <span className="inline-flex items-center gap-1"><Check className="h-4 w-4" />{isAr ? "مُفعَّلة مدى الحياة" : "Active Lifetime"}</span>
               ) : (
                 <span>{isAr ? "امتلك الباقة مدى الحياة" : "Get Lifetime Access"}</span>
               )}
@@ -529,7 +547,13 @@ export function PricingModal({
           </div>
 
           {/* 4) PRO MONTHLY (Side Card) */}
-          <div className={`flex flex-col rounded-2xl border p-4 sm:p-5 text-center lg:order-4 rtl:lg:order-1 ${sideCardClass}`}>
+          <div className={`flex flex-col rounded-2xl border p-4 sm:p-5 text-center lg:order-4 rtl:lg:order-1 ${isSubscribed("monthly") ? subscribedCardClass : sideCardClass}`}>
+            {isSubscribed("monthly") && (
+              <div className="mx-auto mb-2 inline-flex items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 px-2.5 py-0.5 text-[10px] font-black text-emerald-300">
+                <Check className="h-3 w-3" />
+                <span>{isAr ? "باقتك الحالية · مُفعَّلة" : "ACTIVE PLAN"}</span>
+              </div>
+            )}
             <div className="text-sm font-extrabold">
               {isAr ? "Pro شهري" : "Pro Monthly"}
             </div>
@@ -548,16 +572,20 @@ export function PricingModal({
 
             <button
               type="button"
-              disabled={loadingPlan !== null}
+              disabled={loadingPlan !== null || isSubscribed("monthly")}
               onClick={() => startCheckout("monthly")}
-              className={`mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition cursor-pointer disabled:opacity-60 ${
-                isLight
-                  ? "border-[#be123c] text-[#9f1239] hover:bg-rose-50"
-                  : "border-rose-400/60 text-rose-200 hover:bg-rose-500/15"
-              }`}
+              className={`mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-extrabold transition ${
+                isSubscribed("monthly")
+                  ? "bg-emerald-600 border-emerald-400 text-white cursor-default"
+                  : isLight
+                    ? "border-[#be123c] text-[#9f1239] hover:bg-rose-50 cursor-pointer"
+                    : "border-rose-400/60 text-rose-200 hover:bg-rose-500/15 cursor-pointer"
+              } disabled:opacity-90`}
             >
               {loadingPlan === "monthly" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
+              ) : isSubscribed("monthly") ? (
+                <span className="inline-flex items-center gap-1"><Check className="h-4 w-4" />{isAr ? "مشترك حالياً (مُفعَّل)" : "Subscribed (Active)"}</span>
               ) : (
                 <span>{isAr ? "اشترك شهريًا" : "Subscribe Monthly"}</span>
               )}
