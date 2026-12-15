@@ -5,9 +5,9 @@ import { Mail, Phone, MapPin, ShieldCheck, ArrowLeft, MessageCircle, UserCheck }
 import ThemeRainControls from "@/components/ThemeRainControls";
 
 export const metadata: Metadata = {
-  title: "Contact Us & Merchant Information | Code Blue Bank",
+  title: "Contact Us & Support | Code Blue: ECG & Sounds",
   description:
-    "Official contact details for Code Blue Bank by M.SHARKAWY — Cairo, Egypt address, support phone 01036074403, email support@codebluebank.com, and refund policy.",
+    "Official contact details for Code Blue: ECG & Sounds by M.SHARKAWY (Code Blue Bank) — Cairo, Egypt address, support phone 01036074403, email support@codebluebank.com, and billing/refund policy.",
 };
 
 export default function ContactPage() {
@@ -20,7 +20,7 @@ export default function ContactPage() {
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to Code Blue Bank</span>
+            <span>Back to Code Blue: ECG &amp; Sounds</span>
           </Link>
           <div className="flex items-center gap-2.5">
             <Link
@@ -40,10 +40,10 @@ export default function ContactPage() {
               <span>Official Merchant &amp; Support Information</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-              Contact Code Blue Bank
+              Contact Code Blue: ECG &amp; Sounds
             </h1>
             <p className="text-sm text-slate-300">
-              تواصل معنا — البيانات الرسمية للمطور والدعم الفني والفواتير لمنصة Code Blue Bank التعليمية والطبية.
+              تواصل معنا — البيانات الرسمية للمطور والدعم الفني والفواتير لمنصة Code Blue: ECG &amp; Sounds التعليمية والطبية.
             </p>
           </div>
 
@@ -103,16 +103,19 @@ export default function ContactPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-2 text-xs text-slate-300 leading-relaxed">
+          <div className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-2.5 text-xs text-slate-300 leading-relaxed">
             <h2 className="text-sm font-bold text-white">
               Billing, Cancellation &amp; Refund Policy · سياسة الاشتراكات والاسترجاع
             </h2>
             <p>
-              Code Blue Bank offers digital educational subscriptions (Heart &amp; Lung Auscultation,
-              12-Lead ECG Studio, 3D Anatomy Atlas, Radiology Studio, and Medical Question Bank).
-              Subscriptions can be canceled at any time before the next renewal date. Refund requests
-              for verified technical or duplicate billing issues are reviewed within 7 days of purchase
-              via{" "}
+              <strong>Code Blue: ECG &amp; Sounds</strong> offers digital educational access to the
+              12-Lead ECG Diagnostic Studio, Interactive 3D Heart Auscultation &amp; Murmurs, and
+              Breath Sounds Lab. Auto-renewing Google Play subscriptions can be canceled at any time
+              before the next billing date to stop future renewals (access continues until the end of
+              the paid period); Web InstaPay plans do not auto-renew. Because digital access is
+              delivered immediately, completed payments are non-refundable except for verified
+              duplicate charges or unresolved technical activation issues reported within 7 days of
+              purchase via{" "}
               <a href="mailto:support@codebluebank.com" className="text-rose-300 underline">
                 support@codebluebank.com
               </a>{" "}
@@ -121,6 +124,15 @@ export default function ContactPage() {
                 01036074403
               </a>
               .
+            </p>
+            <p dir="rtl" className="text-slate-300/90 border-t border-white/10 pt-2">
+              تقدّم منصة <strong>Code Blue: ECG &amp; Sounds</strong> اشتراكات رقمية تعليمية لاستوديو
+              تحليل رسم القلب (12-Lead ECG)، وأصوات القلب والـ Murmurs ثلاثية الأبعاد، ومختبر أصوات
+              التنفس. يمكن إلغاء التجديد التلقائي لاشتراكات Google Play في أي وقت قبل موعد التجديد
+              القادم لإيقاف الخصم المستقبلي (مع استمرار الصلاحية حتى نهاية الفترة المدفوعة)، بينما
+              باقات InstaPay على الويب لا تتجدد تلقائيًا. ونظرًا لأن الخدمة رقمية وتُفعَّل فورًا، لا
+              تُرد المبالغ بعد التفعيل إلا في حالات الخصم المكرر أو وجود عطل تقني مؤكد منع الاستفادة
+              من الاشتراك خلال 7 أيام من الشراء عبر البريد الإلكتروني أو واتساب الدعم.
             </p>
           </div>
 
