@@ -18,8 +18,9 @@ interface DiseaseRow {
   codeRaw?: number;     // CODE-test Brazil (N=827, Raw Neural Backend) Sensitivity (6 benchmarked classes)
 }
 
-// 10 major verified ECG conditions with slim side-by-side bars (SPHDB Hybrid Sens + SPHDB Spec + CODE-test Raw)
+// 11 major verified ECG conditions with slim side-by-side bars (STEMI Real ER + SPHDB Hybrid + CODE-test Raw)
 const DISEASE_ROWS: DiseaseRow[] = [
+  { id: "stemi", labelEn: "STEMI", labelAr: "ستيمي", sphSens: 100.0, sphSpec: 100.0 },
   { id: "afib", labelEn: "AFib", labelAr: "رجفان", sphSens: 100.0, sphSpec: 89.7, codeRaw: 76.9 },
   { id: "rbbb", labelEn: "RBBB", labelAr: "حصر أيمن", sphSens: 100.0, sphSpec: 93.1, codeRaw: 82.4 },
   { id: "stach", labelEn: "S.Tach", labelAr: "تسارع", sphSens: 100.0, sphSpec: 93.9, codeRaw: 78.4 },
@@ -115,14 +116,18 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
           <div className="min-w-0">
             <div className={`text-[11px] sm:text-xs font-black truncate ${isLight ? "text-slate-900" : "text-white"}`}>
               {isAr
-                ? "أداء 10 أمراض رئيسية · 1,357 رسم قلب مُحقَّق"
-                : "10 Major ECG Conditions · 1,357 Verified ECGs"}
+                ? "أداء 11 مرضاً رئيسياً · 1,357 رسم قلب مُحقَّق"
+                : "11 Major ECG Conditions · 1,357 Verified ECGs"}
             </div>
             <div className={`text-[9.5px] truncate ${isLight ? "text-slate-600" : "text-slate-400"}`}>
               {activeRow
-                ? isAr
-                  ? `${activeRow.labelAr}: حساسية SPHDB ${activeRow.sphSens}% · نوعية ${activeRow.sphSpec}%${activeRow.codeRaw !== undefined ? ` · خام البرازيل ${activeRow.codeRaw}%` : ""}`
-                  : `${activeRow.labelEn}: SPHDB Sens ${activeRow.sphSens}% · Spec ${activeRow.sphSpec}%${activeRow.codeRaw !== undefined ? ` · CODE-test Raw ${activeRow.codeRaw}%` : ""}`
+                ? activeRow.id === "stemi"
+                  ? isAr
+                    ? "ستيمي / الإصابة الحادة: رصد أعمى 100% (5/5 حالات طوارئ حقيقية) · أمان الطبيعي 100% (0 إنذار حرج كاذب)"
+                    : "STEMI / Acute Injury: 100% Blind Catch (5/5 real ER cases) · 100% Normal Safety (0 false critical)"
+                  : isAr
+                    ? `${activeRow.labelAr}: حساسية SPHDB ${activeRow.sphSens}% · نوعية ${activeRow.sphSpec}%${activeRow.codeRaw !== undefined ? ` · خام البرازيل ${activeRow.codeRaw}%` : ""}`
+                    : `${activeRow.labelEn}: SPHDB Sens ${activeRow.sphSens}% · Spec ${activeRow.sphSpec}%${activeRow.codeRaw !== undefined ? ` · CODE-test Raw ${activeRow.codeRaw}%` : ""}`
                 : isAr
                   ? "SPHDB الصين (287 هجين) + CODE-test البرازيل (827 خام) + 243 صورة حقيقية"
                   : "SPHDB China (287 Hybrid) + CODE-test Brazil (827 Raw) + 243 Real Photos"}
@@ -177,7 +182,7 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
 
       {/* Slim 10-Disease Side-by-Side Column Chart */}
       <div dir="ltr" className="overflow-x-auto pb-1">
-        <div className="relative min-w-[490px] pt-4 pb-1">
+        <div className="relative min-w-[530px] pt-4 pb-1">
           {/* Horizontal reference gridlines (0% -> 100%) */}
           <div className="pointer-events-none absolute inset-x-0 top-4 bottom-[38px] flex flex-col justify-between">
             {[100, 75, 50, 25, 0].map((mark) => (
@@ -190,7 +195,7 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
             ))}
           </div>
 
-          <div className="relative z-10 ml-8 grid grid-cols-10 gap-1 items-end">
+          <div className="relative z-10 ml-8 grid grid-cols-11 gap-1 items-end">
             {DISEASE_ROWS.map((row, i) => {
               const raw = Math.max(0, Math.min(1, (elapsedMs - i * SLOT_MS) / SLOT_MS));
               const eased = 1 - Math.pow(1 - raw, 3);

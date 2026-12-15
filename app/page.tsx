@@ -40,7 +40,8 @@ const EcgDiagnosticStudio = dynamic(
 
 import { AuthHeaderButton, useAppAuth } from "@/components/AuthGate";
 import { PricingModal } from "@/components/PricingModal";
-import { InstallAppButton } from "@/components/InstallAppButton";
+// Re-enable InstallAppButton once published publicly on Google Play
+// import { InstallAppButton } from "@/components/InstallAppButton";
 import ThemeRainControls from "@/components/ThemeRainControls";
 
 
@@ -168,7 +169,7 @@ export default function SoundsLabPage() {
           </div>
 
           <div className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs shrink-0">
-            <InstallAppButton isAr={isAr} isLight={isLight} />
+            {/* InstallAppButton temporarily hidden until public Google Play release */}
             <AuthHeaderButton isAr={isAr} isLight={isLight} onToggleLocale={() => setLocale(isAr ? "en" : "ar")} onToggleTheme={handleToggleTheme} />
             <Link prefetch
               href="/validations"
