@@ -9,11 +9,12 @@ const isMobileViewport = () =>
 
 const CSS = `
 .sky{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:#050a1c}
-.sky-day,.sky-night{position:absolute;inset:0;transition:opacity 1.4s ease}
+.sky-day,.sky-night{position:absolute;inset:0;transition:opacity 0.25s ease}
 .sky-day{background:linear-gradient(180deg,#2a7ad0 0%,#6eb2ec 50%,#c3e1f7 100%);opacity:0}
 .sky-night{background:radial-gradient(ellipse at 50% 125%,#16244f 0%,#0a1230 48%,#040818 100%);opacity:1}
-.sky[data-mode="day"] .sky-day{opacity:1}
-.sky[data-mode="day"] .sky-night{opacity:0}
+.sky[data-mode="day"] .sky-day,html[data-theme="light"] .sky .sky-day{opacity:1}
+.sky[data-mode="day"] .sky-night,html[data-theme="light"] .sky .sky-night{opacity:0}
+html[data-theme="light"] .sky{background:linear-gradient(180deg,#2a7ad0 0%,#6eb2ec 50%,#c3e1f7 100%)}
 .day-canvas,.stars,.rain{position:absolute;inset:0;width:100%;height:100%;display:block}
 .lightning{position:absolute;inset:0;opacity:0;pointer-events:none}
 .stars,.moon-wrap{transition:opacity 2.5s ease}
