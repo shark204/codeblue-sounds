@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin, verifyBearerUser } from "@/lib/supabaseAdmin";
+import { acquireEcgSlot, releaseEcgSlot, type AcquiredEcgSlot } from "@/lib/ecgSlotGate";
 import { INITIAL_WIZARD_FEATURES, type WizardFeatures, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import type { CardMode } from "@/lib/ecgScopedCards";
 import { makeProvenanced, PIXEL_ESTIMATOR_P95, type MeasurementProvenanceMap, type MeasurementSource } from "@/lib/ecgMeasurementUncertainty";
@@ -1568,27 +1569,10 @@ export async function POST(req: NextRequest) {
 
     const admin = getSupabaseAdmin();
     let quotaInfo: { is_pro: boolean; daily_limit: number; used: number; remaining: number } | null = null;
+    let acquiredSlot: AcquiredEcgSlot | null = null;
 
     if (!authUser.isAdmin) {
       const nowMs = Date.now();
-      // 1) Pro mandatory 5-minute cooldown check (enforced before consuming quota)
-      const proUntil = proCooldownUntil.get(authUser.id) ?? 0;
-      if (proUntil > nowMs) {
-        const waitSec = Math.ceil((proUntil - nowMs) / 1000);
-        return NextResponse.json(
-          {
-            ok: false,
-            rate_limited: true,
-            cooldown_active: true,
-            retry_after_sec: waitSec,
-            next_scan_available_at: new Date(proUntil).toISOString(),
-            error: `To preserve server speed and accuracy, Pro accounts require a mandatory 5-minute cooldown between scans. Remaining: ${formatWaitEn(waitSec)}.`,
-            error_ar: `لحماية استقرار المحرك وسرعة التحليل، يُطبّق انتظار إجباري 5 دقائق بين كل فحص وآخر لمشتركي Pro. المتبقي: ${formatWaitAr(waitSec)}.`,
-          },
-          { status: 429, headers: { "Retry-After": String(waitSec) } }
-        );
-      }
-
       // 2) Free-tier 24h first-attempt window & 1h low-confidence recovery gate
       const fw = freeWindowByUser.get(authUser.id);
       if (fw) {
@@ -1679,10 +1663,24 @@ export async function POST(req: NextRequest) {
     const cardMode: CardMode = req.nextUrl.searchParams.get("cards") === "legacy" ? "legacy" : "scoped";
     const { cards: cardsParsed, ignored: ignoredCardTokens } = parseCardsFromForm(form.get("cards"));
 
+    // Atomic 2-slot server concurrency gate (1 running ~15s + 1 waiting ~30s; 3rd gets 503 SERVER_BUSY with zero quota loss)
+    const slotRes = await acquireEcgSlot(
+      admin,
+      authUser.id,
+      quotaInfo?.daily_limit ?? (authUser.isAdmin ? 999999 : 20),
+      authUser.isAdmin
+    );
+    if (!slotRes.ok) {
+      if (quotaConsumedForUser) await refundDailyQuotaOnce(admin, quotaConsumedForUser, usageDateUtc, refundState);
+      return slotRes.response;
+    }
+    acquiredSlot = slotRes.slot;
+
     const { resp, attempts } = await callModalWithRetry(fileBuf, fileName, declaredType, layoutHint, startedAt);
     const elapsedMs = Date.now() - startedAt;
 
     if (!resp.ok) {
+      await releaseEcgSlot(admin, acquiredSlot, false);
       if (quotaConsumedForUser) await refundDailyQuotaOnce(admin, quotaConsumedForUser, usageDateUtc, refundState);
       const errTxt = (await resp.text()).slice(0, 240);
       console.error(
@@ -1810,12 +1808,8 @@ export async function POST(req: NextRequest) {
       const isLowConfResp = Boolean(data.low_confidence) || Boolean(data.invalid_ecg_image);
 
       if (isProUser) {
-        const nextAt = nowMs + PRO_COOLDOWN_MS;
-        proCooldownUntil.set(authUser.id, nextAt);
-        data.pro_cooldown = {
-          cooldown_sec: Math.round(PRO_COOLDOWN_MS / 1000),
-          next_scan_available_at: new Date(nextAt).toISOString(),
-        };
+        // Zero 5-minute cooldown once result appears; concurrency is enforced by atomic 2-slot gate
+        proCooldownUntil.delete(authUser.id);
       } else {
         const prev = freeWindowByUser.get(authUser.id);
         const firstAt = prev && nowMs < prev.firstAttemptAt + FREE_WINDOW_MS ? prev.firstAttemptAt : nowMs;
@@ -1862,8 +1856,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const slotSucceeded = !(Boolean(data.low_confidence) || Boolean(data.invalid_ecg_image));
+    await releaseEcgSlot(admin, acquiredSlot, slotSucceeded);
     return NextResponse.json(data);
   } catch (err) {
+    await releaseEcgSlot(getSupabaseAdmin(), acquiredSlot, false);
     if (quotaConsumedForUser) await refundDailyQuotaOnce(getSupabaseAdmin(), quotaConsumedForUser, usageDateUtc, refundState);
     const isTimeout = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
     const backendState = isTimeout ? await probeBackendState() : "unknown";
