@@ -274,6 +274,10 @@ export function CloudDiagnosticFlow({
       const shouldShow = currentTop > 320;
       setShowTopBtn((prev) => (prev === shouldShow ? prev : shouldShow));
 
+      // On mobile (< 768px), skip per-frame scroll-progress opacity/transform mutations
+      // so text & cards stay 100% crisp between sections with native 60fps momentum scroll.
+      if ((window.innerWidth || 1024) < 768) return;
+
       const vh = window.innerHeight || 900;
       for (const s of stages) {
         const rowEl = rowRefs.current[s.id];
@@ -389,6 +393,16 @@ export function CloudDiagnosticFlow({
         }
         .cb-flow-word {
           opacity: clamp(0.20, calc(0.20 + (var(--p, 0) - var(--ws, 0)) * 3.636), 1);
+        }
+        @media (max-width: 767px) {
+          .cb-flow-visual,
+          .cb-flow-tag,
+          .cb-flow-heading,
+          .cb-flow-word {
+            opacity: 1 !important;
+            transform: none !important;
+            will-change: auto !important;
+          }
         }
       `}</style>
 

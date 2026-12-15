@@ -17,6 +17,7 @@ import {
   fetchNativePlayPrices,
   purchaseNativePlayPlan,
 } from "@/lib/revenuecatNative";
+import { InstaPayCheckoutPanel } from "@/components/InstaPayCheckoutPanel";
 
 type CurrencyMode = "EGP" | "USD";
 type PlanId = "monthly" | "yearly" | "lifetime";
@@ -41,6 +42,7 @@ export function PricingModal({
   const [mounted, setMounted] = useState(false);
   const [currency, setCurrency] = useState<CurrencyMode>("EGP");
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
+  const [instaPayPlan, setInstaPayPlan] = useState<PlanId | null>(null);
   const [isNativeAndroid, setIsNativeAndroid] = useState(false);
   const [resetTimer, setResetTimer] = useState("");
   const [nativePrices, setNativePrices] = useState<{
@@ -61,7 +63,10 @@ export function PricingModal({
 
   useEffect(() => {
     setMounted(true);
-    if (!open) return;
+    if (!open) {
+      setInstaPayPlan(null);
+      return;
+    }
     let active = true;
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
@@ -181,42 +186,9 @@ export function PricingModal({
         return;
       }
 
-      if (plan === "lifetime") {
-        setStatusMsg({
-          ok: true,
-          showManual: true,
-          plan,
-          text: isAr
-            ? "لتفعيل باقة مدى الحياة ($299 / 4,999 ج.م) مباشرة على الويب، تواصل معنا عبر واتساب لإتمام التحويل وتفعيل حسابك فورًا."
-            : "To activate Lifetime Pro ($299) on Web directly, message us on WhatsApp for instant verification and activation.",
-        });
-        return;
-      }
-
-      const token = sess.session?.access_token || "";
-      const res = await fetch("/api/checkout/xpay", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ plan }),
-      });
-      const data = await res.json();
-      if (res.ok && data.checkout_url) {
-        window.location.href = data.checkout_url;
-        return;
-      }
-      setStatusMsg({
-        ok: Boolean(data.pending_gateway),
-        showManual: true,
-        plan,
-        text: data.pending_gateway
-          ? isAr
-            ? "بوابة الدفع الإلكتروني قيد التفعيل النهائي الآن — يمكنك التفعيل الفوري عبر InstaPay أو فودافون كاش على 01036074403 وإرسال الإيصال على واتساب."
-            : "Web checkout is finalizing activation — activate immediately via WhatsApp / support (01036074403)."
-          : data.error || (isAr ? "تعذر فتح صفحة الدفع الآن." : "Unable to open checkout right now."),
-      });
+      // Web Checkout: Direct InstaPay flow (never shown inside Native Android Play app)
+      setInstaPayPlan(plan);
+      return;
     } catch {
       setStatusMsg({
         ok: false,
@@ -310,6 +282,22 @@ export function PricingModal({
           </div>
         </div>
 
+        {instaPayPlan && !isNativeAndroid && userEmail ? (
+          <InstaPayCheckoutPanel
+            plan={instaPayPlan}
+            isAr={isAr}
+            isLight={isLight}
+            userEmail={userEmail}
+            onBack={() => setInstaPayPlan(null)}
+            onOpenWhatsApp={() => {
+              const msg = encodeURIComponent(
+                `Hello Code Blue ECG, I just paid via InstaPay for Pro (${instaPayPlan.toUpperCase()} - ${currency}) for: ${userEmail}`
+              );
+              window.open(`https://wa.me/201036074403?text=${msg}`, "_blank", "noopener,noreferrer");
+            }}
+          />
+        ) : (
+        <>
         {/* 4-Column Balanced Layout: 2 Larger Highlighted Center Cards (Yearly & Lifetime) + 2 Side Cards (Free & Monthly) */}
         <div className="mt-2 grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-[0.88fr_1.18fr_1.18fr_0.88fr] lg:gap-3.5">
           {/* 1) STARTER FREE (Side Card) */}
@@ -543,6 +531,9 @@ export function PricingModal({
           </div>
         </div>
 
+        </>
+        )}
+
         {statusMsg && (
           <div
             className={`mt-4 max-w-xl mx-auto rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed ${
@@ -578,8 +569,8 @@ export function PricingModal({
                 ? "إلغاء في أي وقت · دفع آمن عبر Google Play Billing"
                 : "Cancel anytime · Secured via Google Play Billing"
               : isAr
-                ? "إلغاء في أي وقت · دفع آمن ومشفر بالكامل"
-                : "Cancel anytime · Secure encrypted checkout"}
+                ? "دفع فوري عبر InstaPay · تفعيل سريع ومضمون على الويب"
+                : "Instant payment via InstaPay · Fast & secure Web activation"}
           </span>
         </div>
       </div>
