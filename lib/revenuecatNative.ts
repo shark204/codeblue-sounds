@@ -2,9 +2,9 @@
 
 /**
  * Native Capacitor bridge for @revenuecat/purchases-capacitor on Android.
- * Uses window.Capacitor.Plugins.Purchases directly so Next.js web builds
- * require zero extra native npm packages while still launching real
- * Google Play Billing inside the Android Capacitor wrapper.
+ * Supports Capacitor 5-9 native bridge shims (window.Capacitor.Plugins,
+ * PluginHeaders + nativePromise, and registerPlugin) without bundling
+ * native packages in the Next.js web build.
  */
 
 export const REVENUECAT_ANDROID_API_KEY =
@@ -48,25 +48,126 @@ interface RcPurchasesPlugin {
   getCustomerInfo: () => Promise<{ customerInfo?: RcCustomerInfo }>;
 }
 
+interface CapacitorPluginHeader {
+  name?: string;
+}
+
+interface CapacitorBridge {
+  isNativePlatform?: () => boolean;
+  getPlatform?: () => string;
+  Plugins?: Record<string, unknown>;
+  PluginHeaders?: CapacitorPluginHeader[];
+  nativePromise?: (pluginName: string, methodName: string, options?: Record<string, unknown>) => Promise<unknown>;
+  registerPlugin?: (pluginName: string) => unknown;
+}
+
 interface CapacitorWindow extends Window {
-  Capacitor?: {
-    isNativePlatform?: () => boolean;
-    getPlatform?: () => string;
-    Plugins?: {
-      Purchases?: RcPurchasesPlugin;
-    };
-  };
+  Capacitor?: CapacitorBridge;
 }
 
 let configured = false;
 let lastLoggedUserId: string | null = null;
+let cachedPlugin: RcPurchasesPlugin | null = null;
+
+function createNativePromiseProxy(cap: CapacitorBridge, pluginName: string): RcPurchasesPlugin {
+  const call = <T,>(method: string, opts?: Record<string, unknown>): Promise<T> => {
+    if (!cap.nativePromise) {
+      return Promise.reject(new Error("Capacitor nativePromise unavailable"));
+    }
+    return cap.nativePromise(pluginName, method, opts || {}) as Promise<T>;
+  };
+  return {
+    configure: (opts) => call<void>("configure", opts as Record<string, unknown>),
+    logIn: (opts) => call<{ customerInfo?: RcCustomerInfo }>("logIn", opts as Record<string, unknown>),
+    getOfferings: () => call("getOfferings"),
+    purchasePackage: (opts) => call<{ customerInfo?: RcCustomerInfo }>("purchasePackage", opts as Record<string, unknown>),
+    restorePurchases: () => call<{ customerInfo?: RcCustomerInfo }>("restorePurchases"),
+    getCustomerInfo: () => call<{ customerInfo?: RcCustomerInfo }>("getCustomerInfo"),
+  };
+}
+
+export function isInsideAndroidApp(): boolean {
+  if (typeof window === "undefined") return false;
+  const cap = (window as CapacitorWindow).Capacitor;
+  if (cap?.isNativePlatform?.() && cap.getPlatform?.() === "android") return true;
+  if (cap?.getPlatform?.() === "android") return true;
+  try {
+    if (typeof document !== "undefined" && document.referrer.startsWith("android-app://")) {
+      return true;
+    }
+    if (typeof navigator !== "undefined" && navigator.userAgent.toLowerCase().includes("; wv")) {
+      return true;
+    }
+  } catch {}
+  return false;
+}
 
 function getPurchasesPlugin(): RcPurchasesPlugin | null {
   if (typeof window === "undefined") return null;
+  if (cachedPlugin) return cachedPlugin;
+
   const cap = (window as CapacitorWindow).Capacitor;
-  if (!cap?.isNativePlatform?.()) return null;
-  if (cap.getPlatform?.() !== "android") return null;
-  return cap.Plugins?.Purchases || null;
+  if (!cap) return null;
+  const isAndroid = cap.getPlatform?.() === "android" || cap.isNativePlatform?.();
+  if (!isAndroid) return null;
+
+  const plugins = cap.Plugins || {};
+  const direct =
+    (plugins.Purchases as RcPurchasesPlugin | undefined) ||
+    (plugins.PurchasesPlugin as RcPurchasesPlugin | undefined);
+  if (direct && typeof direct.configure === "function") {
+    cachedPlugin = direct;
+    return cachedPlugin;
+  }
+
+  for (const key of Object.keys(plugins)) {
+    if (key.toLowerCase().includes("purchase")) {
+      const candidate = plugins[key] as RcPurchasesPlugin | undefined;
+      if (candidate && typeof candidate.configure === "function") {
+        cachedPlugin = candidate;
+        return cachedPlugin;
+      }
+    }
+  }
+
+  if (typeof cap.nativePromise === "function") {
+    const headers = Array.isArray(cap.PluginHeaders) ? cap.PluginHeaders : [];
+    const match = headers.find((h) => (h?.name || "").toLowerCase().includes("purchase"));
+    if (match?.name) {
+      cachedPlugin = createNativePromiseProxy(cap, match.name);
+      return cachedPlugin;
+    }
+  }
+
+  if (typeof cap.registerPlugin === "function") {
+    try {
+      const reg = cap.registerPlugin("Purchases") as RcPurchasesPlugin | undefined;
+      if (reg && typeof reg.configure === "function") {
+        cachedPlugin = reg;
+        return cachedPlugin;
+      }
+    } catch {}
+  }
+
+  if (typeof cap.nativePromise === "function") {
+    cachedPlugin = createNativePromiseProxy(cap, "Purchases");
+    return cachedPlugin;
+  }
+
+  return null;
+}
+
+export function getNativeBillingDiagnostics(): string {
+  if (typeof window === "undefined") return "ssr";
+  const cap = (window as CapacitorWindow).Capacitor;
+  const plat = cap?.getPlatform?.() || "none";
+  const nativeFlag = Boolean(cap?.isNativePlatform?.());
+  const pluginKeys = Object.keys(cap?.Plugins || {}).join(",") || "none";
+  const headerNames = (Array.isArray(cap?.PluginHeaders) ? cap.PluginHeaders : [])
+    .map((h) => h?.name)
+    .filter(Boolean)
+    .join(",") || "none";
+  return `cap=${Boolean(cap)} native=${nativeFlag} plat=${plat} plugins=[${pluginKeys}] headers=[${headerNames}]`;
 }
 
 export function isNativeAndroidBillingAvailable(): boolean {
@@ -160,14 +261,19 @@ export async function purchaseNativePlayPlan(
 ): Promise<{ ok: boolean; cancelled?: boolean; error?: string }> {
   try {
     const plugin = await ensureRevenueCatReady(appUserID);
-    if (!plugin) return { ok: false, error: "Google Play Billing not available." };
+    if (!plugin) {
+      return {
+        ok: false,
+        error: `Google Play Billing bridge unavailable (${getNativeBillingDiagnostics()}).`,
+      };
+    }
 
     const offerings = await plugin.getOfferings();
     const pkg = findPackage(offerings?.current, plan);
     if (!pkg) {
       return {
         ok: false,
-        error: "Package not yet loaded from Google Play. Please try again shortly.",
+        error: "Package not yet loaded from Google Play. Please verify RevenueCat Offering & Play products.",
       };
     }
 

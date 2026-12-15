@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import {
+  isInsideAndroidApp,
   isNativeAndroidBillingAvailable,
   fetchNativePlayPrices,
   purchaseNativePlayPlan,
@@ -73,7 +74,7 @@ export function PricingModal({
       setCurrency(tz.includes("Cairo") ? "EGP" : "USD");
     } catch {}
 
-    const nativeApp = isNativeAndroidBillingAvailable();
+    const nativeApp = isInsideAndroidApp() || isNativeAndroidBillingAvailable();
     setIsNativeAndroid(nativeApp);
     if (nativeApp) {
       supabase.auth
@@ -157,8 +158,16 @@ export function PricingModal({
       const { data: sess } = await supabase.auth.getSession();
       const userId = sess.session?.user?.id || "";
 
-      // Native Google Play Billing via RevenueCat inside Android Capacitor app (100% Play Policy compliant)
-      if (isNativeAndroid && userId) {
+      // Native Google Play Billing via RevenueCat inside Android app (NEVER fall back to InstaPay/web checkout)
+      const inAndroidApp = isInsideAndroidApp() || isNativeAndroidBillingAvailable() || isNativeAndroid;
+      if (inAndroidApp) {
+        if (!userId) {
+          setStatusMsg({
+            ok: false,
+            text: isAr ? "يرجى تسجيل الدخول أولاً قبل الاشتراك عبر Google Play." : "Please sign in first before subscribing via Google Play.",
+          });
+          return;
+        }
         const res = await purchaseNativePlayPlan(plan, userId);
         if (res.ok) {
           setStatusMsg({
