@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import {
   X,
   Crown,
+  Sparkles,
   Check,
   ShieldCheck,
   Loader2,
@@ -18,7 +19,7 @@ import {
 } from "@/lib/revenuecatNative";
 
 type CurrencyMode = "EGP" | "USD";
-type PlanId = "monthly" | "yearly";
+type PlanId = "monthly" | "yearly" | "lifetime";
 
 export function PricingModal({
   open,
@@ -42,9 +43,14 @@ export function PricingModal({
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
   const [isNativeAndroid, setIsNativeAndroid] = useState(false);
   const [resetTimer, setResetTimer] = useState("");
-  const [nativePrices, setNativePrices] = useState<{ monthlyPrice: string | null; yearlyPrice: string | null }>({
+  const [nativePrices, setNativePrices] = useState<{
+    monthlyPrice: string | null;
+    yearlyPrice: string | null;
+    lifetimePrice: string | null;
+  }>({
     monthlyPrice: null,
     yearlyPrice: null,
+    lifetimePrice: null,
   });
   const [statusMsg, setStatusMsg] = useState<{
     ok: boolean;
@@ -53,7 +59,6 @@ export function PricingModal({
     plan?: PlanId;
   } | null>(null);
 
-  // Automatic silent region detection via server geo header (zero manual currency toggle = zero arbitrage)
   useEffect(() => {
     setMounted(true);
     if (!open) return;
@@ -116,13 +121,17 @@ export function PricingModal({
     : isEgp
     ? "149"
     : "$11.99";
-  const yearlyList = isNativeAndroid && nativePrices.yearlyPrice
+  const yearlyFinal = isNativeAndroid && nativePrices.yearlyPrice
     ? nativePrices.yearlyPrice
     : isEgp
     ? "1,249"
     : "$89.99";
-  const yearlyFinal = yearlyList;
-  const showUnit = unit && !(isNativeAndroid && (nativePrices.monthlyPrice || nativePrices.yearlyPrice));
+  const lifetimeFinal = isNativeAndroid && nativePrices.lifetimePrice
+    ? nativePrices.lifetimePrice
+    : isEgp
+    ? "4,999"
+    : "$299";
+  const showUnit = unit && !(isNativeAndroid && (nativePrices.monthlyPrice || nativePrices.yearlyPrice || nativePrices.lifetimePrice));
 
   const startCheckout = async (plan: PlanId) => {
     setStatusMsg(null);
@@ -149,9 +158,14 @@ export function PricingModal({
         if (res.ok) {
           setStatusMsg({
             ok: true,
-            text: isAr
-              ? "تم تفعيل اشتراكك بنجاح عبر Google Play! جاري تحديث حسابك..."
-              : "Pro subscription activated via Google Play! Refreshing your access...",
+            text:
+              plan === "lifetime"
+                ? isAr
+                  ? "تم تفعيل باقة مدى الحياة بنجاح عبر Google Play! جاري تحديث حسابك..."
+                  : "Lifetime Pro access activated via Google Play! Refreshing..."
+                : isAr
+                  ? "تم تفعيل اشتراكك بنجاح عبر Google Play! جاري تحديث حسابك..."
+                  : "Pro subscription activated via Google Play! Refreshing your access...",
           });
           window.setTimeout(() => window.location.reload(), 1600);
           return;
@@ -163,6 +177,18 @@ export function PricingModal({
         setStatusMsg({
           ok: false,
           text: res.error || (isAr ? "تعذر إتمام الشراء عبر Google Play الآن." : "Google Play purchase could not be completed."),
+        });
+        return;
+      }
+
+      if (plan === "lifetime") {
+        setStatusMsg({
+          ok: true,
+          showManual: true,
+          plan,
+          text: isAr
+            ? "لتفعيل باقة مدى الحياة ($299 / 4,999 ج.م) مباشرة على الويب، تواصل معنا عبر واتساب لإتمام التحويل وتفعيل حسابك فورًا."
+            : "To activate Lifetime Pro ($299) on Web directly, message us on WhatsApp for instant verification and activation.",
         });
         return;
       }
@@ -208,7 +234,6 @@ export function PricingModal({
     `Hello Code Blue ECG, I want to activate Pro (${waPlan.toUpperCase()} - ${currency}) for: ${userEmail || ""}`
   );
 
-  // Theme-aware Code Blue Burgundy + Glass surface tokens
   const shellClass = isLight
     ? "border-rose-200 bg-gradient-to-b from-white via-rose-50/40 to-slate-50 text-slate-900 shadow-[0_28px_80px_rgba(15,23,42,0.22)]"
     : "border-rose-500/25 bg-gradient-to-b from-[#111827] via-[#0c1220] to-[#070b14] text-slate-100 shadow-[0_30px_90px_rgba(0,0,0,0.88)]";
@@ -217,9 +242,13 @@ export function PricingModal({
     ? "border-slate-200 bg-white/95 text-slate-900 shadow-md"
     : "border-white/12 bg-slate-900/75 text-slate-100 shadow-lg";
 
-  const centerCardClass = isLight
-    ? "border-2 border-[#be123c] bg-gradient-to-b from-white via-rose-50/60 to-white text-slate-900 shadow-[0_14px_45px_rgba(190,18,60,0.18)]"
+  const centerYearlyClass = isLight
+    ? "border-2 border-[#be123c] bg-gradient-to-b from-white via-rose-50/65 to-white text-slate-900 shadow-[0_14px_45px_rgba(190,18,60,0.18)]"
     : "border-2 border-[#f43f5e]/85 bg-gradient-to-b from-[#1e1022] via-[#140e1f] to-[#0a0f1d] text-slate-100 shadow-[0_0_45px_rgba(225,29,72,0.28)]";
+
+  const centerLifetimeClass = isLight
+    ? "border-2 border-amber-500 bg-gradient-to-b from-amber-50/80 via-white to-amber-50/40 text-slate-900 shadow-[0_14px_45px_rgba(217,119,6,0.18)]"
+    : "border-2 border-amber-400/80 bg-gradient-to-b from-[#23190d] via-[#151218] to-[#0a0f1d] text-slate-100 shadow-[0_0_45px_rgba(245,158,11,0.24)]";
 
   const mutedText = isLight ? "text-slate-600" : "text-slate-300/90";
   const bodyText = isLight ? "text-slate-700" : "text-slate-300";
@@ -231,10 +260,9 @@ export function PricingModal({
       onClick={onClose}
     >
       <div
-        className={`relative w-full max-w-4xl max-h-[92dvh] overflow-y-auto rounded-3xl border p-5 sm:p-8 ${shellClass}`}
+        className={`relative w-full max-w-6xl max-h-[92dvh] overflow-y-auto rounded-3xl border p-5 sm:p-8 ${shellClass}`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Close */}
         <button
           type="button"
           onClick={onClose}
@@ -248,7 +276,6 @@ export function PricingModal({
           <X className="h-4 w-4" />
         </button>
 
-        {/* Top Headline & 3 Colored Benefit Badges (ECG & Sounds ONLY) */}
         <div className="text-center space-y-3 pb-6">
           <h2 className={`text-2xl sm:text-3xl font-black tracking-tight ${isLight ? "text-slate-900" : "text-white"}`}>
             {isAr ? "اشترك في Code Blue: ECG & Sounds Pro" : "Join Code Blue: ECG & Sounds Pro"}
@@ -283,15 +310,15 @@ export function PricingModal({
           </div>
         </div>
 
-        {/* 3-Column Pricing Cards with Elevated Recommended Center Card */}
-        <div className="mt-2 grid items-stretch gap-4 md:grid-cols-3 md:gap-3.5">
-          {/* FREE CARD (far-left in LTR, far-left/last in RTL so paid & recommended lead in RTL) */}
-          <div className={`flex flex-col rounded-2xl border p-5 text-center md:order-1 rtl:md:order-3 ${sideCardClass}`}>
+        {/* 4-Column Balanced Layout: 2 Larger Highlighted Center Cards (Yearly & Lifetime) + 2 Side Cards (Free & Monthly) */}
+        <div className="mt-2 grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-[0.88fr_1.18fr_1.18fr_0.88fr] lg:gap-3.5">
+          {/* 1) STARTER FREE (Side Card) */}
+          <div className={`flex flex-col rounded-2xl border p-4 sm:p-5 text-center lg:order-1 rtl:lg:order-4 ${sideCardClass}`}>
             <div className="text-sm font-extrabold">
               {isAr ? "الباقة المجانية" : "Starter Free"}
             </div>
             <div className={`text-[11px] mt-0.5 ${mutedText}`}>
-              {isAr ? "1 تشخيص ECG يوميًا" : "1 Fine-Tuned Model ECG / day"}
+              {isAr ? "1 تشخيص ECG يوميًا" : "1 ECG / day"}
             </div>
             {resetTimer && (
               <div
@@ -307,7 +334,7 @@ export function PricingModal({
             )}
 
             <div className="mt-4 flex items-baseline justify-center gap-1">
-              <span className="text-3xl font-black">{isEgp ? "0" : "$0"}</span>
+              <span className="text-2xl sm:text-3xl font-black">{isEgp ? "0" : "$0"}</span>
               {unit && <span className={`text-xs font-bold ${mutedText}`}>{unit}</span>}
               <span className={`text-[11px] ${mutedText}`}>{isAr ? "/ للأبد" : "/ forever"}</span>
             </div>
@@ -324,24 +351,24 @@ export function PricingModal({
               {isAr ? "الاستمرار بالمجاني" : "Continue Free"}
             </button>
 
-            <ul className={`mt-5 space-y-2.5 text-start text-xs flex-1 ${bodyText}`}>
+            <ul className={`mt-5 space-y-2 text-start text-[11.5px] flex-1 ${bodyText}`}>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات الصدر والتنفس (3 زوايا كاملة)" : "Chest & Breath Sounds (3 Thoracic Views)"}</span>
+                <span>{isAr ? "أصوات الصدر والتنفس كاملة" : "Chest & Breath Sounds (3 Views)"}</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "صورة تشخيص ECG واحدة يوميًا (مع مؤقت تجديد)" : "1 Fine-Tuned Model ECG / day (daily reset)"}</span>
+                <span>{isAr ? "1 تحليل ECG يوميًا" : "1 Fine-Tuned ECG / day"}</span>
               </li>
               <li className="flex items-start gap-2 opacity-55">
                 <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات القلب والـ Murmurs (في Pro فقط)" : "Full Heart Sounds & Murmurs (Pro only)"}</span>
+                <span>{isAr ? "أصوات القلب (Pro فقط)" : "Heart Murmurs (Pro only)"}</span>
               </li>
             </ul>
           </div>
 
-          {/* CENTER ELEVATED CARD: PRO YEARLY (RECOMMENDED) */}
-          <div className={`relative flex flex-col rounded-2xl p-6 text-center md:order-2 md:-my-3 md:z-10 ${centerCardClass}`}>
+          {/* 2) CENTER LARGE CARD #1: PRO YEARLY */}
+          <div className={`relative flex flex-col rounded-2xl p-5 sm:p-6 text-center lg:order-2 rtl:lg:order-3 lg:-my-2.5 lg:z-10 ${centerYearlyClass}`}>
             <div
               className={`mx-auto mb-2 inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[10px] font-black uppercase tracking-wider border ${
                 isLight
@@ -350,10 +377,10 @@ export function PricingModal({
               }`}
             >
               <Crown className="h-3 w-3" />
-              <span>{isAr ? "الأكثر اختيارًا" : "RECOMMENDED"}</span>
+              <span>{isAr ? "الأكثر اختيارًا" : "MOST POPULAR"}</span>
             </div>
 
-            <div className="text-base font-extrabold">
+            <div className="text-base sm:text-lg font-extrabold">
               {isAr ? "Pro سنوي" : "Pro Yearly"}
             </div>
             <div className={`mt-1 inline-flex mx-auto rounded-full px-2.5 py-0.5 text-[11px] font-extrabold border ${isLight ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-emerald-500/15 text-emerald-300 border-emerald-400/35"}`}>
@@ -363,13 +390,12 @@ export function PricingModal({
             </div>
 
             <div className="mt-4 flex items-baseline justify-center gap-2 flex-wrap">
-              <span className={`text-3xl font-black ${isLight ? "text-[#9f1239]" : "text-rose-300"}`}>
+              <span className={`text-3xl sm:text-4xl font-black ${isLight ? "text-[#9f1239]" : "text-rose-300"}`}>
                 {yearlyFinal}
               </span>
               {showUnit && <span className={`text-xs font-bold ${isLight ? "text-[#9f1239]" : "text-rose-200"}`}>{unit}</span>}
               <span className={`text-[11px] ${mutedText}`}>{isAr ? "/ سنويًا" : "/ YR"}</span>
             </div>
-
 
             <button
               type="button"
@@ -395,7 +421,7 @@ export function PricingModal({
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span className="font-bold">{isAr ? "20 صورة تشخيص ECG يوميًا" : "20 Fine-Tuned Model ECG images / day"}</span>
+                <span className="font-bold">{isAr ? "20 صورة تشخيص ECG يوميًا" : "20 Fine-Tuned Model ECGs / day"}</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -404,18 +430,79 @@ export function PricingModal({
             </ul>
           </div>
 
-          {/* PRO MONTHLY CARD */}
-          <div className={`flex flex-col rounded-2xl border p-5 text-center md:order-3 rtl:md:order-1 ${sideCardClass}`}>
+          {/* 3) CENTER LARGE CARD #2: PRO LIFETIME ($299) */}
+          <div className={`relative flex flex-col rounded-2xl p-5 sm:p-6 text-center lg:order-3 rtl:lg:order-2 lg:-my-2.5 lg:z-10 ${centerLifetimeClass}`}>
+            <div
+              className={`mx-auto mb-2 inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[10px] font-black uppercase tracking-wider border ${
+                isLight
+                  ? "bg-amber-100 text-amber-900 border-amber-300"
+                  : "bg-amber-500/20 text-amber-200 border-amber-400/45"
+              }`}
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>{isAr ? "امتلاك كامل · دفعة واحدة" : "LIFETIME ACCESS"}</span>
+            </div>
+
+            <div className="text-base sm:text-lg font-extrabold">
+              {isAr ? "شراء كامل مدى الحياة" : "Pro Lifetime"}
+            </div>
+            <div className={`mt-1 inline-flex mx-auto rounded-full px-2.5 py-0.5 text-[11px] font-extrabold border ${isLight ? "bg-amber-50 text-amber-900 border-amber-200" : "bg-amber-500/15 text-amber-200 border-amber-400/35"}`}>
+              {isAr ? "بدون تجديد أو اشتراك شهري" : "Pay once · No recurring fees"}
+            </div>
+
+            <div className="mt-4 flex items-baseline justify-center gap-2 flex-wrap">
+              <span className={`text-3xl sm:text-4xl font-black ${isLight ? "text-amber-700" : "text-amber-300"}`}>
+                {lifetimeFinal}
+              </span>
+              {showUnit && <span className={`text-xs font-bold ${isLight ? "text-amber-800" : "text-amber-200"}`}>{unit}</span>}
+              <span className={`text-[11px] ${mutedText}`}>{isAr ? "/ دفعة واحدة" : "/ one-time"}</span>
+            </div>
+
+            <button
+              type="button"
+              disabled={loadingPlan !== null}
+              onClick={() => startCheckout("lifetime")}
+              className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl py-3 text-xs font-black text-slate-950 shadow-lg transition hover:brightness-110 cursor-pointer disabled:opacity-60"
+              style={{
+                background: "linear-gradient(135deg, #fbbf24 0%, #d97706 100%)",
+                boxShadow: "0 10px 26px rgba(217, 119, 6, 0.32)",
+              }}
+            >
+              {loadingPlan === "lifetime" ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <span>{isAr ? "امتلك الباقة مدى الحياة" : "Get Lifetime Access"}</span>
+              )}
+            </button>
+
+            <ul className={`mt-5 space-y-2.5 text-start text-xs flex-1 ${bodyText}`}>
+              <li className="flex items-start gap-2">
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span className="font-bold">{isAr ? "جميع مزايا Pro مدى عمر الخدمة" : "All Pro features permanently"}</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "20 صورة ECG يوميًا + كل الأصوات" : "20 ECGs/day + Heart & Breath Sounds"}</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span>{isAr ? "أولوية في التحديثات القادمة" : "All future v5/v6 model updates"}</span>
+              </li>
+            </ul>
+          </div>
+
+          {/* 4) PRO MONTHLY (Side Card) */}
+          <div className={`flex flex-col rounded-2xl border p-4 sm:p-5 text-center lg:order-4 rtl:lg:order-1 ${sideCardClass}`}>
             <div className="text-sm font-extrabold">
               {isAr ? "Pro شهري" : "Pro Monthly"}
             </div>
             <div className={`text-[11px] mt-0.5 ${mutedText}`}>
-              {isAr ? "مرونة الدفع الشهري" : "Flexible monthly billing"}
+              {isAr ? "مرونة الدفع الشهري" : "Flexible monthly"}
             </div>
 
-            <div className="mt-4 flex items-baseline justify-center gap-1.5">
-              <span className="text-sm font-bold text-slate-400 line-through">{monthlyList}</span>
-              <span className={`text-3xl font-black ${isLight ? "text-[#9f1239]" : "text-rose-300"}`}>
+            <div className="mt-4 flex items-baseline justify-center gap-1.5 flex-wrap">
+              <span className="text-xs font-bold text-slate-400 line-through">{monthlyList}</span>
+              <span className={`text-2xl sm:text-3xl font-black ${isLight ? "text-[#9f1239]" : "text-rose-300"}`}>
                 {monthlyPrice}
               </span>
               {showUnit && <span className={`text-xs font-bold ${mutedText}`}>{unit}</span>}
@@ -435,31 +522,30 @@ export function PricingModal({
               {loadingPlan === "monthly" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <span>{isAr ? "اشترك شهريًا" : "Get Started — Monthly"}</span>
+                <span>{isAr ? "اشترك شهريًا" : "Subscribe Monthly"}</span>
               )}
             </button>
 
-            <ul className={`mt-5 space-y-2.5 text-start text-xs flex-1 ${bodyText}`}>
+            <ul className={`mt-5 space-y-2 text-start text-[11.5px] flex-1 ${bodyText}`}>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات الصدر والتنفس (3 زوايا كاملة)" : "Chest & Breath Sounds (3 Thoracic Views)"}</span>
+                <span>{isAr ? "أصوات الصدر والتنفس كاملة" : "Chest & Breath Sounds (3 Views)"}</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span className="font-bold">{isAr ? "20 صورة تشخيص ECG يوميًا" : "20 Fine-Tuned Model ECG images / day"}</span>
+                <span className="font-bold">{isAr ? "20 تحليل ECG يوميًا" : "20 Fine-Tuned ECGs / day"}</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات القلب والـ Murmurs كاملة" : "Full Heart Sounds & Murmurs"}</span>
+                <span>{isAr ? "أصوات القلب والـ Murmurs" : "Full Heart Sounds & Murmurs"}</span>
               </li>
-
             </ul>
           </div>
         </div>
 
         {statusMsg && (
           <div
-            className={`mt-3 max-w-lg mx-auto rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed ${
+            className={`mt-4 max-w-xl mx-auto rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed ${
               statusMsg.ok
                 ? isLight
                   ? "border-emerald-300 bg-emerald-50 text-emerald-900"
@@ -478,30 +564,23 @@ export function PricingModal({
                 className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-[11px] font-bold text-white"
               >
                 <MessageCircle className="h-3.5 w-3.5" />
-                <span>{isAr ? "تفعيل فوري عبر واتساب (InstaPay / فودافون كاش)" : "Instant Activation via WhatsApp"}</span>
+                <span>{isAr ? "تفعيل فوري عبر واتساب (01036074403)" : "Activate via WhatsApp (01036074403)"}</span>
               </a>
             )}
           </div>
         )}
 
-        {/* Trust & Cancel-Anytime Footer (Platform-Specific) */}
-        <div className={`mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] ${mutedText}`}>
-          <span className="inline-flex items-center gap-1">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-            <span>
-              {isNativeAndroid
-                ? isAr
-                  ? "إلغاء في أي وقت · دفع آمن عبر Google Play Billing"
-                  : "Cancel anytime · Secured via Google Play Billing"
-                : isEgp
-                ? isAr
-                  ? "إلغاء في أي وقت قبل التجديد · دفع آمن عبر الويب (فيزا · ميزة · فوري · محافظ)"
-                  : "Cancel anytime before renewal · Secured Web Checkout (Visa · Mastercard · Meeza · Fawry)"
-                : "Cancel anytime before renewal · Secured International Web Checkout"}
-            </span>
+        <div className={`mt-6 flex items-center justify-center gap-1.5 text-[11px] ${mutedText}`}>
+          <ShieldCheck className="h-4 w-4 text-emerald-500" />
+          <span>
+            {isNativeAndroid
+              ? isAr
+                ? "إلغاء في أي وقت · دفع آمن عبر Google Play Billing"
+                : "Cancel anytime · Secured via Google Play Billing"
+              : isAr
+                ? "إلغاء في أي وقت · دفع آمن ومشفر بالكامل"
+                : "Cancel anytime · Secure encrypted checkout"}
           </span>
-          <span>•</span>
-          <span>support@codebluebank.com</span>
         </div>
       </div>
     </div>

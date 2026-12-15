@@ -1,19 +1,19 @@
 import React from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Check, X, Crown, ShieldCheck, ArrowLeft } from "lucide-react";
+import { Check, X, Crown, Sparkles, ShieldCheck, ArrowLeft } from "lucide-react";
 import ThemeRainControls from "@/components/ThemeRainControls";
 
 export const metadata: Metadata = {
   title: "Pricing & Plans | Code Blue: ECG & Sounds",
   description:
-    "Official subscription plans and EGP pricing for Code Blue: ECG & Sounds — Free (0 EGP), Pro Monthly (149 EGP/month), and Pro Yearly (1,249 EGP/year).",
+    "Official subscription plans for Code Blue: ECG & Sounds — Free (0 EGP), Pro Monthly (149 EGP/month), Pro Yearly (1,249 EGP/year), and Pro Lifetime ($299).",
 };
 
 export default function PricingPage() {
   return (
     <main className="h-[100dvh] w-full overflow-y-auto bg-transparent text-slate-100 px-4 py-10 sm:py-14">
-      <div className="mx-auto max-w-5xl space-y-8">
+      <div className="mx-auto max-w-6xl space-y-8">
         <div className="flex items-center justify-between">
           <Link
             href="/"
@@ -62,9 +62,9 @@ export default function PricingPage() {
           </div>
         </header>
 
-        <section className="grid items-stretch gap-5 md:grid-cols-3">
+        <section className="grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-[0.88fr_1.18fr_1.18fr_0.88fr]">
           {/* Starter Free */}
-          <div className="flex flex-col rounded-2xl border border-white/12 bg-slate-900/80 p-6 text-center shadow-lg">
+          <div className="flex flex-col rounded-2xl border border-white/12 bg-slate-900/80 p-5 text-center shadow-lg">
             <h2 className="text-base font-extrabold text-white">Starter Free · المجانية</h2>
             <p className="text-xs text-slate-400 mt-1">1 Fine-Tuned Model ECG / day</p>
             <div className="mt-4 flex items-baseline justify-center gap-1">
@@ -80,11 +80,11 @@ export default function PricingPage() {
             <ul className="mt-6 space-y-2.5 text-start text-xs text-slate-300 flex-1">
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Chest &amp; Breath Sounds — 3 Thoracic Views (أصوات الصدر والتنفس)</span>
+                <span>Chest &amp; Breath Sounds — 3 Thoracic Views</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>1 Fine-Tuned Model ECG image / day (صورة تشخيص يوميًا)</span>
+                <span>1 Fine-Tuned Model ECG image / day</span>
               </li>
               <li className="flex items-start gap-2 opacity-45">
                 <X className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
@@ -93,17 +93,17 @@ export default function PricingPage() {
             </ul>
           </div>
 
-          {/* Pro Yearly (Recommended) */}
-          <div className="relative flex flex-col rounded-2xl border-2 border-[#f43f5e]/85 bg-gradient-to-b from-[#1e1022] via-[#140e1f] to-[#0a0f1d] p-6 text-center shadow-[0_0_45px_rgba(225,29,72,0.28)] md:-my-3">
+          {/* Pro Yearly (Center Large #1) */}
+          <div className="relative flex flex-col rounded-2xl border-2 border-[#f43f5e]/85 bg-gradient-to-b from-[#1e1022] via-[#140e1f] to-[#0a0f1d] p-6 text-center shadow-[0_0_45px_rgba(225,29,72,0.28)] lg:-my-3">
             <div className="mx-auto mb-2 inline-flex items-center gap-1 rounded-full bg-rose-500/20 border border-rose-400/45 px-3 py-0.5 text-[10px] font-black uppercase tracking-wider text-rose-200">
               <Crown className="h-3 w-3" />
-              <span>RECOMMENDED</span>
+              <span>MOST POPULAR</span>
             </div>
             <h2 className="text-lg font-extrabold text-white">Pro Yearly · سنوي</h2>
             <p className="text-xs text-rose-300 font-bold mt-1">20 Fine-Tuned Model ECGs / Day</p>
-            <div className="mt-4 flex items-baseline justify-center gap-1.5">
-              <span className="text-3xl font-black text-rose-300">1,249 EGP</span>
-              <span className="text-[11px] font-bold text-emerald-300">(Save 30% · ~104 EGP/mo)</span>
+            <div className="mt-4 flex items-baseline justify-center gap-1.5 flex-wrap">
+              <span className="text-3xl sm:text-4xl font-black text-rose-300">1,249 EGP</span>
+              <span className="text-[11px] font-bold text-emerald-300">(Save 30%)</span>
               <span className="text-xs text-slate-300">/ year</span>
             </div>
 
@@ -121,17 +121,54 @@ export default function PricingPage() {
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span className="font-bold">20 Fine-Tuned Model ECG images / day (20 صورة تشخيص يوميًا)</span>
+                <span className="font-bold">20 Fine-Tuned Model ECGs / day</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Full Heart Sounds &amp; Murmurs (أصوات القلب والـ Murmurs)</span>
+                <span>Full Heart Sounds &amp; Murmurs</span>
+              </li>
+            </ul>
+          </div>
+
+          {/* Pro Lifetime $299 (Center Large #2) */}
+          <div className="relative flex flex-col rounded-2xl border-2 border-amber-400/80 bg-gradient-to-b from-[#23190d] via-[#151218] to-[#0a0f1d] p-6 text-center shadow-[0_0_45px_rgba(245,158,11,0.24)] lg:-my-3">
+            <div className="mx-auto mb-2 inline-flex items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/45 px-3 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-200">
+              <Sparkles className="h-3 w-3" />
+              <span>LIFETIME ACCESS</span>
+            </div>
+            <h2 className="text-lg font-extrabold text-white">Pro Lifetime · مدى الحياة</h2>
+            <p className="text-xs text-amber-300 font-bold mt-1">Pay Once · No Recurring Fees</p>
+            <div className="mt-4 flex items-baseline justify-center gap-1.5 flex-wrap">
+              <span className="text-3xl sm:text-4xl font-black text-amber-300">$299</span>
+              <span className="text-[11px] font-bold text-amber-200">(4,999 EGP)</span>
+              <span className="text-xs text-slate-300">/ once</span>
+            </div>
+
+            <Link
+              href="/"
+              className="mt-5 w-full rounded-xl py-3 text-xs font-black text-slate-950 shadow-lg hover:brightness-110"
+              style={{ background: "linear-gradient(135deg, #fbbf24 0%, #d97706 100%)" }}
+            >
+              Get Lifetime · امتلك الباقة
+            </Link>
+            <ul className="mt-6 space-y-2.5 text-start text-xs text-slate-200 flex-1">
+              <li className="flex items-start gap-2">
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span className="font-bold">All Pro features for service lifetime</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span>20 ECGs/day + Heart &amp; Breath Sounds</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+                <span>All future ECG engine updates</span>
               </li>
             </ul>
           </div>
 
           {/* Pro Monthly */}
-          <div className="flex flex-col rounded-2xl border border-white/12 bg-slate-900/80 p-6 text-center shadow-lg">
+          <div className="flex flex-col rounded-2xl border border-white/12 bg-slate-900/80 p-5 text-center shadow-lg">
             <h2 className="text-base font-extrabold text-white">Pro Monthly · شهري</h2>
             <p className="text-xs text-slate-400 mt-1">20 Fine-Tuned Model ECGs / day</p>
             <div className="mt-4 flex items-baseline justify-center gap-1">
@@ -142,16 +179,16 @@ export default function PricingPage() {
               href="/"
               className="mt-5 w-full rounded-xl border border-rose-400/60 py-2.5 text-xs font-extrabold text-rose-200 hover:bg-rose-500/15"
             >
-              Subscribe Monthly · ابدأ شهريًا
+              Subscribe Monthly · شهريًا
             </Link>
             <ul className="mt-6 space-y-2.5 text-start text-xs text-slate-300 flex-1">
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Chest &amp; Breath Sounds (3 Thoracic Views)</span>
+                <span>Chest &amp; Breath Sounds (3 Views)</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span className="font-bold">20 Fine-Tuned Model ECG images / day</span>
+                <span className="font-bold">20 Fine-Tuned Model ECGs / day</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -166,10 +203,10 @@ export default function PricingPage() {
             Refund Policy &amp; Terms of Service · سياسة الاسترجاع والشروط والأحكام
           </h2>
           <p>
-            All Egypt subscriptions are billed in Egyptian Pounds (EGP): Starter Free (0 EGP), Pro Monthly (149 EGP/month),
-            and Pro Yearly (1,249 EGP/year). Subscriptions may be canceled at any time before the next renewal cycle.
-            Refund requests for verified technical or duplicate billing issues are reviewed within 7 days of purchase by
-            contacting{" "}
+            Plans: Starter Free (0 EGP), Pro Monthly (149 EGP/month), Pro Yearly (1,249 EGP/year), and Pro Lifetime
+            ($299 / 4,999 EGP one-time for the lifetime of the service, subject to fair-use daily caps). Subscriptions may
+            be canceled at any time before the next renewal cycle. Refund requests for verified technical or duplicate
+            billing issues are reviewed within 7 days of purchase via{" "}
             <a href="mailto:support@codebluebank.com" className="text-rose-300 underline">
               support@codebluebank.com
             </a>{" "}
@@ -180,16 +217,14 @@ export default function PricingPage() {
             .
           </p>
           <p dir="rtl" className="text-slate-300">
-            تُحصّل جميع اشتراكات مصر بالجنيه المصري (ج.م / EGP): المجانية (0 ج.م)، الشهري (149 ج.م/شهر)، السنوي (1,249 ج.م/سنة).
-            يمكن إلغاء التجديد في أي وقت قبل موعد التجديد التالي، وتتوفر مراجعة الاسترجاع خلال 7 أيام من الشراء في حالة وجود مشكلة
-            تقنية مثبتة أو خصم مكرر عبر البريد الإلكتروني support@codebluebank.com أو الهاتف 01036074403.
+            الباقات الرسمية: المجانية (0 ج.م)، الشهري (149 ج.م/شهر)، السنوي (1,249 ج.م/سنة)، وباقة مدى الحياة (299 دولار / 4,999 ج.م دفعة واحدة مدى عمر الخدمة وتخضع لسياسة الاستخدام العادل اليومي). يمكن إلغاء التجديد في أي وقت قبل موعد التجديد التالي عبر Google Play أو support@codebluebank.com.
           </p>
         </section>
 
         <footer className="rounded-2xl border border-white/10 bg-slate-900/60 p-4 text-center text-xs text-slate-300 space-y-1">
           <div className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
             <ShieldCheck className="h-4 w-4" />
-            <span>Payments processed securely via Web Checkout (Visa, Mastercard, Meeza, Fawry, Mobile Wallets)</span>
+            <span>Payments processed securely via Google Play Billing &amp; Encrypted Web Checkout</span>
           </div>
           <p className="text-slate-400">
             Developer: M.SHARKAWY (Code Blue Bank) · Cairo, Egypt (القاهرة - مصر) · Phone: +20 103 607 4403 (01036074403) · Email: support@codebluebank.com
