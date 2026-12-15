@@ -4,6 +4,8 @@ import { useUIStore } from '../stores/uiStore';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+const isMobileViewport = () =>
+  typeof window !== 'undefined' && window.matchMedia('(max-width: 768px), (pointer: coarse)').matches;
 
 const CSS = `
 .sky{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:#050a1c}
@@ -193,18 +195,20 @@ function createDaySky(canvas) {
   const U = (n) => gl.getUniformLocation(prog, n);
   const uR = U('R'), uT = U('T'), uW = U('W'), uB = U('B'), uS = U('STEPS');
   gl.uniform1i(U('N'), 0);
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const mobile = isMobileViewport();
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches || mobile;
   const t0 = performance.now();
   let W = 0, B = 0, Wt = 0, Bt = 0, raf = 0, last = 0;
-  let scale = 0.4, steps = 26, slow = 0, frames = 0;
+  let scale = mobile ? 0.22 : 0.4, steps = mobile ? 14 : 26, slow = 0, frames = 0;
 
   function resize() {
     canvas.width = Math.max(2, Math.round(canvas.clientWidth * scale));
     canvas.height = Math.max(2, Math.round(canvas.clientHeight * scale));
     gl.viewport(0, 0, canvas.width, canvas.height);
+    if (reduce) draw(t0);
   }
   function draw(now) {
-    W += (Wt - W) * 0.025; B += (Bt - B) * 0.025;
+    W += (Wt - W) * (reduce ? 1 : 0.025); B += (Bt - B) * (reduce ? 1 : 0.025);
     gl.uniform2f(uR, canvas.width, canvas.height);
     gl.uniform1f(uT, 40 + (reduce ? 0 : (now - t0) / 1000));
     gl.uniform1f(uW, W); gl.uniform1f(uB, B); gl.uniform1f(uS, steps);
@@ -212,6 +216,7 @@ function createDaySky(canvas) {
   }
   function frame(now) {
     raf = requestAnimationFrame(frame);
+    if (document.hidden) return;
     const dt = now - last;
     if (dt < 33) return;
     if (last && ++frames > 15) {
@@ -234,7 +239,7 @@ function createDaySky(canvas) {
 }
 
 function drawMoon(canvas) {
-  const S = 360, R = S / 2;
+  const S = isMobileViewport() ? 180 : 360, R = S / 2;
   canvas.width = canvas.height = S;
   const a = document.createElement('canvas'); a.width = a.height = S;
   const g = a.getContext('2d');
@@ -290,9 +295,10 @@ function drawMoon(canvas) {
 
 function createNightSky(canvas, { cometEveryMs = 15 * 1000 } = {}) {
   const ctx = canvas.getContext('2d');
+  const mobile = isMobileViewport();
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const TINTS = ['255,255,255', '200,220,255', '255,236,210'];
-  let w = 0, h = 0, stars = [], raf = 0, nextGlow = 0, comet = null;
+  let w = 0, h = 0, stars = [], raf = 0, nextGlow = 0, comet = null, lastDraw = 0;
 
   const BURST_INTERVAL = 60 * 1000;
   const BURST_GAP = 15 * 1000;
@@ -306,11 +312,12 @@ function createNightSky(canvas, { cometEveryMs = 15 * 1000 } = {}) {
   let panelEntryCounter = 0;
 
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = mobile ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     w = canvas.clientWidth; h = canvas.clientHeight;
     canvas.width = w * dpr; canvas.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const n = Math.round((w * h) / 3200);
+    const rawN = Math.round((w * h) / (mobile ? 5600 : 3200));
+    const n = mobile ? Math.min(65, rawN) : rawN;
     stars = Array.from({ length: n }, () => ({
       x: Math.random() * w, y: Math.random() * h,
       r: Math.random() < 0.1 ? 1.5 : Math.random() * 0.9 + 0.35,
@@ -414,11 +421,23 @@ function createNightSky(canvas, { cometEveryMs = 15 * 1000 } = {}) {
   }
 
   function frame(t) {
+    if (document.hidden) {
+      raf = requestAnimationFrame(frame);
+      return;
+    }
+    if (mobile) {
+      const minInterval = comet ? 33 : 85;
+      if (t - lastDraw < minInterval) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      lastDraw = t;
+    }
     ctx.clearRect(0, 0, w, h);
 
     // توهج النجوم
     if (!nextGlow) nextGlow = t + 2000;
-    if (t >= nextGlow && !reduce) {
+    if (t >= nextGlow && !reduce && !mobile) {
       const pool = stars.filter((s) => s.r >= 0.7 && s.x > 20 && s.x < w - 20 && s.y > 20 && s.y < h - 20);
       for (let k = 0; k < 2 && pool.length; k++) {
         const s = pool.splice((Math.random() * pool.length) | 0, 1)[0];
@@ -556,18 +575,28 @@ function createWeather({ lat = 30.0444, lon = 31.2357, askLocation = true, winte
 
 function createRain(canvas) {
   const ctx = canvas.getContext('2d');
+  const mobile = isMobileViewport();
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let w = 0, h = 0, drops = [], raf = 0, cur = 0, target = 0, night = false;
+  let w = 0, h = 0, drops = [], raf = 0, cur = 0, target = 0, night = false, lastRain = 0;
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = mobile ? 1 : Math.min(window.devicePixelRatio || 1, 2);
     w = canvas.clientWidth; h = canvas.clientHeight;
     canvas.width = w * dpr; canvas.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const n = Math.min(900, Math.round((w * h) / 3600));
+    const n = Math.min(mobile ? 110 : 900, Math.round((w * h) / (mobile ? 5200 : 3600)));
     drops = Array.from({ length: n }, () => ({ x: Math.random() * w, y: Math.random() * h, z: 0.45 + Math.random() * 0.55, th: Math.random() }));
   }
   const WIND = 0.2, BUCKETS = [[0, 0.65], [0.65, 0.82], [0.82, 1.01]];
-  function frame() {
+  function frame(now) {
+    if (document.hidden) {
+      raf = requestAnimationFrame(frame);
+      return;
+    }
+    if (mobile && now - lastRain < 42) {
+      raf = requestAnimationFrame(frame);
+      return;
+    }
+    lastRain = now;
     cur += (target - cur) * 0.03;
     if (target === 0 && cur < 0.01) { cur = 0; ctx.clearRect(0, 0, w, h); raf = 0; return; }
     ctx.clearRect(0, 0, w, h);
@@ -742,11 +771,15 @@ export default function SkyBackground({
   const wlat = gov ? gov[0] : lat, wlon = gov ? gov[1] : lon;
 
   useEffect(() => {
-    if (moonRef.current) drawMoon(moonRef.current);
+    let moonTimer = 0;
+    if (moonRef.current) {
+      const el = moonRef.current;
+      moonTimer = window.setTimeout(() => drawMoon(el), isMobileViewport() ? 180 : 0);
+    }
     rainEng.current = createRain(rainRef.current);
     sound.current = createRainSound({ volume: rainVolume });
     try { setSoundOn(localStorage.getItem('sky:rain-sound') !== '0'); } catch (e) {}
-    return () => { rainEng.current.destroy(); sound.current.destroy(); };
+    return () => { clearTimeout(moonTimer); rainEng.current.destroy(); sound.current.destroy(); };
   }, []);
 
   // ✅ تحميل الاختيارات المحفوظة بعد mount (عشان مفيش hydration mismatch)

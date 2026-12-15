@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { useUIStore } from "@/stores/uiStore";
 
 export type PhonoEventKind = "s1" | "s2" | "murmur" | "extra" | "vf";
 
@@ -32,6 +33,11 @@ const MURMUR_TIMING_LABEL: Record<string, { ar: string; en: string }> = {
 };
 
 export function LivePhonoSyncBar({ isAr, soundOn, rhythmId }: Props) {
+  const theme = useUIStore((s) => s.theme);
+  const isLight = theme === "light";
+  const isLightRef = useRef(isLight);
+  isLightRef.current = isLight;
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [activePhase, setActivePhase] = useState<"idle" | "s1" | "systole" | "s2" | "diastole" | "murmur">("idle");
 
@@ -108,12 +114,13 @@ export function LivePhonoSyncBar({ isAr, soundOn, rhythmId }: Props) {
         murmurDecay *= 0.94;
       }
 
-      // Render phonocardiogram oscilloscope
-      ctx.fillStyle = "#080f1e";
+      // Render phonocardiogram oscilloscope (theme-aware)
+      const lightNow = isLightRef.current;
+      ctx.fillStyle = lightNow ? "#f8fafc" : "#080f1e";
       ctx.fillRect(0, 0, W, H);
 
       // Subtle clinical grid
-      ctx.strokeStyle = "rgba(148,163,184,0.09)";
+      ctx.strokeStyle = lightNow ? "rgba(15,23,42,0.08)" : "rgba(148,163,184,0.09)";
       ctx.lineWidth = 1;
       for (let x = 0; x < W; x += 28) {
         ctx.beginPath();
@@ -134,22 +141,22 @@ export function LivePhonoSyncBar({ isAr, soundOn, rhythmId }: Props) {
         const c = colors[idx];
         ctx.strokeStyle =
           c === 1
-            ? "#fb7185" // S1 Rose
+            ? lightNow ? "#e11d48" : "#fb7185" // S1 Rose
             : c === 2
-              ? "#38bdf8" // S2 Cyan
+              ? lightNow ? "#0284c7" : "#38bdf8" // S2 Cyan
               : c === 3
-                ? "#fbbf24" // Murmur Amber
+                ? lightNow ? "#d97706" : "#fbbf24" // Murmur Amber
                 : c === 4
-                  ? "#c084fc" // Extra S3/S4 Violet
-                  : "rgba(52,211,153,0.45)";
+                  ? lightNow ? "#9333ea" : "#c084fc" // Extra S3/S4 Violet
+                  : lightNow ? "rgba(5,150,105,0.55)" : "rgba(52,211,153,0.45)";
         ctx.beginPath();
         ctx.moveTo(i, mid - Math.abs(amp));
         ctx.lineTo(i, mid + Math.abs(amp));
         ctx.stroke();
       }
 
-      // Bright sweep head
-      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      // Sweep head
+      ctx.fillStyle = lightNow ? "rgba(15,23,42,0.65)" : "rgba(255,255,255,0.85)";
       ctx.fillRect(W - 2, 4, 2, H - 8);
 
       raf = requestAnimationFrame(draw);
@@ -163,44 +170,104 @@ export function LivePhonoSyncBar({ isAr, soundOn, rhythmId }: Props) {
 
   const pillCls = (active: boolean, activeStyle: string) =>
     `px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border transition-all duration-100 ${
-      active ? activeStyle : "border-white/10 bg-white/5 text-slate-400"
+      active
+        ? activeStyle
+        : isLight
+          ? "border-slate-300/80 bg-white text-slate-600"
+          : "border-white/10 bg-white/5 text-slate-400"
     }`;
 
   return (
-    <div className="mt-1.5 rounded-xl border border-[#26324d] bg-[#080f1e] p-2 space-y-1.5">
+    <div
+      className={`mt-1.5 rounded-xl border p-2 space-y-1.5 ${
+        isLight
+          ? "border-slate-300/80 bg-slate-50/95"
+          : "border-[#26324d] bg-[#080f1e]"
+      }`}
+    >
       <div className="flex items-center justify-between gap-1 text-[9.5px] font-bold">
-        <span className="text-cyan-300">
+        <span className={isLight ? "text-sky-700" : "text-cyan-300"}>
           {isAr ? "مخطط الصوت الحي المتزامن مع ECG (Phonocardiogram)" : "Live ECG-Synced Phonocardiogram"}
         </span>
-        <span className={`font-mono text-[9px] ${soundOn ? "text-emerald-400" : "text-slate-400"}`}>
+        <span
+          className={`font-mono text-[9px] ${
+            soundOn
+              ? isLight
+                ? "text-emerald-700"
+                : "text-emerald-400"
+              : isLight
+                ? "text-slate-600"
+                : "text-slate-400"
+          }`}
+        >
           {soundOn ? (isAr ? "● متزامن صوتياً" : "● AUDIO SYNCED") : (isAr ? "صامت (شغّل الصوت)" : "MUTED")}
         </span>
       </div>
 
-      <canvas ref={canvasRef} className="w-full h-[52px] rounded-lg border border-white/10 block" />
+      <canvas
+        ref={canvasRef}
+        className={`w-full h-[52px] rounded-lg border block ${
+          isLight ? "border-slate-300/80" : "border-white/10"
+        }`}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-1">
         <div className="flex items-center gap-1">
-          <span className={pillCls(activePhase === "s1", "border-rose-400 bg-rose-500/30 text-rose-100 shadow-[0_0_10px_rgba(251,113,133,0.5)]")}>
+          <span
+            className={pillCls(
+              activePhase === "s1",
+              isLight
+                ? "border-rose-400 bg-rose-100 text-rose-800 shadow-sm"
+                : "border-rose-400 bg-rose-500/30 text-rose-100 shadow-[0_0_10px_rgba(251,113,133,0.5)]"
+            )}
+          >
             S1 (QRS)
           </span>
-          <span className={pillCls(activePhase === "systole", "border-emerald-400/70 bg-emerald-500/20 text-emerald-200")}>
+          <span
+            className={pillCls(
+              activePhase === "systole",
+              isLight
+                ? "border-emerald-400 bg-emerald-100 text-emerald-800"
+                : "border-emerald-400/70 bg-emerald-500/20 text-emerald-200"
+            )}
+          >
             {isAr ? "انقباض" : "Systole"}
           </span>
-          <span className={pillCls(activePhase === "s2", "border-sky-400 bg-sky-500/30 text-sky-100 shadow-[0_0_10px_rgba(56,189,248,0.5)]")}>
+          <span
+            className={pillCls(
+              activePhase === "s2",
+              isLight
+                ? "border-sky-400 bg-sky-100 text-sky-800 shadow-sm"
+                : "border-sky-400 bg-sky-500/30 text-sky-100 shadow-[0_0_10px_rgba(56,189,248,0.5)]"
+            )}
+          >
             S2 (End-T)
           </span>
-          <span className={pillCls(activePhase === "diastole", "border-indigo-400/70 bg-indigo-500/20 text-indigo-200")}>
+          <span
+            className={pillCls(
+              activePhase === "diastole",
+              isLight
+                ? "border-indigo-400 bg-indigo-100 text-indigo-800"
+                : "border-indigo-400/70 bg-indigo-500/20 text-indigo-200"
+            )}
+          >
             {isAr ? "انبساط" : "Diastole"}
           </span>
-          <span className={pillCls(activePhase === "murmur", "border-amber-400 bg-amber-500/30 text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.5)]")}>
+          <span
+            className={pillCls(
+              activePhase === "murmur",
+              isLight
+                ? "border-amber-400 bg-amber-100 text-amber-800 shadow-sm"
+                : "border-amber-400 bg-amber-500/30 text-amber-100 shadow-[0_0_10px_rgba(251,191,36,0.5)]"
+            )}
+          >
             {isAr ? "نفخة" : "Murmur"}
           </span>
         </div>
       </div>
 
       {timing && (
-        <div className="text-[9.5px] text-amber-200/90 font-semibold">
+        <div className={`text-[9.5px] font-semibold ${isLight ? "text-amber-700" : "text-amber-200/90"}`}>
           {isAr ? timing.ar : timing.en}
         </div>
       )}

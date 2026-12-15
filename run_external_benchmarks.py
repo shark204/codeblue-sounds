@@ -208,6 +208,9 @@ def query_codeblue(endpoint: str, png_bytes: bytes, timeout: int = 60) -> dict:
     return {"_error": "HTTP 422 on both 'file' and 'image' form fields"}
 
 
+BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+
+
 def download_file(url: str, dest: Path):
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists() and dest.stat().st_size > 1024:
@@ -216,11 +219,26 @@ def download_file(url: str, dest: Path):
     print(f"  [downloading] {dest.name} from {url} ...")
     cmd = [
         "curl", "-fSL", "--retry", "5", "--retry-delay", "5",
-        "--connect-timeout", "30", "-C", "-",
-        "-A", "CodeBlue-ExternalValidation/1.0",
+        "--connect-timeout", "30",
+        "-A", BROWSER_UA,
         "-o", str(dest), url,
     ]
-    subprocess.run(cmd, check=True)
+    if dest.exists() and dest.stat().st_size > 0:
+        cmd.insert(-3, "-C")
+        cmd.insert(-3, "-")
+    res = subprocess.run(cmd, check=False)
+    if res.returncode == 0 and dest.exists() and dest.stat().st_size > 1024:
+        return
+    # Fallback to streaming Python requests (handles S3/Figshare redirects cleanly)
+    print(f"  [fallback] curl exit {res.returncode}, streaming via requests ...")
+    if dest.exists():
+        dest.unlink()
+    with requests.get(url, headers={"User-Agent": BROWSER_UA}, stream=True, timeout=120) as r:
+        r.raise_for_status()
+        with open(dest, "wb") as f:
+            for chunk in r.iter_content(chunk_size=1024 * 1024):
+                if chunk:
+                    f.write(chunk)
 
 
 # =====================================================================
@@ -259,33 +277,48 @@ def run_code_test(endpoint: str, limit: int = 0) -> dict:
         tracings = f[key][:]  # shape (827, 4096, 12)
 
     n_total = len(df) if limit <= 0 else min(limit, len(df))
+    ckpt_path = WORK_DIR / "code_test_preds.jsonl"
+    cached_preds = {}
+    if ckpt_path.exists():
+        for line in ckpt_path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                rec = json.loads(line)
+                cached_preds[int(rec["idx"])] = set(rec["pred_codes"])
+        if cached_preds:
+            print(f"  [resume] Loaded {len(cached_preds)} cached CODE-test predictions from {ckpt_path.name}")
+
     y_true = {c: [] for c in CODE_TEST_CLASS_MAP}
     y_pred = {c: [] for c in CODE_TEST_CLASS_MAP}
     errors = 0
     t0 = time.time()
 
-    for i in range(n_total):
-        sig = tracings[i].T.astype(np.float32)  # (12, 4096), fs=400 Hz, units in mV
-        # Trim trailing zero-padding if present
-        nz = np.where(np.abs(sig).sum(axis=0) > 1e-6)[0]
-        if len(nz) > 400:
-            sig = sig[:, nz[0]:nz[-1] + 1]
-        png = render_12lead_ecg_png(sig, fs=400.0)
-        resp = query_codeblue(endpoint, png)
-        if "_error" in resp:
-            if errors == 0:
-                print(f"  [first error] {resp['_error']}")
-            errors += 1
-            continue
-        pred_codes = extract_predicted_codes(resp)
-        if i == 0:
-            print(f"  [sample resp keys] {list(resp.keys())[:10]} -> extracted codes: {sorted(pred_codes)[:8]}")
-        for cls, mapped_codes in CODE_TEST_CLASS_MAP.items():
-            if cls in df.columns:
-                y_true[cls].append(int(df.iloc[i][cls]))
-                y_pred[cls].append(1 if (pred_codes & mapped_codes) else 0)
-        if (i + 1) % 50 == 0 or (i + 1) == n_total:
-            print(f"  CODE-test progress: {i + 1}/{n_total} (errors={errors}, elapsed={time.time()-t0:.0f}s)")
+    with open(ckpt_path, "a", encoding="utf-8") as ckpt_f:
+        for i in range(n_total):
+            if i in cached_preds:
+                pred_codes = cached_preds[i]
+            else:
+                sig = tracings[i].T.astype(np.float32)  # (12, 4096), fs=400 Hz, units in mV
+                nz = np.where(np.abs(sig).sum(axis=0) > 1e-6)[0]
+                if len(nz) > 400:
+                    sig = sig[:, nz[0]:nz[-1] + 1]
+                png = render_12lead_ecg_png(sig, fs=400.0)
+                resp = query_codeblue(endpoint, png)
+                if "_error" in resp:
+                    if errors == 0:
+                        print(f"  [first error] {resp['_error']}")
+                    errors += 1
+                    continue
+                pred_codes = extract_predicted_codes(resp)
+                if i == 0:
+                    print(f"  [sample resp keys] {list(resp.keys())[:10]} -> extracted codes: {sorted(pred_codes)[:8]}")
+                ckpt_f.write(json.dumps({"idx": i, "pred_codes": sorted(pred_codes)}) + "\n")
+                ckpt_f.flush()
+            for cls, mapped_codes in CODE_TEST_CLASS_MAP.items():
+                if cls in df.columns:
+                    y_true[cls].append(int(df.iloc[i][cls]))
+                    y_pred[cls].append(1 if (pred_codes & mapped_codes) else 0)
+            if (i + 1) % 50 == 0 or (i + 1) == n_total:
+                print(f"  CODE-test progress: {i + 1}/{n_total} (errors={errors}, elapsed={time.time()-t0:.0f}s)")
 
     metrics = {cls: compute_binary_metrics(y_true[cls], y_pred[cls]) for cls in CODE_TEST_CLASS_MAP if y_true[cls]}
     return {
@@ -408,35 +441,51 @@ def run_sph_stratified_test(endpoint: str, cap_per_class: int = 25, seed: int = 
                         dst.write(src.read())
                 extracted_map[stem] = out_f
 
-    # 4. Run blinded inference once (Zero Tuning)
+    # 4. Run blinded inference once (Zero Tuning) with per-ECG checkpointing
+    ckpt_path = WORK_DIR / f"sphdb_cap{cap_per_class}_preds.jsonl"
+    cached_preds = {}
+    if ckpt_path.exists():
+        for line in ckpt_path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                rec = json.loads(line)
+                cached_preds[str(rec["ecg_id"])] = set(rec["pred_codes"])
+        if cached_preds:
+            print(f"  [resume] Loaded {len(cached_preds)} cached SPHDB predictions from {ckpt_path.name}")
+
     y_true = {b: [] for b in SPH_AHA_BUCKETS}
     y_pred = {b: [] for b in SPH_AHA_BUCKETS}
     errors = 0
     t0 = time.time()
 
-    for i, row in selected_df.iterrows():
-        eid = str(row["ECG_ID"])
-        h5_f = extracted_map.get(eid)
-        if not h5_f:
-            errors += 1
-            continue
-        with h5py.File(h5_f, "r") as f:
-            sig = f["ecg"][:]  # SPH shape is (12, T) at 500 Hz in mV
-            if sig.shape[0] != 12 and sig.shape[1] == 12:
-                sig = sig.T
-        png = render_12lead_ecg_png(sig.astype(np.float32), fs=500.0)
-        resp = query_codeblue(endpoint, png)
-        if "_error" in resp:
-            errors += 1
-            continue
-        pred_codes = extract_predicted_codes(resp)
-        cset = parse_aha_codes(row["AHA_Code"])
-        for b, (aha_set, cb_codes) in SPH_AHA_BUCKETS.items():
-            gt = 1 if (cset == {"1"} if b == "NORMAL_SINUS_RHYTHM" else bool(cset & aha_set)) else 0
-            y_true[b].append(gt)
-            y_pred[b].append(1 if (pred_codes & cb_codes) else 0)
-        if (i + 1) % 25 == 0 or (i + 1) == len(selected_df):
-            print(f"  SPHDB progress: {i + 1}/{len(selected_df)} (errors={errors}, elapsed={time.time()-t0:.0f}s)")
+    with open(ckpt_path, "a", encoding="utf-8") as ckpt_f:
+        for i, row in selected_df.iterrows():
+            eid = str(row["ECG_ID"])
+            if eid in cached_preds:
+                pred_codes = cached_preds[eid]
+            else:
+                h5_f = extracted_map.get(eid)
+                if not h5_f:
+                    errors += 1
+                    continue
+                with h5py.File(h5_f, "r") as f:
+                    sig = f["ecg"][:]  # SPH shape is (12, T) at 500 Hz in mV
+                    if sig.shape[0] != 12 and sig.shape[1] == 12:
+                        sig = sig.T
+                png = render_12lead_ecg_png(sig.astype(np.float32), fs=500.0)
+                resp = query_codeblue(endpoint, png)
+                if "_error" in resp:
+                    errors += 1
+                    continue
+                pred_codes = extract_predicted_codes(resp)
+                ckpt_f.write(json.dumps({"ecg_id": eid, "pred_codes": sorted(pred_codes)}) + "\n")
+                ckpt_f.flush()
+            cset = parse_aha_codes(row["AHA_Code"])
+            for b, (aha_set, cb_codes) in SPH_AHA_BUCKETS.items():
+                gt = 1 if (cset == {"1"} if b == "NORMAL_SINUS_RHYTHM" else bool(cset & aha_set)) else 0
+                y_true[b].append(gt)
+                y_pred[b].append(1 if (pred_codes & cb_codes) else 0)
+            if (i + 1) % 25 == 0 or (i + 1) == len(selected_df):
+                print(f"  SPHDB progress: {i + 1}/{len(selected_df)} (errors={errors}, elapsed={time.time()-t0:.0f}s)")
 
     metrics = {b: compute_binary_metrics(y_true[b], y_pred[b]) for b in SPH_AHA_BUCKETS if sum(y_true[b]) > 0}
     return {
@@ -475,16 +524,22 @@ def main():
     endpoint = discover_predict_endpoint(args.api)
     print(f"Using Code Blue inference endpoint: {endpoint}")
 
-    results = []
-    if not args.skip_code:
-        results.append(run_code_test(endpoint, limit=args.code_limit))
-    if not args.skip_sph:
-        results.append(run_sph_stratified_test(endpoint, cap_per_class=args.sph_cap))
-
     out_json = WORK_DIR / "external_validation_report.json"
     out_md = WORK_DIR / "external_validation_report.md"
-    out_json.write_text(json.dumps(results, indent=2), encoding="utf-8")
-    write_markdown_report(results, out_md)
+    results = []
+
+    if not args.skip_code:
+        res_code = run_code_test(endpoint, limit=args.code_limit)
+        results.append(res_code)
+        out_json.write_text(json.dumps(results, indent=2), encoding="utf-8")
+        write_markdown_report(results, out_md)
+        print(f"  [saved checkpoint report] {out_md}")
+    if not args.skip_sph:
+        res_sph = run_sph_stratified_test(endpoint, cap_per_class=args.sph_cap)
+        results.append(res_sph)
+        out_json.write_text(json.dumps(results, indent=2), encoding="utf-8")
+        write_markdown_report(results, out_md)
+        print(f"  [saved final report] {out_md}")
 
     print("\n================ FINAL REPORT ================")
     print(out_md.read_text(encoding="utf-8"))

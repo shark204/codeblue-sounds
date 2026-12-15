@@ -204,6 +204,7 @@ export function NeuralDiagnosticTree({
           animation: cbAppleFloat 4.6s ease-in-out infinite both;
           will-change: transform;
         }
+
         @keyframes cbFruitCardIn {
           from { opacity: 0; transform: translateY(10px) scale(0.97); }
           to { opacity: 1; transform: translateY(0px) scale(1); }
@@ -317,7 +318,7 @@ export function NeuralDiagnosticTree({
                 {/* Compact Floating Label Pill */}
                 <span
                   dir={isAr ? "rtl" : "ltr"}
-                  className={`mt-1 px-2 py-0.5 rounded-full text-[8.5px] sm:text-[10px] font-extrabold whitespace-nowrap border backdrop-blur-md transition-all duration-200 ${
+                  className={`mt-1 px-2 py-0.5 rounded-full text-[8.5px] sm:text-[10px] font-extrabold whitespace-nowrap border sm:backdrop-blur-md transition-all duration-200 ${
                     isSelected || isHovered
                       ? isLight
                         ? "bg-[#881337] text-white border-[#881337] shadow-md opacity-100"

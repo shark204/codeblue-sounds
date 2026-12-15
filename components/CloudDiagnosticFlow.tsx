@@ -56,22 +56,24 @@ function BurgundyCrystalEmblem({
     animationDelay: `${index * 1.6}s`,
   };
   return (
-    <div className="relative flex items-center justify-center w-[180px] h-[180px] max-w-full aspect-square sm:w-[285px] sm:h-[285px] md:w-[345px] md:h-[345px] lg:w-[385px] lg:h-[385px] group">
+    <div className="relative flex items-center justify-center w-full max-w-[148px] aspect-square sm:max-w-none sm:w-[285px] sm:h-[285px] md:w-[345px] md:h-[345px] lg:w-[385px] lg:h-[385px] group">
       <div
         aria-hidden="true"
         className={`pointer-events-none absolute inset-4 rounded-full blur-3xl transition-opacity duration-500 ${
           isLight ? "bg-[#be123c]/14 group-hover:bg-[#be123c]/20" : "bg-[#9f1239]/30 group-hover:bg-[#be123c]/40"
         }`}
       />
-      <div className="relative w-full h-full transition-transform duration-500 group-hover:-translate-y-1.5 group-hover:scale-[1.03]">
+      <div className="relative w-full h-full sm:transition-transform sm:duration-500 sm:group-hover:-translate-y-1.5 sm:group-hover:scale-[1.03]">
         <img
           src={src}
           alt={alt}
+          loading="lazy"
+          decoding="async"
           draggable={false}
           className={`relative w-full h-full object-contain select-none ${
             isLight
-              ? "brightness-95 contrast-110 drop-shadow-[0_14px_24px_rgba(136,19,55,0.26)]"
-              : "opacity-95 drop-shadow-[0_0_28px_rgba(190,18,60,0.52)]"
+              ? "sm:brightness-95 sm:contrast-110 sm:drop-shadow-[0_14px_24px_rgba(136,19,55,0.26)]"
+              : "opacity-95 sm:drop-shadow-[0_0_24px_rgba(190,18,60,0.48)]"
           }`}
         />
         <div
@@ -98,14 +100,10 @@ export function CloudDiagnosticFlow({
   onLaunchHeart: () => void;
 }) {
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
-  const [rowProgress, setRowProgress] = useState<Record<string, number>>({});
-  const [scrollDir, setScrollDir] = useState<"down" | "up">("down");
-  const [hasReachedBottom, setHasReachedBottom] = useState<boolean>(false);
   const [showTopBtn, setShowTopBtn] = useState<boolean>(false);
   const sectionRef = useRef<HTMLElement | null>(null);
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const scrollTargetRef = useRef<HTMLElement | null>(null);
-  const lastTopRef = useRef<number>(0);
 
   const stages: FlowStage[] = [
     {
@@ -268,78 +266,77 @@ export function CloudDiagnosticFlow({
   ];
 
   useEffect(() => {
-    const syncScrollState = (ev?: Event) => {
+    const observer =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              const updates: string[] = [];
+              for (const entry of entries) {
+                if (entry.isIntersecting) {
+                  const id = (entry.target as HTMLElement).dataset.stageId;
+                  if (id) updates.push(id);
+                  observer.unobserve(entry.target);
+                }
+              }
+              if (updates.length > 0) {
+                setRevealed((prev) => {
+                  let changed = false;
+                  const next = { ...prev };
+                  for (const id of updates) {
+                    if (!next[id]) {
+                      next[id] = true;
+                      changed = true;
+                    }
+                  }
+                  return changed ? next : prev;
+                });
+              }
+            },
+            { threshold: 0.12, rootMargin: "0px 0px -4% 0px" }
+          )
+        : null;
+
+    if (observer) {
+      for (const s of stages) {
+        const el = rowRefs.current[s.id];
+        if (el) observer.observe(el);
+      }
+    } else {
+      const allVis: Record<string, boolean> = {};
+      for (const s of stages) allVis[s.id] = true;
+      setRevealed(allVis);
+    }
+
+    let scrollRaf = 0;
+    const onScroll = (ev?: Event) => {
       if (ev?.target instanceof HTMLElement && ev.target.scrollHeight > ev.target.clientHeight) {
         scrollTargetRef.current = ev.target;
       }
-      const el = scrollTargetRef.current || document.getElementById("cb-landing-scroll");
-      const currentTop = el ? el.scrollTop : window.scrollY || 0;
-      const maxScroll = el
-        ? Math.max(1, el.scrollHeight - el.clientHeight)
-        : Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      if (currentTop > lastTopRef.current + 2) {
-        setScrollDir("down");
-      } else if (currentTop < lastTopRef.current - 2) {
-        setScrollDir("up");
-      }
-      lastTopRef.current = currentTop;
-      if (currentTop >= maxScroll - 80) {
-        setHasReachedBottom(true);
-      } else if (currentTop < 120) {
-        setHasReachedBottom(false);
-      }
-      const secTop = sectionRef.current?.getBoundingClientRect().top ?? 9999;
-      setShowTopBtn(currentTop > 260 || secTop < window.innerHeight * 0.35);
-      const vh = window.innerHeight || 900;
-      const nextProg: Record<string, number> = {};
-      setRevealed((prev) => {
-        let changed = false;
-        const next = { ...prev };
-        for (const s of stages) {
-          const rowEl = rowRefs.current[s.id];
-          if (!rowEl) continue;
-          const r = rowEl.getBoundingClientRect();
-          const inView = r.top <= vh * 0.90 && r.bottom >= vh * 0.08;
-          if (Boolean(next[s.id]) !== inView) {
-            next[s.id] = inView;
-            changed = true;
-          }
-          const raw = (vh * 0.88 - r.top) / (vh * 0.56);
-          nextProg[s.id] = Math.round(Math.max(0, Math.min(1, raw)) * 100) / 100;
-        }
-        return changed ? next : prev;
-      });
-      setRowProgress((prev) => {
-        let diff = false;
-        for (const k of Object.keys(nextProg)) {
-          if (prev[k] !== nextProg[k]) {
-            diff = true;
-            break;
-          }
-        }
-        return diff ? { ...prev, ...nextProg } : prev;
+      if (scrollRaf) return;
+      scrollRaf = window.requestAnimationFrame(() => {
+        scrollRaf = 0;
+        const el = scrollTargetRef.current || document.getElementById("cb-landing-scroll");
+        const currentTop = el ? el.scrollTop : window.scrollY || 0;
+        const shouldShow = currentTop > 320;
+        setShowTopBtn((prev) => (prev === shouldShow ? prev : shouldShow));
       });
     };
-    const rafId = window.requestAnimationFrame(() => {
-      const vhInit = window.innerHeight || 900;
-      const initVis: Record<string, boolean> = {};
-      const initProg: Record<string, number> = {};
-      for (const s of stages) {
-        const el = rowRefs.current[s.id];
-        if (!el) continue;
-        const r = el.getBoundingClientRect();
-        initVis[s.id] = r.top <= vhInit * 0.90 && r.bottom >= vhInit * 0.08;
-        const raw = (vhInit * 0.88 - r.top) / (vhInit * 0.56);
-        initProg[s.id] = Math.round(Math.max(0, Math.min(1, raw)) * 100) / 100;
-      }
-      setRevealed(initVis);
-      setRowProgress(initProg);
-    });
-    document.addEventListener("scroll", syncScrollState, { capture: true, passive: true });
-    window.addEventListener("resize", () => syncScrollState());
+
+    const scrollHost = document.getElementById("cb-landing-scroll");
+    if (scrollHost) {
+      scrollHost.addEventListener("scroll", onScroll, { passive: true });
+    } else {
+      window.addEventListener("scroll", onScroll, { passive: true });
+    }
+
     return () => {
-      window.cancelAnimationFrame(rafId);
-      document.removeEventListener("scroll", syncScrollState, { capture: true });
+      if (observer) observer.disconnect();
+      if (scrollRaf) window.cancelAnimationFrame(scrollRaf);
+      if (scrollHost) {
+        scrollHost.removeEventListener("scroll", onScroll);
+      } else {
+        window.removeEventListener("scroll", onScroll);
+      }
     };
   }, []);
 
@@ -353,7 +350,6 @@ export function CloudDiagnosticFlow({
   };
 
   const rim = isLight ? BURGUNDY.strokeLight : BURGUNDY.rim;
-  const reverseReveal = hasReachedBottom && scrollDir === "up";
 
   return (
     <section
@@ -399,23 +395,23 @@ export function CloudDiagnosticFlow({
           background-repeat: no-repeat;
           animation: cbEmblemImpulse 9s cubic-bezier(0.32, 0.04, 0.25, 1) infinite;
         }
+        .cb-flow-row {
+          content-visibility: auto;
+          contain-intrinsic-size: 1px 280px;
+        }
       `}</style>
 
       <div className="relative z-10 space-y-14 sm:space-y-20 lg:space-y-24">
         {stages.map((stage, idx) => {
           const isVis = Boolean(revealed[stage.id]);
-          const prog = rowProgress[stage.id] ?? (isVis ? 1 : 0);
+          const prog = isVis ? 1 : 0;
           const paragraphs = isAr ? stage.paragraphsAr : stage.paragraphsEn;
           const swapSides = idx % 2 === 1;
           const stepNum = String(idx + 1).padStart(2, "0");
+          const isWideVisual = stage.visualKind === "analytics" || stage.visualKind === "calendar";
 
-          const paraWords = paragraphs.map((p) => p.trim().split(/\s+/).filter(Boolean));
-          const totalWords = Math.max(1, paraWords.reduce((acc, w) => acc + w.length, 0));
           const isHighlightToken = (raw: string) =>
             /^(HR|PR|QRS|QT\/QTc|QTc|ECG|ICU|PDF|OCR|LA–RA|STEMI|NSTEMI|Grad-CAM|CRITICAL|URGENT|PRO|FREE|mm\/s|25|50|37|45|grid-consensus-v5|12-lead|Wellens|Sgarbossa|Pericarditis|Hyperkalemia|Channelopathies|v5\.11|OMI|VT|CHB|HCM|Cards|243|100%)[.,;:،؟)]*$/i.test(raw);
-
-          const smoothTrans = (delayMs: number) =>
-            `opacity 520ms cubic-bezier(0.16,1,0.3,1) ${delayMs}ms, transform 520ms cubic-bezier(0.16,1,0.3,1) ${delayMs}ms`;
 
           return (
             <div
@@ -424,44 +420,35 @@ export function CloudDiagnosticFlow({
               ref={(el) => {
                 rowRefs.current[stage.id] = el;
               }}
-              className="relative grid grid-cols-12 items-center gap-3 sm:gap-5 lg:gap-7"
+              className={`cb-flow-row relative grid grid-cols-12 items-center gap-3 sm:gap-5 lg:gap-7 transition-[opacity,transform] duration-500 ease-out ${
+                isVis ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
+              }`}
             >
               {stage.visualKind === "icon" && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[72%] h-[160px] sm:h-[220px] rounded-full blur-3xl transition-opacity duration-500"
+                  className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[72%] h-[220px] rounded-full blur-3xl"
                   style={{
                     background: isLight
                       ? "radial-gradient(ellipse at center, rgba(190,18,60,0.08) 0%, transparent 72%)"
                       : "radial-gradient(ellipse at center, rgba(225,29,72,0.14) 0%, transparent 72%)",
-                    opacity: 0.35 + prog * 0.65,
                   }}
                 />
               )}
 
               <div
                 className={`${
-                  stage.visualKind === "analytics" || stage.visualKind === "calendar"
-                    ? "col-span-12 lg:col-span-6"
-                    : "col-span-5"
-                } relative z-10 flex flex-col items-center ${
-                  swapSides ? "lg:order-2" : "lg:order-1"
-                }`}
+                  isWideVisual
+                    ? `col-span-12 lg:col-span-6 ${swapSides ? "lg:order-2" : "lg:order-1"}`
+                    : `col-span-5 ${swapSides ? "order-2" : "order-1"}`
+                } relative z-10 flex flex-col items-center justify-center`}
               >
                 {stage.visualKind === "analytics" ? (
                   <CriticalAnalyticsVisual progress={prog} isLight={isLight} isAr={isAr} />
                 ) : stage.visualKind === "calendar" ? (
                   <ClinicalCoverageCalendarVisual progress={prog} isLight={isLight} isAr={isAr} />
                 ) : stage.artworkSrc ? (
-                  <div
-                    className="w-full flex justify-center will-change-transform transition-transform duration-150 ease-out"
-                    style={{
-                      transform: `translate3d(0, ${((1 - prog) * 16).toFixed(1)}px, 0) scale(${(0.92 + prog * 0.1).toFixed(3)})`,
-                      filter: isLight
-                        ? "none"
-                        : `drop-shadow(0 0 ${(14 + prog * 22).toFixed(0)}px rgba(244,63,94,${(0.18 + prog * 0.28).toFixed(2)}))`,
-                    }}
-                  >
+                  <div className="w-full flex justify-center">
                     <BurgundyCrystalEmblem
                       src={stage.artworkSrc}
                       alt={isAr ? stage.guideHeadingAr : stage.guideHeadingEn}
@@ -474,12 +461,10 @@ export function CloudDiagnosticFlow({
 
               <div
                 className={`${
-                  stage.visualKind === "analytics" || stage.visualKind === "calendar"
-                    ? "col-span-12 lg:col-span-6"
-                    : "col-span-7"
-                } relative z-10 w-full max-w-[600px] ${
-                  swapSides ? "lg:order-1 md:ms-auto" : "lg:order-2 md:me-auto"
-                } space-y-2 sm:space-y-3.5`}
+                  isWideVisual
+                    ? `col-span-12 lg:col-span-6 ${swapSides ? "lg:order-1 md:ms-auto" : "lg:order-2 md:me-auto"}`
+                    : `col-span-7 ${swapSides ? "order-1 md:ms-auto" : "order-2 md:me-auto"}`
+                } relative z-10 w-full max-w-[600px] space-y-2 sm:space-y-3.5`}
               >
                 <span
                   aria-hidden="true"
@@ -492,20 +477,12 @@ export function CloudDiagnosticFlow({
                   {stepNum}
                 </span>
 
-                <div
-                  className="relative flex flex-wrap items-center gap-2.5 will-change-[opacity,transform]"
-                  style={{
-                    opacity: Math.max(0.25, Math.min(1, prog * 1.8)),
-                    transform: `translate3d(0, ${((1 - Math.min(1, prog * 1.8)) * (reverseReveal ? -6 : 6)).toFixed(1)}px, 0)`,
-                    transition: smoothTrans(0),
-                  }}
-                >
+                <div className="relative flex flex-wrap items-center gap-2 sm:gap-2.5">
                   <span
                     aria-hidden="true"
-                    className="hidden sm:inline-block h-[1.5px] w-7 lg:w-10 rounded-full origin-left transition-transform duration-200"
+                    className="hidden sm:inline-block h-[1.5px] w-7 lg:w-10 rounded-full"
                     style={{
                       background: `linear-gradient(90deg, ${rim}, transparent)`,
-                      transform: `scaleX(${Math.max(0.15, Math.min(1, prog * 1.4)).toFixed(2)})`,
                     }}
                   />
                   <span
@@ -540,57 +517,41 @@ export function CloudDiagnosticFlow({
                 </div>
 
                 <h4
-                  className={`relative text-[13.5px] sm:text-2xl lg:text-[26px] font-black leading-[1.22] sm:leading-[1.28] tracking-tight will-change-[opacity,transform] ${
+                  className={`relative text-[13.5px] sm:text-2xl lg:text-[26px] font-black leading-[1.24] sm:leading-[1.28] tracking-tight ${
                     isLight ? "text-slate-900" : "text-white"
                   }`}
-                  style={{
-                    opacity: Math.max(0.28, Math.min(1, (prog - 0.04) * 1.7)),
-                    transform: `translate3d(0, ${((1 - Math.min(1, prog * 1.5)) * (reverseReveal ? -8 : 8)).toFixed(1)}px, 0)`,
-                    transition: smoothTrans(40),
-                  }}
                 >
                   {isAr ? stage.guideHeadingAr : stage.guideHeadingEn}
                 </h4>
 
                 <div
-                  className={`relative space-y-2.5 sm:space-y-3 text-[11px] sm:text-[15.5px] lg:text-[16.5px] leading-[1.6] sm:leading-[1.8] ${
+                  className={`relative space-y-2 sm:space-y-3 text-[11.5px] sm:text-[15.5px] lg:text-[16.5px] leading-[1.58] sm:leading-[1.8] ${
                     isLight ? "text-slate-700" : "text-slate-200"
                   }`}
                 >
-                  {(() => {
-                    let wordCursor = 0;
-                    return paraWords.map((words, pIdx) => (
+                  {paragraphs.map((para, pIdx) => {
+                    const tokens = para.split(/(\s+)/);
+                    return (
                       <p key={pIdx} className="m-0">
-                        {words.map((word, wIdx) => {
-                          const globalIdx = wordCursor++;
-                          const wordStart = (globalIdx / totalWords) * 0.78;
-                          const lit = Math.max(0, Math.min(1, (prog - wordStart) / 0.22));
-                          const opacityVal = Number((0.2 + lit * 0.8).toFixed(2));
-                          const highlight = isHighlightToken(word);
-                          return (
-                            <React.Fragment key={wIdx}>
-                              <span
-                                className={
-                                  highlight
-                                    ? isLight
-                                      ? "font-semibold text-rose-700"
-                                      : "font-semibold text-rose-200"
-                                    : undefined
-                                }
-                                style={{
-                                  opacity: opacityVal,
-                                  transition: "opacity 160ms ease-out",
-                                }}
-                              >
-                                {word}
-                              </span>
-                              {wIdx < words.length - 1 ? " " : ""}
-                            </React.Fragment>
-                          );
-                        })}
+                        {tokens.map((tok, tIdx) =>
+                          isHighlightToken(tok) ? (
+                            <span
+                              key={tIdx}
+                              className={
+                                isLight
+                                  ? "font-semibold text-rose-700"
+                                  : "font-semibold text-rose-200"
+                              }
+                            >
+                              {tok}
+                            </span>
+                          ) : (
+                            tok
+                          )
+                        )}
                       </p>
-                    ));
-                  })()}
+                    );
+                  })}
                 </div>
 
                 {stage.actionType === "ecg" && (
@@ -811,7 +772,7 @@ export function CloudDiagnosticFlow({
         onClick={scrollToTop}
         aria-label={isAr ? "العودة لأعلى الصفحة" : "Back to top"}
         title={isAr ? "العودة لأعلى الصفحة" : "Back to top"}
-        className={`fixed bottom-5 z-50 flex h-11 w-11 items-center justify-center rounded-full border backdrop-blur-xl transition-all duration-300 cursor-pointer ${
+        className={`fixed bottom-5 z-50 flex h-11 w-11 items-center justify-center rounded-full border sm:backdrop-blur-xl transition-all duration-300 cursor-pointer ${
           isAr ? "left-5" : "right-5"
         } ${
           showTopBtn ? "opacity-100 translate-y-0 pointer-events-auto" : "opacity-0 translate-y-4 pointer-events-none"

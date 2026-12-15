@@ -689,7 +689,7 @@ html[data-theme="light"] .sky .day-canvas {
   outline-offset: 2px;
 }
 
-/* Performance: Mobile Blur Cap <= 12px */
+/* Performance: Mobile Blur Cap <= 10px while preserving frosted glass aesthetics */
 @media (max-width: 768px) {
   :root, html.dark, html.light {
     --glass-blur: 10px;
@@ -789,7 +789,6 @@ html:not(.dark) .cb-ausc-panel button[data-active="true"]:not(.cb-btn-primary) {
   color: #881337 !important;
 }
 html:not(.dark) .cb-ausc-panel canvas {
-  background: #0b1120 !important;
   border-radius: 10px;
 }
 html:not(.dark) .cb-ausc-panel [class*="text-[#f1f5f9]"],
@@ -797,6 +796,10 @@ html:not(.dark) .cb-ausc-panel [class*="text-slate-100"],
 html:not(.dark) .cb-ausc-panel [class*="text-slate-200"],
 html:not(.dark) .cb-ausc-panel [class*="text-white"] {
   color: #0f172a !important;
+}
+html:not(.dark) .cb-ausc-panel [class*="text-[#cbd5e1]"],
+html:not(.dark) .cb-ausc-panel [class*="text-[#e2e8f0]"] {
+  color: #1e293b !important;
 }
 html:not(.dark) .cb-ausc-panel [class*="text-[#94a3b8]"],
 html:not(.dark) .cb-ausc-panel [class*="text-slate-300"],
