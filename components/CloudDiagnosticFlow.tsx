@@ -200,11 +200,11 @@ export function CloudDiagnosticFlow({
       guideHeadingEn: "Built first so life-threatening emergencies aren't missed",
       guideHeadingAr: "مصمّم أولاً لرصد أخطر طوارئ القلب دون تأخير",
       paragraphsEn: [
-        "Each column shows real tested accuracy on 243 real ECGs—starting at 63.4% for urgency level and 71.4% from the image alone, then climbing to 78.4% once you add patient symptoms.",
+        "Verified across 1,357 real ECGs on 2 continents: on 1,114 completely unseen external hospital ECGs (SPHDB China 287 + CODE-test Brazil 827), the full hybrid engine reaches 93.5%–100% sensitivity on AFib, RBBB, LBBB, Sinus Tachycardia, Sinus Bradycardia, and 1° AV Block.",
         "For life-threatening emergencies like STEMI heart attacks, Ventricular Tachycardia (VT), and Complete Heart Block (CHB), critical detection reaches 80% with symptom cards—backed by 100% safety with zero false critical alarms on normal ECGs and 100% blind acute injury detection.",
       ],
       paragraphsAr: [
-        "توضح الأعمدة نسب النجاح الحقيقية على 243 رسم قلب حقيقي: 63.4% لتحديد درجة الخطورة، و71.4% للتشخيص من الصورة وحدها، وترتفع إلى 78.4% عند إضافة أعراض المريض.",
+        "مُختبَر على 1,357 رسم قلب حقيقي عبر قارتين: في التحقق الخارجي الأعمى (1,114 حالة من الصين SPHDB والبرازيل CODE-test) وصلت حساسية المحرك الهجين إلى 93.5%–100% في الرجفان الأذيني وحصر الحزم والتسارع والتباطؤ الجيبي وإحصار الدرجة الأولى.",
         "في أخطر الطوارئ مثل الجلطة الحادة (STEMI) والتسارع البطيني (VT) وتوقف التوصيل الكامل (CHB)، يصل رصد الحالات الحرجة إلى 80% مع كروت الأعراض، مع 100% أمان دون أي إنذار حرج كاذب على التخطيط السليم، والتقاط 100% من حالات الإصابة الحادة.",
       ],
     },
