@@ -40,6 +40,7 @@ export function LivePhonoSyncBar({ isAr, soundOn, rhythmId }: Props) {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [activePhase, setActivePhase] = useState<"idle" | "s1" | "systole" | "s2" | "diastole" | "murmur">("idle");
+  const phaseRef = useRef<"idle" | "s1" | "systole" | "s2" | "diastole" | "murmur">("idle");
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -52,6 +53,33 @@ export function LivePhonoSyncBar({ isAr, soundOn, rhythmId }: Props) {
     canvas.width = W;
     canvas.height = H;
 
+    const drawStaticIdle = () => {
+      const lightNow = isLightRef.current;
+      ctx.fillStyle = lightNow ? "#f8fafc" : "#080f1e";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = lightNow ? "rgba(15,23,42,0.08)" : "rgba(148,163,184,0.09)";
+      for (let x = 0; x < W; x += 28) ctx.fillRect(x, 0, 1, H);
+      ctx.fillRect(0, H / 2, W, 1);
+    };
+
+    const setPhaseSafe = (next: "idle" | "s1" | "systole" | "s2" | "diastole" | "murmur") => {
+      if (phaseRef.current !== next) {
+        phaseRef.current = next;
+        setActivePhase(next);
+      }
+    };
+
+    if (!soundOn) {
+      phonoQueue.length = 0;
+      setPhaseSafe("idle");
+      drawStaticIdle();
+      return;
+    }
+
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
+    const minFrameMs = isMobile ? 42 : 20; // ~24fps on mobile, ~50fps on desktop
+    const stepSamples = isMobile ? 4 : 2;
+
     const samples = new Float32Array(W);
     const colors = new Uint8Array(W); // 0=base, 1=s1(rose), 2=s2(cyan), 3=murmur(amber), 4=extra(violet)
     let writeIdx = 0;
@@ -61,9 +89,14 @@ export function LivePhonoSyncBar({ isAr, soundOn, rhythmId }: Props) {
     let lastEventTs = 0;
     let lastS1Ts = 0;
     let lastS2Ts = 0;
+    let lastFrameTs = 0;
     let raf = 0;
 
     const draw = (now: number) => {
+      raf = requestAnimationFrame(draw);
+      if (now - lastFrameTs < minFrameMs) return;
+      lastFrameTs = now;
+
       // Drain newly fired audio events from HeartControls
       while (phonoQueue.length > 0) {
         const ev = phonoQueue.shift()!;
@@ -73,16 +106,16 @@ export function LivePhonoSyncBar({ isAr, soundOn, rhythmId }: Props) {
           envelope = Math.max(envelope, 0.95 * ev.intensity);
           envColor = 1;
           lastS1Ts = now;
-          setActivePhase("s1");
+          setPhaseSafe("s1");
         } else if (ev.kind === "s2") {
           envelope = Math.max(envelope, 0.78 * ev.intensity);
           envColor = 2;
           lastS2Ts = now;
-          setActivePhase("s2");
+          setPhaseSafe("s2");
         } else if (ev.kind === "murmur") {
           murmurDecay = Math.max(murmurDecay, 0.62 * ev.intensity);
           envColor = 3;
-          setActivePhase("murmur");
+          setPhaseSafe("murmur");
         } else if (ev.kind === "extra") {
           envelope = Math.max(envelope, 0.55 * ev.intensity);
           envColor = 4;
@@ -92,20 +125,18 @@ export function LivePhonoSyncBar({ isAr, soundOn, rhythmId }: Props) {
         }
       }
 
-      // Phase transition indicator between S1 and S2
       if (now - lastEventTs > 110) {
         if (lastS1Ts > lastS2Ts && now - lastS1Ts < 420) {
-          setActivePhase(murmurDecay > 0.12 ? "murmur" : "systole");
+          setPhaseSafe(murmurDecay > 0.12 ? "murmur" : "systole");
         } else if (lastS2Ts > lastS1Ts && now - lastS2Ts < 700) {
-          setActivePhase(murmurDecay > 0.12 ? "murmur" : "diastole");
+          setPhaseSafe(murmurDecay > 0.12 ? "murmur" : "diastole");
         } else {
-          setActivePhase("idle");
+          setPhaseSafe("idle");
         }
       }
 
-      // Generate 2 scrolling acoustic samples per frame
-      for (let step = 0; step < 2; step++) {
-        const noise = (Math.random() * 2 - 1);
+      for (let step = 0; step < stepSamples; step++) {
+        const noise = Math.random() * 2 - 1;
         const val = noise * (envelope * 0.95 + murmurDecay * 0.65 + 0.025);
         samples[writeIdx] = val;
         colors[writeIdx] = envelope > 0.18 ? envColor : murmurDecay > 0.12 ? 3 : 0;
@@ -114,57 +145,40 @@ export function LivePhonoSyncBar({ isAr, soundOn, rhythmId }: Props) {
         murmurDecay *= 0.94;
       }
 
-      // Render phonocardiogram oscilloscope (theme-aware)
       const lightNow = isLightRef.current;
       ctx.fillStyle = lightNow ? "#f8fafc" : "#080f1e";
       ctx.fillRect(0, 0, W, H);
 
-      // Subtle clinical grid
-      ctx.strokeStyle = lightNow ? "rgba(15,23,42,0.08)" : "rgba(148,163,184,0.09)";
-      ctx.lineWidth = 1;
-      for (let x = 0; x < W; x += 28) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, H);
-        ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.moveTo(0, H / 2);
-      ctx.lineTo(W, H / 2);
-      ctx.stroke();
+      // Fast grid via fillRect (zero stroke path overhead)
+      ctx.fillStyle = lightNow ? "rgba(15,23,42,0.08)" : "rgba(148,163,184,0.09)";
+      for (let x = 0; x < W; x += 28) ctx.fillRect(x, 0, 1, H);
+      ctx.fillRect(0, H / 2, W, 1);
 
-      // Draw scrolling acoustic trace
+      // Fast acoustic trace via fillRect (10x faster than 340 ctx.stroke calls on Android WebView)
       const mid = H / 2;
-      for (let i = 0; i < W; i++) {
+      const palette = lightNow
+        ? ["rgba(5,150,105,0.55)", "#e11d48", "#0284c7", "#d97706", "#9333ea"]
+        : ["rgba(52,211,153,0.45)", "#fb7185", "#38bdf8", "#fbbf24", "#c084fc"];
+      let lastColor = -1;
+      const stride = isMobile ? 2 : 1;
+      for (let i = 0; i < W; i += stride) {
         const idx = (writeIdx + i) % W;
-        const amp = samples[idx] * (H * 0.44);
+        const h = Math.max(1, Math.abs(samples[idx] * (H * 0.44)));
         const c = colors[idx];
-        ctx.strokeStyle =
-          c === 1
-            ? lightNow ? "#e11d48" : "#fb7185" // S1 Rose
-            : c === 2
-              ? lightNow ? "#0284c7" : "#38bdf8" // S2 Cyan
-              : c === 3
-                ? lightNow ? "#d97706" : "#fbbf24" // Murmur Amber
-                : c === 4
-                  ? lightNow ? "#9333ea" : "#c084fc" // Extra S3/S4 Violet
-                  : lightNow ? "rgba(5,150,105,0.55)" : "rgba(52,211,153,0.45)";
-        ctx.beginPath();
-        ctx.moveTo(i, mid - Math.abs(amp));
-        ctx.lineTo(i, mid + Math.abs(amp));
-        ctx.stroke();
+        if (c !== lastColor) {
+          ctx.fillStyle = palette[c] || palette[0];
+          lastColor = c;
+        }
+        ctx.fillRect(i, mid - h, stride, h * 2);
       }
 
-      // Sweep head
       ctx.fillStyle = lightNow ? "rgba(15,23,42,0.65)" : "rgba(255,255,255,0.85)";
       ctx.fillRect(W - 2, 4, 2, H - 8);
-
-      raf = requestAnimationFrame(draw);
     };
 
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [rhythmId]);
+  }, [rhythmId, soundOn, isLight]);
 
   const timing = MURMUR_TIMING_LABEL[rhythmId];
 

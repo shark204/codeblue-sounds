@@ -21,9 +21,16 @@ import { useUIStore } from "@/stores/uiStore";
 import { primeHeartSound } from "@/features/viewer/heartSound";
 import { useAtlasLocale } from "@/lib/atlasI18n";
 
+const SoundsLoadingFallback = () => (
+  <div className="w-full py-10 flex flex-col items-center justify-center gap-2 text-xs font-bold text-slate-400">
+    <div className="h-6 w-6 rounded-full border-2 border-rose-500/40 border-t-rose-400 animate-spin" />
+    <span>Loading Sounds Lab...</span>
+  </div>
+);
+
 const SoundsSpecimenCanvas = dynamic(
   () => import("@/features/viewer/SoundsSpecimenCanvas").then((m) => m.SoundsSpecimenCanvas),
-  { ssr: false }
+  { ssr: false, loading: SoundsLoadingFallback }
 );
 const HeartControls = dynamic(
   () => import("@/features/viewer/HeartControls").then((m) => m.HeartControls),
@@ -73,10 +80,11 @@ export default function SoundsLabPage() {
     // Defer non-critical background preconnect & desktop GLB warmup until after first paint
     const warm = () => {
       try {
-        if (mq.matches) {
-          fetch("/holo-chest-heart.webp", { cache: "force-cache" }).catch(() => {});
-          fetch("/holo-chest-lungs.webp", { cache: "force-cache" }).catch(() => {});
-        }
+        // Warm lightweight WebP + Sounds Lab chunks during idle time on BOTH mobile and desktop
+        fetch("/holo-chest-lungs.webp", { cache: "force-cache" }).catch(() => {});
+        fetch("/holo-chest-heart.webp", { cache: "force-cache" }).catch(() => {});
+        import("@/features/viewer/SoundsSpecimenCanvas").catch(() => {});
+        import("@/features/viewer/BreathControls").catch(() => {});
       } catch {}
     };
     const idleId = typeof window.requestIdleCallback === "function"

@@ -151,6 +151,8 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
               : `Holographic Ribcage and Lungs (${chestView})`
           }
           draggable={false}
+          decoding="async"
+          loading="eager"
           className="pointer-events-none relative z-10 h-[94%] w-auto max-w-[56%] sm:max-w-[58%] object-contain"
           style={{
             filter: isHeart
@@ -198,7 +200,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
                 stroke={isActive ? p.color : "rgba(148, 163, 184, 0.32)"}
                 strokeWidth={isActive ? "0.62" : "0.32"}
                 strokeDasharray={isActive ? undefined : "1.2 1.2"}
-                filter={isActive ? "url(#cbNeonLine)" : undefined}
+                
               />
             );
           })}
@@ -246,7 +248,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
                     style={{
                       inset: isSelected || isPulsing ? -11 : -7,
                       background: `radial-gradient(circle, ${pt.color}88 0%, ${pt.color}38 46%, transparent 76%)`,
-                      filter: "blur(7px)",
+                      
                     }}
                   />
                   {/* Synchronized expanding misty neon wave when this spot matches the playing sound */}
