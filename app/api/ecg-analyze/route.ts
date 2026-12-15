@@ -755,6 +755,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       if (h === "ACUTE_STEMI_POSTERIOR" && posteriorUncorroboratedLow) continue;
       const pr = Number((stProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;
+      if (h === "MIMIC_LVH_STRAIN" && pr < 0.50) continue;
       const headCorroborated = isV4HeadCorroborated(h);
       upsertV4Ai(info.code, info.label, pr, "v4_stemi_specialist", {
         signal_only: info.signal_only,

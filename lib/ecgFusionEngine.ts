@@ -545,7 +545,7 @@ export function fuseHybridFindings(
         c.source === "ai_model" &&
         c.strength * c.availability >= (
           c.code === "LVH"
-            ? 0.15
+            ? 0.55
             : (c.code === "STEMI" || c.code === "ANTERIOR_SEPTAL_MI" || c.code === "INFERIOR_POSTERIOR_MI" || c.code === "LATERAL_MI")
               ? 0.50
               : FUSION_CONSTANTS.CERTAINTY_MIN_AI_EFF
