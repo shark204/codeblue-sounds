@@ -84,9 +84,16 @@ export default function ValidationsPage() {
 
   return (
     <div
-      dir={isAr ? "rtl" : "ltr"}
-      className="h-[100dvh] w-full overflow-y-auto overflow-x-hidden bg-transparent text-slate-200 selection:bg-[#881337] selection:text-white"
+      dir="ltr"
+      style={{
+        scrollbarWidth: "thin",
+        scrollbarColor: isLight
+          ? "rgba(190,18,60,0.45) transparent"
+          : "rgba(244,63,94,0.5) transparent",
+      }}
+      className="h-[100dvh] w-full overflow-y-scroll overflow-x-hidden bg-transparent text-slate-200 selection:bg-[#881337] selection:text-white"
     >
+      <div dir={isAr ? "rtl" : "ltr"} className="min-h-full w-full">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0b0e14]/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
@@ -200,6 +207,16 @@ export default function ValidationsPage() {
                     ? "تقسيم البيانات على مستوى التسجيل (recording-level) يؤدي إلى ظهور نفس المريض في التدريب والاختبار، مما ينفخ الأرقام بشكل مصطنع لأن النموذج يتعرف على البصمة الكهربائية للمريض لا على المرض. لذلك فُرض التقسيم الحصري على مستوى المريض (patient-level) عبر جميع قواعد التدريب."
                     : "Splitting ECG datasets at the recording level allows the same patient to appear in both training and test partitions, inflating accuracy via patient memorization. All training and evaluation partitions in Code Blue enforce strict patient-level grouping."}
                 </p>
+              </div>
+
+              {/* Dataset Context Before Numbers: PTB-XL */}
+              <div className="rounded-lg border border-slate-700/70 bg-slate-900/40 px-4 py-3 text-xs leading-relaxed text-slate-300">
+                <span className="font-semibold text-slate-100">
+                  {isAr ? "عن هذه المجموعة (PTB-XL v1.0.3): " : "About This Cohort (PTB-XL v1.0.3): "}
+                </span>
+                {isAr
+                  ? "قاعدة بيانات مرجعية ألمانية مفتوحة على PhysioNet (رخصة CC BY 4.0) تضم 21,799 تخطيط قلب 12-lead لـ 18,869 مريضاً. تُستخدم الفولدات 1–8 للتدريب، وفولد 9 للتحقق الداخلي، وفولد 10 كعينة محتجزة مع عزل كامل على مستوى المريض."
+                  : "An open German clinical reference database on PhysioNet (CC BY 4.0) containing 21,799 twelve-lead ECGs from 18,869 unique patients. Folds 1–8 are used for training, Fold 9 for internal validation, and Fold 10 as a held-out fold with strict patient-level isolation."}
               </div>
 
               {/* Verified PTB-XL Split Table */}
@@ -405,6 +422,14 @@ export default function ValidationsPage() {
                   <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
                     v5.11 FROZEN · DEC 2026
                   </span>
+                </div>
+                <div className="rounded-md border border-slate-700/70 bg-slate-950/40 px-3.5 py-2.5 text-xs leading-relaxed text-slate-300">
+                  <span className="font-semibold text-slate-100">
+                    {isAr ? "عن مجموعة الصور (243 رسم قلب مصوّر حقيقي): " : "About This Image Cohort (243 Real Clinical ECG Photos): "}
+                  </span>
+                  {isAr
+                    ? "صور تخطيط قلب حقيقية (مطبوعة ومن شاشات أجهزة بإضاءات وزوايا وشبكات ورقية مختلفة) تضم 243 حالة مكتملة من أصل 244 (حالة واحدة رُفضت لتجاوز حجم الملف HTTP 413). تنقسم إلى قسمين: الجزء الأعمى A_BLIND (206 صور بدون أي أعراض) والجزء بالكروت السريرية B_CARDS (37 صورة منها 20 حالة طوارئ حرجة مع كروت أعراض مختصرة). تُصنَّف هذه المجموعة كمعيار تطوير داخلي (ليست اختباراً خارجياً أعمى)."
+                    : "Real-world clinical ECG photographs and device prints (varying lighting, camera angles, and paper grids) with 243 completed cases out of 244 (1 oversized image rejected with HTTP 413). Split into A_BLIND (206 image-only cases with zero symptoms) and B_CARDS (37 cases including 20 critical ER cases paired with brief bedside symptom cards). Classified as an internal development benchmark rather than a blinded external lockbox."}
                 </div>
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
                   {[
@@ -922,6 +947,24 @@ export default function ValidationsPage() {
                   </div>
                   <span className="font-mono text-[10px] text-emerald-400">287 / 287 · 0 errors</span>
                 </div>
+                <div className="border-b border-slate-800/80 bg-slate-950/35 px-4 py-3 text-xs leading-relaxed text-slate-300 space-y-1">
+                  <div>
+                    <strong className="text-slate-100">
+                      {isAr ? "طبيعة مجموعة الصور والمصدر: " : "Cohort Description & Image Type: "}
+                    </strong>
+                    {isAr
+                      ? "عينة متوازنة من قاعدة مستشفى شاندونغ الإقليمي بالصين (رخصة CC BY 4.0) تضم 287 مريضاً لم يَرَهُم النموذج مطلقاً (رسم واحد لكل مريض، 0% تداخل مع التدريب) موزعة على 16 فئة سريرية (~25–31 حالة لكل فئة). تم تحويل الإشارات الرقمية (500 Hz · 12-lead) إلى صور تخطيط قلب قياسية (3x4 + Lead II على شبكة ورقية طبية)."
+                      : "A stratified balanced cohort from Shandong Provincial Hospital, China (CC BY 4.0), comprising 287 completely unseen patients (1 ECG per patient, 0% training overlap) across 16 clinical classes (~25–31 cases/class). Raw 500 Hz 12-lead waveforms were rendered into standard 3x4 + Lead II medical-grid ECG images."}
+                  </div>
+                  <div className="text-slate-400">
+                    <strong className="text-slate-200">
+                      {isAr ? "بروتوكول الاختبار: " : "Evaluation Protocol: "}
+                    </strong>
+                    {isAr
+                      ? "مُرّرت الصور عبر المحرك الهجين الإنتاجي الكامل v5.11 (الشبكات العصبية + محرك الدمج والقواعد) بأوزان وعتبات مجمّدة دون أي تعديل، لقياس الحساسية (Sensitivity)، النوعية (Specificity)، والقيمة التنبؤية السلبية (NPV)."
+                      : "Evaluated end-to-end through the full production v5.11 hybrid engine (neural ensemble + fusion/clinical rules) with frozen weights and thresholds to measure Sensitivity, Specificity, and NPV."}
+                  </div>
+                </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-start text-xs">
                     <thead className="border-b border-slate-800 bg-slate-900/60 text-slate-400">
@@ -976,6 +1019,24 @@ export default function ValidationsPage() {
                       : "2. CODE-test Hospital Cohort (Brazil, Ribeiro et al., Nature Communications 2020 · N = 827 · Raw Neural Backend)"}
                   </div>
                   <span className="font-mono text-[10px] text-emerald-400">827 / 827 · 0 errors</span>
+                </div>
+                <div className="border-b border-slate-800/80 bg-slate-950/35 px-4 py-3 text-xs leading-relaxed text-slate-300 space-y-1">
+                  <div>
+                    <strong className="text-slate-100">
+                      {isAr ? "طبيعة مجموعة الصور والمصدر: " : "Cohort Description & Image Type: "}
+                    </strong>
+                    {isAr
+                      ? "مجموعة الاختبار المرجعية لجامعة ميناس جيرايس بالبرازيل (رخصة CC BY 4.0) وتضم 827 تخطيطاً حقيقياً من شبكة الرعاية الأولية والطوارئ مُراجعة من أطباء قلب مستقلين (0% تداخل مع التدريب)، بنسبة انتشار طبيعية واقعية للأمراض (ليست متوازنة اصطناعياً)."
+                      : "The benchmark hospital cohort from the Telehealth Network of Minas Gerais, Brazil (CC BY 4.0), containing 827 real-world primary and emergency care ECGs annotated by independent cardiologists (0% training overlap) with natural real-world disease prevalence."}
+                  </div>
+                  <div className="text-slate-400">
+                    <strong className="text-slate-200">
+                      {isAr ? "بروتوكول الاختبار: " : "Evaluation Protocol: "}
+                    </strong>
+                    {isAr
+                      ? "مُرّرت الصور على الشبكة العصبية الخام فقط (بدون طبقة القواعد الهجينة أو كروت الأعراض) لقياس نقاء الرؤية العصبية وحدها؛ ويوضح العمود الأخير أثر تفعيل المحرك الهجين الكامل على نفس الفئة في مجموعة SPHDB."
+                      : "Evaluated on the raw neural backend alone (without hybrid HR/clinical rules or symptom cards) to isolate pure neural vision performance; the final column shows the lift achieved when the full hybrid engine runs on SPHDB."}
+                  </div>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-start text-xs">
@@ -1079,6 +1140,7 @@ export default function ValidationsPage() {
         </footer>
         </div>
       </main>
+      </div>
     </div>
   );
 }

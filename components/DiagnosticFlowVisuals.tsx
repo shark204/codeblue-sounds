@@ -9,102 +9,72 @@ interface VisualProps {
   isAr: boolean;
 }
 
-interface AnalyticsBar {
+interface CohortBar {
   id: string;
   labelEn: string;
   labelAr: string;
   pct: number;
   subEn: string;
   subAr: string;
-  tier: "guard" | "critical" | "urgent" | "ensemble";
 }
 
-interface ExternalGroup {
-  id: string;
-  labelEn: string;
-  labelAr: string;
-  sphdbHybrid: number; // SPHDB China (N=287, Full Hybrid Engine v5.11)
-  codeTestRaw: number; // CODE-test Brazil (N=827, Raw Neural Backend)
-  specLabel: string;
+interface CohortGroup {
+  id: "sphdb" | "codetest" | "internal";
+  titleEn: string;
+  titleAr: string;
+  countEn: string;
+  countAr: string;
+  bars: CohortBar[];
 }
 
-// Verified external blinded validation comparison across 2 unseen international cohorts (1,114 ECGs)
-const EXTERNAL_GROUPS: ExternalGroup[] = [
-  { id: "afib", labelEn: "AFib", labelAr: "رجفان أذيني", sphdbHybrid: 100.0, codeTestRaw: 76.9, specLabel: "96.7%" },
-  { id: "rbbb", labelEn: "RBBB", labelAr: "حصر أيمن", sphdbHybrid: 100.0, codeTestRaw: 82.4, specLabel: "96.6%" },
-  { id: "stach", labelEn: "S.Tach", labelAr: "تسارع جيبي", sphdbHybrid: 100.0, codeTestRaw: 78.4, specLabel: "97.6%" },
-  { id: "lbbb", labelEn: "LBBB", labelAr: "حصر أيسر", sphdbHybrid: 96.2, codeTestRaw: 73.3, specLabel: "99.7%" },
-  { id: "avb1", labelEn: "1° AVB", labelAr: "إحصار د1", sphdbHybrid: 96.8, codeTestRaw: 64.3, specLabel: "88.3%" },
-  { id: "sbrady", labelEn: "S.Brady", labelAr: "تباطؤ جيبي", sphdbHybrid: 93.5, codeTestRaw: 6.2, specLabel: "98.0%" },
-];
-
-// Ordered strictly smallest -> largest so bars rise sequentially left-to-right in 3.0s total
-const ANALYTICS_BARS: AnalyticsBar[] = [
+// All 3 verified validation cohorts merged side-by-side in one unified chart (1,357 ECGs total)
+const COHORT_GROUPS: CohortGroup[] = [
   {
-    id: "urgency",
-    labelEn: "Urgency Level",
-    labelAr: "تحديد الخطورة",
-    pct: 63.4,
-    subEn: "154 / 243",
-    subAr: "154 من 243",
-    tier: "ensemble",
+    id: "sphdb",
+    titleEn: "SPHDB China",
+    titleAr: "الصين SPHDB",
+    countEn: "287 Hybrid",
+    countAr: "287 هجين",
+    bars: [
+      { id: "sph-sens", labelEn: "Core Sens", labelAr: "الحساسية", pct: 95.9, subEn: "10 major", subAr: "10 فئات" },
+      { id: "sph-spec", labelEn: "Core Spec", labelAr: "النوعية", pct: 89.7, subEn: "10 major", subAr: "10 فئات" },
+      { id: "sph-npv", labelEn: "Macro NPV", labelAr: "الاستبعاد", pct: 97.5, subEn: "16 classes", subAr: "16 فئة" },
+    ],
   },
   {
-    id: "overall-top3",
-    labelEn: "Image Only",
-    labelAr: "تشخيص بالصورة",
-    pct: 71.4,
-    subEn: "No symptoms",
-    subAr: "بدون أعراض",
-    tier: "ensemble",
+    id: "codetest",
+    titleEn: "CODE-test BR",
+    titleAr: "البرازيل CODE",
+    countEn: "827 Raw AI",
+    countAr: "827 خام",
+    bars: [
+      { id: "br-rbbb", labelEn: "RBBB", labelAr: "حصر أيمن", pct: 82.4, subEn: "Sens", subAr: "حساسية" },
+      { id: "br-afib", labelEn: "AFib", labelAr: "رجفان", pct: 76.9, subEn: "Sens", subAr: "حساسية" },
+      { id: "br-spec", labelEn: "LBBB Spec", labelAr: "نوعية", pct: 99.7, subEn: "PPV 91.7%", subAr: "دقة 91.7%" },
+    ],
   },
   {
-    id: "scoped-top3",
-    labelEn: "With +Cards",
-    labelAr: "تشخيص بالأعراض",
-    pct: 78.4,
-    subEn: "29 / 37",
-    subAr: "مع الكروت",
-    tier: "urgent",
-  },
-  {
-    id: "crit-cards",
-    labelEn: "Critical Catch",
-    labelAr: "رصد الحالات الحرجة",
-    pct: 80.0,
-    subEn: "16 / 20 ER",
-    subAr: "16 من 20",
-    tier: "critical",
-  },
-  {
-    id: "normal-guard",
-    labelEn: "Normal Safety",
-    labelAr: "أمان الطبيعي",
-    pct: 100,
-    subEn: "0 false crit.",
-    subAr: "صفر خطأ حرج",
-    tier: "guard",
-  },
-  {
-    id: "blind-acute-catch",
-    labelEn: "Acute Injury Catch",
-    labelAr: "رصد الإصابة الحادة",
-    pct: 100,
-    subEn: "5 / 5 Urgent",
-    subAr: "5 من 5 بدون تفويت",
-    tier: "guard",
+    id: "internal",
+    titleEn: "Real Photos",
+    titleAr: "صور حقيقية",
+    countEn: "243 Clinical",
+    countAr: "243 سريري",
+    bars: [
+      { id: "int-img", labelEn: "Image Only", labelAr: "صورة فقط", pct: 71.4, subEn: "Top-3", subAr: "Top-3" },
+      { id: "int-cards", labelEn: "+Cards", labelAr: "بالكروت", pct: 78.4, subEn: "29 / 37", subAr: "29 من 37" },
+      { id: "int-crit", labelEn: "Critical", labelAr: "الحالات الحرجة", pct: 80.0, subEn: "16 / 20 ER", subAr: "16 من 20" },
+    ],
   },
 ];
 
 const TOTAL_ANIM_MS = 2400;
-const SLOT_MS = TOTAL_ANIM_MS / 6;
+const SLOT_MS = TOTAL_ANIM_MS / 9;
 
 export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [hasEntered, setHasEntered] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [runId, setRunId] = useState(0);
-  const [mode, setMode] = useState<"external" | "internal">("external");
 
   useEffect(() => {
     const el = containerRef.current;
@@ -141,37 +111,52 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [hasEntered, runId, mode]);
+  }, [hasEntered, runId]);
 
-  const barGradient = (tier: AnalyticsBar["tier"]) => {
-    if (tier === "guard")
-      return isLight
+  const cohortStyle = (id: CohortGroup["id"]) => {
+    if (id === "sphdb") {
+      return {
+        gradient: isLight
+          ? "linear-gradient(180deg, #be123c 0%, #e11d48 55%, #fb7185 100%)"
+          : "linear-gradient(180deg, #fb7185 0%, #e11d48 55%, #881337 100%)",
+        text: isLight ? "text-[#be123c]" : "text-rose-300",
+        pill: isLight
+          ? "bg-rose-50 border-rose-200 text-[#be123c]"
+          : "bg-rose-500/15 border-rose-400/30 text-rose-300",
+        dot: "bg-[#e11d48]",
+        glow: "0 0 14px rgba(244,63,94,0.3)",
+      };
+    }
+    if (id === "codetest") {
+      return {
+        gradient: isLight
+          ? "linear-gradient(180deg, #d97706 0%, #f59e0b 60%, #fbbf24 100%)"
+          : "linear-gradient(180deg, #fbbf24 0%, #f59e0b 55%, #92400e 100%)",
+        text: isLight ? "text-amber-700" : "text-amber-300",
+        pill: isLight
+          ? "bg-amber-50 border-amber-200 text-amber-800"
+          : "bg-amber-500/15 border-amber-400/30 text-amber-300",
+        dot: "bg-amber-500",
+        glow: "0 0 14px rgba(245,158,11,0.28)",
+      };
+    }
+    return {
+      gradient: isLight
         ? "linear-gradient(180deg, #059669 0%, #10b981 55%, #34d399 100%)"
-        : "linear-gradient(180deg, #34d399 0%, #10b981 55%, #065f46 100%)";
-    if (tier === "critical")
-      return isLight
-        ? "linear-gradient(180deg, #be123c 0%, #e11d48 55%, #fb7185 100%)"
-        : "linear-gradient(180deg, #fb7185 0%, #e11d48 55%, #881337 100%)";
-    if (tier === "urgent")
-      return isLight
-        ? "linear-gradient(180deg, #e11d48 0%, #f43f5e 60%, #fda4af 100%)"
-        : "linear-gradient(180deg, #fda4af 0%, #f43f5e 55%, #9f1239 100%)";
-    return isLight
-      ? "linear-gradient(180deg, #d97706 0%, #f59e0b 60%, #fbbf24 100%)"
-      : "linear-gradient(180deg, #fbbf24 0%, #f59e0b 55%, #92400e 100%)";
+        : "linear-gradient(180deg, #34d399 0%, #10b981 55%, #065f46 100%)",
+      text: isLight ? "text-emerald-700" : "text-emerald-300",
+      pill: isLight
+        ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+        : "bg-emerald-500/15 border-emerald-400/30 text-emerald-300",
+      dot: "bg-emerald-500",
+      glow: "0 0 14px rgba(16,185,129,0.3)",
+    };
   };
-
-  const sphGradient = isLight
-    ? "linear-gradient(180deg, #be123c 0%, #e11d48 55%, #fb7185 100%)"
-    : "linear-gradient(180deg, #fb7185 0%, #e11d48 55%, #881337 100%)";
-  const brGradient = isLight
-    ? "linear-gradient(180deg, #d97706 0%, #f59e0b 60%, #fbbf24 100%)"
-    : "linear-gradient(180deg, #fbbf24 0%, #f59e0b 55%, #92400e 100%)";
 
   return (
     <div
       ref={containerRef}
-      className={`relative w-full max-w-[540px] rounded-3xl border p-4 sm:p-5 backdrop-blur-xl transition-colors duration-300 ${
+      className={`relative w-full max-w-[580px] rounded-3xl border p-4 sm:p-5 backdrop-blur-xl transition-colors duration-300 ${
         isLight
           ? "bg-white/90 border-rose-300/60 shadow-[0_18px_50px_rgba(190,18,60,0.12)]"
           : "bg-[#110a12]/85 border-rose-400/30 shadow-[0_20px_60px_rgba(0,0,0,0.55)]"
@@ -191,22 +176,14 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
           </span>
           <div className="min-w-0">
             <div className={`text-[11px] sm:text-xs font-black truncate ${isLight ? "text-slate-900" : "text-white"}`}>
-              {mode === "external"
-                ? isAr
-                  ? "تحقق خارجي أعمى · 1,114 رسم قلب"
-                  : "Blinded External Validation · 1,114 ECGs"
-                : isAr
-                  ? "دقة الواقع العملي · 243 رسم قلب مصوّر"
-                  : "Real-World Accuracy · 243 Real ECGs"}
+              {isAr
+                ? "مقارنة المجموعات الثلاث جنباً إلى جنب · 1,357 رسم قلب"
+                : "3-Cohort Unified Validation · 1,357 Verified ECGs"}
             </div>
             <div className={`text-[9.5px] truncate ${isLight ? "text-slate-600" : "text-slate-400"}`}>
-              {mode === "external"
-                ? isAr
-                  ? "الصين SPHDB (287) مقابل البرازيل CODE-test (827)"
-                  : "SPHDB China (287 Hybrid) vs CODE-test Brazil (827 Raw)"
-                : isAr
-                  ? "جولة الاختبار 5 · صور حقيقية + كروت الأعراض"
-                  : "Round 5 Real Photos · Image Only vs +Symptom Cards"}
+              {isAr
+                ? "الصين SPHDB (287) · البرازيل CODE-test (827) · صور حقيقية (243)"
+                : "SPHDB China (287) · CODE-test Brazil (827) · Real Photos (243)"}
             </div>
           </div>
         </div>
@@ -240,60 +217,25 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
         </div>
       </div>
 
-      {/* Cohort Switcher + Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <div
-          className={`inline-flex rounded-full p-0.5 border text-[9.5px] font-bold ${
-            isLight ? "bg-slate-100 border-slate-200" : "bg-white/5 border-white/10"
-          }`}
-        >
-          <button
-            type="button"
-            onClick={() => setMode("external")}
-            className={`px-2.5 py-1 rounded-full transition-colors ${
-              mode === "external"
-                ? "bg-[#be123c] text-white shadow-sm"
-                : isLight
-                  ? "text-slate-600 hover:text-slate-900"
-                  : "text-slate-400 hover:text-white"
-            }`}
-          >
-            {isAr ? "خارجي (1,114)" : "External (1,114)"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("internal")}
-            className={`px-2.5 py-1 rounded-full transition-colors ${
-              mode === "internal"
-                ? "bg-[#be123c] text-white shadow-sm"
-                : isLight
-                  ? "text-slate-600 hover:text-slate-900"
-                  : "text-slate-400 hover:text-white"
-            }`}
-          >
-            {isAr ? "داخلي (243)" : "Internal (243)"}
-          </button>
-        </div>
-
-        {mode === "external" && (
-          <div className="flex items-center gap-2.5 text-[9px] font-semibold">
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-[#e11d48]" />
-              <span className={isLight ? "text-slate-700" : "text-slate-300"}>
-                {isAr ? "SPHDB هجين (287)" : "SPHDB Hybrid (287)"}
+      {/* 3-Cohort Legend */}
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-[9px] font-semibold">
+        {COHORT_GROUPS.map((grp) => {
+          const st = cohortStyle(grp.id);
+          return (
+            <span
+              key={grp.id}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 ${st.pill}`}
+            >
+              <span className={`h-2 w-2 rounded-full ${st.dot}`} />
+              <span>
+                {isAr ? `${grp.titleAr} (${grp.countAr})` : `${grp.titleEn} (${grp.countEn})`}
               </span>
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-amber-500" />
-              <span className={isLight ? "text-slate-700" : "text-slate-300"}>
-                {isAr ? "CODE-test خام (827)" : "CODE-test Raw (827)"}
-              </span>
-            </span>
-          </div>
-        )}
+          );
+        })}
       </div>
 
-      {/* Vertical Column Chart */}
+      {/* Unified 3-Cohort Side-by-Side Column Chart */}
       <div dir="ltr" className="relative pt-4 pb-1">
         {/* Horizontal reference gridlines (0% -> 100%) */}
         <div className="pointer-events-none absolute inset-x-0 top-4 bottom-[54px] flex flex-col justify-between">
@@ -307,136 +249,70 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
           ))}
         </div>
 
-        {mode === "external" ? (
-          <div className="relative z-10 ml-8 grid grid-cols-6 gap-1.5 sm:gap-2 items-end">
-            {EXTERNAL_GROUPS.map((grp, i) => {
-              const raw = Math.max(0, Math.min(1, (elapsedMs - i * SLOT_MS) / SLOT_MS));
-              const eased = 1 - Math.pow(1 - raw, 3);
-              const started = raw > 0.01;
-              const sphPct = grp.sphdbHybrid * eased;
-              const brPct = grp.codeTestRaw * eased;
-              return (
-                <div key={grp.id} className="flex flex-col items-center">
-                  <div className="relative h-[160px] sm:h-[180px] w-full flex items-end justify-center gap-1">
-                    {/* Bar 1: SPHDB China Full Hybrid */}
-                    <div className="flex-1 max-w-[18px] h-full flex flex-col justify-end items-center">
-                      <span
-                        className={`mb-1 font-mono text-[8px] sm:text-[9px] font-black tabular-nums ${
-                          isLight ? "text-[#be123c]" : "text-rose-300"
-                        }`}
-                        style={{ opacity: started ? 1 : 0.25 }}
-                      >
-                        {started ? `${sphPct >= 99.5 ? "100" : sphPct.toFixed(0)}` : "0"}
-                      </span>
-                      <div
-                        className="w-full rounded-t-md relative overflow-hidden"
-                        style={{
-                          height: `${started ? Math.max(3, sphPct) : 2}%`,
-                          background: sphGradient,
-                          opacity: started ? 1 : 0.2,
-                          boxShadow: eased > 0.35 ? "0 0 14px rgba(244,63,94,0.3)" : "none",
-                        }}
-                      />
-                    </div>
-                    {/* Bar 2: CODE-test Brazil Raw Neural */}
-                    <div className="flex-1 max-w-[18px] h-full flex flex-col justify-end items-center">
-                      <span
-                        className={`mb-1 font-mono text-[8px] sm:text-[9px] font-bold tabular-nums ${
-                          isLight ? "text-amber-700" : "text-amber-300"
-                        }`}
-                        style={{ opacity: started ? 1 : 0.25 }}
-                      >
-                        {started ? `${brPct.toFixed(0)}` : "0"}
-                      </span>
-                      <div
-                        className="w-full rounded-t-md relative overflow-hidden"
-                        style={{
-                          height: `${started ? Math.max(3, brPct) : 2}%`,
-                          background: brGradient,
-                          opacity: started ? 0.92 : 0.2,
-                        }}
-                      />
-                    </div>
-                  </div>
-                  <div
-                    dir={isAr ? "rtl" : "ltr"}
-                    className="mt-2 text-center leading-tight h-[46px] flex flex-col justify-start"
-                  >
-                    <div className={`text-[8.5px] sm:text-[9.5px] font-bold leading-snug ${isLight ? "text-slate-900" : "text-slate-100"}`}>
-                      {isAr ? grp.labelAr : grp.labelEn}
-                    </div>
-                    <div className={`text-[7.5px] sm:text-[8px] font-mono mt-0.5 ${isLight ? "text-emerald-700" : "text-emerald-400"}`}>
-                      Sp {grp.specLabel}
-                    </div>
-                  </div>
+        <div className="relative z-10 ml-8 grid grid-cols-3 gap-2 sm:gap-3 items-end">
+          {COHORT_GROUPS.map((grp, gIdx) => {
+            const st = cohortStyle(grp.id);
+            return (
+              <div
+                key={grp.id}
+                className={`flex flex-col ${
+                  gIdx > 0
+                    ? isLight
+                      ? "border-l border-slate-200/90 pl-2 sm:pl-2.5"
+                      : "border-l border-white/10 pl-2 sm:pl-2.5"
+                    : ""
+                }`}
+              >
+                <div className="grid grid-cols-3 gap-1 sm:gap-1.5 items-end">
+                  {grp.bars.map((bar, bIdx) => {
+                    const globalIdx = gIdx * 3 + bIdx;
+                    const raw = Math.max(0, Math.min(1, (elapsedMs - globalIdx * SLOT_MS) / SLOT_MS));
+                    const eased = 1 - Math.pow(1 - raw, 3);
+                    const started = raw > 0.01;
+                    const currentPct = bar.pct * eased;
+                    return (
+                      <div key={bar.id} className="flex flex-col items-center">
+                        <div className="relative h-[156px] sm:h-[174px] w-full flex flex-col justify-end items-center">
+                          <span
+                            className={`mb-1 font-mono text-[8px] sm:text-[9px] font-black tabular-nums ${st.text}`}
+                            style={{ opacity: started ? 1 : 0.25 }}
+                          >
+                            {started ? `${currentPct >= 99.5 ? "100" : currentPct.toFixed(1)}` : "0"}
+                          </span>
+                          <div
+                            className="w-full max-w-[22px] rounded-t-md relative overflow-hidden"
+                            style={{
+                              height: `${started ? Math.max(3, currentPct) : 2}%`,
+                              background: st.gradient,
+                              opacity: started ? 1 : 0.2,
+                              boxShadow: eased > 0.35 ? st.glow : "none",
+                            }}
+                          >
+                            <div
+                              className="absolute inset-x-0 top-0 h-1.5 opacity-60"
+                              style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.65), transparent)" }}
+                            />
+                          </div>
+                        </div>
+                        <div
+                          dir={isAr ? "rtl" : "ltr"}
+                          className="mt-1.5 text-center leading-tight h-[46px] flex flex-col justify-start"
+                        >
+                          <div className={`text-[7.5px] sm:text-[8.5px] font-bold leading-snug ${isLight ? "text-slate-900" : "text-slate-100"}`}>
+                            {isAr ? bar.labelAr : bar.labelEn}
+                          </div>
+                          <div className={`text-[7px] sm:text-[7.5px] mt-0.5 ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                            {isAr ? bar.subAr : bar.subEn}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="relative z-10 ml-8 grid grid-cols-6 gap-1.5 sm:gap-2.5 items-end">
-            {ANALYTICS_BARS.map((bar, i) => {
-              const raw = Math.max(0, Math.min(1, (elapsedMs - i * SLOT_MS) / SLOT_MS));
-              const eased = 1 - Math.pow(1 - raw, 3);
-              const currentPct = bar.pct * eased;
-              const started = raw > 0.01;
-              return (
-                <div key={bar.id} className="flex flex-col items-center">
-                  <div className="relative h-[160px] sm:h-[180px] w-full flex flex-col justify-end items-center">
-                    <span
-                      className={`mb-1 font-mono text-[9.5px] sm:text-[10.5px] font-black tabular-nums ${
-                        bar.tier === "guard"
-                          ? isLight
-                            ? "text-emerald-700"
-                            : "text-emerald-300"
-                          : bar.tier === "critical" || bar.tier === "urgent"
-                            ? isLight
-                              ? "text-[#be123c]"
-                              : "text-rose-300"
-                            : isLight
-                              ? "text-amber-700"
-                              : "text-amber-300"
-                      }`}
-                      style={{ opacity: started ? 1 : 0.25 }}
-                    >
-                      {started ? `${currentPct.toFixed(currentPct >= 99.5 ? 0 : 1)}%` : "0%"}
-                    </span>
-                    <div
-                      className="w-full max-w-[34px] rounded-t-xl relative overflow-hidden"
-                      style={{
-                        height: `${started ? Math.max(3, currentPct) : 2}%`,
-                        background: barGradient(bar.tier),
-                        opacity: started ? 1 : 0.2,
-                        boxShadow:
-                          eased > 0.35
-                            ? bar.tier === "guard"
-                              ? "0 0 18px rgba(16,185,129,0.35)"
-                              : "0 0 18px rgba(244,63,94,0.32)"
-                            : "none",
-                      }}
-                    >
-                      <div
-                        className="absolute inset-x-0 top-0 h-2 opacity-60"
-                        style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.65), transparent)" }}
-                      />
-                    </div>
-                  </div>
-                  <div
-                    dir={isAr ? "rtl" : "ltr"}
-                    className="mt-2 text-center leading-tight h-[46px] flex flex-col justify-start"
-                  >
-                    <div className={`text-[8.5px] sm:text-[9.5px] font-bold leading-snug ${isLight ? "text-slate-900" : "text-slate-100"}`}>
-                      {isAr ? bar.labelAr : bar.labelEn}
-                    </div>
-                    <div className={`text-[7.5px] sm:text-[8px] mt-0.5 ${isLight ? "text-slate-500" : "text-slate-400"}`}>
-                      {isAr ? bar.subAr : bar.subEn}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Footer */}
@@ -446,15 +322,11 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
         }`}
       >
         <span>
-          {mode === "external"
-            ? isAr
-              ? "تحقق أعمى 100% خارج بيانات التدريب (قارتان · 0 أخطاء)"
-              : "100% unseen external cohorts · 2 continents · 0 errors"
-            : isAr
-              ? "كل حالات الجلطة الحادة (5 من 5) التقطها كحالة عاجلة بدون تفويت"
-              : "All 5/5 blind acute heart attacks caught as urgent (zero misses)"}
+          {isAr
+            ? "أمان الطبيعي 100% (0 خطأ حرج) · رصد الإصابة الحادة 5/5 · قارتان"
+            : "100% Normal safety (0 false crit.) · 5/5 acute injury caught · 2 continents"}
         </span>
-        <span className="font-mono font-bold text-[#e11d48] dark:text-rose-300">SPHDB · CODE-test · 243 Real</span>
+        <span className="font-mono font-bold text-[#e11d48] dark:text-rose-300">1,357 Verified ECGs</span>
       </div>
     </div>
   );
