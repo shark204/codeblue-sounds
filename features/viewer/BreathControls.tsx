@@ -21,9 +21,12 @@ import {
   BREATH_GROUPS,
   BREATH_PATTERN_LIST,
   BREATH_PATTERNS,
+  breathFill,
+  breathingIn,
   primeBreathSound,
   setBreathSoundVolume,
   stopBreathSound,
+  updateBreathSoundFrame,
   type BreathPattern,
 } from "./breathing";
 import { OVERLAY_CHIP, OVERLAY_CHIP_ACTION } from "./overlayChrome";
@@ -178,6 +181,40 @@ export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
       stopBreathSound();
     }
   }, [enabled, clearSelection, setSound]);
+
+  useEffect(() => {
+    if (!enabled) {
+      BREATH_NOW.running = false;
+      BREATH_NOW.fill = 0;
+      BREATH_NOW.inhaling = false;
+      stopBreathSound();
+      return;
+    }
+    let raf = 0;
+    let prev = performance.now();
+    let clockSec = 0;
+    const tick = (nowMs: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (nowMs - prev) / 1000));
+      prev = nowMs;
+      clockSec += dt;
+      const bState = useBreathStore.getState();
+      const pat = BREATH_PATTERNS[bState.pattern] ?? BREATH_PATTERNS.quiet;
+      const fill = breathFill(clockSec, pat);
+      const inhaling = breathingIn(clockSec, pat);
+      BREATH_NOW.running = true;
+      BREATH_NOW.fill = fill;
+      BREATH_NOW.inhaling = inhaling;
+      updateBreathSoundFrame(clockSec, pat, bState.sound);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      BREATH_NOW.running = false;
+      BREATH_NOW.fill = 0;
+      stopBreathSound();
+    };
+  }, [enabled]);
 
   useEffect(() => {
     if (!enabled || !sound) {

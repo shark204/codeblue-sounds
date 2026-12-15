@@ -99,7 +99,6 @@ export function CloudDiagnosticFlow({
   onLaunchBreath: () => void;
   onLaunchHeart: () => void;
 }) {
-  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [showTopBtn, setShowTopBtn] = useState<boolean>(false);
   const sectionRef = useRef<HTMLElement | null>(null);
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -266,77 +265,54 @@ export function CloudDiagnosticFlow({
   ];
 
   useEffect(() => {
-    const observer =
-      typeof IntersectionObserver !== "undefined"
-        ? new IntersectionObserver(
-            (entries) => {
-              const updates: string[] = [];
-              for (const entry of entries) {
-                if (entry.isIntersecting) {
-                  const id = (entry.target as HTMLElement).dataset.stageId;
-                  if (id) updates.push(id);
-                  observer.unobserve(entry.target);
-                }
-              }
-              if (updates.length > 0) {
-                setRevealed((prev) => {
-                  let changed = false;
-                  const next = { ...prev };
-                  for (const id of updates) {
-                    if (!next[id]) {
-                      next[id] = true;
-                      changed = true;
-                    }
-                  }
-                  return changed ? next : prev;
-                });
-              }
-            },
-            { threshold: 0.12, rootMargin: "0px 0px -4% 0px" }
-          )
-        : null;
-
-    if (observer) {
-      for (const s of stages) {
-        const el = rowRefs.current[s.id];
-        if (el) observer.observe(el);
-      }
-    } else {
-      const allVis: Record<string, boolean> = {};
-      for (const s of stages) allVis[s.id] = true;
-      setRevealed(allVis);
-    }
-
     let scrollRaf = 0;
-    const onScroll = (ev?: Event) => {
+
+    const updateProgress = () => {
+      scrollRaf = 0;
+      const el = scrollTargetRef.current || document.getElementById("cb-landing-scroll");
+      const currentTop = el ? el.scrollTop : window.scrollY || 0;
+      const shouldShow = currentTop > 320;
+      setShowTopBtn((prev) => (prev === shouldShow ? prev : shouldShow));
+
+      const vh = window.innerHeight || 900;
+      for (const s of stages) {
+        const rowEl = rowRefs.current[s.id];
+        if (!rowEl) continue;
+        const r = rowEl.getBoundingClientRect();
+        // Smooth progressive reveal from bottom of viewport upward
+        const raw = (vh * 0.90 - r.top) / (vh * 0.54);
+        const clamped = Math.max(0, Math.min(1, raw));
+        rowEl.style.setProperty("--p", clamped.toFixed(3));
+      }
+    };
+
+    const scheduleUpdate = (ev?: Event) => {
       if (ev?.target instanceof HTMLElement && ev.target.scrollHeight > ev.target.clientHeight) {
         scrollTargetRef.current = ev.target;
       }
-      if (scrollRaf) return;
-      scrollRaf = window.requestAnimationFrame(() => {
-        scrollRaf = 0;
-        const el = scrollTargetRef.current || document.getElementById("cb-landing-scroll");
-        const currentTop = el ? el.scrollTop : window.scrollY || 0;
-        const shouldShow = currentTop > 320;
-        setShowTopBtn((prev) => (prev === shouldShow ? prev : shouldShow));
-      });
+      if (!scrollRaf) {
+        scrollRaf = window.requestAnimationFrame(updateProgress);
+      }
     };
+
+    scrollRaf = window.requestAnimationFrame(updateProgress);
 
     const scrollHost = document.getElementById("cb-landing-scroll");
     if (scrollHost) {
-      scrollHost.addEventListener("scroll", onScroll, { passive: true });
+      scrollHost.addEventListener("scroll", scheduleUpdate, { passive: true });
     } else {
-      window.addEventListener("scroll", onScroll, { passive: true });
+      window.addEventListener("scroll", scheduleUpdate, { passive: true });
     }
+    window.addEventListener("resize", scheduleUpdate, { passive: true });
 
     return () => {
-      if (observer) observer.disconnect();
       if (scrollRaf) window.cancelAnimationFrame(scrollRaf);
       if (scrollHost) {
-        scrollHost.removeEventListener("scroll", onScroll);
+        scrollHost.removeEventListener("scroll", scheduleUpdate);
       } else {
-        window.removeEventListener("scroll", onScroll);
+        window.removeEventListener("scroll", scheduleUpdate);
       }
+      window.removeEventListener("resize", scheduleUpdate);
     };
   }, []);
 
@@ -396,19 +372,35 @@ export function CloudDiagnosticFlow({
           animation: cbEmblemImpulse 9s cubic-bezier(0.32, 0.04, 0.25, 1) infinite;
         }
         .cb-flow-row {
-          content-visibility: auto;
-          contain-intrinsic-size: 1px 280px;
+          --p: 0;
+        }
+        .cb-flow-visual {
+          opacity: clamp(0.18, calc(var(--p, 0) * 1.45), 1);
+          transform: translate3d(0, calc((1 - var(--p, 0)) * 20px), 0) scale(calc(0.91 + var(--p, 0) * 0.09));
+          will-change: transform, opacity;
+        }
+        .cb-flow-tag {
+          opacity: clamp(0.22, calc(var(--p, 0) * 1.75), 1);
+          transform: translate3d(0, calc((1 - clamp(0, calc(var(--p, 0) * 1.6), 1)) * 8px), 0);
+        }
+        .cb-flow-heading {
+          opacity: clamp(0.24, calc((var(--p, 0) - 0.04) * 1.65), 1);
+          transform: translate3d(0, calc((1 - clamp(0, calc((var(--p, 0) - 0.04) * 1.5), 1)) * 10px), 0);
+        }
+        .cb-flow-word {
+          opacity: clamp(0.20, calc(0.20 + (var(--p, 0) - var(--ws, 0)) * 3.636), 1);
         }
       `}</style>
 
       <div className="relative z-10 space-y-14 sm:space-y-20 lg:space-y-24">
         {stages.map((stage, idx) => {
-          const isVis = Boolean(revealed[stage.id]);
-          const prog = isVis ? 1 : 0;
           const paragraphs = isAr ? stage.paragraphsAr : stage.paragraphsEn;
           const swapSides = idx % 2 === 1;
           const stepNum = String(idx + 1).padStart(2, "0");
           const isWideVisual = stage.visualKind === "analytics" || stage.visualKind === "calendar";
+
+          const paraWords = paragraphs.map((p) => p.trim().split(/\s+/).filter(Boolean));
+          const totalWords = Math.max(1, paraWords.reduce((acc, w) => acc + w.length, 0));
 
           const isHighlightToken = (raw: string) =>
             /^(HR|PR|QRS|QT\/QTc|QTc|ECG|ICU|PDF|OCR|LA–RA|STEMI|NSTEMI|Grad-CAM|CRITICAL|URGENT|PRO|FREE|mm\/s|25|50|37|45|grid-consensus-v5|12-lead|Wellens|Sgarbossa|Pericarditis|Hyperkalemia|Channelopathies|v5\.11|OMI|VT|CHB|HCM|Cards|243|100%)[.,;:،؟)]*$/i.test(raw);
@@ -420,14 +412,12 @@ export function CloudDiagnosticFlow({
               ref={(el) => {
                 rowRefs.current[stage.id] = el;
               }}
-              className={`cb-flow-row relative grid grid-cols-12 items-center gap-3 sm:gap-5 lg:gap-7 transition-[opacity,transform] duration-500 ease-out ${
-                isVis ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
-              }`}
+              className="cb-flow-row relative grid grid-cols-12 items-center gap-3 sm:gap-5 lg:gap-7"
             >
               {stage.visualKind === "icon" && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[72%] h-[220px] rounded-full blur-3xl"
+                  className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[72%] h-[160px] sm:h-[220px] rounded-full blur-3xl"
                   style={{
                     background: isLight
                       ? "radial-gradient(ellipse at center, rgba(190,18,60,0.08) 0%, transparent 72%)"
@@ -437,16 +427,16 @@ export function CloudDiagnosticFlow({
               )}
 
               <div
-                className={`${
+                className={`cb-flow-visual ${
                   isWideVisual
                     ? `col-span-12 lg:col-span-6 ${swapSides ? "lg:order-2" : "lg:order-1"}`
                     : `col-span-5 ${swapSides ? "order-2" : "order-1"}`
                 } relative z-10 flex flex-col items-center justify-center`}
               >
                 {stage.visualKind === "analytics" ? (
-                  <CriticalAnalyticsVisual progress={prog} isLight={isLight} isAr={isAr} />
+                  <CriticalAnalyticsVisual progress={1} isLight={isLight} isAr={isAr} />
                 ) : stage.visualKind === "calendar" ? (
-                  <ClinicalCoverageCalendarVisual progress={prog} isLight={isLight} isAr={isAr} />
+                  <ClinicalCoverageCalendarVisual progress={1} isLight={isLight} isAr={isAr} />
                 ) : stage.artworkSrc ? (
                   <div className="w-full flex justify-center">
                     <BurgundyCrystalEmblem
@@ -477,7 +467,7 @@ export function CloudDiagnosticFlow({
                   {stepNum}
                 </span>
 
-                <div className="relative flex flex-wrap items-center gap-2 sm:gap-2.5">
+                <div className="cb-flow-tag relative flex flex-wrap items-center gap-2 sm:gap-2.5">
                   <span
                     aria-hidden="true"
                     className="hidden sm:inline-block h-[1.5px] w-7 lg:w-10 rounded-full"
@@ -517,7 +507,7 @@ export function CloudDiagnosticFlow({
                 </div>
 
                 <h4
-                  className={`relative text-[13.5px] sm:text-2xl lg:text-[26px] font-black leading-[1.24] sm:leading-[1.28] tracking-tight ${
+                  className={`cb-flow-heading relative text-[13.5px] sm:text-2xl lg:text-[26px] font-black leading-[1.24] sm:leading-[1.28] tracking-tight ${
                     isLight ? "text-slate-900" : "text-white"
                   }`}
                 >
@@ -529,29 +519,35 @@ export function CloudDiagnosticFlow({
                     isLight ? "text-slate-700" : "text-slate-200"
                   }`}
                 >
-                  {paragraphs.map((para, pIdx) => {
-                    const tokens = para.split(/(\s+)/);
-                    return (
+                  {(() => {
+                    let wordCursor = 0;
+                    return paraWords.map((words, pIdx) => (
                       <p key={pIdx} className="m-0">
-                        {tokens.map((tok, tIdx) =>
-                          isHighlightToken(tok) ? (
-                            <span
-                              key={tIdx}
-                              className={
-                                isLight
-                                  ? "font-semibold text-rose-700"
-                                  : "font-semibold text-rose-200"
-                              }
-                            >
-                              {tok}
-                            </span>
-                          ) : (
-                            tok
-                          )
-                        )}
+                        {words.map((word, wIdx) => {
+                          const globalIdx = wordCursor++;
+                          const ws = ((globalIdx / totalWords) * 0.78).toFixed(3);
+                          const highlight = isHighlightToken(word);
+                          return (
+                            <React.Fragment key={wIdx}>
+                              <span
+                                className={`cb-flow-word${
+                                  highlight
+                                    ? isLight
+                                      ? " font-semibold text-rose-700"
+                                      : " font-semibold text-rose-200"
+                                    : ""
+                                }`}
+                                style={{ "--ws": ws } as React.CSSProperties}
+                              >
+                                {word}
+                              </span>
+                              {wIdx < words.length - 1 ? " " : ""}
+                            </React.Fragment>
+                          );
+                        })}
                       </p>
-                    );
-                  })}
+                    ));
+                  })()}
                 </div>
 
                 {stage.actionType === "ecg" && (
