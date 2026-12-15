@@ -445,19 +445,9 @@ export function triggerImmediateBreathSound(_pattern?: BreathPattern): void {
   primeBreathSound();
 }
 
-export function setBreathSoundVolume(volumePct: number, muted = false): void {
-  if (!breathMasterGain || !breathAudioCtx) return;
-  const clamped = Math.max(0, Math.min(100, volumePct));
-  const target = muted ? 0 : (clamped / 100) * 1.45;
-  breathMasterGain.gain.setTargetAtTime(target, breathAudioCtx.currentTime, 0.03);
-}
-
 export function stopBreathSound(): void {
   lastBreathIndex = -1;
   lastPhaseInhaling = null;
-  if (breathAudioCtx && breathAudioCtx.state === "running") {
-    void breathAudioCtx.suspend().catch(() => {});
-  }
 }
 
 function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
@@ -590,7 +580,8 @@ export function updateBreathSoundFrame(
   pattern: BreathPattern,
   soundEnabled: boolean,
 ): void {
-  // Built-in Web Audio Stethoscope Synthesizer (100% offline & commercial-safe; YouTube iframe removed)
+  // Real clinical YouTube auscultation recordings are played directly via BreathControls.tsx
+  if (pattern.youtubeVideoId) return;
   if (!soundEnabled) {
     lastBreathIndex = -1;
     lastPhaseInhaling = null;
