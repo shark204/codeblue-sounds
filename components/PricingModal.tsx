@@ -354,7 +354,7 @@ export function PricingModal({
             <ul className={`mt-5 space-y-2 text-start text-[11.5px] flex-1 ${bodyText}`}>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات الصدر والتنفس كاملة" : "Chest & Breath Sounds (3 Views)"}</span>
+                <span>{isAr ? "أصوات الصدر والتنفس كاملة" : "Chest & Breath Sounds"}</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -417,7 +417,7 @@ export function PricingModal({
             <ul className={`mt-5 space-y-2.5 text-start text-xs flex-1 ${bodyText}`}>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات الصدر والتنفس (3 زوايا كاملة)" : "Chest & Breath Sounds (3 Thoracic Views)"}</span>
+                <span>{isAr ? "أصوات الصدر والتنفس" : "Chest & Breath Sounds"}</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -529,7 +529,7 @@ export function PricingModal({
             <ul className={`mt-5 space-y-2 text-start text-[11.5px] flex-1 ${bodyText}`}>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أصوات الصدر والتنفس كاملة" : "Chest & Breath Sounds (3 Views)"}</span>
+                <span>{isAr ? "أصوات الصدر والتنفس كاملة" : "Chest & Breath Sounds"}</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />

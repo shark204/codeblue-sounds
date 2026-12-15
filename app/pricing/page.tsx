@@ -80,7 +80,7 @@ export default function PricingPage() {
             <ul className="mt-6 space-y-2.5 text-start text-xs text-slate-300 flex-1">
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Chest &amp; Breath Sounds — 3 Thoracic Views</span>
+                <span>Chest &amp; Breath Sounds</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -117,7 +117,7 @@ export default function PricingPage() {
             <ul className="mt-6 space-y-2.5 text-start text-xs text-slate-200 flex-1">
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Chest &amp; Breath Sounds (3 Thoracic Views)</span>
+                <span>Chest &amp; Breath Sounds</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -184,7 +184,7 @@ export default function PricingPage() {
             <ul className="mt-6 space-y-2.5 text-start text-xs text-slate-300 flex-1">
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>Chest &amp; Breath Sounds (3 Views)</span>
+                <span>Chest &amp; Breath Sounds</span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
