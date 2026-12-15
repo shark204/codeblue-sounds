@@ -137,18 +137,18 @@ export default function SoundsLabPage() {
           isLight ? "text-slate-900" : "text-slate-100"
         }`}
       >
-        <header dir={isAr ? "rtl" : "ltr"} className="shrink-0 mx-2 sm:mx-4 lg:mx-6 mt-2 sm:mt-2.5 cb-glass-pill min-h-[46px] sm:min-h-[54px] px-2 sm:px-4 lg:px-6 py-1.5 flex items-center justify-between gap-1.5 sm:gap-3 z-40 max-w-full overflow-x-clip">
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
+        <header dir={isAr ? "rtl" : "ltr"} className="shrink-0 mx-2 sm:mx-4 lg:mx-6 mt-2 sm:mt-2.5 cb-glass-pill min-h-[46px] sm:min-h-[54px] px-2 sm:px-4 lg:px-6 py-1.5 flex items-center justify-between gap-2 sm:gap-3 z-40 max-w-full overflow-x-clip">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <img
               src="/icon.png"
               alt="Code Blue"
-              className="w-6 h-6 sm:w-7 sm:h-7 shrink-0 rounded-lg sm:rounded-xl border border-rose-500/45 shadow-lg shadow-rose-950/40"
+              className="w-7 h-7 shrink-0 rounded-lg sm:rounded-xl border border-rose-500/45 shadow-lg shadow-rose-950/40"
             />
-            <div className="leading-tight whitespace-nowrap min-w-0">
-              <div className={`font-extrabold text-[11px] sm:text-sm tracking-tight whitespace-nowrap ${isLight ? "text-slate-900" : "text-white"}`}>
+            <div className="hidden sm:block leading-tight whitespace-nowrap min-w-0">
+              <div className={`font-extrabold text-sm tracking-tight whitespace-nowrap ${isLight ? "text-slate-900" : "text-white"}`}>
                 Code Blue
               </div>
-              <div className={`hidden sm:block text-[9px] sm:text-[10px] font-mono whitespace-nowrap ${isLight ? "text-[#9f1239]" : "text-[#fb7185]"}`}>
+              <div className={`text-[10px] font-mono whitespace-nowrap ${isLight ? "text-[#9f1239]" : "text-[#fb7185]"}`}>
                 codeblue-ecg
               </div>
             </div>
@@ -167,19 +167,20 @@ export default function SoundsLabPage() {
             <span>{isAr ? "محرك تشخيص الـ ECG" : "ECG Diagnostic Engine"}</span>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 text-[10.5px] sm:text-xs min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <InstallAppButton isAr={isAr} isLight={isLight} />
             <AuthHeaderButton isAr={isAr} isLight={isLight} onToggleLocale={() => setLocale(isAr ? "en" : "ar")} onToggleTheme={handleToggleTheme} />
             <Link prefetch
               href="/validations"
               title={isAr ? "التحقق العلمي (STARD-AI)" : "Clinical Validations (STARD-AI)"}
-              className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-xl border font-bold whitespace-nowrap shrink-0 transition ${
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-xl border font-bold whitespace-nowrap shrink-0 transition ${
                 isLight
                   ? "bg-emerald-50/90 hover:bg-emerald-100 text-emerald-800 border-emerald-300/80"
                   : "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border-emerald-400/35"
               }`}
             >
-              <span>{isAr ? "التحقق العلمي" : "Validations"}</span>
+              <span className="sm:hidden">{isAr ? "التحقق" : "Validations"}</span>
+              <span className="hidden sm:inline">{isAr ? "التحقق العلمي" : "Validations"}</span>
             </Link>
             <button
               type="button"
@@ -187,7 +188,7 @@ export default function SoundsLabPage() {
               aria-disabled="true"
               title={isAr ? "بنك الأسئلة — قريباً" : "Main Bank — Soon"}
               aria-label={isAr ? "بنك الأسئلة — قريباً" : "Main Bank — Soon"}
-              className={`inline-flex items-center gap-1.5 px-2 lg:px-2.5 py-1 rounded-xl border whitespace-nowrap shrink-0 cursor-not-allowed select-none ${
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2 lg:px-2.5 py-1 rounded-xl border whitespace-nowrap shrink-0 cursor-not-allowed select-none ${
                 isLight
                   ? "bg-slate-100/60 text-slate-500 border-slate-300/60"
                   : "bg-white/[0.04] text-slate-400 border-white/10"
