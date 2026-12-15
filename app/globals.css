@@ -113,21 +113,7 @@ html {
   color-scheme: light dark;
 }
 
-html,
-body {
-  transition: background-color 400ms ease-in-out;
-}
-
-*,
-*::before,
-*::after {
-  transition:
-    background-color 400ms cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 400ms cubic-bezier(0.4, 0, 0.2, 1),
-    color 400ms cubic-bezier(0.4, 0, 0.2, 1),
-    fill 400ms cubic-bezier(0.4, 0, 0.2, 1),
-    stroke 400ms cubic-bezier(0.4, 0, 0.2, 1);
-}
+/* Instant theme application across route changes — no global * 400ms paint lag */
 
 button,
 a,

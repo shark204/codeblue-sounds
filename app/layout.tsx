@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Script from "next/script";
 import "./globals.css";
 import "./glass-theme.css";
 import SkyBackground from "@/components/SkyBackground";
@@ -54,20 +53,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Cairo:wght@400..900&family=DM+Sans:wght@400..700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400..900&family=Plus+Jakarta+Sans:wght@400..700&display=swap"
         />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var s=localStorage.getItem('codeblue_theme');var t=(s==='light'||s==='dark')?s:'dark';var r=document.documentElement;r.dataset.theme=t;if(t==='dark')r.classList.add('dark');else r.classList.remove('dark');}catch(e){}})();`,
+          }}
+        />
       </head>
       <body className="min-h-screen bg-transparent text-slate-100 antialiased overflow-hidden" suppressHydrationWarning>
-        <Script id="theme-sync" strategy="beforeInteractive">{`
-          (function () {
-            try {
-              var saved = localStorage.getItem('codeblue_theme');
-              var theme = (saved === 'light' || saved === 'dark') ? saved : 'dark';
-              var root = document.documentElement;
-              root.dataset.theme = theme;
-              if (theme === 'dark') root.classList.add('dark');
-              else root.classList.remove('dark');
-            } catch (e) {}
-          })();
-        `}</Script>
         <Sky governorate="القاهرة" showSwitcher={false} />
         <div className="cb-glass" style={{ position: "relative", zIndex: 1 }}>
           <AuthGate>{children}</AuthGate>
