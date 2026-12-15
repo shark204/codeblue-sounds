@@ -17,10 +17,10 @@ interface UIState {
 function readInitialTheme(): AppTheme {
   if (typeof window === 'undefined') return 'dark';
   try {
-    const attr = document.documentElement.dataset.theme;
-    if (attr === 'light' || attr === 'dark') return attr;
     const saved = localStorage.getItem('codeblue_theme');
     if (saved === 'light' || saved === 'dark') return saved;
+    const attr = document.documentElement.dataset.theme;
+    if (attr === 'light' || attr === 'dark') return attr;
   } catch {}
   return 'dark';
 }
