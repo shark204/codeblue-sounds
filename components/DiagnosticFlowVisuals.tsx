@@ -18,19 +18,16 @@ interface DiseaseRow {
   codeRaw?: number;     // CODE-test Brazil (N=827, Raw Neural Backend) Sensitivity (6 benchmarked classes)
 }
 
-// 11 major verified ECG conditions with slim side-by-side bars (STEMI Real ER + SPHDB Hybrid + CODE-test Raw)
+// Top 8 high-accuracy ECG conditions ordered by clinical priority (96%–100% Sens, 88.3%–100% Spec)
 const DISEASE_ROWS: DiseaseRow[] = [
   { id: "stemi", labelEn: "STEMI", labelAr: "ستيمي", sphSens: 100.0, sphSpec: 100.0 },
   { id: "afib", labelEn: "AFib", labelAr: "رجفان", sphSens: 100.0, sphSpec: 89.7, codeRaw: 76.9 },
-  { id: "rbbb", labelEn: "RBBB", labelAr: "حصر أيمن", sphSens: 100.0, sphSpec: 93.1, codeRaw: 82.4 },
-  { id: "stach", labelEn: "S.Tach", labelAr: "تسارع", sphSens: 100.0, sphSpec: 93.9, codeRaw: 78.4 },
-  { id: "avb1", labelEn: "1°AVB", labelAr: "إحصار1", sphSens: 96.8, sphSpec: 88.3, codeRaw: 64.3 },
   { id: "aflut", labelEn: "Flutter", labelAr: "رفرفة", sphSens: 96.3, sphSpec: 88.8 },
   { id: "lbbb", labelEn: "LBBB", labelAr: "حصر أيسر", sphSens: 96.2, sphSpec: 98.1, codeRaw: 73.3 },
+  { id: "rbbb", labelEn: "RBBB", labelAr: "حصر أيمن", sphSens: 100.0, sphSpec: 93.1, codeRaw: 82.4 },
   { id: "pvc", labelEn: "PVC", labelAr: "بطينية", sphSens: 96.0, sphSpec: 98.8 },
-  { id: "lafb", labelEn: "LAFB", labelAr: "حصر أمامي", sphSens: 96.0, sphSpec: 85.5 },
-  { id: "sbrady", labelEn: "S.Brady", labelAr: "تباطؤ", sphSens: 93.5, sphSpec: 98.0, codeRaw: 6.2 },
-  { id: "mi", labelEn: "MI", labelAr: "جلطة", sphSens: 84.6, sphSpec: 62.5 },
+  { id: "stach", labelEn: "S.Tach", labelAr: "تسارع", sphSens: 100.0, sphSpec: 93.9, codeRaw: 78.4 },
+  { id: "avb1", labelEn: "1°AVB", labelAr: "إحصار1", sphSens: 96.8, sphSpec: 88.3, codeRaw: 64.3 },
 ];
 
 const TOTAL_ANIM_MS = 2200;
@@ -116,8 +113,8 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
           <div className="min-w-0">
             <div className={`text-[11px] sm:text-xs font-black truncate ${isLight ? "text-slate-900" : "text-white"}`}>
               {isAr
-                ? "أداء 11 مرضاً رئيسياً · 1,357 رسم قلب مُحقَّق"
-                : "11 Major ECG Conditions · 1,357 Verified ECGs"}
+                ? "أهم 8 تشخيصات عالية الدقة · 1,357 رسم قلب مُحقَّق"
+                : "Top 8 High-Accuracy ECG Conditions · 1,357 Verified ECGs"}
             </div>
             <div className={`text-[9.5px] truncate ${isLight ? "text-slate-600" : "text-slate-400"}`}>
               {activeRow
@@ -182,7 +179,7 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
 
       {/* Slim 10-Disease Side-by-Side Column Chart */}
       <div dir="ltr" className="overflow-x-auto pb-1">
-        <div className="relative min-w-[530px] pt-4 pb-1">
+        <div className="relative min-w-[380px] sm:min-w-0 pt-4 pb-1">
           {/* Horizontal reference gridlines (0% -> 100%) */}
           <div className="pointer-events-none absolute inset-x-0 top-4 bottom-[38px] flex flex-col justify-between">
             {[100, 75, 50, 25, 0].map((mark) => (
@@ -195,7 +192,7 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
             ))}
           </div>
 
-          <div className="relative z-10 ml-8 grid grid-cols-11 gap-1 items-end">
+          <div className="relative z-10 ml-8 grid grid-cols-8 gap-1.5 items-end">
             {DISEASE_ROWS.map((row, i) => {
               const raw = Math.max(0, Math.min(1, (elapsedMs - i * SLOT_MS) / SLOT_MS));
               const eased = 1 - Math.pow(1 - raw, 3);
