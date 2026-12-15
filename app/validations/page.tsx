@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import ThemeRainControls from "@/components/ThemeRainControls";
 import { useUIStore } from "@/stores/uiStore";
+import { useLanguageStore } from "@/stores/languageStore";
 import {
   ArrowLeft,
   Languages,
@@ -18,24 +19,11 @@ import {
 type TabId = "leakage" | "test_set" | "licenses" | "labels" | "external";
 
 export default function ValidationsPage() {
-  const [isAr, setIsAr] = useState(true);
+  const locale = useLanguageStore((s) => s.locale);
+  const toggleLocale = useLanguageStore((s) => s.toggleLocale);
+  const isAr = locale === "ar";
   const isLight = useUIStore((s) => s.theme === "light");
   const [activeTab, setActiveTab] = useState<TabId>("leakage");
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("cb_locale");
-      if (saved === "en") setIsAr(false);
-    } catch {}
-  }, []);
-
-  const toggleLocale = () => {
-    const next = !isAr;
-    setIsAr(next);
-    try {
-      localStorage.setItem("cb_locale", next ? "ar" : "en");
-    } catch {}
-  };
 
   const tabs: {
     id: TabId;

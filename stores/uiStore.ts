@@ -14,6 +14,25 @@ interface UIState {
   toggleRain: () => void;
 }
 
+function readInitialTheme(): AppTheme {
+  if (typeof window === 'undefined') return 'dark';
+  try {
+    const attr = document.documentElement.dataset.theme;
+    if (attr === 'light' || attr === 'dark') return attr;
+    const saved = localStorage.getItem('codeblue_theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {}
+  return 'dark';
+}
+
+function readInitialRain(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return localStorage.getItem('sky:rain-override') === 'on';
+  } catch {}
+  return false;
+}
+
 function applyThemeToDom(theme: AppTheme) {
   if (typeof window === 'undefined') return;
   try {
@@ -36,23 +55,27 @@ function applyRainToSky(rain: boolean) {
   } catch {}
 }
 
+function releasePendingVeil() {
+  if (typeof window === 'undefined') return;
+  try {
+    requestAnimationFrame(() => {
+      document.documentElement.removeAttribute('data-cb-pending');
+    });
+  } catch {}
+}
+
 export const useUIStore = create<UIState>((set, get) => ({
-  theme: 'dark',
-  rain: false,
-  hydrated: false,
+  theme: readInitialTheme(),
+  rain: readInitialRain(),
+  hydrated: typeof window !== 'undefined',
 
   hydrate: () => {
-    if (typeof window === 'undefined' || get().hydrated) return;
-    let savedTheme: AppTheme = 'dark';
-    let savedRain = false;
-    try {
-      const t = localStorage.getItem('codeblue_theme');
-      if (t === 'light' || t === 'dark') savedTheme = t;
-      else if (document.documentElement.dataset.theme === 'light') savedTheme = 'light';
-      savedRain = localStorage.getItem('sky:rain-override') === 'on';
-    } catch {}
+    if (typeof window === 'undefined') return;
+    const savedTheme = readInitialTheme();
+    const savedRain = readInitialRain();
     applyThemeToDom(savedTheme);
     set({ theme: savedTheme, rain: savedRain, hydrated: true });
+    releasePendingVeil();
   },
 
   setTheme: (next) => {
@@ -77,3 +100,7 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({ rain: next, hydrated: true });
   },
 }));
+
+if (typeof window !== 'undefined') {
+  releasePendingVeil();
+}

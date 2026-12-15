@@ -53,9 +53,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Cairo:wght@400..900&family=DM+Sans:wght@400..700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400..900&family=Plus+Jakarta+Sans:wght@400..700&display=swap"
         />
+        <style
+          dangerouslySetInnerHTML={{
+            __html: `html[data-cb-pending="1"] .cb-glass{opacity:0!important}.cb-glass{transition:opacity 90ms ease-out}`,
+          }}
+        />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var s=localStorage.getItem('codeblue_theme');var t=(s==='light'||s==='dark')?s:'dark';var r=document.documentElement;r.dataset.theme=t;if(t==='dark')r.classList.add('dark');else r.classList.remove('dark');}catch(e){}})();`,
+            __html: `(function(){try{var r=document.documentElement;var s=localStorage.getItem('codeblue_theme');var t=(s==='light'||s==='dark')?s:'dark';r.dataset.theme=t;r.classList.toggle('dark',t==='dark');r.classList.toggle('light',t==='light');r.style.backgroundColor=(t==='light')?'#eef4fb':'#050a1c';var l=localStorage.getItem('cb_locale')||localStorage.getItem('codeblue_lang');if(l==='ar'||l==='en'){r.dataset.locale=l;r.lang=l;}if(t==='light'||l==='ar'){r.setAttribute('data-cb-pending','1');setTimeout(function(){r.removeAttribute('data-cb-pending');},280);}}catch(e){}})();`,
           }}
         />
       </head>
