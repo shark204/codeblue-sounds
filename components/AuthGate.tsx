@@ -163,7 +163,7 @@ export function AuthHeaderButton({
       <button
         type="button"
         onClick={() => setMenuOpen((v) => !v)}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border font-semibold transition cursor-pointer ${
+        className={`inline-flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1 rounded-xl border font-semibold transition cursor-pointer max-w-full ${
           effectiveLight
             ? "bg-slate-100/90 hover:bg-slate-200/90 text-slate-800 border-slate-300/80"
             : "bg-white/10 hover:bg-white/15 text-slate-100 border-white/15"
@@ -177,7 +177,7 @@ export function AuthHeaderButton({
         ) : (
           <UserIcon className={`h-3.5 w-3.5 shrink-0 ${effectiveLight ? "text-slate-600" : "text-slate-300"}`} />
         )}
-        <span className="max-w-[72px] sm:max-w-[110px] truncate">{displayName}</span>
+        <span className="max-w-[54px] sm:max-w-[110px] truncate">{displayName}</span>
         {isAdmin ? (
           <span
             className={`hidden sm:inline rounded-md px-1.5 py-0.5 text-[9px] font-bold border ${
@@ -190,7 +190,7 @@ export function AuthHeaderButton({
           </span>
         ) : isPro ? (
           <span
-            className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[9px] font-black border leading-none shrink-0 ${
+            className={`inline-flex items-center gap-0.5 rounded-md px-1 sm:px-1.5 py-0.5 text-[8.5px] sm:text-[9px] font-black border leading-none shrink-0 ${
               effectiveLight
                 ? "bg-amber-50 text-amber-700 border-amber-300"
                 : "bg-gradient-to-r from-amber-500/25 to-rose-500/20 text-amber-300 border-amber-400/45"

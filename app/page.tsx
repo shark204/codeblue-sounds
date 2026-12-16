@@ -147,17 +147,17 @@ export default function SoundsLabPage() {
         }`}
       >
         <header dir={isAr ? "rtl" : "ltr"} className="shrink-0 mx-2 sm:mx-4 lg:mx-6 mt-2 sm:mt-2.5 cb-glass-pill min-h-[46px] sm:min-h-[54px] px-2 sm:px-4 lg:px-6 py-1.5 flex items-center justify-between gap-1.5 sm:gap-3 z-40 max-w-full overflow-x-clip">
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <img
               src="/icon.png"
               alt="Code Blue"
-              className="w-6 h-6 sm:w-7 sm:h-7 shrink-0 rounded-lg sm:rounded-xl border border-rose-500/45 shadow-lg shadow-rose-950/40"
+              className="w-7 h-7 shrink-0 rounded-lg sm:rounded-xl border border-rose-500/45 shadow-lg shadow-rose-950/40"
             />
-            <div className="leading-tight whitespace-nowrap min-w-0">
-              <div className={`font-extrabold text-[11px] sm:text-sm tracking-tight whitespace-nowrap ${isLight ? "text-slate-900" : "text-white"}`}>
+            <div className="hidden sm:block leading-tight whitespace-nowrap">
+              <div className={`font-extrabold text-sm tracking-tight whitespace-nowrap ${isLight ? "text-slate-900" : "text-white"}`}>
                 Code Blue
               </div>
-              <div className={`hidden sm:block text-[9px] sm:text-[10px] font-mono whitespace-nowrap ${isLight ? "text-[#9f1239]" : "text-[#fb7185]"}`}>
+              <div className={`text-[10px] font-mono whitespace-nowrap ${isLight ? "text-[#9f1239]" : "text-[#fb7185]"}`}>
                 codeblue-ecg
               </div>
             </div>
@@ -176,13 +176,13 @@ export default function SoundsLabPage() {
             <span>{isAr ? "محرك تشخيص الـ ECG" : "ECG Diagnostic Engine"}</span>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-xs min-w-0 shrink">
             {/* InstallAppButton temporarily hidden until public Google Play release */}
             <AuthHeaderButton isAr={isAr} isLight={isLight} onToggleLocale={() => setLocale(isAr ? "en" : "ar")} onToggleTheme={handleToggleTheme} />
             <Link prefetch
               href="/validations"
               title={isAr ? "التحقق العلمي (STARD-AI)" : "Clinical Validations (STARD-AI)"}
-              className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-xl border font-bold whitespace-nowrap shrink-0 transition ${
+              className={`inline-flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1 rounded-xl border font-bold whitespace-nowrap shrink-0 transition ${
                 isLight
                   ? "bg-emerald-50/90 hover:bg-emerald-100 text-emerald-800 border-emerald-300/80"
                   : "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 border-emerald-400/35"
@@ -216,7 +216,7 @@ export default function SoundsLabPage() {
             <button
               type="button"
               onClick={() => setLocale(isAr ? "en" : "ar")}
-              className={`px-2 sm:px-2.5 py-1 rounded-xl border font-bold transition cursor-pointer shrink-0 ${
+              className={`px-1.5 sm:px-2.5 py-1 rounded-xl border font-bold transition cursor-pointer shrink-0 ${
                 isLight
                   ? "bg-rose-50/90 hover:bg-rose-100 text-[#9f1239] border-rose-300/80"
                   : "bg-rose-950/45 hover:bg-rose-900/55 text-rose-100 border-rose-400/35"
