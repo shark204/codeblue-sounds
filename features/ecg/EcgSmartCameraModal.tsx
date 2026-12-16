@@ -1,16 +1,29 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Camera, CheckCircle2, Flashlight, Focus, X } from "lucide-react";
+import { Camera, Check, CheckCircle2, Flashlight, Focus, Trash2, X } from "lucide-react";
+
+const DEFAULT_MAX_IMAGES = 4;
+const MAX_TOTAL_BYTES = 20 * 1024 * 1024; // 20 MB total across all images
+
+interface CapturedShot {
+  id: string;
+  file: File;
+  previewUrl: string;
+  sizeBytes: number;
+}
 
 interface Props {
   isOpen: boolean;
   isAr: boolean;
+  maxImages?: number;
+  existingCount?: number;
+  existingBytes?: number;
   onClose: () => void;
-  onCapture: (file: File) => void;
+  onCapture: (files: File[]) => void;
 }
 
-type ScanState = "searching" | "no_waveform" | "too_dark" | "blurry" | "hold_steady" | "locked";
+type ScanState = "searching" | "no_waveform" | "too_dark" | "blurry" | "hold_steady" | "locked" | "captured" | "limit_reached";
 
 /**
  * Fast (<12ms) client-side ECG waveform detector on a 240x150 probe frame.
@@ -79,7 +92,6 @@ function detectEcgWaveformInProbe(
 
   for (let y = y0; y < y1; y++) {
     const rowOff = y * W;
-    // Sliding window sum (width 13) for fast local background estimate
     let winSum = 0;
     for (let k = x0 - 6; k <= x0 + 6; k++) winSum += gray[rowOff + k];
     for (let x = x0; x < x1; x++) {
@@ -88,11 +100,9 @@ function detectEcgWaveformInProbe(
       }
       const localBg = winSum / 13;
       const px = gray[rowOff + x];
-      // Fine dark ECG ink on light-to-medium paper (ignores dark blankets/shadows & solid blocks)
       if (localBg > 95 && localBg - px > 22) {
         rowInkCount[y]++;
         totalFineInk++;
-        // Vertical gradient energy (sharp QRS deflections)
         const vDiff = Math.abs(gray[(y - 1) * W + x] - gray[(y + 1) * W + x]);
         if (vDiff > 18) {
           colSpikeScore[x] += 1 + vDiff / 40;
@@ -103,7 +113,6 @@ function detectEcgWaveformInProbe(
 
   const fineInkRatio = totalFineInk / Math.max(1, innerW * innerH);
 
-  // 1) Horizontal Projection Profile: count active trace rows & bands (works for both 12-lead & single-lead)
   let traceRows = 0;
   const bandActive = [false, false, false, false];
   const bandH = Math.floor(innerH / 4);
@@ -117,7 +126,6 @@ function detectEcgWaveformInProbe(
   }
   const activeBands = bandActive.filter(Boolean).length;
 
-  // 2) Vertical Spike Periodicity: count well-separated QRS-like spike peaks across X axis
   let maxCol = 0;
   let sumCol = 0;
   for (let x = x0; x < x1; x++) {
@@ -141,8 +149,6 @@ function detectEcgWaveformInProbe(
     }
   }
 
-  // Pink/red thermal ECG paper gives a confidence bonus, while grayscale/blue/green ECGs
-  // are still accepted when they have clear periodic QRS spikes (>=5) + horizontal trace continuity.
   const hasPinkGrid = pinkRatio >= 0.08;
   const minPeaks = hasPinkGrid ? 3 : 5;
   const hasWaveform =
@@ -156,18 +162,46 @@ function detectEcgWaveformInProbe(
   return { meanLuma, sharpness, hasWaveform, gray };
 }
 
-export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props) {
+export function EcgSmartCameraModal({
+  isOpen,
+  isAr,
+  maxImages = DEFAULT_MAX_IMAGES,
+  existingCount = 0,
+  existingBytes = 0,
+  onClose,
+  onCapture,
+}: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const prevFrameRef = useRef<Uint8ClampedArray | null>(null);
   const stableHitsRef = useRef<number>(0);
-  const capturedRef = useRef<boolean>(false);
+  const captureBusyRef = useRef<boolean>(false);
+  const cooldownUntilRef = useRef<number>(0);
+  const shotsRef = useRef<CapturedShot[]>([]);
 
+  const [shots, setShots] = useState<CapturedShot[]>([]);
   const [scanState, setScanState] = useState<ScanState>("searching");
   const [lockProgress, setLockProgress] = useState<number>(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [limitNotice, setLimitNotice] = useState<string | null>(null);
   const [torchOn, setTorchOn] = useState<boolean>(false);
   const [torchSupported, setTorchSupported] = useState<boolean>(false);
+
+  const effectiveMax = Math.max(1, Math.min(DEFAULT_MAX_IMAGES, maxImages));
+  const totalCount = existingCount + shots.length;
+  const sessionBytes = shots.reduce((acc, s) => acc + s.sizeBytes, 0);
+  const totalBytes = existingBytes + sessionBytes;
+  const canTakeMore = totalCount < effectiveMax && totalBytes < MAX_TOTAL_BYTES;
+
+  const revokeAllShots = (list: CapturedShot[]) => {
+    list.forEach((s) => {
+      try {
+        URL.revokeObjectURL(s.previewUrl);
+      } catch {
+        // ignore
+      }
+    });
+  };
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -178,14 +212,68 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
     stableHitsRef.current = 0;
   };
 
+  const handleClose = () => {
+    stopCamera();
+    revokeAllShots(shotsRef.current);
+    shotsRef.current = [];
+    setShots([]);
+    setLimitNotice(null);
+    onClose();
+  };
+
+  const handleFinishAndAnalyze = () => {
+    if (shotsRef.current.length === 0) return;
+    const files = shotsRef.current.map((s) => s.file);
+    stopCamera();
+    revokeAllShots(shotsRef.current);
+    shotsRef.current = [];
+    setShots([]);
+    setLimitNotice(null);
+    onCapture(files);
+    onClose();
+  };
+
+  const removeShot = (id: string) => {
+    const next = shotsRef.current.filter((s) => {
+      if (s.id === id) {
+        try {
+          URL.revokeObjectURL(s.previewUrl);
+        } catch {
+          // ignore
+        }
+        return false;
+      }
+      return true;
+    });
+    shotsRef.current = next;
+    setShots(next);
+    setLimitNotice(null);
+    stableHitsRef.current = 0;
+    setScanState("searching");
+  };
+
   const captureCurrentFrame = () => {
     const video = videoRef.current;
-    if (!video || video.videoWidth === 0 || capturedRef.current) return;
-    capturedRef.current = true;
+    if (!video || video.videoWidth === 0 || captureBusyRef.current) return;
+
+    const currentCount = existingCount + shotsRef.current.length;
+    const currentBytes = existingBytes + shotsRef.current.reduce((acc, s) => acc + s.sizeBytes, 0);
+
+    if (currentCount >= effectiveMax) {
+      setScanState("limit_reached");
+      setLimitNotice(
+        isAr
+          ? `وصلت للحد الأقصى (${effectiveMax} صور). اضغط "تم — ابدأ التشخيص" أو احذف لقطة لإعادة التصوير.`
+          : `Maximum reached (${effectiveMax} images). Tap "Done — Analyze" or remove a shot to retake.`
+      );
+      return;
+    }
+
+    captureBusyRef.current = true;
 
     const vw = video.videoWidth;
     const vh = video.videoHeight;
-    const cropW = Math.round(vw * 0.90);
+    const cropW = Math.round(vw * 0.92);
     const cropH = Math.min(vh, Math.round(cropW * 0.64));
     const sx = Math.max(0, Math.round((vw - cropW) / 2));
     const sy = Math.max(0, Math.round((vh - cropH) / 2));
@@ -194,33 +282,71 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
     out.width = cropW;
     out.height = cropH;
     const ctx = out.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) {
+      captureBusyRef.current = false;
+      return;
+    }
     ctx.drawImage(video, sx, sy, cropW, cropH, 0, 0, cropW, cropH);
 
     out.toBlob(
       (blob) => {
-        stopCamera();
-        if (blob) {
-          const file = new File([blob], `ecg-smart-scan-${Date.now()}.jpg`, {
-            type: "image/jpeg",
-          });
-          onCapture(file);
+        captureBusyRef.current = false;
+        if (!blob) return;
+
+        if (currentBytes + blob.size > MAX_TOTAL_BYTES) {
+          setLimitNotice(
+            isAr
+              ? "⚠️ الحجم الإجمالي للصور تجاوز الحد الأقصى (20 ميجا). اضغط «تم» لتحليل اللقطات الحالية أو احذف لقطة."
+              : "⚠️ Total image size exceeds the 20 MB limit. Tap Done to analyze current shots or remove one."
+          );
+          setScanState("limit_reached");
+          return;
         }
-        onClose();
+
+        const file = new File([blob], `ecg-smart-scan-${Date.now()}-${shotsRef.current.length + 1}.jpg`, {
+          type: "image/jpeg",
+        });
+        const previewUrl = URL.createObjectURL(blob);
+        const nextShot: CapturedShot = {
+          id: `${Date.now()}-${Math.random()}`,
+          file,
+          previewUrl,
+          sizeBytes: blob.size,
+        };
+        const updated = [...shotsRef.current, nextShot];
+        shotsRef.current = updated;
+        setShots(updated);
+        setLimitNotice(null);
+
+        // Cooldown 1.8s so user can move camera to the next part of the strip without double-snapping
+        stableHitsRef.current = 0;
+        setLockProgress(0);
+        cooldownUntilRef.current = Date.now() + 1800;
+
+        if (existingCount + updated.length >= effectiveMax) {
+          setScanState("limit_reached");
+        } else {
+          setScanState("captured");
+        }
       },
       "image/jpeg",
-      0.94
+      0.92
     );
   };
 
   useEffect(() => {
     if (!isOpen) {
       stopCamera();
+      revokeAllShots(shotsRef.current);
+      shotsRef.current = [];
+      setShots([]);
       return;
     }
-    capturedRef.current = false;
+    captureBusyRef.current = false;
+    cooldownUntilRef.current = 0;
     setErrorMsg(null);
-    setScanState("searching");
+    setLimitNotice(null);
+    setScanState(existingCount >= effectiveMax ? "limit_reached" : "searching");
     setLockProgress(0);
 
     let cancelled = false;
@@ -256,7 +382,20 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
 
         timerId = window.setInterval(() => {
           const video = videoRef.current;
-          if (!video || video.readyState < 2 || !pctx || capturedRef.current) return;
+          if (!video || video.readyState < 2 || !pctx || captureBusyRef.current) return;
+
+          const curCount = existingCount + shotsRef.current.length;
+          const curBytes = existingBytes + shotsRef.current.reduce((acc, s) => acc + s.sizeBytes, 0);
+          if (curCount >= effectiveMax || curBytes >= MAX_TOTAL_BYTES) {
+            setScanState("limit_reached");
+            setLockProgress(0);
+            return;
+          }
+
+          if (Date.now() < cooldownUntilRef.current) {
+            return;
+          }
+
           const vw = video.videoWidth;
           const vh = video.videoHeight;
           const cw = Math.round(vw * 0.88);
@@ -272,7 +411,6 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
             probe.height
           );
 
-          // Frame-to-frame stability (hand steadiness)
           let motion = 999;
           const n = gray.length;
           if (prevFrameRef.current) {
@@ -315,8 +453,8 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
       } catch {
         setErrorMsg(
           isAr
-            ? "تعذّر فتح الكاميرا — تأكد من السماح بصلاحية الكاميرا في المتصفح."
-            : "Camera access denied — please allow camera permissions in your browser."
+            ? "تعذّر فتح الكاميرا — تأكد من السماح بصلاحية الكاميرا في التطبيق."
+            : "Camera access denied — please allow camera permissions."
         );
       }
     };
@@ -327,7 +465,7 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
       if (timerId !== null) window.clearInterval(timerId);
       stopCamera();
     };
-  }, [isOpen]);
+  }, [isOpen, effectiveMax, existingCount, existingBytes]);
 
   const toggleTorch = async () => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -346,27 +484,38 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
   if (!isOpen) return null;
 
   const statusText: Record<ScanState, string> = {
-    searching: isAr ? "جاري البحث عن تخطيط ECG... وجّه الكاميرا على الورقة" : "Searching for ECG trace — align inside frame",
-    no_waveform: isAr ? "لم يتم رصد موجات تخطيط قلب — وجّه الكاميرا على الـ ECG" : "No ECG waveform detected — aim directly at ECG trace",
+    searching: isAr ? "وجّه الكاميرا على تخطيط الـ ECG داخل الإطار" : "Align ECG trace inside the frame",
+    no_waveform: isAr ? "لم يتم رصد موجات تخطيط قلب — قرّب الكاميرا من الورقة" : "No ECG waveform detected — aim directly at ECG trace",
     too_dark: isAr ? "الإضاءة ضعيفة — شغّل الفلاش أو زوّد النور" : "Too dark — enable flash or add light",
-    blurry: isAr ? "الصورة مهزوزة — قرّب أو انتظر التركيز" : "Out of focus — adjust distance",
+    blurry: isAr ? "الصورة مهزوزة — ثبّت إيدك أو انتظر التركيز" : "Out of focus — steady your hand",
     hold_steady: isAr ? "تم رصد موجات ECG! ثبّت إيدك..." : "ECG waveform detected! Hold steady...",
-    locked: isAr ? "تم التثبيت! جاري الالتقاط..." : "Locked! Capturing...",
+    locked: isAr ? "تم التثبيت! جاري حفظ اللقطة..." : "Locked! Saving shot...",
+    captured: isAr
+      ? `تم حفظ اللقطة (${totalCount}/${effectiveMax}) — صوّر الجزء التالي أو اضغط «تم»`
+      : `Shot saved (${totalCount}/${effectiveMax}) — capture next part or tap Done`,
+    limit_reached: isAr
+      ? `اكتمل الحد الأقصى (${totalCount}/${effectiveMax}) — اضغط «تم — ابدأ التشخيص»`
+      : `Max shots reached (${totalCount}/${effectiveMax}) — tap Done to analyze`,
   };
 
   const frameColor =
-    scanState === "locked" || scanState === "hold_steady"
+    scanState === "locked" || scanState === "hold_steady" || scanState === "captured"
       ? "border-emerald-400 shadow-[0_0_28px_rgba(52,211,153,0.45)]"
-      : scanState === "blurry" || scanState === "too_dark"
+      : scanState === "blurry" || scanState === "too_dark" || scanState === "limit_reached"
       ? "border-amber-400"
       : "border-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.35)]";
 
+  const totalMbLabel = (totalBytes / (1024 * 1024)).toFixed(1);
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white">
-      <div className="flex items-center justify-between px-4 py-3 bg-slate-950/90 border-b border-white/10">
-        <div className="flex items-center gap-2 text-sm font-extrabold">
-          <Focus className="w-4 h-4 text-rose-400" />
-          <span>{isAr ? "ماسح الـ ECG الذكي (التقاط تلقائي)" : "Smart ECG Auto-Capture Scanner"}</span>
+      <div className="flex items-center justify-between px-4 py-2.5 bg-slate-950/95 border-b border-white/10">
+        <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold">
+          <Focus className="w-4 h-4 text-rose-400 shrink-0" />
+          <span>{isAr ? "ماسح الـ ECG الذكي (متعدد اللقطات)" : "Smart Multi-Shot ECG Scanner"}</span>
+          <span className="px-2 py-0.5 rounded-full bg-white/10 text-[11px] font-mono text-cyan-200">
+            {totalCount}/{effectiveMax} · {totalMbLabel}/20MB
+          </span>
         </div>
         <div className="flex items-center gap-2">
           {torchSupported && (
@@ -383,16 +532,20 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
           )}
           <button
             type="button"
-            onClick={() => {
-              stopCamera();
-              onClose();
-            }}
+            onClick={handleClose}
             className="p-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 cursor-pointer"
             aria-label="Close Scanner"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
+      </div>
+
+      {/* Hospital long-strip photography tip */}
+      <div className="px-3 py-1.5 bg-sky-950/85 border-b border-sky-400/25 text-[11px] text-sky-100 leading-snug text-center">
+        {isAr
+          ? "💡 شريط المستشفى الطويل (3-channel أو بالعرض): لف الموبايل بالعرض وصوّره على لقطتين أو 3 بالكتير (لقطة لـ I–aVF ولقطة لـ V1–V6) — بحد أقصى 4 صور (≤ 20 ميجا)، ثم اضغط «تم» للتشخيص."
+          : "💡 Long hospital strips (3-channel / horizontal): rotate phone to landscape and take 2–3 shots max (I–aVF, then V1–V6) — max 4 photos (≤ 20 MB), then tap Done to analyze."}
       </div>
 
       <div className="relative flex-1 flex items-center justify-center overflow-hidden">
@@ -410,7 +563,7 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
             />
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center p-4">
               <div
-                className={`relative w-[90%] max-w-[640px] aspect-[16/10] rounded-2xl border-2 transition-all duration-200 ${frameColor}`}
+                className={`relative w-[92%] max-w-[680px] aspect-[16/10] rounded-2xl border-2 transition-all duration-200 ${frameColor}`}
               >
                 <span className="absolute -top-1 -start-1 w-7 h-7 border-t-4 border-s-4 border-white rounded-tl-xl" />
                 <span className="absolute -top-1 -end-1 w-7 h-7 border-t-4 border-e-4 border-white rounded-tr-xl" />
@@ -418,36 +571,94 @@ export function EcgSmartCameraModal({ isOpen, isAr, onClose, onCapture }: Props)
                 <span className="absolute -bottom-1 -end-1 w-7 h-7 border-b-4 border-e-4 border-white rounded-br-xl" />
               </div>
 
-              <div className="mt-4 flex flex-col items-center gap-2">
-                <div className="inline-flex items-center gap-2 rounded-full bg-black/75 border border-white/20 px-4 py-1.5 text-xs font-bold backdrop-blur-md">
-                  {scanState === "locked" ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              <div className="mt-3 flex flex-col items-center gap-1.5">
+                <div className="inline-flex items-center gap-2 rounded-full bg-black/80 border border-white/20 px-4 py-1.5 text-xs font-bold backdrop-blur-md text-center">
+                  {scanState === "locked" || scanState === "captured" ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                   ) : (
-                    <Focus className="w-4 h-4 text-rose-400" />
+                    <Focus className="w-4 h-4 text-rose-400 shrink-0" />
                   )}
                   <span>{statusText[scanState]}</span>
                 </div>
-                <div className="w-48 h-1.5 rounded-full bg-white/15 overflow-hidden">
-                  <div
-                    className="h-full bg-emerald-400 transition-all duration-200"
-                    style={{ width: `${lockProgress}%` }}
-                  />
-                </div>
+                {canTakeMore && (
+                  <div className="w-48 h-1.5 rounded-full bg-white/15 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-400 transition-all duration-200"
+                      style={{ width: `${lockProgress}%` }}
+                    />
+                  </div>
+                )}
+                {limitNotice && (
+                  <div className="max-w-md rounded-xl bg-amber-950/90 border border-amber-400/50 px-3 py-1.5 text-[11px] font-bold text-amber-100 text-center">
+                    {limitNotice}
+                  </div>
+                )}
               </div>
             </div>
           </>
         )}
       </div>
 
-      <div className="p-4 bg-slate-950/95 border-t border-white/10 flex items-center justify-center">
+      {/* Captured shots thumbnail strip */}
+      {shots.length > 0 && (
+        <div className="px-4 py-2 bg-slate-950/95 border-t border-white/10 flex items-center gap-2 overflow-x-auto">
+          <span className="text-[11px] font-bold text-slate-300 shrink-0">
+            {isAr ? `اللقطات (${shots.length}):` : `Shots (${shots.length}):`}
+          </span>
+          {shots.map((shot, idx) => (
+            <div
+              key={shot.id}
+              className="relative shrink-0 w-16 h-11 rounded-lg overflow-hidden border border-emerald-400/60 bg-slate-900"
+            >
+              <img src={shot.previewUrl} alt={`Shot ${idx + 1}`} className="w-full h-full object-cover" />
+              <span className="absolute bottom-0.5 start-0.5 px-1 rounded bg-black/75 text-[9px] font-mono text-emerald-300">
+                #{existingCount + idx + 1}
+              </span>
+              <button
+                type="button"
+                onClick={() => removeShot(shot.id)}
+                className="absolute top-0.5 end-0.5 p-0.5 rounded bg-black/75 text-rose-300 hover:text-rose-100 cursor-pointer"
+                aria-label="Remove shot"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Bottom controls: Capture + explicit Done/Analyze button */}
+      <div className="p-3.5 bg-slate-950 border-t border-white/10 flex items-center justify-center gap-3 flex-wrap">
         <button
           type="button"
           onClick={captureCurrentFrame}
-          disabled={Boolean(errorMsg)}
-          className="cb-btn-primary inline-flex items-center gap-2 px-6 py-3 rounded-full text-sm font-extrabold cursor-pointer disabled:opacity-40"
+          disabled={Boolean(errorMsg) || !canTakeMore}
+          className="inline-flex items-center gap-2 px-5 py-3 rounded-full text-xs sm:text-sm font-extrabold border border-white/25 bg-white/10 hover:bg-white/20 text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <Camera className="w-4 h-4" />
-          <span>{isAr ? "التقاط يدوي الآن" : "Capture Manually Now"}</span>
+          <span>
+            {shots.length > 0
+              ? isAr
+                ? "إضافة لقطة أخرى"
+                : "Add Another Shot"
+              : isAr
+                ? "التقاط لقطة الآن"
+                : "Capture Shot Now"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleFinishAndAnalyze}
+          disabled={shots.length === 0}
+          className="cb-btn-primary inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs sm:text-sm font-extrabold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          <Check className="w-4 h-4" />
+          <span>
+            {isAr
+              ? `تم — ابدأ التشخيص (${shots.length})`
+              : `Done — Analyze (${shots.length})`}
+          </span>
         </button>
       </div>
     </div>

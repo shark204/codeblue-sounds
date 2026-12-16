@@ -34,7 +34,11 @@ interface UploadedImage {
   dataUrl: string;
   /** PDFs are analysed by the engine (it renders page 1), but they cannot be shown in an <img> preview. */
   kind: "image" | "pdf";
+  sizeBytes?: number;
 }
+
+const MAX_MULTI_IMAGES = 4;
+const MAX_TOTAL_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB total
 
 const SUPPORTED_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
 
@@ -704,7 +708,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
       if (mySeq === uploadSeqRef.current && queuePendingRef.current === null) setAnalyzingImg(false);
     }
   };
-  const addFiles = (fileList: FileList | null) => {
+  const addFiles = (fileList: FileList | null, options?: { append?: boolean }) => {
     if (!fileList || fileList.length === 0) return;
     const picked = Array.from(fileList);
     const rejected = picked.filter((f) => uploadKindOf(f) === "unsupported");
@@ -714,16 +718,65 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
       setImgAnalysis(unsupportedUploadMessage(rejected[0]?.name || "", isAr));
       return;
     }
-    if (rejected.length > 0) setPasteHint(unsupportedUploadMessage(rejected.map((f) => f.name).join(", "), isAr));
-    // FIX B + FIX 4: Reset prior case state and stamp monotonic request ID so the last upload always wins
-    const batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; const keepPre = images.length === 0 ? featuresRef.current : null; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(keepPre ? { age: keepPre.age, age_band: keepPre.age_band, sex: keepPre.sex, bp_status: keepPre.bp_status, glucose_status: keepPre.glucose_status, spo2_status: keepPre.spo2_status, temp_status: keepPre.temp_status, symptom_onset: keepPre.symptom_onset, chest_pain_or_shock: keepPre.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: keepPre.pleuritic_or_dehydration_or_bleed, palpitations: keepPre.palpitations, pulse_absent: keepPre.pulse_absent, pain_free_window: keepPre.pain_free_window, hemodynamic_unstable: keepPre.hemodynamic_unstable, dka_ckd_or_high_k: keepPre.dka_ckd_or_high_k, fever_or_cocaine_or_sodium_blocker: keepPre.fever_or_cocaine_or_sodium_blocker, has_pacemaker: keepPre.has_pacemaker, tremor_or_nebulizer_or_loose_lead: keepPre.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: keepPre.syncope_or_family_scd, post_emotional_stress: keepPre.post_emotional_stress, is_competitive_athlete: keepPre.is_competitive_athlete, asymptomatic_nocturnal: keepPre.asymptomatic_nocturnal } : {}), ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setImageQualityNote(null); setGradcamUrl(null); setGradcamFocusRegion(null); userEditingInputsRef.current = false; setShowResults(false); setSmartConfirmOpen(false); if (!keepPre) setSymptomChoice(null); setStep(1); setImages([]);
-    valid.slice(0, selectedLayout === "single_lead" ? 1 : 10).forEach((file) => {
+
+    const maxAllowed = selectedLayout === "single_lead" ? 1 : MAX_MULTI_IMAGES;
+    const shouldAppend = Boolean(options?.append) && images.length > 0 && selectedLayout !== "single_lead";
+    const baseCount = shouldAppend ? images.length : 0;
+    const baseBytes = shouldAppend ? images.reduce((acc, im) => acc + (im.sizeBytes ?? 0), 0) : 0;
+
+    const accepted: File[] = [];
+    let runningBytes = baseBytes;
+    let skippedByCount = 0;
+    let skippedBySize = 0;
+
+    for (const f of valid) {
+      if (baseCount + accepted.length >= maxAllowed) {
+        skippedByCount++;
+        continue;
+      }
+      if (runningBytes + f.size > MAX_TOTAL_UPLOAD_BYTES) {
+        skippedBySize++;
+        continue;
+      }
+      accepted.push(f);
+      runningBytes += f.size;
+    }
+
+    const warnings: string[] = [];
+    if (rejected.length > 0) warnings.push(unsupportedUploadMessage(rejected.map((f) => f.name).join(", "), isAr));
+    if (skippedByCount > 0) {
+      warnings.push(
+        isAr
+          ? `⚠️ الحد الأقصى المسموح به هو ${maxAllowed} صور فقط لنفس التخطيط (تم تجاهل ${skippedByCount}).`
+          : `⚠️ Maximum ${maxAllowed} images allowed per ECG study (${skippedByCount} skipped).`
+      );
+    }
+    if (skippedBySize > 0) {
+      warnings.push(
+        isAr
+          ? "⚠️ الحجم الإجمالي للصور لا يجب أن يتعدى 20 ميجا (تم استبعاد الصور الزائدة)."
+          : "⚠️ Total image size must not exceed 20 MB (excess files skipped)."
+      );
+    }
+    if (warnings.length > 0) setPasteHint(warnings.join(" "));
+    if (accepted.length === 0) return;
+
+    let batchSeq: number;
+    if (shouldAppend) {
+      // Append mode: preserve existing images & perImgRef so all shots assist and fuse together
+      batchSeq = uploadSeqRef.current || ++uploadSeqRef.current;
+    } else {
+      // Fresh upload: reset prior case state and stamp monotonic request ID
+      batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; const keepPre = images.length === 0 ? featuresRef.current : null; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(keepPre ? { age: keepPre.age, age_band: keepPre.age_band, sex: keepPre.sex, bp_status: keepPre.bp_status, glucose_status: keepPre.glucose_status, spo2_status: keepPre.spo2_status, temp_status: keepPre.temp_status, symptom_onset: keepPre.symptom_onset, chest_pain_or_shock: keepPre.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: keepPre.pleuritic_or_dehydration_or_bleed, palpitations: keepPre.palpitations, pulse_absent: keepPre.pulse_absent, pain_free_window: keepPre.pain_free_window, hemodynamic_unstable: keepPre.hemodynamic_unstable, dka_ckd_or_high_k: keepPre.dka_ckd_or_high_k, fever_or_cocaine_or_sodium_blocker: keepPre.fever_or_cocaine_or_sodium_blocker, has_pacemaker: keepPre.has_pacemaker, tremor_or_nebulizer_or_loose_lead: keepPre.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: keepPre.syncope_or_family_scd, post_emotional_stress: keepPre.post_emotional_stress, is_competitive_athlete: keepPre.is_competitive_athlete, asymptomatic_nocturnal: keepPre.asymptomatic_nocturnal } : {}), ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setImageQualityNote(null); setGradcamUrl(null); setGradcamFocusRegion(null); userEditingInputsRef.current = false; setShowResults(false); setSmartConfirmOpen(false); if (!keepPre) setSymptomChoice(null); setStep(1); setImages([]);
+    }
+
+    accepted.forEach((file) => {
       const reader = new FileReader();
       reader.onload = () => { if (batchSeq !== uploadSeqRef.current) return;
         const dataUrl = String(reader.result || "");
         const newId = `${Date.now()}-${Math.random()}`;
         const kind: "image" | "pdf" = uploadKindOf(file) === "pdf" ? "pdf" : "image";
-        setImages((prev) => { const next = [...prev, { id: newId, name: file.name, dataUrl, kind }]; setActiveImgIdx(next.length - 1); return next; });
+        setImages((prev) => { const next = [...prev, { id: newId, name: file.name, dataUrl, kind, sizeBytes: file.size }]; setActiveImgIdx(next.length - 1); return next; });
         if (kind === "image") {
           void assessEcgImageQuality(dataUrl, selectedLayout).then((qReport) => {
             if (batchSeq !== uploadSeqRef.current) return;
@@ -1424,7 +1477,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                     ))}
                     <label onContextMenu={(e) => { e.preventDefault(); setPasteMenu({ x: e.clientX, y: e.clientY }); }} className="shrink-0 w-12 h-9 rounded-lg border border-dashed border-slate-600 hover:border-cyan-400 flex items-center justify-center text-slate-400 hover:text-cyan-300 cursor-pointer">
                       <ImagePlus className="w-4 h-4" />
-                      <input type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={(e) => addFiles(e.target.files)} />
+                      <input type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={(e) => addFiles(e.target.files, { append: true })} />
                     </label>
                   </div>
                 </div>
@@ -1447,14 +1500,14 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 className="md:hidden cb-btn-primary w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Camera className="w-4 h-4" />
-                <span>{isAr ? "مسح الـ ECG بالكاميرا الذكية (التقاط تلقائي)" : "Smart Camera ECG Scan (Auto-Capture)"}</span>
+                <span>{isAr ? "مسح الـ ECG بالكاميرا الذكية (حتى 4 صور)" : "Smart Camera ECG Scan (Up to 4 Shots)"}</span>
               </button>
               <div className={`rounded-xl border px-3 py-2 text-[11px] font-semibold leading-relaxed flex items-start gap-2 ${isLight ? "bg-sky-50/90 border-sky-200 text-sky-900" : "bg-sky-500/10 border-sky-400/25 text-sky-200/95"}`}>
                 <span className="shrink-0">💡</span>
                 <span>
                   {isAr
-                    ? "لأدق نتيجة: ارفع أو صوّر رسم القلب مستقيماً (معدولاً)، بإضاءة جيدة، بدون فلاش، وثابتاً بدون اهتزاز."
-                    : "For best accuracy: keep the ECG upright & straight, in good lighting, with flash off and steady (no blur)."}
+                    ? "لأدق نتيجة: صوّر التخطيط مستقيماً بإضاءة جيدة بدون فلاش أو اهتزاز. وفي شرائط المستشفيات الطويلة بالعرض (مثل أجهزة الـ 3-channel)، لف الموبايل بالعرض وصوّره على لقطتين أو 3 بالكتير (مثلاً لقطة لـ I–aVF ولقطة لـ V1–V6) — بحد أقصى 4 صور وبإجمالي لا يتعدى 20 ميجا، والنظام يدمجهم معاً لدعم التشخيص."
+                    : "For best accuracy: keep the ECG upright, well-lit, flash off, and steady. For long horizontal hospital strips (e.g., 3-channel), rotate your phone to landscape and take 2–3 shots max (Limb I–aVF, then Precordial V1–V6) — max 4 images (≤ 20 MB total); all shots fuse together to strengthen the diagnosis."}
                 </span>
               </div>
               {/* Zero-Retention Privacy Badge */}
@@ -2035,7 +2088,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
         </div>
 
       </div>
-      <EcgSmartCameraModal isOpen={cameraOpen} isAr={isAr} onClose={() => setCameraOpen(false)} onCapture={(file) => { const dt = new DataTransfer(); dt.items.add(file); addFiles(dt.files); }} />
+      <EcgSmartCameraModal isOpen={cameraOpen} isAr={isAr} maxImages={selectedLayout === "single_lead" ? 1 : MAX_MULTI_IMAGES} existingCount={selectedLayout === "single_lead" ? 0 : images.length} existingBytes={selectedLayout === "single_lead" ? 0 : images.reduce((acc, im) => acc + (im.sizeBytes ?? 0), 0)} onClose={() => setCameraOpen(false)} onCapture={(files) => { if (!files.length) return; const dt = new DataTransfer(); files.forEach((f) => dt.items.add(f)); addFiles(dt.files, { append: images.length > 0 && selectedLayout !== "single_lead" }); }} />
       {activeImage && <EcgQuickCropModal isOpen={cropOpen} isAr={isAr} imageDataUrl={activeImage.dataUrl} onClose={() => setCropOpen(false)} onApplyCrop={(url, file) => { setImages((prev) => prev.map((im, i) => (i === activeImgIdx ? { ...im, dataUrl: url, name: file.name } : im))); void runImageExtraction(url, file); }} />}
       {activeImage && <EcgCompareModal isOpen={compareOpen} isAr={isAr} currentImageUrl={activeImage.dataUrl} onClose={() => setCompareOpen(false)} />}
       {activeImage && !showResults && !cardsInView && !cameraOpen && layoutMode !== "single_lead" && (
