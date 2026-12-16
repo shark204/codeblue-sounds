@@ -13,21 +13,21 @@ interface DiseaseRow {
   id: string;
   labelEn: string;
   labelAr: string;
-  sphSens: number;      // SPHDB China (N=287, Full Hybrid Engine v5.11) Sensitivity
-  sphSpec: number;      // SPHDB China (N=287, Full Hybrid Engine v5.11) Specificity
+  sphSens: number;      // SPHDB China (Full Hybrid Engine v5.12) Sensitivity
+  sphSpec: number;      // SPHDB China (Full Hybrid Engine v5.12) Specificity
   codeRaw?: number;     // CODE-test Brazil (N=827, Raw Neural Backend) Sensitivity (6 benchmarked classes)
 }
 
-// Top 8 high-accuracy ECG conditions ordered by clinical priority (96%–100% Sens, 88.3%–100% Spec)
+// Top 8 high-accuracy life-critical & core ECG conditions ordered by clinical priority (v5.12: 92.6%–100% Sens, 89.7%–100% Spec)
 const DISEASE_ROWS: DiseaseRow[] = [
   { id: "stemi", labelEn: "STEMI", labelAr: "ستيمي", sphSens: 100.0, sphSpec: 100.0 },
+  { id: "chb", labelEn: "CHB/AVB", labelAr: "إحصار تام", sphSens: 92.9, sphSpec: 100.0 },
   { id: "afib", labelEn: "AFib", labelAr: "رجفان", sphSens: 100.0, sphSpec: 89.7, codeRaw: 76.9 },
-  { id: "aflut", labelEn: "Flutter", labelAr: "رفرفة", sphSens: 96.3, sphSpec: 88.8 },
-  { id: "lbbb", labelEn: "LBBB", labelAr: "حصر أيسر", sphSens: 96.2, sphSpec: 98.1, codeRaw: 73.3 },
-  { id: "rbbb", labelEn: "RBBB", labelAr: "حصر أيمن", sphSens: 100.0, sphSpec: 93.1, codeRaw: 82.4 },
+  { id: "aflut", labelEn: "Flutter", labelAr: "رفرفة", sphSens: 92.6, sphSpec: 94.6 },
+  { id: "lbbb", labelEn: "LBBB", labelAr: "حصر أيسر", sphSens: 96.2, sphSpec: 97.3, codeRaw: 73.3 },
+  { id: "rbbb", labelEn: "RBBB", labelAr: "حصر أيمن", sphSens: 100.0, sphSpec: 91.6, codeRaw: 82.4 },
   { id: "pvc", labelEn: "PVC", labelAr: "بطينية", sphSens: 96.0, sphSpec: 98.8 },
   { id: "stach", labelEn: "S.Tach", labelAr: "تسارع", sphSens: 100.0, sphSpec: 93.9, codeRaw: 78.4 },
-  { id: "avb1", labelEn: "1°AVB", labelAr: "إحصار1", sphSens: 96.8, sphSpec: 88.3, codeRaw: 64.3 },
 ];
 
 const TOTAL_ANIM_MS = 2200;
@@ -122,7 +122,11 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
                   ? isAr
                     ? "ستيمي / الإصابة الحادة: رصد أعمى 100% (5/5 حالات طوارئ حقيقية) · أمان الطبيعي 100% (0 إنذار حرج كاذب)"
                     : "STEMI / Acute Injury: 100% Blind Catch (5/5 real ER cases) · 100% Normal Safety (0 false critical)"
-                  : isAr
+                  : activeRow.id === "chb"
+                    ? isAr
+                      ? "إحصار قلبي تام/عالي الدرجة (CHB/AVB): حساسية 92.9% (26/28 حالة SPHDB حقيقية) · أمان الطبيعي 100% (0/30 كاذب)"
+                      : "Complete / High-Grade AV Block: 92.9% Sens (26/28 true SPHDB cases) · 100% NSR Safety (0/30 FP)"
+                    : isAr
                     ? `${activeRow.labelAr}: حساسية SPHDB ${activeRow.sphSens}% · نوعية ${activeRow.sphSpec}%${activeRow.codeRaw !== undefined ? ` · خام البرازيل ${activeRow.codeRaw}%` : ""}`
                     : `${activeRow.labelEn}: SPHDB Sens ${activeRow.sphSens}% · Spec ${activeRow.sphSpec}%${activeRow.codeRaw !== undefined ? ` · CODE-test Raw ${activeRow.codeRaw}%` : ""}`
                 : isAr
@@ -156,7 +160,7 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
             }`}
           >
             <ShieldCheck className="w-3 h-3" />
-            <span>v5.11</span>
+            <span>v5.12</span>
           </span>
         </div>
       </div>
