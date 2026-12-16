@@ -195,8 +195,19 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   const [imgAnalysis, setImgAnalysis] = useState<LocalECGAnalysisResult | string | null>(null);
   // The request lifecycle, held as one value so the banner, the status pill and the number fields cannot
   // disagree: a failed or timed-out request lands on "failed" and never on "ready".
-  const [analysisPhase, setAnalysisPhase] = useState<"idle" | "analyzing" | "ready" | "failed">("idle");
+  const [analysisPhase, setAnalysisPhase] = useState<"idle" | "analyzing" | "queued" | "ready" | "failed">("idle");
   const [analyzeElapsedSec, setAnalyzeElapsedSec] = useState<number>(0);
+  const [queueRetrySec, setQueueRetrySec] = useState<number>(0);
+  const [queueAttempt, setQueueAttempt] = useState<number>(0);
+  const queuePendingRef = useRef<{
+    dataUrl: string;
+    rawFile?: File;
+    layoutOverride?: "12_lead" | "single_lead";
+    imageId?: string;
+    reqSeq: number;
+    kind: "image" | "pdf";
+    attempt: number;
+  } | null>(null);
   const [cooldownUntilMs, setCooldownUntilMs] = useState<number>(0);
   const [cooldownLeftSec, setCooldownLeftSec] = useState<number>(0);
   const [freeRecoveryBanner, setFreeRecoveryBanner] = useState<string | null>(null);
@@ -217,6 +228,28 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     const id = setInterval(() => setAnalyzeElapsedSec(Math.floor((Date.now() - t0) / 1000)), 1000);
     return () => clearInterval(id);
   }, [analysisPhase]);
+
+  useEffect(() => {
+    if (analysisPhase !== "queued") return;
+    if (queueRetrySec <= 0) {
+      const pending = queuePendingRef.current;
+      queuePendingRef.current = null;
+      if (pending && pending.reqSeq === uploadSeqRef.current) {
+        void runImageExtraction(
+          pending.dataUrl,
+          pending.rawFile,
+          pending.layoutOverride,
+          pending.imageId,
+          pending.reqSeq,
+          pending.kind,
+          pending.attempt
+        );
+      }
+      return;
+    }
+    const id = setTimeout(() => setQueueRetrySec((prev) => Math.max(0, prev - 1)), 1000);
+    return () => clearTimeout(id);
+  }, [analysisPhase, queueRetrySec]);
 
   useEffect(() => {
     if (cooldownUntilMs <= Date.now()) {
@@ -335,9 +368,9 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     clearDerivedNumbers();
     if (dropImageId) dropImage(dropImageId);
   };
-  const runImageExtraction = async (dataUrl: string, rawFile?: File, layoutOverride?: "12_lead" | "single_lead", imageId?: string, reqSeq?: number, kind: "image" | "pdf" = "image") => {
+  const runImageExtraction = async (dataUrl: string, rawFile?: File, layoutOverride?: "12_lead" | "single_lead", imageId?: string, reqSeq?: number, kind: "image" | "pdf" = "image", retryAttempt = 0) => {
     const mySeq = reqSeq ?? ++uploadSeqRef.current;
-    rawServerModalDataRef.current = null; lastRecomputeCardSigRef.current = ""; setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setLayoutMode("12_lead"); setAnalysisPhase("analyzing"); setAnalysisError(null); setAnalysisBackendState(null);
+    queuePendingRef.current = null; setQueueRetrySec(0); if (retryAttempt === 0) setQueueAttempt(0); rawServerModalDataRef.current = null; lastRecomputeCardSigRef.current = ""; setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setLayoutMode("12_lead"); setAnalysisPhase("analyzing"); setAnalysisError(null); setAnalysisBackendState(null);
     try {
       try {
         const blob = rawFile ?? (await dataUrlToBlob(dataUrl)); if (mySeq !== uploadSeqRef.current) return;
@@ -357,6 +390,18 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
           if (apiRes.err.quotaExceeded) {
             failAnalysis(`⚠️ ${msg} (${formatUtcResetCountdown(isAr)})`, dropId, apiRes.err.backendState ?? null);
             openPricingModal();
+            return;
+          }
+          if (apiRes.err.status === 503 && retryAttempt < 3) {
+            const rawRetry = (apiRes.err as { retryAfterSec?: number; retry_after_sec?: number }).retryAfterSec ?? (apiRes.err as { retry_after_sec?: number }).retry_after_sec;
+            const waitSec = typeof rawRetry === "number" && Number.isFinite(rawRetry) ? Math.max(5, Math.min(25, Math.round(rawRetry))) : 12;
+            const nextAttempt = retryAttempt + 1;
+            queuePendingRef.current = { dataUrl, rawFile, layoutOverride, imageId, reqSeq: mySeq, kind, attempt: nextAttempt };
+            setQueueAttempt(nextAttempt);
+            setQueueRetrySec(waitSec);
+            setAnalysisPhase("queued");
+            setAnalysisError(null);
+            setAnalysisBackendState(apiRes.err.backendState ?? null);
             return;
           }
           failAnalysis(`⚠️ ${msg}`, dropId, apiRes.err.backendState ?? null);
@@ -656,7 +701,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
         );
       }
     } finally {
-      if (mySeq === uploadSeqRef.current) setAnalyzingImg(false);
+      if (mySeq === uploadSeqRef.current && queuePendingRef.current === null) setAnalyzingImg(false);
     }
   };
   const addFiles = (fileList: FileList | null) => {
@@ -806,6 +851,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     setGradcamUrl(null);
     setGradcamFocusRegion(null);
     setMeasurementSource(null);
+    queuePendingRef.current = null; setQueueRetrySec(0); setQueueAttempt(0);
     setAnalysisPhase("idle");
     setAnalysisError(null);
     setAnalysisBackendState(null);
@@ -1439,6 +1485,40 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   </span>
                 </div>
               )}
+              {analysisPhase === "queued" && (
+                <div role="status" className={`rounded-xl border px-3 py-2.5 text-xs space-y-1.5 ${isLight ? "bg-sky-50 border-sky-300 text-sky-950" : "bg-sky-500/12 border-sky-400/40 text-sky-100"}`}>
+                  <div className="flex items-center justify-between gap-2 font-extrabold">
+                    <span className="flex items-center gap-1.5">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500 shrink-0" />
+                      <span>{isAr ? "يوجد ضغط لحظي — تم حجز دورك" : "High Traffic — Your Slot is Reserved"}</span>
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-mono font-black ${isLight ? "bg-sky-200/80 text-sky-900" : "bg-sky-400/20 text-sky-200"}`}>
+                      {queueRetrySec}s
+                    </span>
+                  </div>
+                  <p className={`text-[11px] leading-relaxed ${isLight ? "text-sky-800" : "text-sky-200/90"}`}>
+                    {isAr
+                      ? `سيبدأ التحليل تلقائياً خلال ${queueRetrySec} ثانية${queueAttempt > 1 ? ` (محاولة ${queueAttempt}/3)` : ""} — عدد محاولاتك اليومية محفوظ بعناية. يمكنك استكمال بطاقات المريض الآن.`
+                      : `Analysis will start automatically in ${queueRetrySec}s${queueAttempt > 1 ? ` (attempt ${queueAttempt}/3)` : ""} — your daily analyses are safely preserved. You can fill in the patient cards now.`}
+                  </p>
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setQueueRetrySec(0)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${isLight ? "bg-sky-600 text-white border-sky-700 hover:bg-sky-700" : "bg-sky-500/25 text-sky-100 border-sky-400/40 hover:bg-sky-500/35"}`}
+                    >
+                      {isAr ? "جرّب الآن" : "Retry Now"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { queuePendingRef.current = null; uploadSeqRef.current += 1; setQueueRetrySec(0); setAnalyzingImg(false); setAnalysisPhase("idle"); }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${isLight ? "bg-white text-slate-700 border-slate-300 hover:bg-slate-100" : "bg-white/5 text-slate-300 border-white/15 hover:bg-white/10"}`}
+                    >
+                      {isAr ? "إلغاء" : "Cancel"}
+                    </button>
+                  </div>
+                </div>
+              )}
               {analysisPhase === "failed" && analysisError && (
                 <div role="alert" className="rounded-xl bg-rose-500/12 border border-rose-400/40 px-3 py-2 text-xs font-bold text-rose-200 flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -1576,6 +1656,38 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   <button type="button" onClick={() => { setAwaitingImage(false); setStep(2); }} className="px-4 py-2 rounded-xl text-xs font-bold border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">
                     {isAr ? "تعديل الأعراض" : "Edit Symptoms"}
                   </button>
+                </div>
+              ) : analysisPhase === "queued" ? (
+                <div className={`rounded-2xl border p-8 flex flex-col items-center justify-center text-center space-y-4 min-h-[280px] ${cardCls}`}>
+                  <div className={`flex h-14 w-14 items-center justify-center rounded-2xl border ${isLight ? "bg-sky-50 border-sky-200 text-sky-600" : "bg-sky-500/15 border-sky-400/35 text-sky-300"}`}>
+                    <Loader2 className="w-7 h-7 animate-spin" />
+                  </div>
+                  <div className="space-y-1.5 max-w-md">
+                    <h3 className="text-base font-black">
+                      {isAr ? "يوجد ضغط لحظي على المحرك — دورك محجوز" : "High Engine Traffic — Your Slot is Reserved"}
+                    </h3>
+                    <p className={`text-xs leading-relaxed ${isLight ? "text-slate-600" : "text-slate-300"}`}>
+                      {isAr
+                        ? `سيبدأ تحليل تخطيط القلب تلقائياً خلال ${queueRetrySec} ثانية — عدد محاولاتك اليومية محفوظ بعناية.`
+                        : `Your ECG analysis will begin automatically in ${queueRetrySec}s — your daily analyses are safely preserved.`}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setQueueRetrySec(0)}
+                      className="cb-btn-primary px-4 py-2 rounded-xl text-xs font-black cursor-pointer"
+                    >
+                      {isAr ? "ابدأ الآن" : "Try Now"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setAwaitingImage(false); setStep(2); }}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer ${isLight ? "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200" : "border-white/15 bg-white/5 text-slate-200 hover:bg-white/10"}`}
+                    >
+                      {isAr ? "الرجوع لتعديل الأعراض" : "Back to Edit Symptoms"}
+                    </button>
+                  </div>
                 </div>
               ) : (
               <div className={`rounded-2xl border p-8 flex flex-col items-center justify-center text-center space-y-4 min-h-[280px] ${cardCls}`}>
