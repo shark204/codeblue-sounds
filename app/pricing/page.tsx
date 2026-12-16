@@ -7,7 +7,7 @@ import ThemeRainControls from "@/components/ThemeRainControls";
 export const metadata: Metadata = {
   title: "Pricing & Plans | Code Blue: ECG & Sounds",
   description:
-    "Official subscription plans for Code Blue: ECG & Sounds — Free (0 EGP), Pro Monthly (149 EGP/month), Pro Yearly (1,249 EGP/year), and Pro Lifetime ($299).",
+    "Official subscription plans for Code Blue: ECG & Sounds — Free ($0), Pro Monthly ($11.99/month), Pro Yearly ($89.99/year), and Pro Lifetime ($299).",
 };
 
 export default function PricingPage() {
@@ -68,7 +68,7 @@ export default function PricingPage() {
             <h2 className="text-base font-extrabold text-white">Starter Free · المجانية</h2>
             <p className="text-xs text-slate-400 mt-1">1 Fine-Tuned Model ECG / day</p>
             <div className="mt-4 flex items-baseline justify-center gap-1">
-              <span className="text-3xl font-black text-white">0 EGP</span>
+              <span className="text-3xl font-black text-white">$0</span>
               <span className="text-xs text-slate-400">/ forever</span>
             </div>
             <Link
@@ -102,7 +102,7 @@ export default function PricingPage() {
             <h2 className="text-lg font-extrabold text-white">Pro Yearly · سنوي</h2>
             <p className="text-xs text-rose-300 font-bold mt-1">20 Fine-Tuned Model ECGs / Day</p>
             <div className="mt-4 flex items-baseline justify-center gap-1.5 flex-wrap">
-              <span className="text-3xl sm:text-4xl font-black text-rose-300">1,249 EGP</span>
+              <span className="text-3xl sm:text-4xl font-black text-rose-300">$89.99</span>
               <span className="text-[11px] font-bold text-emerald-300">(Save 30%)</span>
               <span className="text-xs text-slate-300">/ year</span>
             </div>
@@ -140,8 +140,7 @@ export default function PricingPage() {
             <p className="text-xs text-amber-300 font-bold mt-1">Pay Once · No Recurring Fees</p>
             <div className="mt-4 flex items-baseline justify-center gap-1.5 flex-wrap">
               <span className="text-3xl sm:text-4xl font-black text-amber-300">$299</span>
-              <span className="text-[11px] font-bold text-amber-200">(4,999 EGP)</span>
-              <span className="text-xs text-slate-300">/ once</span>
+                            <span className="text-xs text-slate-300">/ once</span>
             </div>
 
             <Link
@@ -172,7 +171,7 @@ export default function PricingPage() {
             <h2 className="text-base font-extrabold text-white">Pro Monthly · شهري</h2>
             <p className="text-xs text-slate-400 mt-1">20 Fine-Tuned Model ECGs / day</p>
             <div className="mt-4 flex items-baseline justify-center gap-1">
-              <span className="text-3xl font-black text-rose-300">149 EGP</span>
+              <span className="text-3xl font-black text-rose-300">$11.99</span>
               <span className="text-xs text-slate-400">/ month</span>
             </div>
             <Link
@@ -203,8 +202,8 @@ export default function PricingPage() {
             Refund Policy &amp; Terms of Service · سياسة الاسترجاع والشروط والأحكام
           </h2>
           <p>
-            Plans: Starter Free (0 EGP), Pro Monthly (149 EGP/month), Pro Yearly (1,249 EGP/year), and Pro Lifetime
-            ($299 / 4,999 EGP one-time for the lifetime of the service, subject to fair-use daily caps). Subscriptions may
+            Plans: Starter Free ($0), Pro Monthly ($11.99/month), Pro Yearly ($89.99/year), and Pro Lifetime
+            ($299 one-time for the lifetime of the service, subject to fair-use daily caps). Subscriptions may
             be canceled at any time before the next renewal cycle. Refund requests for verified technical or duplicate
             billing issues are reviewed within 7 days of purchase via{" "}
             <a href="mailto:support@codebluebank.com" className="text-rose-300 underline">
@@ -217,7 +216,7 @@ export default function PricingPage() {
             .
           </p>
           <p dir="rtl" className="text-slate-300">
-            الباقات الرسمية: المجانية (0 ج.م)، الشهري (149 ج.م/شهر)، السنوي (1,249 ج.م/سنة)، وباقة مدى الحياة (299 دولار / 4,999 ج.م دفعة واحدة مدى عمر الخدمة وتخضع لسياسة الاستخدام العادل اليومي). يمكن إلغاء التجديد في أي وقت قبل موعد التجديد التالي عبر Google Play أو support@codebluebank.com.
+            الباقات الرسمية: المجانية ($0)، الشهري ($11.99/شهر)، السنوي ($89.99/سنة)، وباقة مدى الحياة ($299 دفعة واحدة مدى عمر الخدمة وتخضع لسياسة الاستخدام العادل اليومي). يمكن إلغاء التجديد في أي وقت قبل موعد التجديد التالي عبر Google Play أو support@codebluebank.com.
           </p>
         </section>
 

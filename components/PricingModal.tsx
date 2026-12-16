@@ -45,7 +45,7 @@ export function PricingModal({
   onRequireLogin: () => void;
 }) {
   const [mounted, setMounted] = useState(false);
-  const [currency, setCurrency] = useState<CurrencyMode>("EGP");
+  const [currency] = useState<CurrencyMode>("USD");
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
   const [justSubscribedPlan, setJustSubscribedPlan] = useState<PlanId | null>(null);
   const currentActivePlan: PlanId | null = justSubscribedPlan || activePlan || null;
@@ -75,10 +75,7 @@ export function PricingModal({
       return;
     }
     let active = true;
-    try {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-      setCurrency(tz.includes("Cairo") ? "EGP" : "USD");
-    } catch {}
+    // Unified USD display for all regions (including Egypt) on web
 
     const nativeApp = isInsideAndroidApp() || isNativeAndroidBillingAvailable();
     setIsNativeAndroid(nativeApp);
@@ -92,14 +89,7 @@ export function PricingModal({
         .catch(() => {});
     }
 
-    fetch("/api/checkout/xpay")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (active && d && (d.currency === "EGP" || d.currency === "USD")) {
-          setCurrency(d.currency);
-        }
-      })
-      .catch(() => {});
+    // Keep currency unified in USD across all regions on web
 
     return () => {
       active = false;
@@ -215,8 +205,8 @@ export function PricingModal({
           showManual: true,
           plan,
           text: isAr
-            ? "لتفعيل باقة مدى الحياة ($299) من خارج مصر، يمكنك التفعيل عبر تطبيق Android (Google Play) أو التواصل معنا عبر واتساب."
-            : "To activate Lifetime Pro ($299) internationally, purchase directly in our Android app via Google Play or message support on WhatsApp.",
+            ? "لتفعيل باقة مدى الحياة ($299)، يمكنك التفعيل عبر تطبيق Android (Google Play) أو التواصل معنا عبر واتساب."
+            : "To activate Lifetime Pro ($299), purchase directly in our Android app via Google Play or message support on WhatsApp.",
         });
         return;
       }
