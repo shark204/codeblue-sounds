@@ -701,6 +701,7 @@ export const RIB_NUMBERS_LATERAL: ReadonlyArray<{ rib: number; y: number; leftX:
 /** Returns 1 or 2 clinical points that pulse synchronously for the active heart rhythm/murmur */
 export function activeHeartPulseIds(rhythmId: string): string[] {
   if (rhythmId === "asystole") return [];
+  if (rhythmId === "normal") return ["aortic", "pulmonic", "erbs", "tricuspid", "mitral"];
   if (rhythmId === "aortic_stenosis") return ["aortic", "carotid"];
   if (rhythmId === "mitral_regurgitation") return ["mitral", "axilla"];
   if (rhythmId === "aortic_regurgitation") return ["erbs", "aortic"];
@@ -760,3 +761,269 @@ export function pulseDurationSec(mode: "heart" | "breath", rhythmId: string): st
   return "0.95s";
 }
 
+
+
+export interface ConditionAuscultationGuide {
+  stethoscopeEn: string;
+  stethoscopeAr: string;
+  maneuverEn: string;
+  maneuverAr: string;
+  propagationEn: string;
+  propagationAr: string;
+}
+
+export const HEART_AUSCULTATION_GUIDES: Record<string, ConditionAuscultationGuide> = {
+  normal: {
+    stethoscopeEn: "Start with Diaphragm (firm pressure) across all 5 areas (Aortic → Pulmonic → Erb's → Tricuspid → Mitral), then flip to the Bell (light seal) at the apex to rule out S3/S4 or MS.",
+    stethoscopeAr: "ابدأ بالغشاء (Diaphragm) بضغط ثابت على البؤر الخمس بالترتيب (أورطي ← رئوي ← إيرب ← ثلاثي الشرفات ← ميترالي)، ثم اقلب السماعة للجرس (ضهر السماعة) بلمسة خفيفة عند القمة لاستبعاد S3/S4 أو MS.",
+    maneuverEn: "Supine at 45°; ask for slow deep inspiration at Pulmonic area (2nd LICS) to hear normal physiological S2 splitting (A2–P2).",
+    maneuverAr: "استلقاء بزاوية 45°؛ اطلب شهيقاً بطيئاً عند البؤرة الرئوية (2nd LICS) لسماع الانقسام الفسيولوجي الطبيعي لـ S2.",
+    propagationEn: "S1 is loudest at the Apex/Tricuspid; S2 is loudest at the Base (Aortic/Pulmonic) with no abnormal radiation.",
+    propagationAr: "S1 أعلى عند القمة وثلاثي الشرفات، وS2 أعلى عند القاعدة (الأورطي والرئوي) بدون أي انتشار مرضي.",
+  },
+  mitral_regurgitation: {
+    stethoscopeEn: "Use the Diaphragm (firm pressure) at the Apex (5th ICS, MCL) for the high-pitched holosystolic murmur — then flip to the Bell (ضهر السماعة) with light touch at the apex to check for an associated S3 (marker of severe MR).",
+    stethoscopeAr: "ضع الغشاء (Diaphragm) بضغط ثابت عند قمة القلب (المسافة الخامسة) لسماع النفخة الشاملة للانقباض — ثم اقلب السماعة على الجرس (ضهر السماعة) بلمسة خفيفة عند القمة للبحث عن S3 مصاحب (علامة ارتجاع شديد).",
+    maneuverEn: "Roll the patient into the Left Lateral Decubitus position + full expiration; isometric Handgrip increases afterload and makes MR louder.",
+    maneuverAr: "أمل المريض على جانبه الأيسر مع الزفير الكامل؛ قبض اليد بقوة (Handgrip) يرفع المقاومة ويزيد شدة نفخة MR بوضوح.",
+    propagationEn: "Classic propagation to the Left Axilla (Point 6) & left infrascapular area (anterior leaflet); posterior leaflet MR may radiate upward toward the base mimicking AS.",
+    propagationAr: "انتشار كلاسيكي إلى الإبط الأيسر (نقطة 6) وأسفل لوح الكتف (الوريقة الأمامية)؛ أما ارتجاع الوريقة الخلفية فقد ينتشر للأعلى نحو قاعدة القلب مشابهاً لـ AS.",
+  },
+  aortic_stenosis: {
+    stethoscopeEn: "Use the Diaphragm (firm pressure) at the Aortic Area (2nd RICS) for the harsh crescendo-decrescendo systolic ejection murmur; compare S2 intensity (soft/absent A2 = severe AS).",
+    stethoscopeAr: "استخدم الغشاء (Diaphragm) بضغط ثابت في البؤرة الأورطية (2nd RICS) لسماع النفخة الانقباضية الخشنة المتصاعدة-المتناقصة، وقارن شدة A2 (ضعفها يدل على تضيّق شديد).",
+    maneuverEn: "Sitting upright, leaning forward in full expiration; Squatting increases preload & makes AS louder, whereas Valsalva/Standing decreases it (opposite of HCM).",
+    maneuverAr: "المريض جالس ومائل للأمام مع الزفير؛ القرفصاء (Squatting) تزيد النفخة، بينما فالسالفا والوقوف يضعفانها (عكس HCM تماماً).",
+    propagationEn: "Radiates upward into both Carotid arteries & Suprasternal notch (Point 7); in elderly patients, high-frequency components may radiate to the apex (Gallavardin phenomenon).",
+    propagationAr: "تنتشر للأعلى نحو الشرايين السباتية وفوق القص (نقطة 7)؛ وفي كبار السن قد تنتشر النغمة الحادة نحو القمة (ظاهرة Gallavardin) فتُشتبه بـ MR.",
+  },
+  aortic_regurgitation: {
+    stethoscopeEn: "Press the Diaphragm firmly at Erb's Point (3rd LICS) & Aortic area for the soft, high-pitched early diastolic decrescendo murmur — then flip to the Bell (ضهر السماعة) at the apex to check for a low-pitched Austin Flint rumble.",
+    stethoscopeAr: "اضغط بالغشاء (Diaphragm) بثبات عند نقطة إيرب (3rd LICS) والبؤرة الأورطية لسماع النفخة الانبساطية المبكرة الناعمة — ثم اقلب السماعة على الجرس (ضهر السماعة) عند القمة للبحث عن نفخة Austin Flint في الارتجاع الشديد.",
+    maneuverEn: "Sitting upright, leaning fully forward, and HOLDING breath at end-expiration (brings the aortic root closer to the chest wall); Handgrip intensifies AR.",
+    maneuverAr: "اجلس المريض مائلاً للأمام تماماً مع حبس النفس في نهاية الزفير (يقرّب جذر الأورطي لجدار الصدر)؛ وقبض اليد (Handgrip) يزيد النفخة.",
+    propagationEn: "Radiates downward along the Left Sternal Border (Points 1 → 3 → 4); right sternal border radiation suggests aortic root dilation/dissection.",
+    propagationAr: "تنتشر للأسفل على طول الحافة اليسرى للقص (من 1 ← 3 ← 4)؛ أما انتشارها يمين القص فيرجّح تمدد أو تسلّخ جذر الأورطي.",
+  },
+  mitral_stenosis: {
+    stethoscopeEn: "MUST flip to the Bell (ضهر السماعة) with VERY LIGHT skin contact right over the exact apical impulse — pressing too hard stretches skin into a diaphragm and erases the low-pitched mid-diastolic rumble!",
+    stethoscopeAr: "لازم تقلب السماعة على الجرس (ضهر السماعة — Bell) بملامسة خفيفة جداً فوق قمة القلب بالضبط — الضغط القوي يشد الجلد ويحوّله لغشاء فيُخفي النفخة الانبساطية المنخفضة تماماً!",
+    maneuverEn: "Roll into Left Lateral Decubitus + held end-expiration; brief exercise (e.g., 5 sit-ups or leg lifts) raises transmitral flow and unmasks a quiet MS rumble.",
+    maneuverAr: "النوم على الجانب الأيسر مع حبس الزفير؛ ومجهود بسيط (رفع الساقين) يزيد التدفق عبر الصمام ويُظهر القعقعة الانبساطية وصوت الانفتاح (Opening Snap) بوضوح.",
+    propagationEn: "Strictly LOCALIZED to a coin-sized spot at the Apex (Point 5) with minimal/no radiation; shorter S2–Opening Snap interval = more severe stenosis.",
+    propagationAr: "موضّعة تماماً في بقعة بحجم العملة عند قمة القلب (نقطة 5) بدون انتشار؛ وكلما قصرت المسافة بين S2 وOpening Snap زادت شدة التضيّق.",
+  },
+  third_heart_sound: {
+    stethoscopeEn: "Flip to the Bell (ضهر السماعة) with feather-light pressure (just sealing the rim) at the Apex (Point 5) for left-sided S3, or lower left sternal border (Point 4) for right-sided S3.",
+    stethoscopeAr: "اقلب السماعة على الجرس (ضهر السماعة — Bell) بلمسة ريشية خفيفة جداً عند القمة (نقطة 5) لـ S3 الأيسر، أو أسفل يسار القص (نقطة 4) لـ S3 الأيمن.",
+    maneuverEn: "Left Lateral Decubitus in end-expiration (for LV S3); supine inspiration amplifies RV S3. Cadence sounds like 'Ken-tuc-ky' (lub-dub-da) right after S2.",
+    maneuverAr: "النوم على الجانب الأيسر مع الزفير لـ S3 الأيسر (والشهيق لـ S3 الأيمن)؛ إيقاعه يشبه (Ken-tuc-ky) مباشرة بعد S2 ويدل على زيادة الحجم/فشل القلب فوق سن 40.",
+    propagationEn: "Localized to the Apex (LV S3) or Tricuspid area (RV S3); never radiates widely — disappears immediately if you press the bell firmly.",
+    propagationAr: "موضّع عند القمة أو بؤرة ثلاثي الشرفات ولا ينتشر بعيداً — ويختفي فوراً لو ضغطت بالجرس بقوة على الجلد.",
+  },
+  fourth_heart_sound: {
+    stethoscopeEn: "Flip to the Bell (ضهر السماعة) with light touch at the Apex (Point 5) for LV S4 (stiff ventricle: HTN, AS, HCM) or Tricuspid area (Point 4) for RV S4.",
+    stethoscopeAr: "اقلب السماعة على الجرس (ضهر السماعة — Bell) بلمسة خفيفة عند القمة (نقطة 5) لـ S4 الأيسر (بطين متيبّس: ضغط، AS، HCM) أو ثلاثي الشرفات للأيمن.",
+    maneuverEn: "Left Lateral Decubitus in end-expiration; cadence sounds like 'Ten-nes-see' (da-lub-dub) right before S1. Absent in Atrial Fibrillation (requires atrial kick).",
+    maneuverAr: "النوم على الجانب الأيسر مع الزفير؛ إيقاعه يشبه (Ten-nes-see) مباشرة قبل S1 — ويختفي تماماً في الرجفان الأذيني لغياب الانقباض الأذيني.",
+    propagationEn: "Localized strictly to the Apex (Point 5) or lower left sternal border (Point 4); pressing firmly differentiates S4 (disappears) from split S1 (persists).",
+    propagationAr: "موضّع عند القمة أو أسفل يسار القص؛ والضغط التدريجي يفرّق بين S4 (يختفي بالضغط) وانقسام S1 (يستمر).",
+  },
+  atrial_fibrillation: {
+    stethoscopeEn: "Use the Diaphragm at the Apex (Point 5) for a full 60 seconds while simultaneously palpating the radial pulse to measure the Apical–Radial Pulse Deficit.",
+    stethoscopeAr: "ضع الغشاء (Diaphragm) عند قمة القلب (نقطة 5) لمدة دقيقة كاملة مع جس النبض الكعبري في نفس اللحظة لحساب فرق النبض القمّي-الكعبري (Pulse Deficit).",
+    maneuverEn: "Supine at 45°; listen for beat-to-beat variation in S1 loudness and complete absence of any regular pattern (irregularly irregular) plus absent S4.",
+    maneuverAr: "استلقاء 45°؛ ركّز على عدم الانتظام المطلق (Irregularly Irregular) وتفاوت شدة S1 من ضربة لأخرى مع غياب S4.",
+    propagationEn: "Heard best at Apex & Erb's Point (Points 5 & 3); also check apex with the Bell in left lateral decubitus to rule out underlying Mitral Stenosis.",
+    propagationAr: "الأوضح عند القمة ونقطة إيرب (5 و3)؛ وافحص القمة بضهر السماعة على الجانب الأيسر لاستبعاد Mitral Stenosis كمسبب للرجفان.",
+  },
+  atrial_flutter: {
+    stethoscopeEn: "Use the Diaphragm at the Apex & Erb's Point (Points 5 & 3) to time the regular ventricular rate (~150 bpm in 2:1 conduction, ~75 bpm in 4:1).",
+    stethoscopeAr: "استخدم الغشاء عند القمة ونقطة إيرب (5 و3) لعدّ النبض البطيني المنتظم (غالباً ~150/د في توصيل 2:1 أو ~75/د في 4:1).",
+    maneuverEn: "Supine at 45°; carotid sinus massage (only after ruling out carotid bruits!) transiently increases AV block and unmasks flutter waves on ECG.",
+    maneuverAr: "استلقاء 45°؛ التفرقة الحاسمة عن Sinus Tachycardia تكون بـ ECG (موجات منشار Sawtooth) عند نبض منتظم قريب من 150/د.",
+    propagationEn: "Audible across precordium, sharpest at Apex & Erb's Point; check neck veins for rapid regular flutter 'a' waves.",
+    propagationAr: "يُسمع بوضوح عند القمة ونقطة إيرب؛ وافحص أوردة الرقبة لملاحظة موجات رفرفة سريعة ومنتظمة.",
+  },
+  sinus_tachycardia: {
+    stethoscopeEn: "Use the Diaphragm at the Apex & Erb's Point (Points 5 & 3); fast HR (>100 bpm) shortens diastole so S1 and S2 become nearly equidistant ('tic-tac' cadence).",
+    stethoscopeAr: "استخدم الغشاء عند القمة ونقطة إيرب (5 و3)؛ التسارع (>100/د) يقصّر الانبساط فيصبح S1 وS2 متساويي المسافة تقريباً (إيقاع تيك-تاك).",
+    maneuverEn: "Check for underlying reversible causes (fever, dehydration, anemia, pain, PE); rate slows smoothly with rest or fluid bolus.",
+    maneuverAr: "قيّم السبب الكامن (حرارة، جفاف، أنيميا، ألم، جلطة رئوية)؛ المعدل يهدأ تدريجياً مع الراحة أو السوائل عكس SVT المفاجئ.",
+    propagationEn: "Crisp rapid S1/S2 across all precordial areas, best timed at Apex & Erb's Point.",
+    propagationAr: "أصوات S1/S2 سريعة وواضحة على الصدر، وأفضل مكان لعدّها القمة ونقطة إيرب.",
+  },
+  sinus_bradycardia: {
+    stethoscopeEn: "Use the Diaphragm at the Apex & Erb's Point (Points 5 & 3) to count the slow regular rate (<60 bpm) with long quiet diastolic pauses.",
+    stethoscopeAr: "استخدم الغشاء عند القمة ونقطة إيرب (5 و3) لعدّ النبض البطيء المنتظم (<60/د) مع فترات انبساط هادئة طويلة.",
+    maneuverEn: "Supine at 45°; verify patient perfusion/BP and check if rate rises appropriately with gentle bedside movement or deep inspiration.",
+    maneuverAr: "استلقاء 45°؛ تحقق من الضغط والتروية وافحص هل يرتفع النبض طبيعياً مع الشهيق العميق أو الحركة البسيطة.",
+    propagationEn: "Clear well-spaced S1/S2 best heard at Apex & Erb's Point; check JVP to exclude AV dissociation.",
+    propagationAr: "S1 وS2 متباعدان وواضحان عند القمة ونقطة إيرب؛ افحص JVP لاستبعاد انفصال أذيني بطيني.",
+  },
+  av_block_1: {
+    stethoscopeEn: "Use the Diaphragm at the Apex (Point 5); a prolonged PR interval (>200 ms) lets the mitral leaflets drift partly closed before systole, producing a characteristically SOFT S1.",
+    stethoscopeAr: "استخدم الغشاء عند القمة (نقطة 5)؛ تطاول مسافة PR (>200 ms) يسمح لوريقات الميترالي بالاقتراب قبل الانقباض فيُضعف صوت S1 بشكل مميز.",
+    maneuverEn: "Supine at 45°; every beat is regular without pauses — confirm PR >200 ms on 12-lead ECG.",
+    maneuverAr: "استلقاء 45°؛ الإيقاع منتظم تماماً بدون نبضات ساقطة — والتأكيد يكون بقياس PR >200 ms على تخطيط القلب.",
+    propagationEn: "Best appreciated at the Apex & Erb's Point (Points 5 & 3) where S1 softening is clearest.",
+    propagationAr: "أوضح ما يكون عند القمة ونقطة إيرب (5 و3) لملاحظة ضعف صوت S1.",
+  },
+  mobitz_1: {
+    stethoscopeEn: "Use the Diaphragm at the Apex (Point 5) to hear progressive S1 softening over 2–4 beats followed by a silent dropped beat (grouped beating).",
+    stethoscopeAr: "استخدم الغشاء عند القمة (نقطة 5) لملاحظة خفوت تدريجي في S1 خلال 2–4 ضربات يتبعه سقوط ضربة كاملة (ضربات مجمّعة).",
+    maneuverEn: "Supine at 45°; listen for recurring clusters of beats separated by a pause shorter than twice the preceding R-R interval.",
+    maneuverAr: "استلقاء 45°؛ استمع لتجمّع الضربات في مجموعات تفصلها فجوة أقصر من ضعف المسافة الطبيعية بين ضربتين.",
+    propagationEn: "Best timed at Apex & Erb's Point (Points 5 & 3); always confirm Wenckebach pattern on rhythm strip.",
+    propagationAr: "الأوضح عند القمة ونقطة إيرب (5 و3) مع التأكيد بشريط إيقاع ECG.",
+  },
+  mobitz_2: {
+    stethoscopeEn: "Use the Diaphragm at the Apex & Erb's Point (Points 5 & 3) to detect sudden, unexpected dropped beats with constant S1 intensity on conducted beats.",
+    stethoscopeAr: "استخدم الغشاء عند القمة ونقطة إيرب (5 و3) لالتقاط سقوط مفاجئ وغير متوقع لضربة قلب مع ثبات شدة S1 في الضربات الموصَّلة.",
+    maneuverEn: "Keep patient supine on continuous telemetry — high-risk infranodal block that can progress abruptly to complete heart block.",
+    maneuverAr: "أبقِ المريض مستلقياً على المونيتور — إحصار خطير تحت العقدة قد يتحول فجأة لإحصار كامل.",
+    propagationEn: "Heard at Apex & Erb's Point; check radial pulse simultaneously to confirm sudden dropped beats.",
+    propagationAr: "يُسمع عند القمة ونقطة إيرب مع مقارنة النبض الكعبري لتأكيد الضربات الساقطة.",
+  },
+  av_block_3: {
+    stethoscopeEn: "Use the Diaphragm at the Apex (Point 5) for a very slow regular escape rhythm (30–45 bpm) with dramatic beat-to-beat variation in S1 intensity (intermittent booming 'bruit de canon').",
+    stethoscopeAr: "استخدم الغشاء عند القمة (نقطة 5) لسماع إيقاع بطيء جداً ومنتظم (30–45/د) مع تفاوت حاد في شدة S1 (ضربات مدفعية متقطعة Bruit de canon).",
+    maneuverEn: "Inspect neck veins simultaneously for irregular Cannon A waves (atria contracting against a closed tricuspid valve) — pathognomonic for AV dissociation.",
+    maneuverAr: "راقب أوردة الرقبة أثناء التسمّع لرؤية موجات Cannon A غير المنتظمة (انقباض الأذين ضد صمام مغلق) — علامة قاطعة للانفصال الأذيني البطيني.",
+    propagationEn: "Best heard at Apex & Erb's Point (Points 5 & 3); prepare transcutaneous pacing immediately if symptomatic.",
+    propagationAr: "الأوضح عند القمة ونقطة إيرب (5 و3) مع تجهيز المنظم الخارجي فوراً عند وجود أعراض.",
+  },
+  premature_ventricular: {
+    stethoscopeEn: "Use the Diaphragm at the Apex (Point 5) to hear an early premature beat followed by a full compensatory pause and a louder post-ectopic S1.",
+    stethoscopeAr: "استخدم الغشاء عند القمة (نقطة 5) لسماع ضربة مبكرة تليها فجوة تعويضية كاملة (Compensatory Pause) ثم ضربة تالية أعلى صوتاً.",
+    maneuverEn: "Palpate the radial pulse while listening: the premature beat is often weak or absent at the wrist (feels like a 'skipped beat').",
+    maneuverAr: "جس النبض الكعبري أثناء التسمّع: الضربة المبكرة غالباً ضعيفة أو لا تصل للرسغ فيشعر المريض كأن قلبه 'فوّت ضربة'.",
+    propagationEn: "Sharpest at Apex & Erb's Point (Points 5 & 3).",
+    propagationAr: "الأوضح عند القمة ونقطة إيرب (5 و3).",
+  },
+  ventricular_tachycardia: {
+    stethoscopeEn: "Use the Diaphragm at the Apex & Erb's Point (Points 5 & 3) for rapid pounding heart sounds (150–220 bpm) with subtle beat-to-beat S1 loudness variation (AV dissociation).",
+    stethoscopeAr: "استخدم الغشاء عند القمة ونقطة إيرب (5 و3) لسماع ضربات سريعة جداً (150–220/د) مع تباين طفيف في شدة S1 نتيجة الانفصال الأذيني البطيني.",
+    maneuverEn: "EMERGENCY: Assess pulse and blood pressure immediately — never delay cardioversion/ACLS for prolonged auscultation.",
+    maneuverAr: "حالة طوارئ: قيّم النبض والضغط فوراً ولا تؤخّر الصدمة الكهربائية أو بروتوكول ACLS بسبب التسمّع المطوّل.",
+    propagationEn: "Audible across precordium (Points 5 & 3); check for intermittent cannon A waves if stable.",
+    propagationAr: "يُسمع بوضوح عند القمة ونقطة إيرب (5 و3) مع متابعة الفحص السريري الفوري.",
+  },
+  ventricular_fibrillation: {
+    stethoscopeEn: "Absent organized S1/S2 heart sounds and absent central pulse — cardiac arrest rhythm.",
+    stethoscopeAr: "غياب تام لأصوات S1/S2 المنتظمة وغياب النبض المركزي — توقف قلب فوري.",
+    maneuverEn: "IMMEDIATE ACLS: Start high-quality CPR and deliver unsynchronized defibrillation shock without delay.",
+    maneuverAr: "طوارئ قصوى: ابدأ الإنعاش القلبي الرئوي (CPR) والصدمة الكهربائية غير المتزامنة فوراً.",
+    propagationEn: "No effective mechanical cardiac output.",
+    propagationAr: "لا يوجد ضخ ميكانيكي فعّال للقلب.",
+  },
+  asystole: {
+    stethoscopeEn: "Complete cardiac silence — verify carotid pulse (<10s) and confirm flatline in ≥2 ECG leads.",
+    stethoscopeAr: "صمت قلبي كامل — تحقق من النبض السباتي (<10 ثوانٍ) وأكّد الخط المستقيم في ليدين على الـ ECG.",
+    maneuverEn: "Non-shockable arrest rhythm: immediate CPR + IV Epinephrine + treat reversible H's & T's.",
+    maneuverAr: "إيقاع غير قابل للصدمة: إنعاش قلبي رئوي فوري + أدرينالين وريدي + علاج الأسباب العكسية (H's & T's).",
+    propagationEn: "No electrical or mechanical cardiac activity.",
+    propagationAr: "غياب كامل للنشاط الكهربائي والميكانيكي.",
+  },
+};
+
+export const BREATH_AUSCULTATION_GUIDES: Record<string, ConditionAuscultationGuide> = {
+  quiet: {
+    stethoscopeEn: "Place the Diaphragm firmly directly on bare skin (never over clothes) and compare left vs right symmetrically in a ladder pattern from apices down to bases.",
+    stethoscopeAr: "ضع الغشاء (Diaphragm) بثبات مباشرة على الجلد (وليس فوق الملابس) وقارن اليمين باليسار بشكل متماثل على هيئة سُلّم من القمة للقاعدة.",
+    maneuverEn: "Ask the patient to breathe slightly deeper than normal through an OPEN MOUTH (reduces nasal turbulence); spend at least one full I+E cycle per spot.",
+    maneuverAr: "اطلب من المريض التنفس أعمق قليلاً عبر الفم المفتوح (لمنع تشويش الأنف)، وانتظر دورة شهيق وزفير كاملة في كل نقطة.",
+    propagationEn: "Soft low-pitched vesicular rustle across peripheral lung fields (I > E with no silent pause between inspiration and expiration).",
+    propagationAr: "حفيف حويصلي ناعم ومنخفض على محيط الرئتين (الشهيق أطول من الزفير بلا فجوة صامتة بينهما).",
+  },
+  deep: {
+    stethoscopeEn: "Use the Diaphragm firmly across bilateral lung zones to confirm symmetrical air entry and augmented vesicular sound intensity.",
+    stethoscopeAr: "استخدم الغشاء بثبات على جانبي الصدر للتأكد من تساوي دخول الهواء وزيادة شدة الصوت الحويصلي بشكل متماثل.",
+    maneuverEn: "Deep open-mouth breaths; verify no unilateral diminution, wheeze, or end-inspiratory crackles emerge at the bases.",
+    maneuverAr: "نفس عميق من الفم المفتوح؛ تأكد من عدم ظهور ضعف أحادي الجانب أو صفير أو فرقعات في القواعد.",
+    propagationEn: "Uniformly transmitted throughout all anterior, posterior, and lateral lung zones.",
+    propagationAr: "ينتشر بانتظام وتماثل في كل المناطق الأمامية والخلفية والجانبية للرئتين.",
+  },
+  bronchial: {
+    stethoscopeEn: "Use the Diaphragm firmly over the suspected consolidation lobe (abnormal when heard peripherally outside the manubrium/trachea).",
+    stethoscopeAr: "ضع الغشاء (Diaphragm) بثبات فوق الفص المشتبه بتصلّبه (يُعدّ مرضياً إذا سُمع في محيط الرئة خارج القصبة الهوائية وعظم القص).",
+    maneuverEn: "Perform Egophony ('E' sounds like nasal 'A'), Bronchophony ('99' louder/clearer), and Whispered Pectoriloquy over the same spot — all positive over consolidation!",
+    maneuverAr: "اختبر Egophony (حرف E يُسمع كـ A أنفية) وBronchophony (كلمة 44 واضحة وعالية) والهمس الصدري في نفس النقطة لتأكيد التصلّب الرئوي (Pneumonia).",
+    propagationEn: "Loud, hollow, high-pitched tubular sound with a DISTINCT SILENT PAUSE between inspiration and expiration (E ≥ I); transmitted through solid consolidated lung.",
+    propagationAr: "صوت أنبوبي عالٍ وأجوف مع فجوة صامتة واضحة بين الشهيق والزفير (الزفير ≥ الشهيق)؛ ينتقل عبر النسيج المتصلّب.",
+  },
+  asthma_wheeze: {
+    stethoscopeEn: "Use the Diaphragm firmly across bilateral mid and lower lung fields (anterior, posterior & lateral) to detect high-pitched musical polyphonic whistles.",
+    stethoscopeAr: "ضع الغشاء (Diaphragm) بثبات على منتصف وأسفل الرئتين (أماماً وخلفاً وجانباً) لسماع الصفير الموسيقي العالي متعدد النغمات.",
+    maneuverEn: "If quiet at rest, ask for a FORCED rapid exhalation to unmask latent expiratory wheezing; note prolonged expiratory phase (I:E 1:3 or 1:4).",
+    maneuverAr: "إذا كان الصوت هادئاً أثناء الراحة، اطلب زفيراً قسرياً سريعاً لإظهار الصفير الخفي، ولاحظ طول مرحلة الزفير.",
+    propagationEn: "Diffuse & bilateral across chest wall (airway narrowing); beware a 'Silent Chest' in severe asthma — indicates critical near-total airway obstruction!",
+    propagationAr: "منتشر على جانبي الصدر بالكامل؛ واحذر من 'الصدر الصامت' (Silent Chest) في الربو الشديد لأنه علامة انسداد حرج يهدد الحياة!",
+  },
+  copd_rhonchi: {
+    stethoscopeEn: "Use the Diaphragm over large central/mid airways (anterior mid-chest & posterior interscapular zones) for low-pitched continuous snoring/rattling sounds.",
+    stethoscopeAr: "استخدم الغشاء فوق الممرات الهوائية المركزية ومنتصف الصدر (أماماً وبين لوحي الكتف خلفاً) لسماع الشخير/الخشخشة المستمرة منخفضة التردد.",
+    maneuverEn: "CRITICAL BEDSIDE TEST: Ask the patient to COUGH forcefully and re-listen at the exact same spot — true Rhonchi clear or shift after coughing (differentiating them from fixed wheezes).",
+    maneuverAr: "الاختبار السريري الحاسم: اطلب من المريض الكحّة بقوة ثم أعد التسمّع في نفس النقطة — الخراخر (Rhonchi) تختفي أو تتغير بعد السعال عكس الصفير الثابت.",
+    propagationEn: "Best heard over central/mid-lung fields during expiration (and early inspiration); reflects thick mucus in large bronchi.",
+    propagationAr: "تُسمع بأوضح صورة في منتصف الصدر أثناء الزفير وبداية الشهيق نتيجة إفرازات سميكة في الشعب الكبيرة.",
+  },
+  stridor: {
+    stethoscopeEn: "Place the Diaphragm directly over the Anterior Neck / Trachea & Suprasternal Notch (often loud enough to hear WITHOUT a stethoscope!).",
+    stethoscopeAr: "ضع الغشاء مباشرة فوق مقدمة الرقبة والقصبة الهوائية وثلمة فوق القص (وغالباً يكون عالياً لدرجة سماعه بدون سماعة أصلاً!).",
+    maneuverEn: "UPPER AIRWAY EMERGENCY: Keep the patient upright and calm (never force supine or agitate a child); note predominantly INSPIRATORY high-pitched crowing.",
+    maneuverAr: "طوارئ مجرى هواء علوي: أبقِ المريض جالساً وهادئاً (لا تجبره على الاستلقاء)؛ صوت حاد أحادي النغمة يظهر أساساً في الشهيق.",
+    propagationEn: "Originates in larynx/extrathoracic trachea and radiates down to upper chest; louder over neck than over peripheral lung fields.",
+    propagationAr: "ينشأ من الحنجرة أو القصبة العلوية وينتشر لأعلى الصدر، ويكون أعلى فوق الرقبة منه فوق الرئتين.",
+  },
+  fine_crackles: {
+    stethoscopeEn: "Use the Diaphragm firmly at the POSTERIOR & LATERAL LUNG BASES (Points 7 & 8 posteriorly, Costophrenic angles) — fine late-inspiratory 'Velcro' crackles start at the gravity-dependent bases.",
+    stethoscopeAr: "ضع الغشاء بثبات عند قواعد الرئتين الخلفية والجانبية (نقاط 7 و8 خلفياً والزوايا الضلعية الحجابية) — فرقعات الفيلكرو الدقيقة تبدأ دائماً في القواعد المعتمدة على الجاذبية.",
+    maneuverEn: "Have the patient sit upright leaning slightly forward and take slow, deep open-mouth breaths; unlike rhonchi, fine crackles DO NOT clear with coughing.",
+    maneuverAr: "اجلس المريض مائلاً قليلاً للأمام مع نفس عميق بطيء من الفم؛ وعلى عكس الخراخر، هذه الفرقعات لا تختفي بالسعال.",
+    propagationEn: "Bilateral basilar (HF/pulmonary fibrosis/ILD); as disease worsens, crackles climb progressively upward from bases toward mid-zones.",
+    propagationAr: "ثنائية الجانب في القواعد (فشل القلب / التليف الرئوي ILD) وتصعد تدريجياً للأعلى مع زيادة شدة الحالة.",
+  },
+  coarse_crackles: {
+    stethoscopeEn: "Use the Diaphragm over lower and mid lung zones (posterior bases 7 & 8 and anterior bases) for loud, low-pitched wet bubbling pops.",
+    stethoscopeAr: "ضع الغشاء على القواعد ومنتصف الرئتين (خلفياً نقاط 7 و8 وأمامياً) لسماع الفرقعات الخشنة الرطبة الشبيهة بالفقاعات.",
+    maneuverEn: "Listen in BOTH early inspiration AND expiration; test with a cough (may partially shift in bronchiectasis/secretions, whereas pulmonary edema crackles persist).",
+    maneuverAr: "استمع في بداية الشهيق والزفير معاً؛ جرّب السعال (قد تتغير جزئياً في توسع القصبات بينما تستمر في الوذمة الرئوية الحادة).",
+    propagationEn: "Diffuse bibasilar in acute pulmonary edema, or focal/asymmetric over a specific lobe in bronchiectasis or lobar pneumonia.",
+    propagationAr: "ثنائية منتشرة في الوذمة الرئوية الحادة، أو موضعية فوق فص محدد في الالتهاب الرئوي أو توسع القصبات.",
+  },
+  pleural_rub: {
+    stethoscopeEn: "Press the Diaphragm FIRMLY over the localized site of pleuritic chest pain — typically the Inferolateral / Axillary Base (Points 5 & 6 posterior, Lateral base).",
+    stethoscopeAr: "اضغط بالغشاء (Diaphragm) بقوة فوق موضع ألم الصدر الجنبي — غالباً القاعدة الجانبية والإبطية (نقاط 5 و6 خلفياً والجانب).",
+    maneuverEn: "KEY DIFFERENTIATOR: Ask the patient to HOLD THEIR BREATH — a Pleural Rub STOPS completely during apnea (whereas a Pericardial Friction Rub continues with the heartbeat!).",
+    maneuverAr: "الاختبار الفارق الحاسم: اطلب من المريض حبس نفسه — الاحتكاك الجنبي يتوقف تماماً مع حبس النفس (بينما الاحتكاك التاموري يستمر مع نبض القلب!).",
+    propagationEn: "Strictly localized, harsh leathery/creaking grating heard in BOTH inspiration and expiration (biphasic); does not clear with coughing.",
+    propagationAr: "موضّع تماماً كصوت احتكاك جلد خشن يُسمع في الشهيق والزفير معاً (ثنائي الطور) ولا يختفي بالسعال.",
+  },
+  cheyne_stokes: {
+    stethoscopeEn: "Place the Diaphragm over mid-lung fields for at least 60–90 seconds continuously to observe the full waxing-and-waning cycle plus central apnea periods.",
+    stethoscopeAr: "ضع الغشاء على منتصف الرئتين لمدة 60–90 ثانية متواصلة لملاحظة دورة التزايد والتناقص الكاملة تليها فترات توقف تنفس مركزي (Apnea).",
+    maneuverEn: "Observe chest wall excursion simultaneously while listening; commonly seen in severe Heart Failure (low cardiac output) or brainstem/CNS injury.",
+    maneuverAr: "راقب حركة جدار الصدر بالتزامن مع التسمّع؛ شائع في فشل القلب الشديد أو إصابات جذع الدماغ.",
+    propagationEn: "Generalized bilateral respiratory rhythm pattern rather than a focal lung-field finding.",
+    propagationAr: "نمط إيقاع تنفسي عام على الرئتين وليس علامة موضعية في فص واحد.",
+  },
+  kussmaul: {
+    stethoscopeEn: "Place the Diaphragm over mid-lung fields to hear deep, rapid, labored, unobstructed air entry (high tidal volume + rapid rate).",
+    stethoscopeAr: "ضع الغشاء على منتصف الرئتين لسماع دخول وخروج هواء عميق وسريع وقوي بدون أي انسداد أو صفير.",
+    maneuverEn: "BEDSIDES RED FLAG: Check capillary glucose, ketones, and VBG/ABG immediately — classic respiratory compensation for severe metabolic acidosis (DKA, uremia, toxic alcohols).",
+    maneuverAr: "إنذار سريري فوري: قِس السكر والأسيتون وغازات الدم فوراً — تعويض تنفسي كلاسيكي للحماض الأيضي الشديد (DKA / الفشل الكلوي / التسمم).",
+    propagationEn: "Loud, deep, symmetric air movement across all lung fields with fruity/acetone breath odor in DKA.",
+    propagationAr: "حركة هواء عميقة وعالية ومتماثلة في كل مجالات الرئة، وغالباً تصاحبها رائحة أسيتون في DKA.",
+  },
+};
+
+export function getConditionAuscultationGuide(
+  mode: "heart" | "breath",
+  conditionId: string
+): ConditionAuscultationGuide | null {
+  if (mode === "heart") {
+    return HEART_AUSCULTATION_GUIDES[conditionId] ?? HEART_AUSCULTATION_GUIDES.normal;
+  }
+  return BREATH_AUSCULTATION_GUIDES[conditionId] ?? BREATH_AUSCULTATION_GUIDES.quiet;
+}

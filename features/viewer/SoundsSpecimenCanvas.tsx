@@ -13,6 +13,7 @@ import {
   activeHeartPulseIds,
   activeLungPulseIds,
   pulseDurationSec,
+  getConditionAuscultationGuide,
   type ChestView,
 } from "./auscultationPoints";
 
@@ -27,27 +28,43 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
 
   const [chestView, setChestView] = useState<ChestView>("anterior");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showAllSpots, setShowAllSpots] = useState<boolean>(false);
 
   useEffect(() => {
     setSelectedId(null);
   }, [mode, heartRhythm, breathPattern, chestView]);
 
   const isHeart = mode === "heart";
-  const points = isHeart ? HEART_POINTS : LUNG_POINTS_BY_VIEW[chestView];
+  const allPoints = isHeart ? HEART_POINTS : LUNG_POINTS_BY_VIEW[chestView];
   const pulsingIds = useMemo(
     () => (isHeart ? activeHeartPulseIds(heartRhythm) : activeLungPulseIds(breathPattern, chestView)),
     [isHeart, heartRhythm, breathPattern, chestView]
   );
+  const isNormalExam = isHeart ? heartRhythm === "normal" : breathPattern === "quiet" || breathPattern === "deep";
+  const points = useMemo(() => {
+    if (showAllSpots || isNormalExam) {
+      return isHeart && isNormalExam && !showAllSpots
+        ? allPoints.filter((p) => pulsingIds.includes(p.id))
+        : allPoints;
+    }
+    if (pulsingIds.length === 0) return [];
+    return allPoints.filter((p) => pulsingIds.includes(p.id));
+  }, [allPoints, pulsingIds, showAllSpots, isNormalExam, isHeart]);
+
   const isPlaying = isHeart ? heartEnabled : breathEnabled;
   const pulseDur = pulseDurationSec(mode, heartRhythm);
 
-  const primaryBestId = pulsingIds[0] ?? points[0].id;
+  const primaryBestId = pulsingIds[0] ?? points[0]?.id ?? allPoints[0].id;
   const activeId = selectedId ?? primaryBestId;
   const activeInfo = useMemo(
-    () => points.find((p) => p.id === activeId) ?? points[0],
-    [points, activeId]
+    () => points.find((p) => p.id === activeId) ?? allPoints.find((p) => p.id === activeId) ?? allPoints[0],
+    [points, allPoints, activeId]
   );
   const isBestSelected = pulsingIds.includes(activeInfo.id);
+  const conditionGuide = useMemo(
+    () => getConditionAuscultationGuide(mode, isHeart ? heartRhythm : breathPattern),
+    [mode, isHeart, heartRhythm, breathPattern]
+  );
 
   const imageSrc = isHeart
     ? "/holo-chest-heart.webp"
@@ -101,6 +118,27 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
                 : "Chest Auscultation"}
           </span>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setShowAllSpots((v) => !v)}
+          className={`px-2.5 py-1 rounded-full text-[10.5px] sm:text-[11px] font-bold border backdrop-blur-md transition cursor-pointer ${
+            showAllSpots
+              ? "bg-slate-800/90 text-slate-200 border-slate-600/70 hover:bg-slate-700/90"
+              : isHeart
+                ? "bg-rose-500/20 text-rose-200 border-rose-400/45 shadow-sm"
+                : "bg-cyan-500/20 text-cyan-200 border-cyan-400/45 shadow-sm"
+          }`}
+          title={isAr ? "تبديل بين بؤر الحالة فقط أو جميع المواقع التشريحية" : "Toggle between active condition spots only or all landmarks"}
+        >
+          {showAllSpots
+            ? isAr
+              ? "إظهار بؤر الحالة فقط"
+              : "Focus Condition Spots"
+            : isAr
+              ? "إظهار كل النقاط"
+              : "Show All Spots"}
+        </button>
 
         {!isHeart && (
           <div className="inline-flex items-center rounded-full border border-slate-700/70 bg-slate-900/85 p-0.5 backdrop-blur-md shadow-lg">
@@ -362,17 +400,51 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
           )}
         </div>
 
-        <div className="mt-1.5 space-y-1 text-[11px] sm:text-xs">
-          <div className="flex items-start gap-1.5 text-slate-200">
-            <span className="font-semibold text-rose-300 shrink-0">
-              {isAr ? "الأفضل سماعًا:" : "Best heard:"}
-            </span>
-            <span>{isAr ? activeInfo.bestHeardAr : activeInfo.bestHeardEn}</span>
-          </div>
-          <div className="flex items-start gap-1.5 text-slate-300 bg-slate-800/60 rounded-lg px-2.5 py-1.5 border border-slate-700/50">
-            <Info className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
-            <span>{isAr ? activeInfo.positionAr : activeInfo.positionEn}</span>
-          </div>
+        <div className="mt-1.5 space-y-1.5 text-[11px] sm:text-xs leading-relaxed">
+          {conditionGuide ? (
+            <>
+              <div className="flex items-start gap-1.5 text-slate-100 bg-rose-950/35 rounded-lg px-2.5 py-1.5 border border-rose-500/30">
+                <Stethoscope className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold text-rose-300">
+                    {isAr ? "وضع السماعة: " : "Stethoscope: "}
+                  </span>
+                  <span>{isAr ? conditionGuide.stethoscopeAr : conditionGuide.stethoscopeEn}</span>
+                </div>
+              </div>
+              <div className="flex items-start gap-1.5 text-slate-200 bg-slate-800/65 rounded-lg px-2.5 py-1.5 border border-slate-700/55">
+                <Info className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold text-sky-300">
+                    {isAr ? "الوضعية والمناورة: " : "Position & Maneuver: "}
+                  </span>
+                  <span>{isAr ? conditionGuide.maneuverAr : conditionGuide.maneuverEn}</span>
+                </div>
+              </div>
+              <div className="flex items-start gap-1.5 text-slate-200 bg-amber-950/25 rounded-lg px-2.5 py-1.5 border border-amber-500/30">
+                <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold text-amber-300">
+                    {isAr ? "الانتشار والمفتاح السريري: " : "Propagation & Key Pearl: "}
+                  </span>
+                  <span>{isAr ? conditionGuide.propagationAr : conditionGuide.propagationEn}</span>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-start gap-1.5 text-slate-200">
+                <span className="font-semibold text-rose-300 shrink-0">
+                  {isAr ? "الأفضل سماعًا:" : "Best heard:"}
+                </span>
+                <span>{isAr ? activeInfo.bestHeardAr : activeInfo.bestHeardEn}</span>
+              </div>
+              <div className="flex items-start gap-1.5 text-slate-300 bg-slate-800/60 rounded-lg px-2.5 py-1.5 border border-slate-700/50">
+                <Info className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
+                <span>{isAr ? activeInfo.positionAr : activeInfo.positionEn}</span>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>
