@@ -850,6 +850,126 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
     ttt_ar:
       "فعّل معمل القسطرة فوراً (قسطرة أولية). أسبرين + مثبط P2Y12 + هيبارين، مع تجهيز أقطاب المنظم، وتجنّب النيترات عند امتداد البطين الأيمن أو هبوط الضغط.",
   }),
+STEMI: mk({
+    title_en: "Acute ST-Elevation Myocardial Infarction (STEMI)",
+    title_ar: "احتشاء عضلة القلب الحاد بارتفاع قطعة ST (STEMI)",
+    explanation_en: "New J-point ST elevation in ≥2 contiguous leads (≥1 mm in most leads; ≥2 mm in V2–V3 in men ≥40y, ≥2.5 mm in men <40y, ≥1.5 mm in women) with reciprocal ST depression, indicating acute transmural coronary occlusion (Fourth Universal Definition of MI; Marriott's 13th Ed.).",
+    explanation_ar: "ارتفاع حاد في نقطة J بقطعة ST في قطبين متجاورين أو أكثر (≥1 مم في معظم الأقطاب؛ وفي V2–V3 ≥2 مم للرجال ≥40 سنة و≥2.5 مم <40 سنة و≥1.5 مم للنساء) مع انخفاض عكسي في الأقطاب المقابلة، يدل على انسداد شرياني تاجي حاد كامل.",
+    inv_en: "Do NOT delay reperfusion for lab turnaround. Obtain right-sided (V4R) if inferior and posterior (V7–V9) if V1–V3 ST depression exists; draw stat hs-Troponin, CBC, BMP (K+/Mg2+), coagulation profile, and bedside Echo only if mechanical complication or aortic dissection is suspected.",
+    inv_ar: "لا تؤخّر القسطرة بانتظار التحاليل. اعمل V4R مع الجلطة السفلية وV7–V9 مع انخفاض V1–V3، واسحب تروبونين عاجل وصورة دم وشوارد وسيولة، وإيكو بجانب السرير فقط عند الاشتباه بتسلّخ الأبهر أو مضاعفات ميكانيكية.",
+    ttt_en: "Activate Cath Lab immediately (Primary PCI <90 min; fibrinolysis if PCI >120 min with no contraindications). Give Aspirin 300 mg chewed, P2Y12 inhibitor, IV Heparin, O2 only if SpO2 <90%, and keep defibrillator pads attached.",
+    ttt_ar: "تفعيل معمل القسطرة فوراً (قسطرة أولية <90 دقيقة، أو مذيب جلطة إذا تعذرت خلال 120 دقيقة دون موانع). أعطِ أسبرين 300 مجم مضغاً + مثبط P2Y12 + هيبارين وريدي + أكسجين فقط إذا SpO2 <90% مع تجهيز الصدمات.",
+  }),
+
+  LVH: mk({
+    title_en: "Left Ventricular Hypertrophy (LVH)",
+    title_ar: "تضخم البطين الأيسر (LVH)",
+    explanation_en: "Increased precordial/limb QRS voltage meeting Sokolow-Lyon (SV1 + RV5/V6 ≥35 mm), Cornell (RaVL + SV3 >28 mm men / >20 mm women), or RaVL >11 mm criteria, often accompanied by left axis deviation and secondary discordant ST-T changes (Marriott's 13th Ed.; Pocket Cardiology).",
+    explanation_ar: "زيادة سعة مركب QRS وفق معايير Sokolow-Lyon (SV1 + RV5/V6 ≥35 مم) أو Cornell (RaVL + SV3 >28 مم للرجال / >20 مم للنساء) أو RaVL >11 مم، وقد يصحبها انحراف محور أيسر وتغيرات ST-T ثانوية.",
+    inv_en: "Order Transthoracic Echocardiogram (TTE) to quantify LV wall thickness, systolic/diastolic function, and exclude aortic stenosis or HCM. Assess BP control, renal function, and compare with prior ECGs to separate chronic strain from acute ischemia.",
+    inv_ar: "اطلب إيكو على القلب (TTE) لتقييم سُمك الجدار واستبعاد ضيق الصمام الأورطي أو اعتلال العضلة الضخامي (HCM)، مع تقييم ضغط الدم ووظائف الكلى ومقارنة التخطيط بتخطيط سابق للتمييز عن الإقفار الحاد.",
+    ttt_en: "Treat the underlying pressure/volume overload: optimize antihypertensive therapy (ACEi/ARB, CCB, thiazide), manage aortic stenosis if present, and avoid misdiagnosing chronic LVH discordance as STEMI without ischemic symptoms or serial ECG evolution.",
+    ttt_ar: "عالج السبب الأساسي (ضبط ضغط الدم بـ ACEi/ARB أو CCB أو مدرات، وتقييم الصمام الأورطي إن وُجد)، ولا تخلط بين تغيرات التضخم المزمنة والجلطة الحادة دون أعراض أو تغير متسلسل في الـ ECG.",
+  }),
+
+  LAFB: mk({
+    title_en: "Left Anterior Fascicular Block (LAFB)",
+    title_ar: "إحصار الحزمة الأمامية اليسرى (LAFB)",
+    explanation_en: "Marked left axis deviation (-45° to -90°) with small qR complexes in I & aVL, deep rS complexes in II, III, aVF (SIII > SII), and QRS duration <120 ms after excluding inferior MI or WPW (Pocket Cardiology; Goldberger's 9th Ed.).",
+    explanation_ar: "انحراف شديد للمحور الكهربائي لليسار (-45° إلى -90°) مع مركب qR في I وaVL ومركب rS عميق في II وIII وaVF (SIII > SII) وعرض QRS أقل من 120 مللي ثانية بعد استبعاد الجلطة السفلية أو WPW.",
+    inv_en: "Isolated LAFB is often benign, but check for coexisting RBBB (bifascicular block) or 1st-degree AV block, review ischemic/hypertensive history, and compare with prior ECGs if chest pain is present.",
+    inv_ar: "الإحصار المنفرد غالباً حميد، لكن افحص وجود RBBB مصاحب (إحصار ثنائي الحزمة) أو إحصار أذيني بطيني درجة أولى، وراجع التاريخ الإقفاري أو الضغط وقارن بتخطيط سابق عند وجود ألم صدر.",
+    ttt_en: "No specific pacing or acute therapy for isolated asymptomatic LAFB. Manage underlying hypertension or coronary disease; if paired with RBBB and syncope, admit for telemetry and electrophysiology evaluation.",
+    ttt_ar: "لا يحتاج علاجاً طارئاً أو منظم ضربات إذا كان منفرداً بدون أعراض. عالج الضغط أو قصور الشرايين إن وُجد، أما إذا اجتمع مع RBBB وإغماء فيلزم حجز ومراقبة وتقييم كهرباء قلب.",
+  }),
+
+  EARLY_REPOLARIZATION: mk({
+    title_en: "Benign Early Repolarization (BER)",
+    title_ar: "إعادة الاستقطاب المبكر الحميد (Early Repolarization)",
+    explanation_en: "Concave upward J-point/ST elevation (typically V2–V5) with J-point notching or slurring ('fish-hook' in V4), tall concordant asymmetric T waves, and absence of reciprocal ST depression (except aVR) or dynamic serial evolution (Marriott's 13th Ed.; Goldberger's 9th Ed.).",
+    explanation_ar: "ارتفاع مقعّر لأعلى في نقطة J وقطعة ST (غالباً V2–V5) مع ثلمة أو تباطؤ عند نقطة J وموجات T عالية غير متماثلة، دون انخفاض عكسي في الأقطاب المقابلة ودون تغيّر ديناميكي متسلسل.",
+    inv_en: "NEVER diagnose BER without ruling out acute anterior STEMI and pericarditis: compare with prior ECGs, repeat serial ECGs every 15–30 min if any chest pain exists, and check hs-Troponin if symptoms are present.",
+    inv_ar: "لا تُشخّص إعادة الاستقطاب المبكر دون استبعاد الجلطة الأمامية والتهاب التأمور: قارن بتخطيط سابق وأعد الـ ECG كل 15–30 دقيقة واطلب تروبونين إذا وُجد أي ألم بالصدر.",
+    ttt_en: "Reassurance only when truly asymptomatic and unchanged. If inferolateral J-waves occur with unexplained syncope or family history of sudden cardiac death, refer to Cardiology/EP to exclude malignant early repolarization syndrome.",
+    ttt_ar: "طمأنة المريض فقط إذا كان بدون أعراض والتخطيط ثابت. أما وجود موجات J سفلية جانبية مع إغماء غير مفسّر أو تاريخ عائلي لموت مفاجئ فيستدعي تحويلاً لطبيب كهرباء القلب.",
+  }),
+
+  HCM_PATTERN: mk({
+    title_en: "Hypertrophic Cardiomyopathy (HCM) ECG Pattern",
+    title_ar: "نمط اعتلال عضلة القلب الضخامي (HCM Pattern)",
+    explanation_en: "Extreme LVH voltages with deep, narrow 'dagger-like' Q waves in lateral/inferior leads (I, aVL, V5–V6, II, III, aVF) and/or giant symmetric precordial T-wave inversions (apical HCM — Yamaguchi pattern) (Goldberger's 9th Ed.; ECG Masters' Collection).",
+    explanation_ar: "سعات ضخمة لتضخم البطين الأيسر مع موجات Q عميقة وضيقة كالخنجر في الأقطاب الجانبية أو السفلية و/أو انقلاب عميق متماثل لموجات T الصدرية (النوع القمّي Yamaguchi).",
+    inv_en: "Order Transthoracic Echocardiogram (assess septal thickness, SAM, LVOT gradient), Cardiac MRI, 24–48h Holter monitor for occult NSVT, and family screening / genetic counseling.",
+    inv_ar: "اطلب إيكو قلب (لتقييم سُمك الحاجز وانسداد مخرج البطين الأيسر LVOT) ورنين مغناطيسي للقلب وهولتر 24–48 ساعة لرصد تسارع بطيني خفي وفحص عائلي.",
+    ttt_en: "Avoid dehydration, vasodilators, and high-intensity competitive sports until Cardiology clearance. Treat symptomatic LVOT obstruction with beta-blockers or non-DHP CCBs and stratify sudden cardiac death risk for ICD.",
+    ttt_ar: "تجنّب الجفاف وموسّعات الأوعية والرياضة التنافسية العنيفة لحين تقييم القلب. عالج انسداد المخرج بـ Beta-blockers أو Verapamil وقيّم خطورة الموت المفاجئ لتركيب ICD.",
+  }),
+
+  HIGH_GRADE_OR_2_TO_1_AV_BLOCK: mk({
+    title_en: "High-Grade / 2:1 Atrioventricular Block",
+    title_ar: "إحصار أذيني بطيني عالي الدرجة / 2:1 (High-Grade AV Block)",
+    explanation_en: "Intermittent failure of ≥2 consecutive P waves to conduct (high-grade AVB) or fixed 2:1 P-to-QRS conduction. Wide QRS strongly suggests infranodal (His-Purkinje) block with high risk of progression to complete heart block and asystole (Marriott's 13th Ed.; ACC/AHA/HRS 2018).",
+    explanation_ar: "فشل توصيل موجتي P متتاليتين أو أكثر (إحصار عالي الدرجة) أو توصيل ثابت بنسبة 2:1. وجود QRS عريض يرجّح إحصاراً تحت العقدة (His-Purkinje) مع خطر عالٍ للتحول إلى إحصار كامل وتوقف قلب.",
+    inv_en: "Place immediately on continuous telemetry with pacing pads. Check electrolytes (especially K+), Digoxin/beta-blocker/CCB toxicity, hs-Troponin (inferior/anterior MI), and Lyme/endocarditis if febrile.",
+    inv_ar: "ضع المريض فوراً على المونيتور مع ألواح التنظيم الخارجي، وافحص الشوارد (خاصة البوتاسيوم)، وسمية أدوية النبض، والتروبونين لاستبعاد جلطة مصاحبة.",
+    ttt_en: "Apply transcutaneous pacing pads immediately. If unstable, start transcutaneous pacing (Atropine 1 mg IV may help nodal 2:1 block but is often ineffective in wide-QRS infranodal block — prepare Dopamine/Epinephrine infusion and urgent Cardiology consult for permanent pacemaker).",
+    ttt_ar: "ركّب ألواح المنظم الخارجي فوراً. عند عدم الاستقرار ابدأ التنظيم الخارجي (الأتروبين 1 مجم وريدياً قد يفيد الإحصار العقدي لكنه غالباً لا يفيد الإحصار تحت العقدة ذي الـ QRS العريض — جهّز دوبامين أو أدرينالين واستدعِ القلب لتركيب منظم دائم).",
+  }),
+
+  BRADYCARDIA: mk({
+    title_en: "Bradycardia (Heart Rate < 60 bpm)",
+    title_ar: "بطء ضربات القلب (Bradycardia < 60/دقيقة)",
+    explanation_en: "Ventricular rate <60 bpm, which may reflect physiological vagal tone (athletes, sleep), sinus node dysfunction, medication effect (beta-blockers, CCBs, digoxin), hypothyroidism, hyperkalemia, or AV block (Goldberger's 9th Ed.).",
+    explanation_ar: "انخفاض معدل النبض عن 60 نبضة/دقيقة؛ قد يكون فسيولوجياً (رياضيين أو أثناء النوم) أو بسبب أدوية مبطئة للنبض أو خمول الغدة الدرقية أو ارتفاع البوتاسيوم أو إحصار توصيل.",
+    inv_en: "Confirm P-wave relationship to exclude hidden 2:1 AV block or non-conducted PACs. Check vitals/perfusion, medications, BMP (K+), TSH, and Troponin if ischemic symptoms exist.",
+    inv_ar: "تأكد من علاقة موجات P بالـ QRS لاستبعاد إحصار 2:1 خفي، وافحص الضغط والتروية والأدوية والبوتاسيوم ووظائف الغدة الدرقية والتروبونين عند وجود أعراض.",
+    ttt_en: "If asymptomatic and hemodynamically stable, observe and review rate-slowing drugs. If symptomatic/unstable (hypotension, altered mental status, ischemic chest pain, shock), give Atropine 1 mg IV q3–5 min (max 3 mg) and prepare transcutaneous pacing or Dopamine/Epinephrine infusion.",
+    ttt_ar: "إذا كان المريض مستقراً بدون أعراض يُكتفى بالملاحظة ومراجعة الأدوية. أما عند عدم الاستقرار أو الدوار/الإغماء فأعطِ أتروبين 1 مجم وريدياً (حتى 3 مجم) وجهّز المنظم الخارجي أو تسريب دوبامين/أدرينالين.",
+  }),
+
+  MARKED_BRADYCARDIA: mk({
+    title_en: "Marked Bradycardia (Heart Rate < 45 bpm)",
+    title_ar: "بطء شديد في ضربات القلب (Marked Bradycardia < 45/دقيقة)",
+    explanation_en: "Severe bradycardia (<45 bpm) carrying high risk of cerebral hypoperfusion, syncope, or escape-rhythm failure; always inspect closely for complete heart block, high-grade AV block, junctional escape, or severe hyperkalemia (ACC/AHA/HRS 2018).",
+    explanation_ar: "بطء شديد في النبض (<45/دقيقة) يحمل خطراً عالياً لنقص تروية المخ أو الإغماء؛ يجب فحص التخطيط بدقة لاستبعاد الإحصار القلبي الكامل أو عالي الدرجة أو ارتفاع البوتاسيوم الشديد.",
+    inv_en: "Immediate continuous cardiac monitoring, 12-lead ECG rhythm strip for AV dissociation, stat BMP (K+), TSH, Digoxin level if applicable, and hs-Troponin.",
+    inv_ar: "مراقبة قلبية مستمرة فوراً، وشريط إيقاع طويل لاستبعاد انفصال P عن QRS، وبوتاسيوم عاجل ووظائف غدة درقية وتروبونين.",
+    ttt_en: "Attach transcutaneous pacing pads immediately. Treat unstable patients with Atropine 1 mg IV and early transcutaneous pacing / Epinephrine or Dopamine infusion; reverse hyperkalemia (IV Calcium) or beta-blocker/CCB toxicity if present, and consult Cardiology.",
+    ttt_ar: "ركّب ألواح المنظم الخارجي فوراً. للحالات غير المستقرة أعطِ أتروبين 1 مجم وريدياً وابدأ التنظيم الخارجي أو تسريب أدرينالين/دوبامين، وعالج ارتفاع البوتاسيوم (كالسيوم وريدي) أو تسمم الأدوية مع استدعاء القلب.",
+  }),
+
+  PAUSES_POSSIBLE_AV_BLOCK: mk({
+    title_en: "Significant Sinus Pauses / Possible AV Block",
+    title_ar: "توقفات ملحوظة في النبض / اشتباه إحصار أذيني بطيني",
+    explanation_en: "Prolonged R–R pauses (>2–3 seconds) resulting from sinus arrest, SA exit block, blocked PACs, or intermittent high-grade AV block — associated with presyncope or Adams-Stokes syncope if prolonged (Marriott's 13th Ed.; ACC/AHA/HRS 2018).",
+    explanation_ar: "توقفات ممتدة بين الضربات (>2–3 ثوانٍ) نتيجة توقف العقدة الجيبية أو ضربات أذينية مبكرة محصورة أو إحصار أذيني بطيني متقطع، وقد تسبب دواراً أو إغماءً مفاجئاً.",
+    inv_en: "Inspect the preceding T wave carefully for hidden non-conducted PACs, obtain a long rhythm strip / telemetry, check K+ and AV-nodal blocking medications, and arrange Holter/event monitoring if outpatient.",
+    inv_ar: "افحص موجة T السابقة للتوقف للبحث عن PAC محصورة، وسجّل شريط إيقاع طويل على المونيتور، وافحص البوتاسيوم والأدوية المبطئة للنبض، مع هولتر عند الخروج.",
+    ttt_en: "Hold offending rate-slowing drugs (beta-blockers, CCBs, digoxin). If pauses >3 s while awake or accompanied by syncope/presyncope, admit on telemetry with pacing pads ready and refer for permanent pacemaker evaluation.",
+    ttt_ar: "أوقف الأدوية المبطئة للنبض مؤقتاً. إذا تجاوزت التوقفات 3 ثوانٍ أثناء اليقظة أو صاحبها إغماء/دوار، احجز المريض على المونيتور وجهّز المنظم الخارجي وقيّم الحاجة لمنظم دائم.",
+  }),
+
+  IRREGULAR_RHYTHM_UNSPECIFIED: mk({
+    title_en: "Irregular Rhythm — Unspecified (Verify P-Wave Morphology)",
+    title_ar: "اضطراب نظم غير منتظم — يحتاج تأكيد شكل موجات P",
+    explanation_en: "Irregularly irregular or grouped R–R intervals requiring dedicated rhythm-strip inspection to differentiate Atrial Fibrillation, Atrial Flutter with variable block, Multifocal Atrial Tachycardia (MAT), or frequent PACs/PVCs (Goldberger's 9th Ed.).",
+    explanation_ar: "مسافات R-R غير منتظمة تتطلب فحص شريط إيقاع طويل للتفريق بين الرجفان الأذيني والرفرفة الأذينية بتوصيل متغير وتسارع الأذين متعدد البؤر (MAT) أو الضربات المبكرة المتكررة.",
+    inv_en: "Record a 10-second Lead II & V1 rhythm strip at 25 mm/s to inspect atrial activity, check vital signs, electrolytes (K+/Mg2+), TSH, and CBC.",
+    inv_ar: "سجّل شريط إيقاع 10 ثوانٍ على Lead II وV1 لفحص النشاط الأذيني بدقة، مع قياس العلامات الحيوية والشوارد (K+/Mg2+) ووظائف الغدة الدرقية.",
+    ttt_en: "Manage based on hemodynamic stability first (synchronized cardioversion if unstable tachyarrhythmia). Once rhythm is clarified, treat underlying triggers (sepsis, hypoxia, electrolytes) and apply AFib/MAT-specific rate and anticoagulation rules.",
+    ttt_ar: "قيّم الاستقرار الهيموديناميكي أولاً (تقويم كهربائي متزامن لو تسرّع غير مستقر)، ثم عالج السبب الثانوي (عدوى، نقص أكسجين، شوارد) وطبّق خطة النظم المؤكّد.",
+  }),
+
+  TACHYCARDIA_UNSPECIFIED: mk({
+    title_en: "Tachycardia — Unspecified (Heart Rate > 100 bpm)",
+    title_ar: "تسارع ضربات القلب (Tachycardia > 100/دقيقة)",
+    explanation_en: "Sustained heart rate >100 bpm requiring systematic classification by QRS width (narrow <120 ms vs wide ≥120 ms) and regularity to distinguish Sinus Tachycardia, SVT, AFib/Flutter, or VT (Pocket Cardiology; ESC 2019 SVT).",
+    explanation_ar: "تسارع النبض فوق 100 نبضة/دقيقة يتطلب التصنيف حسب عرض QRS (ضيق <120 مللي ثانية أم عريض ≥120 مللي ثانية) والانتظام للتفريق بين التسارع الجيبي وSVT والرجفان/الرفرفة الأذينية وVT.",
+    inv_en: "Obtain a clean 12-lead ECG + Lead II/V1 rhythm strip to identify P waves and QRS width. Check temperature, SpO2, BP, hemoglobin, electrolytes, glucose, and TSH for secondary drivers.",
+    inv_ar: "سجّل تخطيط 12-Lead واضح مع شريط إيقاع لتحديد موجات P وعرض QRS، وافحص الحرارة والأكسجين والضغط والهيموجلوبين والشوارد والسكر والغدة الدرقية لاستبعاد الأسباب الثانوية.",
+    ttt_en: "If hemodynamically unstable (shock, ischemic chest pain, acute heart failure, altered mental status), perform immediate synchronized cardioversion. If stable, treat underlying cause if sinus tachycardia, or follow narrow- vs wide-complex tachycardia ACLS algorithms.",
+    ttt_ar: "عند عدم الاستقرار الهيموديناميكي أجرِ تقويماً كهربائياً متزامناً فوراً. أما مع الاستقرار فعالج السبب الأساسي إذا كان تسارعاً جيبياً، أو اتبع بروتوكول ACLS حسب عرض مركب QRS.",
+  }),
 };
 
 export function lookupClinicalEntry(code: string, labelHint?: string): EcgClinicalEntry | null {

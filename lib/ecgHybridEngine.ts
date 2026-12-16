@@ -207,6 +207,555 @@ export interface CasePitfall {
   mechanism_flag?: boolean;
 }
 
+/**
+ * Comprehensive textbook-grounded Clinical Pitfalls & Traps dictionary
+ * Grounded in Marriott's Practical Electrocardiography (13th Ed.), Goldberger's Clinical
+ * Electrocardiography (9th Ed.), Pocket Cardiology, and ECG Masters' Collection.
+ * Supplements KB_CASES so every active primary ECG diagnosis surfaces high-yield bedside traps.
+ */
+const DIAGNOSIS_CLINICAL_PITFALLS: Record<string, CasePitfall[]> = {
+  STEMI: [
+    {
+      trap: "Missing STEMI mimics (Hyperkalemia, Pericarditis, Early Repolarization, LVH, Brugada)",
+      why_it_misleads: "Several non-ischemic conditions produce prominent ST elevation without coronary occlusion.",
+      how_to_avoid: "Check for reciprocal ST depression, convex morphology, serial evolution every 15 min, and stat K+ when QRS is wide or T waves are peaked.",
+    },
+  ],
+  ANTERIOR_SEPTAL_MI: [
+    {
+      trap: "Dismissing subtle V1–V4 convex ST elevation as Benign Early Repolarization or LVH",
+      why_it_misleads: "Early LAD occlusion may show only 1–2 mm ST elevation or hyperacute broad T waves before classic tombstoning.",
+      how_to_avoid: "Inspect II/III/aVF for reciprocal depression, compare with prior ECGs, and repeat serial ECGs every 10–15 min.",
+    },
+  ],
+  INFERIOR_POSTERIOR_MI: [
+    {
+      trap: "Giving Nitroglycerin or Morphine before ruling out Right Ventricular MI (V4R)",
+      why_it_misleads: "30–50% of inferior STEMIs involve the RV; venodilation causes sudden, refractory hypotension.",
+      how_to_avoid: "Always record V4R (especially when STE III > II or V1 is elevated) before administering nitrates.",
+    },
+  ],
+  INFERIOR_POSTEROLATERAL_MI: [
+    {
+      trap: "Overlooking posterior wall extension (V1–V3 ST depression) and RV involvement",
+      why_it_misleads: "Horizontal V1–V3 ST depression is often misread as anterior ischemia rather than reciprocal posterior STEMI.",
+      how_to_avoid: "Obtain posterior leads (V7–V9) and right-sided V4R immediately while activating Cath Lab.",
+    },
+  ],
+  LATERAL_MI: [
+    {
+      trap: "Missing isolated high-lateral STEMI (I & aVL) because ST elevation is subtle (<2 mm)",
+      why_it_misleads: "Lead aVL has small QRS amplitude, so small ST elevations are easy to overlook while reciprocal depression in III/aVF dominates.",
+      how_to_avoid: "Whenever you see unexplained ST depression in III & aVF, inspect I & aVL closely for subtle ST elevation.",
+    },
+  ],
+  POSTERIOR_STEMI: [
+    {
+      trap: "Misdiagnosing Posterior STEMI as Anterior NSTEMI (treating with delay instead of immediate PCI)",
+      why_it_misleads: "Standard 12-lead ECG shows ST depression in V1–V3, which is the mirror image of posterior ST elevation.",
+      how_to_avoid: "Look for horizontal ST depression + tall R waves + upright T waves in V1–V3, and confirm with posterior leads V7–V9.",
+    },
+  ],
+  RV_STEMI: [
+    {
+      trap: "Administering nitrates, morphine, or diuretics in preload-dependent RV infarction",
+      why_it_misleads: "Reducing RV preload in RV STEMI precipitates abrupt cardiogenic shock.",
+      how_to_avoid: "Hold nitrates, give cautious IV crystalloid boluses if hypotensive, and expedite primary PCI.",
+    },
+  ],
+  LMCA_OCCLUSION: [
+    {
+      trap: "Overlooking ST elevation in aVR ('the forgotten lead') or missing severe secondary demand ischemia",
+      why_it_misleads: "Diffuse ST depression with aVR STE can represent critical LMCA/3-vessel disease OR severe anemia/shock/tachycardia.",
+      how_to_avoid: "Correlate immediately with vitals/Hb; if true ACS, avoid premature P2Y12 loading if emergent CABG may be needed.",
+    },
+  ],
+  NSTEMI_ISCHEMIA: [
+    {
+      trap: "Assuming a single normal Troponin or non-ST-elevation ECG rules out high-risk coronary occlusion",
+      why_it_misleads: "Up to 25% of acute LCx/posterior occlusions lack classic STEMI criteria, and initial Troponin may be negative early.",
+      how_to_avoid: "Repeat serial ECGs every 15–30 min, obtain posterior leads (V7–V9), and trend hs-Troponin at 0h/1h or 0h/3h.",
+    },
+  ],
+  WELLENS_SYNDROME: [
+    {
+      trap: "Ordering an exercise/pharmacologic stress test in a pain-free patient with Wellens T waves",
+      why_it_misleads: "Because chest pain has resolved and Troponin is often normal/mildly elevated, clinicians mistakenly clear for stress testing — which can trigger massive anterior MI or VF.",
+      how_to_avoid: "Recognize biphasic/deep symmetric V2–V3 T waves in recent chest pain and refer directly for urgent coronary angiography.",
+    },
+  ],
+  DE_WINTER_T_WAVES: [
+    {
+      trap: "Misreading de Winter upsloping ST depression + tall T waves as NSTEMI or hyperkalemia",
+      why_it_misleads: "Absence of classic ST elevation delays Cath Lab activation despite complete proximal LAD occlusion.",
+      how_to_avoid: "Treat de Winter pattern as an immediate STEMI equivalent and activate primary PCI without delay.",
+    },
+  ],
+  SGARBOSSA_POSITIVE: [
+    {
+      trap: "Assuming LBBB makes ECG interpretation impossible for acute myocardial infarction",
+      why_it_misleads: "Dismissing ST shifts as 'expected LBBB discordance' misses acute coronary occlusion.",
+      how_to_avoid: "Apply Smith-Modified Sgarbossa criteria: any concordant STE ≥1 mm, V1–V3 concordant STD ≥1 mm, or |ST/S| ≥0.25 indicates acute MI.",
+    },
+  ],
+  TAKOTSUBO_CARDIOMYOPATHY: [
+    {
+      trap: "Diagnosing Takotsubo from ECG alone and withholding emergency angiography",
+      why_it_misleads: "ECG changes in Takotsubo (anterior STE or deep diffuse T inversions) are indistinguishable from acute LAD STEMI.",
+      how_to_avoid: "Takotsubo is a diagnosis of exclusion — rule out obstructive CAD via angiography and monitor QTc closely for Torsades.",
+    },
+  ],
+  ATRIAL_FIBRILLATION: [
+    {
+      trap: "Aggressively rate-controlling or cardioverting Secondary AFib driven by sepsis, PE, GI bleed, or hypoxia",
+      why_it_misleads: "Fast AFib is often a compensatory response to shock/hypoxia; AV nodal blockade can crash BP.",
+      how_to_avoid: "Always treat the underlying trigger first; if >48h or unknown onset, never cardiovert without anticoagulation/TEE.",
+    },
+  ],
+  ATRIAL_FLUTTER: [
+    {
+      trap: "Missing 2:1 Atrial Flutter when the ventricular rate sits right around 150 bpm",
+      why_it_misleads: "The second flutter wave hides inside the T wave or QRS, mimicking Sinus Tachycardia or SVT.",
+      how_to_avoid: "Any regular narrow-complex tachycardia at ~150 bpm is 2:1 Atrial Flutter until proven otherwise — inspect II, III, aVF, and V1 carefully.",
+    },
+  ],
+  PSVT: [
+    {
+      trap: "Giving Adenosine before confirming QRS regularity and ruling out Pre-excited AFib or Atrial Flutter",
+      why_it_misleads: "In irregular wide-complex pre-excited AFib, Adenosine can precipitate Ventricular Fibrillation.",
+      how_to_avoid: "Confirm strictly regular narrow QRS before Adenosine, and always record a continuous 12-lead strip during administration.",
+    },
+  ],
+  SVT_TACHYCARDIA: [
+    {
+      trap: "Confusing regular SVT (~150 bpm) with 2:1 Atrial Flutter or Sinus Tachycardia",
+      why_it_misleads: "Sinus tachycardia will only transiently slow with Adenosine and requires treating the underlying stressor.",
+      how_to_avoid: "Check for gradual vs abrupt onset, look for flutter waves in inferior leads/V1, and try Modified Valsalva first.",
+    },
+  ],
+  MAT: [
+    {
+      trap: "Attempting electrical cardioversion or giving Digoxin/high-dose beta-blockers in MAT",
+      why_it_misleads: "MAT is an automaticity disorder (not reentry), so cardioversion fails and beta-blockers can worsen COPD bronchospasm.",
+      how_to_avoid: "Treat hypoxia, COPD exacerbation, and hypomagnesemia/hypokalemia first; use IV Magnesium or Verapamil if rate control is needed.",
+    },
+  ],
+  ATRIAL_ECTOPY: [
+    {
+      trap: "Misdiagnosing blocked (non-conducted) PACs as Sinus Arrest or 2nd-degree AV Block",
+      why_it_misleads: "A premature P wave buried in the preceding T wave resets the SA node and creates a sudden pause.",
+      how_to_avoid: "Compare the T wave right before the pause with normal T waves — a notched or peaked deformity reveals a hidden PAC.",
+    },
+  ],
+  PRE_EXCITED_AFIB: [
+    {
+      trap: "Administering AV nodal blockers (Adenosine, Verapamil, Diltiazem, Beta-blockers, Digoxin, Amiodarone)",
+      why_it_misleads: "Blocking the AV node forces all rapid atrial impulses down the accessory pathway, triggering lethal Ventricular Fibrillation.",
+      how_to_avoid: "Recognize FBI (Fast, Broad, Irregular) immediately — perform synchronized cardioversion (or IV Procainamide if stable).",
+    },
+  ],
+  WPW_PATTERN: [
+    {
+      trap: "Mistaking WPW delta waves for Pathologic Q waves (pseudo-infarct), LVH, or Bundle Branch Block",
+      why_it_misleads: "Negative delta waves in inferior leads mimic inferior MI, and tall R in V1 mimics RVH or posterior MI.",
+      how_to_avoid: "Always measure PR interval (<120 ms) and inspect the QRS upstroke for slurred delta waves before calling MI or BBB.",
+    },
+  ],
+  VENTRICULAR_TACHYCARDIA: [
+    {
+      trap: "Misdiagnosing VT as 'SVT with aberrancy' because the patient is hemodynamically stable",
+      why_it_misleads: "Many VT patients are initially awake and normotensive; giving Verapamil/Diltiazem can cause lethal cardiovascular collapse.",
+      how_to_avoid: "Treat every regular wide-complex tachycardia as VT until proven otherwise — never give calcium-channel blockers.",
+    },
+  ],
+  VF_OR_ASYSTOLE: [
+    {
+      trap: "Failing to confirm Asystole in ≥2 leads or mistaking fine VF / loose lead for Asystole",
+      why_it_misleads: "A disconnected electrode mimics flatline, while fine VF requires immediate defibrillation rather than non-shockable management.",
+      how_to_avoid: "Check patient pulse immediately, verify lead attachment and gain in 2 orthogonal leads, and never delay high-quality CPR.",
+    },
+  ],
+  TORSADES_DE_POINTES: [
+    {
+      trap: "Treating Torsades de Pointes with QT-prolonging antiarrhythmics (e.g., Amiodarone or Procainamide)",
+      why_it_misleads: "Further QT prolongation worsens recurrent polymorphic VT and accelerates degeneration to VF.",
+      how_to_avoid: "Give IV Magnesium Sulfate 2 g immediately (even if serum Mg2+ is normal), replete K+ >4.0 mEq/L, and overdrive pace if recurrent.",
+    },
+  ],
+  VENTRICULAR_ECTOPY: [
+    {
+      trap: "Ignoring frequent multifocal PVCs or R-on-T phenomenon in acute ischemia or hypokalemia",
+      why_it_misleads: "While isolated PVCs in healthy hearts are benign, R-on-T PVCs during acute MI or Long QT can trigger VF/Torsades.",
+      how_to_avoid: "Check K+/Mg2+, evaluate QTc and ischemic ST-T shifts, and place on telemetry if high-risk features exist.",
+    },
+  ],
+  PVC_BIGEMINY: [
+    {
+      trap: "Misreading apical-radial pulse deficit as Severe Bradycardia (halving the true heart rate)",
+      why_it_misleads: "Premature PVCs generate weak stroke volume that fails to reach the radial pulse, making pulse oximetry read half the real rate.",
+      how_to_avoid: "Always check the ECG rhythm strip and apical pulse rather than relying solely on radial pulse or SpO2 rate.",
+    },
+  ],
+  VENTRICULAR_TRIGEMINY: [
+    {
+      trap: "Overlooking Digoxin toxicity or severe hypokalemia/hypomagnesemia driving persistent trigeminy",
+      why_it_misleads: "Regularly recurring PVCs are a classic early warning sign of electrolyte depletion or cardiac glycoside toxicity.",
+      how_to_avoid: "Check BMP (K+/Mg2+), review digoxin/stimulant exposure, and assess ischemic symptoms.",
+    },
+  ],
+  FIRST_DEGREE_AV_BLOCK: [
+    {
+      trap: "Missing hidden non-conducted P waves (2:1 AV block) when PR is markedly prolonged (>300 ms)",
+      why_it_misleads: "A buried P wave inside the preceding T wave can masquerade as simple 1st-degree AV block.",
+      how_to_avoid: "March out P–P intervals carefully across a long strip and check for coexisting Bifascicular Block.",
+    },
+  ],
+  SECOND_DEGREE_AV_BLOCK: [
+    {
+      trap: "Confusing Mobitz II with Mobitz I (Wenckebach) and discharging a high-risk infranodal block",
+      why_it_misleads: "In Mobitz I the PR prolongs progressively; in Mobitz II PR is fixed and progression to sudden complete heart block is unpredictable.",
+      how_to_avoid: "Measure PR immediately before AND after the dropped beat — if identical, treat as Mobitz II with pacing pads ready.",
+    },
+  ],
+  MOBITZ_I_AV_BLOCK: [
+    {
+      trap: "Assuming Mobitz I with wide QRS or syncope is always benign",
+      why_it_misleads: "While classic narrow-QRS Mobitz I is AV nodal, wide-QRS Wenckebach can occasionally be infranodal (His-Purkinje).",
+      how_to_avoid: "Assess QRS width, symptoms, and reversible causes (inferior MI, beta-blockers, digoxin) before reassuring.",
+    },
+  ],
+  MOBITZ_II_AV_BLOCK: [
+    {
+      trap: "Relying on Atropine alone in Mobitz II AV Block",
+      why_it_misleads: "Mobitz II is infranodal; Atropine increases sinus rate without improving His-Purkinje conduction, which can paradoxically worsen the block ratio.",
+      how_to_avoid: "Place transcutaneous pacing pads immediately and consult Cardiology for permanent pacemaker implantation.",
+    },
+  ],
+  HIGH_GRADE_OR_2_TO_1_AV_BLOCK: [
+    {
+      trap: "Missing the non-conducted P wave in 2:1 AV block and calling it simple Sinus Bradycardia",
+      why_it_misleads: "Every second P wave often sits inside or right after the T wave, hiding the true atrial rate.",
+      how_to_avoid: "Whenever HR is 35–50 bpm, bisect the P–P interval to search for a hidden P wave inside the T wave.",
+    },
+  ],
+  COMPLETE_HEART_BLOCK: [
+    {
+      trap: "Missing AV dissociation because P waves appear 'close' to QRS complexes by coincidence (isorhythmic dissociation)",
+      why_it_misleads: "In a short strip, PR intervals may briefly look consistent before drifting apart.",
+      how_to_avoid: "March out P–P and R–R intervals separately across a full 10-second strip and attach pacing pads immediately.",
+    },
+  ],
+  BRADYCARDIA: [
+    {
+      trap: "Treating asymptomatic physiological bradycardia or missing occult hyperkalemia/hypothyroidism",
+      why_it_misleads: "Over-treating stable athletic bradycardia causes iatrogenic harm, while missing K+ >6.5 mEq/L in a renal patient is fatal.",
+      how_to_avoid: "Base acute intervention on perfusion/symptoms, and always check K+, medications, and hidden 2:1 AV block.",
+    },
+  ],
+  MARKED_BRADYCARDIA: [
+    {
+      trap: "Delaying pacing pad placement or missing BRASH syndrome (Bradycardia, Renal failure, AV blockers, Shock, Hyperkalemia)",
+      why_it_misleads: "Standard ACLS Atropine alone often fails in BRASH syndrome until hyperkalemia and renal perfusion are treated simultaneously.",
+      how_to_avoid: "Attach pacing pads immediately, check stat K+/creatinine, and give IV Calcium if hyperkalemia is present.",
+    },
+  ],
+  PAUSES_POSSIBLE_AV_BLOCK: [
+    {
+      trap: "Discharging a patient with awake pauses >3 seconds or unexplained syncope without telemetry",
+      why_it_misleads: "Intermittent high-grade AV block or sick sinus pauses can abruptly progress to prolonged asystole.",
+      how_to_avoid: "Rule out blocked PACs on the strip, hold AV-nodal blockers, and admit symptomatic patients on telemetry.",
+    },
+  ],
+  LBBB: [
+    {
+      trap: "Calling discordant ST elevation in V1–V3 'Anterior STEMI' OR missing true acute MI hidden inside LBBB",
+      why_it_misleads: "LBBB normally produces discordant ST-T shifts opposite the QRS, causing both false-positive and false-negative STEMI calls.",
+      how_to_avoid: "Always apply Smith-Modified Sgarbossa criteria and compare with prior ECGs.",
+    },
+  ],
+  RBBB: [
+    {
+      trap: "Missing Anterior STEMI or Brugada Type 1 because of RBBB in V1–V2",
+      why_it_misleads: "Unlike LBBB, RBBB should NOT cause ST elevation in V1–V3 (it normally causes mild ST depression/T inversion); ST elevation in RBBB is pathologic.",
+      how_to_avoid: "Treat concordant or new ST elevation in RBBB as acute ischemia/STEMI until proven otherwise, and check for LAFB (bifascicular block).",
+    },
+  ],
+  LAFB: [
+    {
+      trap: "Missing an old Inferior MI (or misdiagnosing Inferior MI) when deep S waves appear in II, III, aVF",
+      why_it_misleads: "LAFB produces rS complexes in inferior leads; if the initial tiny r wave is missed, it mimics inferior Q waves.",
+      how_to_avoid: "Zoom in on II, III, aVF for an initial small r wave (rS = LAFB; deep QS/Qr = Inferior MI) and check V1 for RBBB.",
+    },
+  ],
+  FASCICULAR_BLOCK: [
+    {
+      trap: "Overlooking Left Posterior Fascicular Block (LPFB) by failing to exclude RVH, PE, or lateral MI first",
+      why_it_misleads: "LPFB is strictly a diagnosis of exclusion because right axis deviation is far more commonly caused by RVH, COPD, or PE.",
+      how_to_avoid: "Verify no RVH/COPD/PE/lateral MI explains the RAD, and check for coexisting RBBB.",
+    },
+  ],
+  BIFASCICULAR_BLOCK: [
+    {
+      trap: "Underestimating syncope in a patient with Bifascicular Block (RBBB + LAFB)",
+      why_it_misleads: "Syncope with bifascicular block strongly predicts paroxysmal complete heart block (Stokes-Adams attacks).",
+      how_to_avoid: "Admit for telemetry, avoid AV/His-Purkinje blocking drugs, and consult Electrophysiology.",
+    },
+  ],
+  TRIFASCICULAR_BLOCK_PATTERN: [
+    {
+      trap: "Adding beta-blockers, diltiazem, or verapamil in a patient with RBBB + LAFB + 1st-degree AV block",
+      why_it_misleads: "Further conduction suppression can tip the remaining fascicle into complete heart block.",
+      how_to_avoid: "Review and minimize AV-blocking medications, and evaluate urgently for pacing if any presyncope/syncope occurs.",
+    },
+  ],
+  IVCD: [
+    {
+      trap: "Dismissing non-specific wide QRS (IVCD) as chronic without checking K+ or sodium-channel blocker toxicity",
+      why_it_misleads: "Hyperkalemia and TCA/flecainide toxicity both present as non-specific QRS widening before sudden cardiac arrest.",
+      how_to_avoid: "Compare with prior ECGs, check stat K+, and inspect aVR for a tall terminal R wave (>3 mm).",
+    },
+  ],
+  PACEMAKER_RHYTHM: [
+    {
+      trap: "Assuming a ventricular-paced ECG cannot show acute myocardial infarction",
+      why_it_misleads: "RV pacing mimics LBBB morphology, leading clinicians to miss acute coronary occlusion.",
+      how_to_avoid: "Apply Smith-Modified Sgarbossa criteria (concordant STE/STD or |ST/S| ≥0.25) and check for failure to capture/sense.",
+    },
+  ],
+  PACEMAKER_DEMAND_INHIBITION: [
+    {
+      trap: "Mistaking normal demand pacemaker inhibition (when intrinsic HR > lower rate limit) for pacemaker malfunction",
+      why_it_misleads: "A properly functioning demand pacemaker stays silent when the patient's native rhythm is faster than the programmed rate.",
+      how_to_avoid: "Verify whether the intrinsic rate exceeds the programmed lower rate limit; only diagnose failure to pace if pauses exceed the escape interval.",
+    },
+  ],
+  BRUGADA_TYPE_1: [
+    {
+      trap: "Failing to aggressively treat fever or prescribing Class I antiarrhythmics/sodium-channel blockers",
+      why_it_misleads: "Fever and sodium-channel blockers (flecainide, propafenone, TCAs, local anesthetics) precipitate lethal VF storm in Brugada.",
+      how_to_avoid: "Give immediate antipyretics for any fever, consult Brugadadrugs.org before prescribing, and refer to EP.",
+    },
+  ],
+  BRUGADA_TYPE_2: [
+    {
+      trap: "Dismissing Saddleback V1–V2 elevation without repeating with high precordial leads (2nd/3rd ICS)",
+      why_it_misleads: "Standard V1–V2 placement often masks a true Type 1 coved pattern sitting one intercostal space higher.",
+      how_to_avoid: "Repeat ECG with V1–V2 moved up to the 2nd and 3rd intercostal spaces and screen for syncope or family SCD.",
+    },
+  ],
+  BRUGADA_PATTERN_DRUG_INDUCED: [
+    {
+      trap: "Continuing an offending sodium-channel blocker or failing to monitor until QRS/ST normalizes",
+      why_it_misleads: "Drug-induced Brugada carries acute polymorphic VT/VF risk while the drug remains active.",
+      how_to_avoid: "Discontinue the offending agent immediately, monitor on telemetry, and treat fever aggressively.",
+    },
+  ],
+  LONG_QT: [
+    {
+      trap: "Relying blindly on automated Bazett QTc at heart rates >100 bpm (over-correction) or <50 bpm (under-correction)",
+      why_it_misleads: "Bazett's formula artificially inflates QTc in tachycardia and misses dangerous QT prolongation in bradycardia.",
+      how_to_avoid: "Verify QT manually using Fridericia/Framingham formulas, check K+/Mg2+, and stop QT-prolonging drugs (Ondansetron, Macrolides, Haloperidol).",
+    },
+  ],
+  LONG_QT_CRITICAL: [
+    {
+      trap: "Waiting for serum Mg2+ results before giving IV Magnesium when QTc ≥500 ms with ectopy",
+      why_it_misleads: "QTc ≥500 ms carries imminent risk of Torsades de Pointes even with normal serum magnesium.",
+      how_to_avoid: "Give IV MgSO4 2 g prophylactically if ectopy/bradycardia is present, replete K+ >4.0 mEq/L, and stop all QT-prolonging meds.",
+    },
+  ],
+  SHORT_QT: [
+    {
+      trap: "Missing severe hypercalcemia or Digoxin effect as reversible causes of Short QT (<340–360 ms)",
+      why_it_misleads: "Primary Short QT Syndrome is rare; acquired hypercalcemia (e.g., malignancy, hyperparathyroidism) is far more common.",
+      how_to_avoid: "Check ionized/corrected serum Calcium and Digoxin level before diagnosing congenital Short QT Syndrome.",
+    },
+  ],
+  HYPERKALEMIA: [
+    {
+      trap: "Relying on ECG sensitivity to 'rule out' severe hyperkalemia or delaying IV Calcium until labs return",
+      why_it_misleads: "Up to 50% of patients with K+ >6.5 mEq/L lack classic peaked T waves, yet can arrest abruptly once QRS widens.",
+      how_to_avoid: "Give IV Calcium Gluconate immediately for any QRS widening/peaked T waves in high-risk (CKD/DKA) patients while shifting K+.",
+    },
+  ],
+  HYPERKALEMIA_SEVERE: [
+    {
+      trap: "Giving Insulin/Dextrose or Sodium Bicarbonate BEFORE stabilizing the cardiac membrane with IV Calcium",
+      why_it_misleads: "Potassium-shifting therapies take 15–30 min to work, whereas IV Calcium protects against VF/asystole within 1–3 minutes.",
+      how_to_avoid: "Always administer IV Calcium Gluconate (or Calcium Chloride) FIRST, repeat if QRS remains wide, then shift and eliminate K+.",
+    },
+  ],
+  HYPOKALEMIA: [
+    {
+      trap: "Measuring the U wave as part of the T wave and failing to replete Magnesium alongside Potassium",
+      why_it_misleads: "Refractory hypokalemia cannot be corrected while hypomagnesemia persists, and both synergistically trigger Torsades.",
+      how_to_avoid: "Recognize fused T-U waves in V2–V4 and always check/replete Mg2+ concurrently with K+.",
+    },
+  ],
+  TCA_TOXICITY: [
+    {
+      trap: "Giving Class IA/IC antiarrhythmics or Amiodarone for wide-QRS tachycardia in TCA overdose",
+      why_it_misleads: "Further sodium-channel blockade worsens QRS widening and refractory hypotension.",
+      how_to_avoid: "Administer IV Sodium Bicarbonate boluses (1–2 mEq/kg) titrated to QRS narrowing <100 ms and arterial pH 7.50–7.55.",
+    },
+  ],
+  HYPOTHERMIA_OSBORN: [
+    {
+      trap: "Misdiagnosing Osborn J-waves as Acute STEMI or attempting aggressive defibrillation before rewarming",
+      why_it_misleads: "J-point elevation in hypothermia closely mimics STEMI, and a cold myocardium (<30°C) is often refractory to shocks and drugs.",
+      how_to_avoid: "Check core temperature immediately, initiate active rewarming, and handle the patient gently to avoid triggering VF.",
+    },
+  ],
+  EARLY_REPOLARIZATION: [
+    {
+      trap: "Calling Benign Early Repolarization in an older patient (>40–50y) with active chest pain",
+      why_it_misleads: "Early anterior STEMI frequently presents with concave ST elevation that mimics BER.",
+      how_to_avoid: "Compare with prior ECGs, check Smith's 4-variable formula if uncertain, and repeat serial ECGs every 15 min.",
+    },
+  ],
+  LVH: [
+    {
+      trap: "Mistaking normal secondary LVH ST elevation in V1–V3 for Anterior STEMI",
+      why_it_misleads: "Deep S waves in V1–V3 naturally produce proportional discordant ST elevation (typically <25% of S-wave depth).",
+      how_to_avoid: "Check clinical symptoms, ST/S proportionality, and serial ECG evolution before activating Cath Lab.",
+    },
+  ],
+  LVH_STRAIN: [
+    {
+      trap: "Dismissing new deep symmetric lateral T-wave inversions as 'chronic LVH strain' without a prior ECG",
+      why_it_misleads: "True LVH strain shows asymmetric T inversions; symmetric or dynamically deepening T inversions indicate superimposed ACS.",
+      how_to_avoid: "Always compare with a baseline ECG and order serial hs-Troponin if the patient has ischemic symptoms.",
+    },
+  ],
+  RVH: [
+    {
+      trap: "Confusing a tall R wave in V1 from RVH with Posterior STEMI, RBBB, or Type A WPW",
+      why_it_misleads: "All four conditions produce a dominant R wave (R/S >1) in lead V1.",
+      how_to_avoid: "Check for acute chest pain + ST depression in V1–V3 (Posterior STEMI), short PR/delta wave (WPW), or QRS ≥120 ms (RBBB).",
+    },
+  ],
+  HCM_PATTERN: [
+    {
+      trap: "Misdiagnosing HCM 'dagger' Q waves as Prior Myocardial Infarction or apical T inversions as NSTEMI",
+      why_it_misleads: "Deep narrow Q waves and giant precordial T inversions in a young athlete often trigger unnecessary ACS pathways.",
+      how_to_avoid: "Look for narrow (<40 ms) Q waves with extreme LVH voltages and confirm septal/apical hypertrophy on Echo.",
+    },
+  ],
+  RIGHT_ATRIAL_ENLARGEMENT: [
+    {
+      trap: "Overlooking underlying pulmonary hypertension, severe COPD, or acute PE when P pulmonale is present",
+      why_it_misleads: "Tall peaked P waves in Lead II are a key clue to chronic or acute right-heart pressure overload.",
+      how_to_avoid: "Inspect for right axis deviation, RVH, low voltage (COPD), or RV strain T inversions in V1–V4.",
+    },
+  ],
+  ACUTE_PERICARDITIS: [
+    {
+      trap: "Missing STEMI by labeling focal ST elevation with reciprocal depression as 'Pericarditis'",
+      why_it_misleads: "STEMI is far more common and lethal; pericarditis should NEVER have reciprocal ST depression outside aVR/V1.",
+      how_to_avoid: "Verify diffuse concave STE across multiple vascular territories, PR depression (PR elevation in aVR), and ST/T ratio >0.25 in V6.",
+    },
+  ],
+  CARDIAC_TAMPONADE_SUSPECTED: [
+    {
+      trap: "Waiting for classic Electrical Alternans before suspecting Tamponade (present in <25% of cases)",
+      why_it_misleads: "Most tamponade ECGs show only sinus tachycardia and low QRS voltage.",
+      how_to_avoid: "Perform immediate bedside POCUS/Echo whenever hypotension/tachycardia coexists with low voltage or jugular venous distension.",
+    },
+  ],
+  PULMONARY_EMBOLISM: [
+    {
+      trap: "Ruling out Pulmonary Embolism because S1Q3T3 is absent, or misreading V1–V4 T inversions as Anterior ACS",
+      why_it_misleads: "S1Q3T3 is present in <20% of PEs; simultaneous T inversions in Lead III AND V1–V4 strongly favor PE over ACS.",
+      how_to_avoid: "Assess Wells/PERC score, SpO2, and bedside RV dilation; remember sinus tachycardia is the #1 ECG sign of PE.",
+    },
+  ],
+  LOW_QRS_VOLTAGE: [
+    {
+      trap: "Forgetting to check the calibration pulse (half-standard 5 mm/mV gain creates pseudo-low voltage)",
+      why_it_misleads: "Machines auto-scale to 5 mm/mV on huge LVH tracings, making normal/large voltages look falsely tiny.",
+      how_to_avoid: "Verify the 10 mm calibration box first; if true low voltage, evaluate for pericardial effusion, COPD, or cardiac amyloidosis.",
+    },
+  ],
+  LEAD_REVERSAL_RA_LA: [
+    {
+      trap: "Diagnosing Lateral MI or Dextrocardia from an inverted Lead I without checking precordial V1–V6",
+      why_it_misleads: "RA/LA arm-lead reversal flips P, QRS, and T in Lead I and makes aVR positive.",
+      how_to_avoid: "If V1–V6 R-wave progression is normal, it is RA/LA cable reversal — swap the arm leads and repeat the ECG.",
+    },
+  ],
+  DEXTROCARDIA_LEAD_REVERSAL: [
+    {
+      trap: "Failing to differentiate true Dextrocardia from RA/LA Lead Reversal",
+      why_it_misleads: "Both invert Lead I and make aVR positive, but only true Dextrocardia shows diminishing R waves across V1–V6.",
+      how_to_avoid: "Check V1–V6 progression: normal = lead reversal; reverse progression = Dextrocardia (repeat with right-sided precordial leads V1R–V6R).",
+    },
+  ],
+  SINUS_BRADYCARDIA: [
+    {
+      trap: "Missing hidden 2:1 AV block or non-conducted PACs masquerading as simple Sinus Bradycardia",
+      why_it_misleads: "Blocked P waves tucked into the T wave are easily overlooked without systematic inspection.",
+      how_to_avoid: "Inspect every T wave for deformity and treat only if symptomatic/unstable or caused by reversible toxicity.",
+    },
+  ],
+  SINUS_TACHYCARDIA: [
+    {
+      trap: "Trying to 'treat the heart rate' with beta-blockers instead of finding the underlying shock, PE, sepsis, or bleed",
+      why_it_misleads: "Sinus tachycardia is a physiological sign, not a primary arrhythmia; blunting it in hypovolemia/sepsis causes collapse.",
+      how_to_avoid: "Always hunt for fever, hypoxia, anemia, PE, pain, dehydration, or hyperthyroidism — and verify rate ~150 bpm is not 2:1 Flutter.",
+    },
+  ],
+  TACHYCARDIA_UNSPECIFIED: [
+    {
+      trap: "Giving AV-nodal blockers before confirming QRS width and rhythm regularity",
+      why_it_misleads: "Wide-complex tachycardia could be VT or Pre-excited AFib where AV nodal blockers can precipitate VF/collapse.",
+      how_to_avoid: "Classify QRS width (<120 vs ≥120 ms) and regularity on a 12-lead ECG first; cardiovert immediately if unstable.",
+    },
+  ],
+  IRREGULAR_RHYTHM_UNSPECIFIED: [
+    {
+      trap: "Assuming every irregular rhythm is Atrial Fibrillation without inspecting Lead II and V1 for P waves",
+      why_it_misleads: "MAT, variable-block Flutter, and frequent PACs/PVCs are all irregular but have completely different treatments.",
+      how_to_avoid: "Examine a 10-second Lead II/V1 strip for distinct P waves (MAT/PACs) or sawtooth waves (Flutter).",
+    },
+  ],
+  VAGAL_AV_BLOCK_BENIGN: [
+    {
+      trap: "Assuming nocturnal/vagal AV block is benign if the patient has daytime syncope or wide QRS",
+      why_it_misleads: "True benign vagal block occurs only during sleep/rest with narrow QRS and resolves immediately with exertion.",
+      how_to_avoid: "Confirm complete absence of daytime presyncope/syncope and verify normal exercise chronotropic response.",
+    },
+  ],
+  HIGH_GRADE_AV_BLOCK: [
+    {
+      trap: "Distinguishing 2:1 or high-grade AV block (infranodal vs nodal) — never assume benign Wenckebach",
+      why_it_misleads: "With 2:1 AV block there is no progressive PR prolongation to inspect; wide QRS or no response to atropine signals infranodal His-Purkinje block at high risk of sudden asystole (Marriott's 13th Ed.; ACC/AHA/HRS 2018 Bradycardia Guideline).",
+      what_to_verify: "Check QRS width, search long rhythm strips for 3:2 conduction to reveal Mobitz I vs II, prepare transcutaneous pacing pads, and avoid atropine worsening infranodal block.",
+    },
+  ],
+  PREEXCITED_AF: [
+    {
+      trap: "Giving AV nodal blockers (adenosine, diltiazem, verapamil, beta-blockers, digoxin, amiodarone) in pre-excited AF",
+      why_it_misleads: "Irregular wide-complex tachycardia >200 bpm can be misread as AF with aberrancy or VT; blocking the AV node forces unopposed rapid conduction down the accessory pathway, precipitating ventricular fibrillation (Goldberger's 9th Ed.; ESC 2019 SVT Guideline).",
+      what_to_verify: "Look for beat-to-beat QRS width/morphology variation with very short R-R intervals (<250 ms); use synchronized DC cardioversion if unstable or IV procainamide/ibutilide if stable.",
+    },
+  ],
+  PULMONARY_EMBOLISM_S1Q3T3: [
+    {
+      trap: "Ruling out PE because S1Q3T3 is absent, or assuming anterior T-wave inversions are purely ACS",
+      why_it_misleads: "S1Q3T3 is insensitive (~10-20%) while sinus tachycardia is most common; simultaneous T-wave inversions in V1-V4 AND inferior leads (III/aVF) strongly favor acute RV strain/PE over isolated LAD ischemia (Marriott's 13th Ed.; Pocket Cardiology).",
+      what_to_verify: "Correlate with SpO2, tachypnea, D-dimer/Wells score, bedside RV strain on POCUS, and CT pulmonary angiography rather than relying on S1Q3T3 alone.",
+    },
+  ],
+  TCA_SODIUM_BLOCKADE: [
+    {
+      trap: "Missing terminal R wave in aVR (>3 mm) and QRS widening (>100 ms) in sodium-channel blocker toxicity",
+      why_it_misleads: "Early TCA/sodium-channel toxicity mimics simple sinus tachycardia or RBBB until sudden seizures, wide-complex VT, or cardiac arrest occur (Goldberger's 9th Ed.; Marriott's 13th Ed.).",
+      what_to_verify: "Measure QRS duration (>100 ms predicts seizures; >160 ms predicts VT) and R/S ratio in aVR (>0.7); give immediate IV sodium bicarbonate boluses targeting pH 7.45-7.55 and avoid Class Ia/Ic antiarrhythmics.",
+    },
+  ],
+};
+
+
 export interface MatchedCaseResult {
   case_id: string;
   similarity: number;
@@ -1277,6 +1826,26 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
         if (!allowAthleteTrap && /athlete|nocturnal/i.test(`${pf.trap} ${pf.why_it_misleads || ""}`)) continue;
         seenTraps.add(pf.trap);
         aggregatedPitfalls.push({ ...pf, from_diagnosis: c.final_diagnosis || "" });
+      }
+    }
+
+    // Textbook fallback pitfalls: ensure every active confirmed primary diagnosis always surfaces
+    // high-yield, diagnosis-specific clinical pitfalls (Marriott's 13th Ed. / Goldberger's 9th Ed. / Pocket Cardiology)
+    if (aggregatedPitfalls.length < 2) {
+      for (const item of topActiveForPitfalls) {
+        if (aggregatedPitfalls.length >= 3) break;
+        const codeKey = item.code.toUpperCase();
+        const textbookList =
+          DIAGNOSIS_CLINICAL_PITFALLS[codeKey] ||
+          (codeKey.includes("STEMI") ? DIAGNOSIS_CLINICAL_PITFALLS.STEMI : undefined) ||
+          (codeKey.includes("AFIB") || codeKey.includes("ATRIAL_FIBRILLATION") ? DIAGNOSIS_CLINICAL_PITFALLS.ATRIAL_FIBRILLATION : undefined);
+        if (!textbookList) continue;
+        for (const pf of textbookList) {
+          if (aggregatedPitfalls.length >= 3) break;
+          if (!pf?.trap || seenTraps.has(pf.trap)) continue;
+          seenTraps.add(pf.trap);
+          aggregatedPitfalls.push({ ...pf, from_diagnosis: item.name_en || codeKey });
+        }
       }
     }
   }
