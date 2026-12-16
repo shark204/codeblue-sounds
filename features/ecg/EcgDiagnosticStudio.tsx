@@ -750,7 +750,13 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     Boolean(features.dka_ckd_or_high_k) ||
     Boolean(features.fever_or_cocaine_or_sodium_blocker) ||
     Boolean(features.is_competitive_athlete);
+  const hasRequiredDemographics = Boolean(features.age_band) && (features.sex === "male" || features.sex === "female");
+  const hasRequiredClinicalContext = hasRequiredDemographics && symptomChoice !== null;
   const requestShowResults = () => {
+    if (layoutMode !== "single_lead" && !hasRequiredClinicalContext) {
+      setStep(hasRequiredDemographics ? 2 : 1);
+      return;
+    }
     if (!hasAnalyzedImage) {
       setAwaitingImage(true);
       return;
@@ -761,7 +767,9 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     setShowResults(true);
   };
   const advanceFrom = (cur: number) => {
+    if (cur === 1 && !hasRequiredDemographics) return;
     if (cur === 2) {
+      if (!hasRequiredDemographics) { setStep(1); return; }
       if (!hasAnalyzedImage) { setAwaitingImage(true); return; }
       userEditingInputsRef.current = false;
       // Step 2 (Symptoms) completes the core clinical flow: open results immediately without trapping on optional Steps 3/4
@@ -775,12 +783,13 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   useEffect(() => { if (!visibleSteps.includes(step)) setStep(visibleSteps[0] ?? 1); }, [visibleSteps, step]);
   useEffect(() => {
     if (!hasAnalyzedImage || showResults || userEditingInputsRef.current) return;
-    if (awaitingImage || hasAnyClinicalCardInput) {
+    if (layoutMode !== "single_lead" && !hasRequiredClinicalContext) return;
+    if (awaitingImage || hasRequiredClinicalContext) {
       setAwaitingImage(false);
       setSmartConfirmOpen(false);
       setShowResults(true);
     }
-  }, [awaitingImage, hasAnalyzedImage, hasAnyClinicalCardInput, showResults]);
+  }, [awaitingImage, hasAnalyzedImage, hasRequiredClinicalContext, layoutMode, showResults]);
   const resetAll = () => { uploadSeqRef.current += 1; manualIvRef.current = {};
     perImgRef.current = {};
     setFeatures(INITIAL_WIZARD_FEATURES);
@@ -817,11 +826,12 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   }, [hasAnalyzedImage, layoutMode, features]);
   useEffect(() => {
     if (!hasAnalyzedImage || showResults) return;
+    if (layoutMode !== "single_lead" && !hasRequiredClinicalContext) return;
     if (ecgAutoDisablesCards) {
       setSmartConfirmOpen(false);
       setShowResults(true);
     }
-  }, [hasAnalyzedImage, showResults, ecgAutoDisablesCards]);
+  }, [hasAnalyzedImage, showResults, ecgAutoDisablesCards, layoutMode, hasRequiredClinicalContext]);
   // v5.9 Single-Source-of-Truth: whenever clinical cards change after /api/ecg-analyze returned,
   // recompute server-side hybrid_diagnosis in ~5ms via /api/ecg-recompute (zero AI cost, zero quota)
   // so network payload (cards_received, finalUrgency, cardWarningEn) and UI badge never diverge.
@@ -1295,8 +1305,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
 
         {/* Main 2-Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-          {/* LEFT: Auto-Analyzing ECG Image Uploader + Auto-Filled Printed Header Numbers */}
-          <div className="lg:col-span-4 space-y-2.5">
+          {/* LEFT: Auto-Analyzing ECG Image Uploader + Grad-CAM (moves below Diagnosis on mobile) */}
+          <div className={`lg:col-span-4 space-y-2.5 ${showResults ? "order-2 lg:order-1" : ""}`}>
             <div className={`${showResults ? "hidden " : ""}rounded-2xl border p-3 space-y-2 ${cardCls}`}>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-extrabold">
@@ -1393,6 +1403,14 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 <Camera className="w-4 h-4" />
                 <span>{isAr ? "مسح الـ ECG بالكاميرا الذكية (التقاط تلقائي)" : "Smart Camera ECG Scan (Auto-Capture)"}</span>
               </button>
+              <div className={`rounded-xl border px-3 py-2 text-[11px] font-semibold leading-relaxed flex items-start gap-2 ${isLight ? "bg-sky-50/90 border-sky-200 text-sky-900" : "bg-sky-500/10 border-sky-400/25 text-sky-200/95"}`}>
+                <span className="shrink-0">💡</span>
+                <span>
+                  {isAr
+                    ? "لأدق نتيجة: ارفع أو صوّر رسم القلب مستقيماً (معدولاً)، بإضاءة جيدة، بدون فلاش، وثابتاً بدون اهتزاز."
+                    : "For best accuracy: keep the ECG upright & straight, in good lighting, with flash off and steady (no blur)."}
+                </span>
+              </div>
               {/* Live Auto-Extraction Status Banner (100% Automatic from Image) */}
               {activeImage && analyzingImg && (
                 <div className="rounded-xl bg-cyan-500/10 border border-cyan-400/30 px-3 py-2 text-xs text-cyan-200 flex items-center gap-2">
@@ -1532,8 +1550,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
             </div>
             )}
           </div>
-          {/* RIGHT: ONLY 3 Patient Clinical Context Cards OR Hybrid Results */}
-          <div ref={cardsSectionRef} className="lg:col-span-8 space-y-3">
+          {/* RIGHT: Patient Clinical Context Cards OR Hybrid Results (shown FIRST on mobile when results are ready) */}
+          <div ref={cardsSectionRef} className={`lg:col-span-8 space-y-3 ${showResults ? "order-1 lg:order-2" : ""}`}>
             {!showResults && !smartConfirmOpen && awaitingImage ? (
               analysisPhase === "failed" ? (
                 <div className={`rounded-2xl border p-8 flex flex-col items-center justify-center text-center space-y-4 min-h-[280px] ${cardCls}`}>
@@ -1625,7 +1643,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                     <h2 className="text-base font-black flex items-center gap-2"><HeartPulse className="w-5 h-5 text-cyan-400" /><span>{isAr ? "1. السن والنوع والعلامات الحيوية" : "1. Age, Sex & Hemodynamic Stability"}</span></h2>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div className="cb-glass-nested rounded-2xl p-3 space-y-2">
-                        <div className={`text-xs font-bold ${isLight ? "text-slate-700" : "text-slate-200"}`}>{isAr ? "الفئة العمرية (Age)" : "Age Group"}</div>
+                        <div className={`text-xs font-bold flex items-center gap-1.5 ${isLight ? "text-slate-700" : "text-slate-200"}`}><span>{isAr ? "الفئة العمرية (Age)" : "Age Group"}</span><span className="text-[10px] font-extrabold text-rose-500">* {isAr ? "مطلوب" : "Required"}</span></div>
                         <div className="grid grid-cols-5 gap-1">
                           {([{ b: "age_paed", a: 8, l: "<13" }, { b: "age_adolescent", a: 15, l: "13–17" }, { b: "age_18_39", a: 28, l: "18–39" }, { b: "age_40_64", a: 50, l: "40–64" }, { b: "age_65_plus", a: 72, l: "65+" }] as const).map((o) => {
                             const act = features.age_band === o.b;
@@ -1634,7 +1652,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                         </div>
                       </div>
                       <div className="cb-glass-nested rounded-2xl p-3 space-y-2">
-                        <div className={`text-xs font-bold ${isLight ? "text-slate-700" : "text-slate-200"}`}>{isAr ? "النوع (Sex)" : "Sex"}</div>
+                        <div className={`text-xs font-bold flex items-center gap-1.5 ${isLight ? "text-slate-700" : "text-slate-200"}`}><span>{isAr ? "النوع (Sex)" : "Sex"}</span><span className="text-[10px] font-extrabold text-rose-500">* {isAr ? "مطلوب" : "Required"}</span></div>
                         <div className="grid grid-cols-2 gap-1.5">
                           {([{ v: "male", ar: "ذكر", en: "Male" }, { v: "female", ar: "أنثى", en: "Female" }] as const).map((o) => {
                             const act = features.sex === o.v;
@@ -1749,7 +1767,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 {/* CARD 2: Symptoms */}
                 {step === 2 && (
                   <div className="space-y-2">
-                    <h2 className="text-base font-black flex items-center gap-2"><HeartPulse className="w-5 h-5 text-teal-400" /><span>{isAr ? "2. هل المريض يعاني من أعراض حالياً؟" : "2. Does the patient have current symptoms?"}</span></h2>
+                    <h2 className="text-base font-black flex flex-wrap items-center gap-2"><HeartPulse className="w-5 h-5 text-teal-400" /><span>{isAr ? "2. هل المريض يعاني من أعراض حالياً؟" : "2. Does the patient have current symptoms?"}</span><span className="text-[11px] font-extrabold text-rose-500">* {isAr ? "مطلوب" : "Required"}</span></h2>
                     {([
                       { id: "chest_pain", ar: "ألم صدري حاد / ضيق نفس شديد / صدمة دورانية", en: "Acute Chest Pain / Severe Dyspnea / Shock", patch: { chest_pain_or_shock: true, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
                       { id: "pain_free", ar: "ألم صدري حديث واختفى الآن (فترة راحة — اشتباه Wellens)", en: "Recent Chest Pain — Now Pain-Free (Wellens Window)", patch: { chest_pain_or_shock: true, pain_free_window: true, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
@@ -1847,10 +1865,15 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                       <span>{isAr ? "السابق" : "Back"}</span>
                     </button>
                     <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-none justify-end">
-                      {hasAnalyzedImage && step !== 4 && (
+                      {step === 1 && !hasRequiredDemographics && (
+                        <span className={`text-[11px] font-bold ${isLight ? "text-rose-600" : "text-rose-300"}`}>
+                          {isAr ? "اختر الفئة العمرية والنوع أولاً" : "Select Age Group & Sex first"}
+                        </span>
+                      )}
+                      {hasAnalyzedImage && hasRequiredClinicalContext && step !== 4 && (
                         <button
                           type="button"
-                          onClick={() => { userEditingInputsRef.current = false; setSmartConfirmOpen(false); setShowResults(true); }}
+                          onClick={requestShowResults}
                           className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl text-xs font-black border border-teal-400/50 bg-teal-500/20 hover:bg-teal-500/30 text-teal-100 cursor-pointer"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
@@ -1860,8 +1883,9 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                       {stepIdx < visibleSteps.length - 1 && (
                         <button
                           type="button"
+                          disabled={step === 1 && !hasRequiredDemographics}
                           onClick={() => setStep(visibleSteps[Math.min(visibleSteps.length - 1, stepIdx + 1)] ?? 1)}
-                          className="cb-btn-primary inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl text-xs font-black cursor-pointer"
+                          className="cb-btn-primary inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl text-xs font-black cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <span>{step === 1 ? (isAr ? "التالي: الأعراض الحالية" : "Next: Current Symptoms") : (isAr ? "التالي" : "Next")}</span>
                           {isAr ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}

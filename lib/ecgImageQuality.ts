@@ -52,10 +52,10 @@ export function analyzeGrayscalePixels(
       severity: "block",
       titleEn: `Image resolution too small (${origW}×${origH} px)`,
       titleAr: `دقة الصورة صغيرة جداً (${origW}×${origH} بكسل)`,
-      tipEn: "Please upload a clearer photo of the ECG tracing (at least 550 px on the shortest side).",
-      tipAr: "ارفع صورة أوضح لتخطيط القلب (لا تقل عن 550 بكسل في أصغر ضلع).",
+      tipEn: "Please upload a clearer photo of the ECG tracing (at least 360 px on the shortest side).",
+      tipAr: "ارفع صورة أوضح لتخطيط القلب (لا تقل عن 360 بكسل في أصغر ضلع).",
     });
-  } else if (!isSingleLeadStrip && minDim < 550) {
+  } else if (!isSingleLeadStrip && minDim < 360) {
     warnings.push({
       code: "LOW_RESOLUTION",
       severity: "warn",
@@ -67,18 +67,20 @@ export function analyzeGrayscalePixels(
   }
 
   // 2. Exposure / Glare check
+  // Clean white-paper or digital ECGs naturally have 40-80% white background pixels (v >= 248).
+  // Only flag glare/overexposure when extreme whiteness washes out the dark waveform ink itself.
   const total = Math.max(1, gridW * gridH);
   let brightCount = 0;
   let darkCount = 0;
   for (let i = 0; i < gray.length; i++) {
     const v = gray[i]!;
     if (v >= 248) brightCount++;
-    else if (v <= 24) darkCount++;
+    else if (v <= 80) darkCount++;
   }
   const brightFraction = brightCount / total;
   const darkFraction = darkCount / total;
 
-  if (brightFraction > 0.35) {
+  if (brightFraction > 0.85 && darkFraction < 0.008) {
     warnings.push({
       code: "GLARE_OVEREXPOSED",
       severity: "warn",
@@ -88,7 +90,7 @@ export function analyzeGrayscalePixels(
       tipAr: "أغلق فلاش الموبايل وميّل الكاميرا قليلاً لتجنب طمس الموجات.",
     });
   }
-  if (darkFraction > 0.45) {
+  if (darkFraction > 0.65 && brightFraction < 0.02) {
     warnings.push({
       code: "TOO_DARK",
       severity: "warn",
@@ -100,6 +102,7 @@ export function analyzeGrayscalePixels(
   }
 
   // 3. Sharpness / Blur check (Discrete Laplacian variance)
+  // Threshold < 12 catches genuinely blurry/out-of-focus photos without false-flagging clean white-background ECGs.
   let sum = 0;
   let sumSq = 0;
   let lapN = 0;
@@ -121,7 +124,7 @@ export function analyzeGrayscalePixels(
   const mean = lapN > 0 ? sum / lapN : 0;
   const laplacianVariance = lapN > 0 ? Math.max(0, sumSq / lapN - mean * mean) : 0;
 
-  if (laplacianVariance < 35) {
+  if (laplacianVariance < 12) {
     warnings.push({
       code: "BLURRY",
       severity: "warn",
@@ -133,7 +136,7 @@ export function analyzeGrayscalePixels(
   }
 
   // 4. Aspect ratio check (cropped vertical strip or extreme sliver)
-  if (!isSingleLeadStrip && (aspect < 0.5 || aspect > 4.8)) {
+  if (!isSingleLeadStrip && (aspect < 0.45 || aspect > 4.8)) {
     warnings.push({
       code: "EXTREME_ASPECT",
       severity: "warn",

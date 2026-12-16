@@ -86,6 +86,8 @@ export function AuthHeaderButton({
 }) {
   const { user, isAdmin, isPro, activePlan, loading, openAuthModal, signOut } = useAppAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const uiTheme = useUIStore((s) => s.theme);
+  const effectiveLight = isLight || uiTheme === "light";
   const rain = useUIStore((s) => s.rain);
   const toggleRain = useUIStore((s) => s.toggleRain);
   const [activeModal, setActiveModal] = useState<AccountModalType>(null);
@@ -105,7 +107,11 @@ export function AuthHeaderButton({
 
   if (loading) {
     return (
-      <div className="inline-flex h-7 w-16 items-center justify-center rounded-xl border border-white/10 bg-white/5">
+      <div
+        className={`inline-flex h-7 w-16 items-center justify-center rounded-xl border ${
+          effectiveLight ? "border-slate-300/80 bg-slate-100/80" : "border-white/10 bg-white/5"
+        }`}
+      >
         <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />
       </div>
     );
@@ -118,7 +124,7 @@ export function AuthHeaderButton({
           type="button"
           onClick={() => openAuthModal("signin")}
           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border font-semibold transition cursor-pointer ${
-            isLight
+            effectiveLight
               ? "bg-slate-100/90 hover:bg-slate-200/90 text-slate-800 border-slate-300/80"
               : "bg-white/8 hover:bg-white/15 text-slate-100 border-white/15"
           }`}
@@ -137,7 +143,7 @@ export function AuthHeaderButton({
           open={pricingOpen}
           onClose={() => setPricingOpen(false)}
           isAr={isAr}
-          isLight={isLight}
+          isLight={effectiveLight}
           isAdmin={false}
           userEmail={null}
           onRequireLogin={() => openAuthModal("signin")}
@@ -158,26 +164,38 @@ export function AuthHeaderButton({
         type="button"
         onClick={() => setMenuOpen((v) => !v)}
         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border font-semibold transition cursor-pointer ${
-          isLight
+          effectiveLight
             ? "bg-slate-100/90 hover:bg-slate-200/90 text-slate-800 border-slate-300/80"
             : "bg-white/10 hover:bg-white/15 text-slate-100 border-white/15"
         }`}
         title={user.email || displayName}
       >
         {isAdmin ? (
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+          <ShieldCheck className={`h-3.5 w-3.5 shrink-0 ${effectiveLight ? "text-emerald-600" : "text-emerald-400"}`} />
         ) : isPro ? (
-          <Crown className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+          <Crown className={`h-3.5 w-3.5 shrink-0 ${effectiveLight ? "text-amber-600" : "text-amber-400"}`} />
         ) : (
-          <UserIcon className="h-3.5 w-3.5 text-slate-300 shrink-0" />
+          <UserIcon className={`h-3.5 w-3.5 shrink-0 ${effectiveLight ? "text-slate-600" : "text-slate-300"}`} />
         )}
         <span className="max-w-[72px] sm:max-w-[110px] truncate">{displayName}</span>
         {isAdmin ? (
-          <span className="hidden sm:inline rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300 border border-emerald-400/30">
+          <span
+            className={`hidden sm:inline rounded-md px-1.5 py-0.5 text-[9px] font-bold border ${
+              effectiveLight
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                : "bg-emerald-500/20 text-emerald-300 border-emerald-400/30"
+            }`}
+          >
             ADMIN
           </span>
         ) : isPro ? (
-          <span className="inline-flex items-center gap-0.5 rounded-md bg-gradient-to-r from-amber-500/25 to-rose-500/20 px-1.5 py-0.5 text-[9px] font-black text-amber-300 border border-amber-400/45 leading-none shrink-0">
+          <span
+            className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[9px] font-black border leading-none shrink-0 ${
+              effectiveLight
+                ? "bg-amber-50 text-amber-700 border-amber-300"
+                : "bg-gradient-to-r from-amber-500/25 to-rose-500/20 text-amber-300 border-amber-400/45"
+            }`}
+          >
             PRO
           </span>
         ) : null}
@@ -187,35 +205,67 @@ export function AuthHeaderButton({
         <>
           <div className="fixed inset-0 z-[9980] bg-black/25 sm:bg-transparent" onClick={() => setMenuOpen(false)} />
           <div
-            className="fixed top-[58px] inset-x-3 mx-auto w-auto max-w-[310px] sm:inset-x-auto sm:mx-0 sm:top-[64px] sm:ltr:right-5 sm:rtl:left-5 sm:w-64 z-[9990] rounded-2xl border border-white/15 bg-slate-950/96 p-3 text-xs text-slate-100 shadow-2xl backdrop-blur-xl space-y-2.5"
+            className={`fixed top-[58px] inset-x-3 mx-auto w-auto max-w-[310px] sm:inset-x-auto sm:mx-0 sm:top-[64px] sm:ltr:right-5 sm:rtl:left-5 sm:w-64 z-[9990] rounded-2xl border p-3 text-xs backdrop-blur-xl space-y-2.5 ${
+              effectiveLight
+                ? "border-slate-200/90 bg-white/96 text-slate-900 shadow-[0_20px_50px_rgba(15,23,42,0.16)]"
+                : "border-white/15 bg-slate-950/96 text-slate-100 shadow-2xl"
+            }`}
             dir={isAr ? "rtl" : "ltr"}
           >
             {/* Profile Header */}
-            <div className="flex items-center gap-2.5 pb-2.5 border-b border-white/10">
+            <div className={`flex items-center gap-2.5 pb-2.5 border-b ${effectiveLight ? "border-slate-200/80" : "border-white/10"}`}>
               <div
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-extrabold"
-                style={{ background: isPro ? "rgba(245, 158, 11, 0.2)" : "rgba(244, 63, 94, 0.18)", color: isPro ? "#fcd34d" : "#fda4af" }}
+                style={
+                  effectiveLight
+                    ? {
+                        background: isPro ? "rgba(245, 158, 11, 0.16)" : "rgba(225, 29, 72, 0.12)",
+                        color: isPro ? "#b45309" : "#be123c",
+                      }
+                    : {
+                        background: isPro ? "rgba(245, 158, 11, 0.2)" : "rgba(244, 63, 94, 0.18)",
+                        color: isPro ? "#fcd34d" : "#fda4af",
+                      }
+                }
               >
                 {displayName.slice(0, 2).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 font-bold truncate">
+                <div className={`flex items-center gap-1.5 font-bold truncate ${effectiveLight ? "text-slate-900" : "text-slate-100"}`}>
                   <span className="truncate">{displayName}</span>
                   {isAdmin ? (
-                    <span className="inline-flex items-center rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300 border border-emerald-400/30 shrink-0">
+                    <span
+                      className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-bold border shrink-0 ${
+                        effectiveLight
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-emerald-500/20 text-emerald-300 border-emerald-400/30"
+                      }`}
+                    >
                       ADMIN
                     </span>
                   ) : isPro ? (
-                    <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-black text-amber-300 border border-amber-400/40 shrink-0">
+                    <span
+                      className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-black border shrink-0 ${
+                        effectiveLight
+                          ? "bg-amber-50 text-amber-700 border-amber-300"
+                          : "bg-amber-500/20 text-amber-300 border-amber-400/40"
+                      }`}
+                    >
                       <Crown className="h-2.5 w-2.5" />
                       PRO
                     </span>
                   ) : null}
                 </div>
                 <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
-                  <span className="truncate text-[10.5px] text-slate-400">{user.email}</span>
+                  <span className={`truncate text-[10.5px] ${effectiveLight ? "text-slate-500" : "text-slate-400"}`}>{user.email}</span>
                   {isPro && !isAdmin && (
-                    <span className="shrink-0 rounded bg-emerald-500/20 px-1 py-0.5 text-[8.5px] font-extrabold text-emerald-300 border border-emerald-400/30">
+                    <span
+                      className={`shrink-0 rounded px-1 py-0.5 text-[8.5px] font-extrabold border ${
+                        effectiveLight
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-emerald-500/20 text-emerald-300 border-emerald-400/30"
+                      }`}
+                    >
                       {activePlan === "lifetime"
                         ? isAr ? "مدى الحياة" : "Lifetime"
                         : activePlan === "yearly"
@@ -230,12 +280,24 @@ export function AuthHeaderButton({
             </div>
 
             {isAdmin ? (
-              <div className="rounded-xl bg-emerald-500/10 px-2.5 py-1.5 text-[10.5px] text-emerald-200/95 border border-emerald-400/25">
+              <div
+                className={`rounded-xl px-2.5 py-1.5 text-[10.5px] border font-medium ${
+                  effectiveLight
+                    ? "bg-emerald-50/90 text-emerald-800 border-emerald-200/90"
+                    : "bg-emerald-500/10 text-emerald-200/95 border-emerald-400/25"
+                }`}
+              >
                 {isAr ? "دخول أدمن كامل — بدون قيود اشتراك" : "Full Admin Access — Unlimited"}
               </div>
             ) : isPro ? (
-              <div className="rounded-xl bg-emerald-500/10 px-2.5 py-1.5 text-[10.5px] text-emerald-200/95 border border-emerald-400/25 flex items-center gap-1.5">
-                <Crown className="h-3.5 w-3.5 text-amber-300 shrink-0" />
+              <div
+                className={`rounded-xl px-2.5 py-1.5 text-[10.5px] border font-medium flex items-center gap-1.5 ${
+                  effectiveLight
+                    ? "bg-emerald-50/90 text-emerald-800 border-emerald-200/90"
+                    : "bg-emerald-500/10 text-emerald-200/95 border-emerald-400/25"
+                }`}
+              >
+                <Crown className={`h-3.5 w-3.5 shrink-0 ${effectiveLight ? "text-amber-600" : "text-amber-300"}`} />
                 <span>{isAr ? "اشتراك Pro نشط — 20 ECG يومياً + كل الأصوات" : "Pro Active — 20 ECGs/day + All Sounds"}</span>
               </div>
             ) : null}
@@ -247,13 +309,17 @@ export function AuthHeaderButton({
                 setMenuOpen(false);
                 setPricingOpen(true);
               }}
-              className="flex w-full items-center justify-between rounded-xl border border-amber-400/40 bg-gradient-to-r from-amber-500/20 via-rose-500/15 to-amber-500/10 hover:brightness-115 px-3 py-2 font-extrabold text-amber-200 transition cursor-pointer"
+              className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 font-extrabold transition cursor-pointer ${
+                effectiveLight
+                  ? "border-amber-300/90 bg-gradient-to-r from-amber-50 via-rose-50/80 to-amber-50 hover:from-amber-100/90 hover:to-rose-100/70 text-amber-900"
+                  : "border-amber-400/40 bg-gradient-to-r from-amber-500/20 via-rose-500/15 to-amber-500/10 hover:brightness-115 text-amber-200"
+              }`}
             >
               <span className="flex items-center gap-2">
-                <Crown className="h-3.5 w-3.5 text-amber-300" />
+                <Crown className={`h-3.5 w-3.5 ${effectiveLight ? "text-amber-600" : "text-amber-300"}`} />
                 <span>{isAr ? "الخطط والترقية لـ Pro" : "Plans & Upgrade to Pro"}</span>
               </span>
-              <ChevronRight className="h-3.5 w-3.5 text-amber-300 rtl:rotate-180" />
+              <ChevronRight className={`h-3.5 w-3.5 rtl:rotate-180 ${effectiveLight ? "text-amber-600" : "text-amber-300"}`} />
             </button>
 
             {/* Settings Button (opens full portal-centered Settings Hub) */}
@@ -263,10 +329,14 @@ export function AuthHeaderButton({
                 setMenuOpen(false);
                 setActiveModal("settings");
               }}
-              className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-3 py-2 font-semibold text-slate-100 transition cursor-pointer"
+              className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 font-semibold transition cursor-pointer ${
+                effectiveLight
+                  ? "border-slate-200/90 bg-slate-50/90 hover:bg-slate-100 text-slate-800"
+                  : "border-white/10 bg-white/5 hover:bg-white/10 text-slate-100"
+              }`}
             >
               <span className="flex items-center gap-2">
-                <Settings className="h-3.5 w-3.5 text-rose-400" />
+                <Settings className={`h-3.5 w-3.5 ${effectiveLight ? "text-rose-600" : "text-rose-400"}`} />
                 <span>{isAr ? "الإعدادات" : "Settings"}</span>
               </span>
               <ChevronRight className="h-3.5 w-3.5 text-slate-400 rtl:rotate-180" />
@@ -278,10 +348,18 @@ export function AuthHeaderButton({
                 <button
                   type="button"
                   onClick={onToggleTheme}
-                  className="flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-2 text-[10.5px] font-semibold text-slate-200 cursor-pointer"
+                  className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-[10.5px] font-semibold cursor-pointer transition ${
+                    effectiveLight
+                      ? "border-slate-200/90 bg-slate-50/90 hover:bg-slate-100 text-slate-700"
+                      : "border-white/10 bg-white/5 hover:bg-white/10 text-slate-200"
+                  }`}
                 >
-                  {isLight ? <Moon className="h-3.5 w-3.5 text-indigo-300" /> : <Sun className="h-3.5 w-3.5 text-amber-300" />}
-                  <span>{isLight ? (isAr ? "داكن" : "Dark") : isAr ? "فاتح" : "Light"}</span>
+                  {effectiveLight ? (
+                    <Moon className="h-3.5 w-3.5 text-indigo-600" />
+                  ) : (
+                    <Sun className="h-3.5 w-3.5 text-amber-300" />
+                  )}
+                  <span>{effectiveLight ? (isAr ? "داكن" : "Dark") : isAr ? "فاتح" : "Light"}</span>
                 </button>
               )}
               <button
@@ -290,20 +368,28 @@ export function AuthHeaderButton({
                 aria-pressed={rain}
                 className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-[10.5px] font-semibold cursor-pointer transition ${
                   rain
-                    ? "border-sky-400/50 bg-sky-500/20 text-sky-200"
-                    : "border-white/10 bg-white/5 hover:bg-white/10 text-slate-200"
+                    ? effectiveLight
+                      ? "border-sky-300 bg-sky-50 text-sky-800"
+                      : "border-sky-400/50 bg-sky-500/20 text-sky-200"
+                    : effectiveLight
+                      ? "border-slate-200/90 bg-slate-50/90 hover:bg-slate-100 text-slate-700"
+                      : "border-white/10 bg-white/5 hover:bg-white/10 text-slate-200"
                 }`}
               >
-                <CloudRain className="h-3.5 w-3.5 text-sky-300" />
+                <CloudRain className={`h-3.5 w-3.5 ${effectiveLight ? "text-sky-600" : "text-sky-300"}`} />
                 <span>{isAr ? "مطر" : "Rain"}</span>
               </button>
               {onToggleLocale && (
                 <button
                   type="button"
                   onClick={onToggleLocale}
-                  className="flex items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 py-2 text-[10.5px] font-semibold text-slate-200 cursor-pointer"
+                  className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-[10.5px] font-semibold cursor-pointer transition ${
+                    effectiveLight
+                      ? "border-slate-200/90 bg-slate-50/90 hover:bg-slate-100 text-slate-700"
+                      : "border-white/10 bg-white/5 hover:bg-white/10 text-slate-200"
+                  }`}
                 >
-                  <Globe className="h-3.5 w-3.5 text-rose-300" />
+                  <Globe className={`h-3.5 w-3.5 ${effectiveLight ? "text-rose-600" : "text-rose-300"}`} />
                   <span>{isAr ? "EN" : "عربي"}</span>
                 </button>
               )}
@@ -316,7 +402,11 @@ export function AuthHeaderButton({
                 setMenuOpen(false);
                 await signOut();
               }}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/15 px-3 py-2 text-[11.5px] font-bold text-rose-200 transition hover:bg-rose-500/25 cursor-pointer"
+              className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-[11.5px] font-bold transition cursor-pointer ${
+                effectiveLight
+                  ? "border-rose-200/90 bg-rose-50/90 text-rose-700 hover:bg-rose-100"
+                  : "border-rose-500/30 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
+              }`}
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>{isAr ? "تسجيل الخروج" : "Sign Out"}</span>
@@ -339,7 +429,7 @@ export function AuthHeaderButton({
         open={pricingOpen}
         onClose={() => setPricingOpen(false)}
         isAr={isAr}
-        isLight={isLight}
+        isLight={effectiveLight}
         isAdmin={isAdmin}
         isPro={isPro}
         activePlan={activePlan}
