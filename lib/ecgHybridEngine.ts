@@ -729,28 +729,28 @@ const DIAGNOSIS_CLINICAL_PITFALLS: Record<string, CasePitfall[]> = {
     {
       trap: "Distinguishing 2:1 or high-grade AV block (infranodal vs nodal) — never assume benign Wenckebach",
       why_it_misleads: "With 2:1 AV block there is no progressive PR prolongation to inspect; wide QRS or no response to atropine signals infranodal His-Purkinje block at high risk of sudden asystole (Marriott's 13th Ed.; ACC/AHA/HRS 2018 Bradycardia Guideline).",
-      what_to_verify: "Check QRS width, search long rhythm strips for 3:2 conduction to reveal Mobitz I vs II, prepare transcutaneous pacing pads, and avoid atropine worsening infranodal block.",
+      how_to_avoid: "Check QRS width, search long rhythm strips for 3:2 conduction to reveal Mobitz I vs II, prepare transcutaneous pacing pads, and avoid atropine worsening infranodal block.",
     },
   ],
   PREEXCITED_AF: [
     {
       trap: "Giving AV nodal blockers (adenosine, diltiazem, verapamil, beta-blockers, digoxin, amiodarone) in pre-excited AF",
       why_it_misleads: "Irregular wide-complex tachycardia >200 bpm can be misread as AF with aberrancy or VT; blocking the AV node forces unopposed rapid conduction down the accessory pathway, precipitating ventricular fibrillation (Goldberger's 9th Ed.; ESC 2019 SVT Guideline).",
-      what_to_verify: "Look for beat-to-beat QRS width/morphology variation with very short R-R intervals (<250 ms); use synchronized DC cardioversion if unstable or IV procainamide/ibutilide if stable.",
+      how_to_avoid: "Look for beat-to-beat QRS width/morphology variation with very short R-R intervals (<250 ms); use synchronized DC cardioversion if unstable or IV procainamide/ibutilide if stable.",
     },
   ],
   PULMONARY_EMBOLISM_S1Q3T3: [
     {
       trap: "Ruling out PE because S1Q3T3 is absent, or assuming anterior T-wave inversions are purely ACS",
       why_it_misleads: "S1Q3T3 is insensitive (~10-20%) while sinus tachycardia is most common; simultaneous T-wave inversions in V1-V4 AND inferior leads (III/aVF) strongly favor acute RV strain/PE over isolated LAD ischemia (Marriott's 13th Ed.; Pocket Cardiology).",
-      what_to_verify: "Correlate with SpO2, tachypnea, D-dimer/Wells score, bedside RV strain on POCUS, and CT pulmonary angiography rather than relying on S1Q3T3 alone.",
+      how_to_avoid: "Correlate with SpO2, tachypnea, D-dimer/Wells score, bedside RV strain on POCUS, and CT pulmonary angiography rather than relying on S1Q3T3 alone.",
     },
   ],
   TCA_SODIUM_BLOCKADE: [
     {
       trap: "Missing terminal R wave in aVR (>3 mm) and QRS widening (>100 ms) in sodium-channel blocker toxicity",
       why_it_misleads: "Early TCA/sodium-channel toxicity mimics simple sinus tachycardia or RBBB until sudden seizures, wide-complex VT, or cardiac arrest occur (Goldberger's 9th Ed.; Marriott's 13th Ed.).",
-      what_to_verify: "Measure QRS duration (>100 ms predicts seizures; >160 ms predicts VT) and R/S ratio in aVR (>0.7); give immediate IV sodium bicarbonate boluses targeting pH 7.45-7.55 and avoid Class Ia/Ic antiarrhythmics.",
+      how_to_avoid: "Measure QRS duration (>100 ms predicts seizures; >160 ms predicts VT) and R/S ratio in aVR (>0.7); give immediate IV sodium bicarbonate boluses targeting pH 7.45-7.55 and avoid Class Ia/Ic antiarrhythmics.",
     },
   ],
 };
