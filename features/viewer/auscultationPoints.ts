@@ -701,7 +701,7 @@ export const RIB_NUMBERS_LATERAL: ReadonlyArray<{ rib: number; y: number; leftX:
 /** Returns 1 or 2 clinical points that pulse synchronously for the active heart rhythm/murmur */
 export function activeHeartPulseIds(rhythmId: string): string[] {
   if (rhythmId === "asystole") return [];
-  if (rhythmId === "normal") return ["aortic", "pulmonic", "erbs", "tricuspid", "mitral"];
+  if (rhythmId === "normal") return ["mitral", "aortic"];
   if (rhythmId === "aortic_stenosis") return ["aortic", "carotid"];
   if (rhythmId === "mitral_regurgitation") return ["mitral", "axilla"];
   if (rhythmId === "aortic_regurgitation") return ["erbs", "aortic"];

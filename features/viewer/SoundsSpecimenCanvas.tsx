@@ -40,16 +40,11 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
     () => (isHeart ? activeHeartPulseIds(heartRhythm) : activeLungPulseIds(breathPattern, chestView)),
     [isHeart, heartRhythm, breathPattern, chestView]
   );
-  const isNormalExam = isHeart ? heartRhythm === "normal" : breathPattern === "quiet" || breathPattern === "deep";
   const points = useMemo(() => {
-    if (showAllSpots || isNormalExam) {
-      return isHeart && isNormalExam && !showAllSpots
-        ? allPoints.filter((p) => pulsingIds.includes(p.id))
-        : allPoints;
-    }
+    if (showAllSpots) return allPoints;
     if (pulsingIds.length === 0) return [];
     return allPoints.filter((p) => pulsingIds.includes(p.id));
-  }, [allPoints, pulsingIds, showAllSpots, isNormalExam, isHeart]);
+  }, [allPoints, pulsingIds, showAllSpots]);
 
   const isPlaying = isHeart ? heartEnabled : breathEnabled;
   const pulseDur = pulseDurationSec(mode, heartRhythm);
@@ -82,7 +77,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
 
   return (
     <div
-      className="relative md:fixed md:inset-0 z-10 w-full flex flex-col items-center justify-start md:justify-center px-2.5 pt-2 pb-3 md:pt-16 md:pb-4 md:pl-[405px] md:pr-[320px] lg:pl-[445px] lg:pr-[380px] xl:pl-[475px] xl:pr-[410px] select-none"
+      className="relative md:fixed md:inset-0 z-10 w-full md:h-screen md:overflow-hidden flex flex-col items-center justify-start px-2.5 pt-2 pb-3 md:pt-[78px] md:pb-3 md:pl-[405px] md:pr-[320px] lg:pl-[445px] lg:pr-[380px] xl:pl-[475px] xl:pr-[410px] select-none"
       style={{
         background:
           "radial-gradient(ellipse at 52% 42%, rgba(20, 34, 58, 0.52) 0%, rgba(7, 11, 20, 0.96) 72%)",
@@ -103,7 +98,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
       `}</style>
 
       {/* Top Header + Chest View Switcher (Anterior / Posterior / Lateral) */}
-      <div className="mb-1.5 flex flex-wrap items-center justify-center gap-1.5">
+      <div className="shrink-0 mb-1.5 flex flex-wrap items-center justify-center gap-1.5">
         <div className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-700/60 bg-slate-900/80 backdrop-blur-md shadow-lg">
           <Stethoscope
             className={`w-3.5 h-3.5 shrink-0 ${isHeart ? "text-rose-400" : "text-cyan-400"}`}
@@ -170,7 +165,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
       </div>
 
       {/* Static Holographic Ribcage + Organ Stage */}
-      <div className="relative w-full max-w-[390px] sm:max-w-[450px] lg:max-w-[480px] aspect-[5/4.5] max-h-[55vh] flex items-center justify-center">
+      <div className="relative w-full max-w-[390px] sm:max-w-[430px] lg:max-w-[450px] aspect-[5/4.5] max-h-[50vh] md:flex-1 md:min-h-0 md:max-h-[48vh] flex items-center justify-center">
         <div
           className="pointer-events-none absolute inset-10 rounded-full blur-3xl opacity-35"
           style={{
@@ -363,9 +358,9 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
       {/* Bottom Clinical Auscultation Detail Card */}
       <div
         dir={isAr ? "rtl" : "ltr"}
-        className="mt-1.5 w-full max-w-[460px] rounded-2xl border border-slate-700/60 bg-slate-900/85 backdrop-blur-md px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-2xl"
+        className="shrink-0 mt-1.5 w-full max-w-[440px] md:max-w-[410px] md:max-h-[28vh] flex flex-col rounded-2xl border border-slate-700/60 bg-slate-900/88 backdrop-blur-md px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-2xl"
       >
-        <div className="flex items-center justify-between gap-2 mb-1">
+        <div className="shrink-0 flex items-center justify-between gap-2 mb-1">
           <div className="flex items-center gap-2 min-w-0">
             <span
               className="flex items-center justify-center w-6 h-6 rounded-full text-[11px] font-extrabold text-white shrink-0"
@@ -400,7 +395,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
           )}
         </div>
 
-        <div className="mt-1.5 space-y-1.5 text-[11px] sm:text-xs leading-relaxed">
+        <div className="mt-1 space-y-1.5 text-[11px] leading-snug md:flex-1 md:min-h-0 md:overflow-y-auto md:pr-1">
           {conditionGuide ? (
             <>
               <div className="flex items-start gap-1.5 text-slate-100 bg-rose-950/35 rounded-lg px-2.5 py-1.5 border border-rose-500/30">
