@@ -14,9 +14,10 @@ import {
   ClipboardCheck,
   FlaskConical,
   ExternalLink,
+  ShieldCheck,
 } from "lucide-react";
 
-type TabId = "leakage" | "test_set" | "licenses" | "labels" | "external";
+type TabId = "leakage" | "test_set" | "licenses" | "labels" | "external" | "model_card";
 
 export default function ValidationsPage() {
   const locale = useLanguageStore((s) => s.locale);
@@ -66,6 +67,13 @@ export default function ValidationsPage() {
       labelAr: "تحقق تقني خارجي",
       labelEn: "External Validation",
       icon: FlaskConical,
+    },
+    {
+      id: "model_card",
+      num: "06",
+      labelAr: "بطاقة النموذج والحدود",
+      labelEn: "Model Card & Scope",
+      icon: ShieldCheck,
     },
   ];
 
@@ -142,6 +150,25 @@ export default function ValidationsPage() {
               ? "توثّق هذه الصفحة المنهجية التقنية الكاملة للتدريب والتقييم دون مبالغات تسويقية: التحقق من غياب تسريب المرضى، سياسة عزل مجموعة الاختبار، التراخيص القانونية لقواعد البيانات، التدقيق اليدوي لجودة التصنيفات، وبروتوكول التحقق التقني الخارجي المستقل."
               : "This dossier documents the complete technical methodology without marketing claims: patient-level data leakage verification, test-set lockbox governance, open-data commercial licensing, empirical label-quality auditing, and the post-freeze external validation protocol."}
           </p>
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            <a
+              href="https://doi.org/10.5281/zenodo.25288516"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/12 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+            >
+              <span className="rounded bg-emerald-500/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-200">
+                DOI
+              </span>
+              <span className="font-mono">10.5281/zenodo.25288516</span>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+            </a>
+            <span className="text-[11px] text-slate-400">
+              {isAr
+                ? "التقرير العلمي الرسمي الموثّق على Zenodo (CC BY 4.0)"
+                : "Official Archival Validation Preprint on Zenodo (CC BY 4.0)"}
+            </span>
+          </div>
         </section>
 
         {/* Top Navigation Report Buttons */}
@@ -1174,6 +1201,108 @@ export default function ValidationsPage() {
                     </li>
                   </ul>
                 </div>
+              </div>
+            </article>
+          )}
+
+          {/* ============================================================== */}
+          {/* TAB 6: MODEL CARD — INTENDED USE, OUT-OF-SCOPE & PRIVACY       */}
+          {/* ============================================================== */}
+          {activeTab === "model_card" && (
+            <article className="space-y-6">
+              <div className="space-y-2">
+                <div className="font-mono text-xs text-slate-500">
+                  REPORT 06 · CLINICAL MODEL CARD (WHO / FDA TRANSPARENCY FORMAT)
+                </div>
+                <h2 className="text-xl font-semibold text-slate-100">
+                  {isAr
+                    ? "بطاقة النموذج: نطاق الاستخدام، الحدود الصريحة، وحوكمة الخصوصية"
+                    : "Model Card: Intended Use, Explicit Boundaries & Privacy Governance"}
+                </h2>
+                <p className="text-sm leading-relaxed text-slate-400">
+                  {isAr
+                    ? "يلخّص هذا القسم الحدود السريرية والتقنية لتشغيل محرك Code Blue ECG بوضوح دون تكرار نتائج التحقق أو قيود قواعد البيانات الموثّقة في الأقسام 01–05."
+                    : "This section defines the clinical operating envelope, out-of-scope exclusions, and data-handling architecture of Code Blue ECG without repeating the benchmark metrics or cohort caveats documented in Sections 01–05."}
+                </p>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                {/* Intended Use */}
+                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 space-y-2">
+                  <div className="text-xs font-semibold text-emerald-300">
+                    {isAr ? "1. الغرض المقصود والمستخدمون المستهدفون" : "1. Intended Use & Target Users"}
+                  </div>
+                  <ul className="space-y-1.5 text-xs leading-relaxed text-slate-300">
+                    <li>
+                      • <strong className="text-slate-100">{isAr ? "الدور السريري:" : "Clinical Role:"}</strong>{" "}
+                      {isAr
+                        ? "أداة تعليمية ودعم قرار سريري (Clinical Decision Support) مساعدة للأطباء، أطباء الامتياز، وطلاب الطب في قراءة تخطيطات القلب القياسية للبالغين (12-Lead · 25 mm/s · 10 mm/mV)."
+                        : "Educational and clinical decision-support aid for physicians, house officers, and medical trainees interpreting standard adult 12-lead ECGs (25 mm/s, 10 mm/mV)."}
+                    </li>
+                    <li>
+                      • <strong className="text-slate-100">{isAr ? "التصنيف التنظيمي:" : "Regulatory Posture:"}</strong>{" "}
+                      {isAr
+                        ? "ليس جهازاً طبياً تشخيصياً مستقلاً (Non-SaMD)، ولا يُستخدم لاتخاذ قرارات علاجية أو تداخلية دون مراجعة وتوقيع الطبيب المعالج."
+                        : "Not a standalone Software as a Medical Device (Non-SaMD); never intended to initiate autonomous treatment without independent physician verification."}
+                    </li>
+                    <li>
+                      • <strong className="text-slate-100">{isAr ? "الإشراف والمرجعية:" : "Clinical Curation:"}</strong>{" "}
+                      {isAr
+                        ? "تطوير ومراجعة د. محمد إبراهيم عباس (Code Blue Bank)، مع ربط بطاقات التشخيص بالإرشادات القياسية لجمعيات AHA/ACC/ESC."
+                        : "Developed and clinically curated by Dr. Mohamed Ibrahim Abbas (Code Blue Bank), with diagnosis cards anchored to AHA/ACC/ESC clinical practice guidelines."}
+                    </li>
+                  </ul>
+                </div>
+
+                {/* Out-of-Scope */}
+                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 space-y-2">
+                  <div className="text-xs font-semibold text-rose-300">
+                    {isAr ? "2. حالات خارج النطاق (Out-of-Scope)" : "2. Explicit Out-of-Scope Boundaries"}
+                  </div>
+                  <ul className="space-y-1.5 text-xs leading-relaxed text-slate-300">
+                    <li>
+                      • <strong className="text-slate-100">{isAr ? "طب الأطفال (< 18 سنة):" : "Pediatrics (< 18 years):"}</strong>{" "}
+                      {isAr
+                        ? "لم يُعاير النموذج على القيم المرجعية الفسيولوجية لتخطيطات الأطفال أو حديثي الولادة."
+                        : "Not calibrated or validated for pediatric or neonatal age-specific ECG norms."}
+                    </li>
+                    <li>
+                      • <strong className="text-slate-100">{isAr ? "الساعات الذكية والهولتر:" : "Wearables & Continuous Telemetry:"}</strong>{" "}
+                      {isAr
+                        ? "غير مخصص لشرائط المراقبة المستمرة (ICU Telemetry / Holter) أو تسجيلات المسار الواحد غير المعايرة."
+                        : "Not validated for continuous ICU telemetry, Holter recordings, or uncalibrated single-lead consumer strips."}
+                    </li>
+                    <li>
+                      • <strong className="text-slate-100">{isAr ? "فحص أعطال منظم القلب:" : "Pacemaker Interrogation:"}</strong>{" "}
+                      {isAr
+                        ? "يرصد وجود نمط منظم القلب، لكنه لا يقيّم أعطال الالتقاط (Failure to Capture/Sense) أو برمجة الجهاز."
+                        : "Detects paced rhythm patterns, but does not perform device interrogation or failure-to-capture/sense troubleshooting."}
+                    </li>
+                    <li>
+                      • <strong className="text-slate-100">{isAr ? "الإعدادات غير القياسية:" : "Non-Standard Calibration:"}</strong>{" "}
+                      {isAr
+                        ? "التخطيطات ذات السرعة أو المعايرة غير القياسية (مثل 50 mm/s أو 5 mm/mV) تتطلب تأكيداً يدوياً للقياسات."
+                        : "Tracings recorded at non-standard paper speed (50 mm/s) or gain (5 mm/mV) require manual interval/voltage verification."}
+                    </li>
+                  </ul>
+                </div>
+              </div>
+
+              {/* Zero-Retention Privacy & Governance Card */}
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span>
+                    {isAr
+                      ? "3. بنية الخصوصية وعدم الاحتفاظ بالبيانات (Zero-Retention Architecture)"
+                      : "3. Zero-Retention Privacy & Data-Handling Architecture"}
+                  </span>
+                </div>
+                <p className="text-xs leading-relaxed text-slate-300">
+                  {isAr
+                    ? "تُعالج صور التخطيط لحظياً في الذاكرة (RAM) على خادم الاستدلال وتُحذف فور إرجاع النتيجة؛ ولا يتم حفظ أي صور مرضى أو بيانات تعريفية شخصية (PHI) على السيرفر أو إعادة استخدامها في التدريب. في حال تفعيل سجل الفحوصات، يُحفظ السجل محلياً داخل متصفح المستخدم فقط (IndexedDB)."
+                    : "Uploaded ECG images are processed transiently in volatile server memory (RAM) and discarded immediately after inference; no patient images or personally identifiable health information (PHI) are persisted on backend storage or reused for training. Optional scan history is stored strictly locally in the user's browser (IndexedDB)."}
+                </p>
               </div>
             </article>
           )}

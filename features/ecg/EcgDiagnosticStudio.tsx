@@ -3,7 +3,7 @@ import { postEcgAnalyze, formatUtcResetCountdown } from "@/lib/ecgApiClient";
 import { useAppAuth } from "@/components/AuthGate";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
-  AlertTriangle, ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, FileText, GitCompareArrows, HeartPulse, History, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, ZoomIn, ZoomOut, Crop, Columns2, X } from "lucide-react";
+  AlertTriangle, ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, FileText, GitCompareArrows, HeartPulse, History, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, ZoomIn, ZoomOut, Crop, Columns2, X } from "lucide-react";
 import { INITIAL_WIZARD_FEATURES, WizardFeatures, HybridDiagnosisResult, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
@@ -1455,6 +1455,15 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   {isAr
                     ? "لأدق نتيجة: ارفع أو صوّر رسم القلب مستقيماً (معدولاً)، بإضاءة جيدة، بدون فلاش، وثابتاً بدون اهتزاز."
                     : "For best accuracy: keep the ECG upright & straight, in good lighting, with flash off and steady (no blur)."}
+                </span>
+              </div>
+              {/* Zero-Retention Privacy Badge */}
+              <div className={`rounded-xl border px-3 py-2 text-[11px] font-semibold leading-relaxed flex items-start gap-2 ${isLight ? "bg-emerald-50/90 border-emerald-200 text-emerald-950" : "bg-emerald-500/10 border-emerald-400/30 text-emerald-200/95"}`}>
+                <ShieldCheck className={`w-4 h-4 shrink-0 mt-0.5 ${isLight ? "text-emerald-600" : "text-emerald-400"}`} />
+                <span>
+                  {isAr
+                    ? "تُعالج صور التخطيط لحظياً في الذاكرة ولا يتم حفظ أي صور مرضى أو بيانات تعريفية على السيرفر."
+                    : "ECG images are processed transiently in memory — no patient images or personally identifiable data are stored on our servers."}
                 </span>
               </div>
               {/* Live Auto-Extraction Status Banner (100% Automatic from Image) */}

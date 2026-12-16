@@ -19,6 +19,7 @@ import {
   Minus,
   Pill,
   Plus,
+  BookOpen,
   ShieldAlert,
   X,
 } from "lucide-react";
@@ -108,6 +109,119 @@ const FOCUS_REGION_AR: Record<string, string> = {
 };
 
 const focusRegionLabel = (region: string, isAr: boolean) => (isAr ? FOCUS_REGION_AR[region] ?? region : region);
+
+
+interface GuidelineCitation {
+  en: string;
+  ar: string;
+}
+
+function getGuidelineCitation(code: string): GuidelineCitation | null {
+  const c = (code || "").toUpperCase();
+  if (!c || c === "INSUFFICIENT_DATA") return null;
+
+  if (
+    c.includes("STEMI") ||
+    c.includes("WELLENS") ||
+    c.includes("DE_WINTER") ||
+    c.includes("ANTERIOR_SEPTAL_MI") ||
+    c.includes("INFERIOR_POSTERIOR_MI") ||
+    c.includes("LATERAL_MI") ||
+    c.includes("OLD_MI") ||
+    c.includes("MYOCARDIAL_INFARCTION") ||
+    c.includes("NSTEMI") ||
+    c.includes("ISCHEMIA")
+  ) {
+    return {
+      en: "2023 ESC Guidelines for Acute Coronary Syndromes · Fourth Universal Definition of MI (AHA/ACC/ESC 2018)",
+      ar: "إرشادات ESC 2023 لمتلازمة الشريان التاجي الحادة · التعريف العالمي الرابع لاحتشاء عضلة القلب (AHA/ACC/ESC 2018)",
+    };
+  }
+  if (c === "ATRIAL_FIBRILLATION") {
+    return {
+      en: "2023 ACC/AHA/ACCP/HRS Atrial Fibrillation Guideline · 2024 ESC Guidelines for AF Management",
+      ar: "إرشادات ACC/AHA/HRS 2023 و ESC 2024 لتشخيص وعلاج الرجفان الأذيني",
+    };
+  }
+  if (
+    c === "ATRIAL_FLUTTER" ||
+    c.includes("SVT") ||
+    c === "WPW_PATTERN" ||
+    c === "ATRIAL_ECTOPY"
+  ) {
+    return {
+      en: "2019 ESC Guidelines for Supraventricular Tachycardia · 2015 ACC/AHA/HRS SVT Guideline",
+      ar: "إرشادات ESC 2019 و ACC/AHA/HRS 2015 لتسرع القلب فوق البطيني",
+    };
+  }
+  if (
+    c.includes("AV_BLOCK") ||
+    c === "COMPLETE_HEART_BLOCK" ||
+    c.includes("BRADYCARDIA") ||
+    c === "PACEMAKER_RHYTHM"
+  ) {
+    return {
+      en: "2018 ACC/AHA/HRS Bradycardia & Conduction Delay Guideline · 2021 ESC Cardiac Pacing Guidelines",
+      ar: "إرشادات ACC/AHA/HRS 2018 لبطء القلب وتأخر التوصيل · إرشادات ESC 2021 لمنظمات ضربات القلب",
+    };
+  }
+  if (
+    c === "RBBB" ||
+    c === "LBBB" ||
+    c === "LAFB" ||
+    c === "LPFB" ||
+    c.includes("FASCICULAR") ||
+    c === "IVCD"
+  ) {
+    return {
+      en: "AHA/ACCF/HRS ECG Standardization Recommendations — Part III: Intraventricular Conduction (2009) · 2018 ACC/AHA/HRS",
+      ar: "توصيات AHA/ACCF/HRS لتوحيد تفسير التخطيط (الجزء الثالث: اضطرابات التوصيل داخل البطينين) · ACC/AHA/HRS 2018",
+    };
+  }
+  if (
+    c.includes("VENTRICULAR") ||
+    c.includes("PVC") ||
+    c.includes("LONG_QT") ||
+    c.includes("BRUGADA")
+  ) {
+    return {
+      en: "2022 ESC Guidelines for Ventricular Arrhythmias & SCD Prevention · 2017 AHA/ACC/HRS VA Guideline",
+      ar: "إرشادات ESC 2022 لاضطرابات النظم البطيني والوقاية من الموت القلبي المفاجئ · AHA/ACC/HRS 2017",
+    };
+  }
+  if (c === "LVH" || c === "RVH" || c === "LVH_RVH") {
+    return {
+      en: "AHA/ACCF/HRS ECG Standardization Recommendations — Part V: Cardiac Chamber Hypertrophy (Circulation 2009)",
+      ar: "توصيات AHA/ACCF/HRS لتوحيد تفسير التخطيط (الجزء الخامس: تضخم حجرات القلب · 2009)",
+    };
+  }
+  if (c === "ACUTE_PERICARDITIS" || c === "EARLY_REPOLARIZATION") {
+    return {
+      en: "2015 ESC Guidelines for Pericardial Diseases · AHA/ACCF/HRS ECG Standardization Part VI (2009)",
+      ar: "إرشادات ESC 2015 لأمراض التامور · توصيات AHA/ACCF/HRS لتوحيد تفسير التخطيط (الجزء السادس · 2009)",
+    };
+  }
+  if (c === "HYPERKALEMIA") {
+    return {
+      en: "2020 AHA Guidelines for CPR & ECC (Hyperkalemia) · KDIGO Clinical Practice Consensus on Dyskalemias",
+      ar: "إرشادات AHA 2020 للطوارئ والإنعاش القلبي (فرط بوتاسيوم الدم) · توافق KDIGO السريري",
+    };
+  }
+  if (
+    c === "SINUS_TACHYCARDIA" ||
+    c === "NORMAL_SINUS_RHYTHM" ||
+    c === "DEXTROCARDIA_LEAD_REVERSAL"
+  ) {
+    return {
+      en: "AHA/ACCF/HRS Recommendations for Standardization and Interpretation of the ECG — Parts I & II (2007)",
+      ar: "توصيات AHA/ACCF/HRS القياسية لتفسير تخطيط القلب الكهربائي (الجزآن الأول والثاني · 2007)",
+    };
+  }
+  return {
+    en: "AHA/ACCF/HRS Recommendations for the Standardization and Interpretation of the Electrocardiogram",
+    ar: "توصيات AHA/ACCF/HRS القياسية لتفسير تخطيط القلب الكهربائي",
+  };
+}
 
 export function EcgResultsPanel({
   result,
@@ -717,6 +831,21 @@ export function EcgResultsPanel({
           </div>
           )}
 
+          {/* Official AHA/ACC/ESC Clinical Guideline Reference */}
+          {!isInsufficient && (() => {
+            const ref = getGuidelineCitation(primary.code);
+            if (!ref) return null;
+            return (
+              <div className={`rounded-xl border px-3 py-2 text-[11px] leading-relaxed flex items-start gap-2 ${isLight ? "bg-indigo-50/85 border-indigo-200/90 text-indigo-950" : "bg-indigo-500/10 border-indigo-400/30 text-indigo-100/95"}`}>
+                <BookOpen className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${isLight ? "text-indigo-600" : "text-indigo-300"}`} />
+                <div>
+                  <span className="font-extrabold">{isAr ? "المرجع السريري: " : "Guideline Reference: "}</span>
+                  <span className="opacity-95">{isAr ? ref.ar : ref.en}</span>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Co-Existing Confirmed Diagnoses INSIDE the same Primary Panel (Name Only + '+' + Certainty %) */}
           {!isInsufficient && coExisting.length > 0 && (
             <div className="pt-2 mt-1 border-t border-white/15 space-y-1.5">
@@ -799,6 +928,19 @@ export function EcgResultsPanel({
                               </p>
                             </div>
                           </div>
+                          {(() => {
+                            const dxRef = getGuidelineCitation(dx.code);
+                            if (!dxRef) return null;
+                            return (
+                              <div className={`rounded-lg border px-2.5 py-1.5 text-[10.5px] leading-relaxed flex items-start gap-1.5 ${isLight ? "bg-indigo-50/85 border-indigo-200 text-indigo-950" : "bg-indigo-500/10 border-indigo-400/25 text-indigo-100/90"}`}>
+                                <BookOpen className={`w-3 h-3 shrink-0 mt-0.5 ${isLight ? "text-indigo-600" : "text-indigo-300"}`} />
+                                <span>
+                                  <strong className="font-extrabold">{isAr ? "المرجع: " : "Guideline: "}</strong>
+                                  {isAr ? dxRef.ar : dxRef.en}
+                                </span>
+                              </div>
+                            );
+                          })()}
                         </div>
                       )}
                     </div>
