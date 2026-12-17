@@ -96,6 +96,13 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
           35% { transform: scale3d(1.12, 1.12, 1); }
           65% { transform: scale3d(1, 1, 1); }
         }
+        .cb-rib-num,
+        [data-theme="light"] .cb-rib-num,
+        .light .cb-rib-num,
+        .cb-light .cb-rib-num {
+          color: #ffffff !important;
+          -webkit-text-fill-color: #ffffff !important;
+        }
       `}</style>
 
       {/* Top Header + Chest View Switcher (Anterior / Posterior / Lateral) */}
@@ -235,9 +242,10 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
                 style={{
                   left: `${r.leftX}%`,
                   top: `${r.y}%`,
+                  color: "#ffffff",
                   textShadow: "0 1px 0 #334155, 0 2px 0 #0f172a, 0 3px 3px rgba(0,0,0,0.85)",
                 }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 text-[10px] sm:text-[11px] font-sans font-black text-white tracking-tight select-none"
+                className="cb-rib-num absolute -translate-x-1/2 -translate-y-1/2 text-[10px] sm:text-[11px] font-sans font-black tracking-tight select-none"
               >
                 {r.rib}
               </span>
@@ -245,9 +253,10 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
                 style={{
                   left: `${r.rightX}%`,
                   top: `${r.y}%`,
+                  color: "#ffffff",
                   textShadow: "0 1px 0 #334155, 0 2px 0 #0f172a, 0 3px 3px rgba(0,0,0,0.85)",
                 }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 text-[10px] sm:text-[11px] font-sans font-black text-white tracking-tight select-none"
+                className="cb-rib-num absolute -translate-x-1/2 -translate-y-1/2 text-[10px] sm:text-[11px] font-sans font-black tracking-tight select-none"
               >
                 {r.rib}
               </span>
