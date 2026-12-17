@@ -213,15 +213,15 @@ export function CloudDiagnosticFlow({
       visualKind: "calendar",
       guideTagEn: "07 · FULL DIAGNOSTIC CALENDAR & + CARDS",
       guideTagAr: "07 · تقويم كل الأمراض وكروت السياق (+ Cards)",
-      guideHeadingEn: "35+ cardiac conditions mapped—with + Cards unlocking context-dependent traps",
-      guideHeadingAr: "أكثر من 35 تشخيصاً قلبياً في خريطة واحدة—مع + Cards لحسم التشخيصات المتشابهة",
+      guideHeadingEn: "73 clinical ECG patterns mapped—37 core AI codes + specialized sub-variants & + Cards",
+      guideHeadingAr: "73 نمطاً وتشخيصاً قلبياً في خريطة واحدة—37 كوداً أساسياً و36 تشخيصاً فرعياً مع + Cards",
       paragraphsEn: [
         "Not every dangerous ECG declares itself on paper alone.",
-        "The calendar displays all 35+ conditions diagnosed by our 5-specialist engine, while the green-circled tiles marked + Cards highlight context-gated diagnoses like Hyperkalemia (CKD/DKA), HCM (young athlete), Pulmonary Embolism, Pericarditis, and unstable AFib/OMI that safely unlock or escalate once you tap the patient's bedside card.",
+        "Our 5-specialist neural engine maps 37 canonical diagnostic codes (45 clinical display forms) backed by a 73-entry clinical library covering specialized territories, composite blocks, and sub-variants. The 35-tile calendar highlights core bedside conditions, while green-circled + Cards tiles mark context-gated traps like Hyperkalemia (CKD/DKA), HCM (young athlete), Pulmonary Embolism, Pericarditis, and unstable AFib/OMI that safely unlock or escalate once you tap the patient's bedside card.",
       ],
       paragraphsAr: [
         "ليس كل تخطيط خطير يكشف عن نفسه بالورقة وحدها.",
-        "يعرض التقويم كل الأمراض التي يشخصها محركنا ذو الـ 5 نماذج متخصصة، بينما الدوائر الخضراء وفوقها + Cards تميّز الحالات التي تعتمد على السياق السريري مثل Hyperkalemia (CKD/DKA) وتضخم العضلة HCM والجلطة الرئوية PE وPericarditis وOMI، فتُحسم بدقة وأمان فور تفعيل كارت المريض.",
+        "يغطي محركنا ذو الـ 5 نماذج متخصصة 37 كوداً تشخيصياً أساسياً (45 صيغة سريرية) مدعومة بمكتبة سريرية من 73 تشخيصاً رئيسياً وفرعياً تشمل مواقع الجلطات الدقيقة، وحصر الحزم المركّب، ومتشابهات الطوارئ. يعرض التقويم أبرز 35 حالة أساسية، بينما الدوائر الخضراء وفوقها + Cards تميّز الحالات المعتمدة على السياق مثل Hyperkalemia (CKD/DKA) وتضخم العضلة HCM والجلطة الرئوية PE وPericarditis وOMI فتُحسم بدقة وأمان فور تفعيل كارت المريض.",
       ],
     },
     {
@@ -417,7 +417,7 @@ export function CloudDiagnosticFlow({
           const totalWords = Math.max(1, paraWords.reduce((acc, w) => acc + w.length, 0));
 
           const isHighlightToken = (raw: string) =>
-            /^(HR|PR|QRS|QT\/QTc|QTc|ECG|ICU|PDF|OCR|LA–RA|STEMI|NSTEMI|Grad-CAM|CRITICAL|URGENT|PRO|FREE|mm\/s|25|50|37|45|grid-consensus-v5|12-lead|Wellens|Sgarbossa|Pericarditis|Hyperkalemia|Channelopathies|v5\.11|OMI|VT|CHB|HCM|Cards|243|100%)[.,;:،؟)]*$/i.test(raw);
+            /^(HR|PR|QRS|QT\/QTc|QTc|ECG|ICU|PDF|OCR|LA–RA|STEMI|NSTEMI|Grad-CAM|CRITICAL|URGENT|PRO|FREE|mm\/s|25|50|37|45|73|36|grid-consensus-v5|12-lead|Wellens|Sgarbossa|Pericarditis|Hyperkalemia|Channelopathies|v5\.11|OMI|VT|CHB|HCM|Cards|243|100%)[.,;:،؟)]*$/i.test(raw);
 
           return (
             <div

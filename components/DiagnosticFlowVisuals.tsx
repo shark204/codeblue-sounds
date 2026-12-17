@@ -380,7 +380,7 @@ export function ClinicalCoverageCalendarVisual({ progress, isLight, isAr }: Visu
           </span>
           <div>
             <div className={`text-[11px] sm:text-xs font-black ${isLight ? "text-slate-900" : "text-white"}`}>
-              {isAr ? "تقويم التغطية الإكلينيكية · 35+ تشخيص" : "Clinical Coverage Calendar · 35+ Conditions"}
+              {isAr ? "تقويم التغطية الإكلينيكية · 37 أساسي / 73 تشخيص" : "Clinical Coverage Calendar · 37 Core / 73 Library"}
             </div>
             <div className={`text-[9.5px] font-mono ${isLight ? "text-slate-600" : "text-slate-400"}`}>
               {isAr ? "الدائرة الخضراء = تتطلب / تترقى بـ + Cards" : "Green pen circle = Unlocked / Upgraded by + Cards"}
@@ -494,7 +494,7 @@ export function ClinicalCoverageCalendarVisual({ progress, isLight, isAr }: Visu
           <span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-emerald-500" />
           <span>{isAr ? "تحتاج كروت سريرية (+ Cards) للترقية أو التأكيد" : "Circled in green = + Cards clinical unlock / upgrade"}</span>
         </span>
-        <span className="font-mono font-bold text-[#e11d48] dark:text-rose-300">9 Context-Gated · 26 Blind</span>
+        <span className="font-mono font-bold text-[#e11d48] dark:text-rose-300">9 Context-Gated · 73 Library</span>
       </div>
     </div>
   );
