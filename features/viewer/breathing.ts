@@ -12,7 +12,7 @@ import { CARRY_ATTRIBUTE } from "./breathCarry";
  * Includes:
  * 1. Biomechanical 3D respiratory shader (diaphragm dome descent, ribcage bucket/pump-handle
  *    expansion, lung base lengthening, visceral displacement).
- * 2. Comprehensive clinical & pathological breath patterns (11 conditions across 4 clinical groups)
+ * 2. Comprehensive clinical & pathological breath patterns (10 conditions across 4 clinical groups)
  *    with bilingual descriptions, auscultation sites, I:E ratios, and clinical pearls.
  * 3. Real-time Web Audio Stethoscope Auscultation Synthesizer (`primeBreathSound`, `updateBreathSoundFrame`,
  *    `stopBreathSound`) modeling vesicular, bronchial/tubular, polyphonic asthma wheezes, COPD rhonchi,
@@ -100,7 +100,6 @@ export type BreathPatternId =
   | "stridor"
   | "fine_crackles"
   | "coarse_crackles"
-  | "pleural_rub"
   | "cheyne_stokes"
   | "kussmaul";
 
@@ -134,23 +133,20 @@ export interface BreathPattern {
   what: string;
   /** Arabic clinical & auscultatory description */
   what_ar: string;
-  /** Real clinical YouTube auscultation video ID */
-  youtubeVideoId: string;
-  /** Start second in the YouTube recording */
-  youtubeStart: number;
-  /** End second in the YouTube recording */
-  youtubeEnd: number;
-  /** Direct YouTube watch URL */
-  youtubeUrl: string;
+  /** Local royalty-free adult clinical MP3 path under public/audio/breath/ */
+  audioSrc: string;
+  /** Exact clip duration in seconds */
+  audioDuration: number;
+  /** Open-license attribution (MIT / CC BY-SA 3.0) */
+  audioAttribution: string;
 }
 
 export const BREATH_PATTERNS: Record<BreathPatternId, BreathPattern> = {
   quiet: {
     id: "quiet",
-    youtubeVideoId: "JFWMJGtmG5E",
-    youtubeStart: 49,
-    youtubeEnd: 58,
-    youtubeUrl: "https://www.youtube.com/watch?v=JFWMJGtmG5E&t=46s",
+    audioSrc: "/audio/breath/quiet.mp3",
+    audioDuration: 14.58,
+    audioAttribution: "Wikimedia Commons / PDSounds (Stethoscope Master) · Public Domain (CC0)",
     label: "Normal vesicular breathing (Quiet)",
     label_ar: "تنفس حويصلي طبيعي هادئ (Normal Vesicular)",
     group: "Normal & Bronchial Breath Sounds · الأصوات الطبيعية والقصبية",
@@ -167,10 +163,9 @@ export const BREATH_PATTERNS: Record<BreathPatternId, BreathPattern> = {
   },
   deep: {
     id: "deep",
-    youtubeVideoId: "JFWMJGtmG5E",
-    youtubeStart: 36,
-    youtubeEnd: 45,
-    youtubeUrl: "https://www.youtube.com/watch?v=JFWMJGtmG5E&t=33s",
+    audioSrc: "/audio/breath/deep.mp3",
+    audioDuration: 16.54,
+    audioAttribution: "Wikimedia Commons / PDSounds (Stethoscope Master) · Public Domain (CC0)",
     label: "Deep physiological breathing (Sighing / Exercise)",
     label_ar: "تنفس فسيولوجي عميق (Deep Vesicular)",
     group: "Normal & Bronchial Breath Sounds · الأصوات الطبيعية والقصبية",
@@ -187,10 +182,9 @@ export const BREATH_PATTERNS: Record<BreathPatternId, BreathPattern> = {
   },
   bronchial: {
     id: "bronchial",
-    youtubeVideoId: "JFWMJGtmG5E",
-    youtubeStart: 23,
-    youtubeEnd: 32,
-    youtubeUrl: "https://www.youtube.com/watch?v=JFWMJGtmG5E&t=20s",
+    audioSrc: "/audio/breath/bronchial.mp3",
+    audioDuration: 11.55,
+    audioAttribution: "HLS-CMDS Clinical Manikin (IEEE 2025) · MIT License",
     label: "Bronchial (Tubular) breath sounds — Lobar Pneumonia",
     label_ar: "تنفس قصبي أنبوبي — تكثف رئوي فصي (Lobar Consolidation)",
     group: "Normal & Bronchial Breath Sounds · الأصوات الطبيعية والقصبية",
@@ -207,10 +201,9 @@ export const BREATH_PATTERNS: Record<BreathPatternId, BreathPattern> = {
   },
   asthma_wheeze: {
     id: "asthma_wheeze",
-    youtubeVideoId: "OXe5-zk3dls",
-    youtubeStart: 0,
-    youtubeEnd: 45,
-    youtubeUrl: "https://youtube.com/shorts/OXe5-zk3dls?si=aJL1AfE0RdeI-vJy",
+    audioSrc: "/audio/breath/asthma_wheeze.mp3",
+    audioDuration: 10.42,
+    audioAttribution: "James Heilman, MD / Wikimedia Commons · CC BY-SA 3.0",
     label: "Expiratory polyphonic wheezes — Bronchial Asthma",
     label_ar: "صفير زفيري متعدد النغمات — الربو الشعبي الحاد (Asthma)",
     group: "Airway Obstruction (Wheezes, Rhonchi & Stridor) · انسداد الممرات والصفير",
@@ -227,10 +220,9 @@ export const BREATH_PATTERNS: Record<BreathPatternId, BreathPattern> = {
   },
   copd_rhonchi: {
     id: "copd_rhonchi",
-    youtubeVideoId: "U8byn2NT_lo",
-    youtubeStart: 44,
-    youtubeEnd: 53,
-    youtubeUrl: "https://www.youtube.com/watch?v=U8byn2NT_lo&t=41s",
+    audioSrc: "/audio/breath/copd_rhonchi.mp3",
+    audioDuration: 11.55,
+    audioAttribution: "HLS-CMDS Clinical Manikin (IEEE 2025) · MIT License",
     label: "Low-pitched sonorous rhonchi — COPD / Chronic Bronchitis",
     label_ar: "خراخر وغطيط منخفض النبرة — السدة الرئوية المزمنة (COPD)",
     group: "Airway Obstruction (Wheezes, Rhonchi & Stridor) · انسداد الممرات والصفير",
@@ -247,10 +239,9 @@ export const BREATH_PATTERNS: Record<BreathPatternId, BreathPattern> = {
   },
   stridor: {
     id: "stridor",
-    youtubeVideoId: "JSdEK79J4dw",
-    youtubeStart: 45,
-    youtubeEnd: 60,
-    youtubeUrl: "https://www.youtube.com/watch?v=JSdEK79J4dw&t=45s",
+    audioSrc: "/audio/breath/stridor.mp3",
+    audioDuration: 12.04,
+    audioAttribution: "James Heilman, MD / Wikimedia Commons · CC BY-SA 3.0",
     label: "Inspiratory stridor — Upper Airway / Laryngeal Obstruction",
     label_ar: "صرير شهيقي حاد — انسداد الحنجرة أو الرغامي (Stridor)",
     group: "Airway Obstruction (Wheezes, Rhonchi & Stridor) · انسداد الممرات والصفير",
@@ -267,10 +258,9 @@ export const BREATH_PATTERNS: Record<BreathPatternId, BreathPattern> = {
   },
   fine_crackles: {
     id: "fine_crackles",
-    youtubeVideoId: "U8byn2NT_lo",
-    youtubeStart: 84,
-    youtubeEnd: 97,
-    youtubeUrl: "https://www.youtube.com/watch?v=U8byn2NT_lo&t=81s",
+    audioSrc: "/audio/breath/fine_crackles.mp3",
+    audioDuration: 12.54,
+    audioAttribution: "IPFeditor (3M Littmann) / Wikimedia Commons · CC BY-SA 3.0",
     label: "Fine late-inspiratory crackles (Velcro) — Pulmonary Fibrosis",
     label_ar: "فرقعات ناعمة بنهاية الشهيق (Velcro) — تليف الرئة البيني (IPF)",
     group: "Parenchymal Crackles / Rales · الفرقعات الرئوية وأمراض النسيج",
@@ -287,10 +277,9 @@ export const BREATH_PATTERNS: Record<BreathPatternId, BreathPattern> = {
   },
   coarse_crackles: {
     id: "coarse_crackles",
-    youtubeVideoId: "U8byn2NT_lo",
-    youtubeStart: 66,
-    youtubeEnd: 80,
-    youtubeUrl: "https://www.youtube.com/watch?v=U8byn2NT_lo&t=63s",
+    audioSrc: "/audio/breath/coarse_crackles.mp3",
+    audioDuration: 12.54,
+    audioAttribution: "James Heilman, MD / Wikimedia Commons · CC BY-SA 3.0",
     label: "Coarse bubbling crackles — Acute Pulmonary Edema / Pneumonia",
     label_ar: "فرقعات خشنة رطبة وفقاعية — وذمة رئوية حادة / توسع الشعب",
     group: "Parenchymal Crackles / Rales · الفرقعات الرئوية وأمراض النسيج",
@@ -305,32 +294,11 @@ export const BREATH_PATTERNS: Record<BreathPatternId, BreathPattern> = {
     what_ar:
       "فرقعات خشنة رطبة ومنخفضة النبرة تبدأ منذ بداية الشهيق وتمتد للزفير نتيجة مرور الهواء عبر السوائل المتراكمة داخل الحويصلات والشعب في حالات الوذمة الرئوية الحادة (فشل القلب الأيسر) أو توسع الشعب الهوائية.",
   },
-  pleural_rub: {
-    id: "pleural_rub",
-    youtubeVideoId: "U8byn2NT_lo",
-    youtubeStart: 105,
-    youtubeEnd: 117,
-    youtubeUrl: "https://www.youtube.com/watch?v=U8byn2NT_lo&t=98s",
-    label: "Pleural friction rub — Fibrinous Pleurisy / Pulmonary Embolism",
-    label_ar: "احتكاك جنبي خشن — التهاب الجنب الفبريني / الانصمام الرئوي",
-    group: "Pleural & Respiratory Rhythm Disorders · الاحتكاك الجنبي واضطرابات النمط",
-    rate: "18 / min · Biphasic (Late Insp + Early Exp)",
-    auscultation_site: "Anterolateral & basal chest wall (disappears on breath-hold)",
-    period: 3.3,
-    inhale: 0.42,
-    depth: 0.75,
-    sinusSwing: 0.03,
-    what:
-      "Dry, low-pitched grating or leathery creaking sound (140–360 Hz, like walking on fresh snow) heard in both late inspiration and early expiration as inflamed visceral and parietal pleura slide against each other.",
-    what_ar:
-      "صوت احتكاك جلدي خشن أو صرير منخفض النبرة يُسمع على مرحلتين (نهاية الشهيق وبداية الزفير) نتيجة احتكاك طبقتي غشاء الجنب الملتهبتين والمغطاتين بالفيبرين، ويتوقف تماماً عند حبس النفس (بخلاف الاحتكاك التأموري).",
-  },
   cheyne_stokes: {
     id: "cheyne_stokes",
-    youtubeVideoId: "ViGjOiPE2mY",
-    youtubeStart: 145,
-    youtubeEnd: 155,
-    youtubeUrl: "https://www.youtube.com/watch?v=ViGjOiPE2mY&t=145s",
+    audioSrc: "/audio/breath/cheyne_stokes.mp3",
+    audioDuration: 18.05,
+    audioAttribution: "Wikimedia Commons / PDSounds (Stethoscope Master) · Public Domain (CC0)",
     label: "Cheyne–Stokes respiration — Severe Heart Failure / Brainstem Stroke",
     label_ar: "تنفس شاين-ستوكس الدوري — فشل القلب المتقدم / إصابات جذع المخ",
     group: "Pleural & Respiratory Rhythm Disorders · الاحتكاك الجنبي واضطرابات النمط",
@@ -347,10 +315,9 @@ export const BREATH_PATTERNS: Record<BreathPatternId, BreathPattern> = {
   },
   kussmaul: {
     id: "kussmaul",
-    youtubeVideoId: "ViGjOiPE2mY",
-    youtubeStart: 184,
-    youtubeEnd: 193,
-    youtubeUrl: "https://www.youtube.com/watch?v=ViGjOiPE2mY&t=184s",
+    audioSrc: "/audio/breath/kussmaul.mp3",
+    audioDuration: 11.55,
+    audioAttribution: "Wikimedia Commons / PDSounds (Stethoscope Master) · Public Domain (CC0)",
     label: "Kussmaul breathing (Air Hunger) — Diabetic Ketoacidosis (DKA)",
     label_ar: "تنفس كوسماول العميق السريع — الحماض الكيتوني السكري (DKA)",
     group: "Pleural & Respiratory Rhythm Disorders · الاحتكاك الجنبي واضطرابات النمط",
@@ -580,8 +547,8 @@ export function updateBreathSoundFrame(
   pattern: BreathPattern,
   soundEnabled: boolean,
 ): void {
-  // Real clinical YouTube auscultation recordings are played directly via BreathControls.tsx
-  if (pattern.youtubeVideoId) return;
+  // Real clinical MIT / CC BY-SA 3.0 MP3 recordings are played directly via HTML5 <audio> in BreathControls.tsx
+  if (pattern.audioSrc) return;
   if (!soundEnabled) {
     lastBreathIndex = -1;
     lastPhaseInhaling = null;
@@ -643,11 +610,6 @@ export function updateBreathSoundFrame(
           scheduleAirflowRush(ctx, out, inhDur * 0.9, 240, 0.9, 0.28);
           scheduleCrackleTrain(ctx, out, inhDur * 0.08, inhDur * 0.65, 11, 310, 0.016, 0.56);
           break;
-        case "pleural_rub":
-          // Late inspiratory leathery grating rub
-          scheduleAirflowRush(ctx, out, inhDur * 0.88, 230, 1.0, 0.2);
-          scheduleCrackleTrain(ctx, out, inhDur * 0.52, inhDur * 0.36, 9, 220, 0.022, 0.52);
-          break;
         case "cheyne_stokes":
           scheduleAirflowRush(ctx, out, inhDur * 0.9, 250, 0.9, 0.38 * csScale);
           break;
@@ -689,11 +651,6 @@ export function updateBreathSoundFrame(
           // Expiratory bubbling crackles
           scheduleAirflowRush(ctx, out, expDur * 0.65, 210, 0.95, 0.2);
           scheduleCrackleTrain(ctx, out, expDur * 0.1, expDur * 0.55, 7, 290, 0.015, 0.42);
-          break;
-        case "pleural_rub":
-          // Early expiratory grating rub (mirroring late inspiration)
-          scheduleAirflowRush(ctx, out, expDur * 0.45, 195, 1.0, 0.15);
-          scheduleCrackleTrain(ctx, out, expDur * 0.06, expDur * 0.35, 9, 210, 0.022, 0.5);
           break;
         case "cheyne_stokes":
           scheduleAirflowRush(ctx, out, expDur * 0.45, 195, 1.0, 0.2 * csScale);

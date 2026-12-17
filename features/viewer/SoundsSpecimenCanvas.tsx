@@ -9,6 +9,7 @@ import {
   HEART_POINTS,
   LUNG_POINTS_BY_VIEW,
   RIB_NUMBERS_BILATERAL,
+  RIB_NUMBERS_POSTERIOR,
   RIB_NUMBERS_LATERAL,
   activeHeartPulseIds,
   activeLungPulseIds,
@@ -69,7 +70,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
         ? "/holo-chest-lungs-post.webp"
         : "/holo-chest-lungs-lat.webp";
 
-  const ribNumbers = !isHeart && chestView === "lateral" ? RIB_NUMBERS_LATERAL : RIB_NUMBERS_BILATERAL;
+  const ribNumbers = isHeart ? RIB_NUMBERS_BILATERAL : chestView === "lateral" ? RIB_NUMBERS_LATERAL : chestView === "posterior" ? RIB_NUMBERS_POSTERIOR : RIB_NUMBERS_BILATERAL;
   const seqPoints = points.filter((p) => p.inSequence);
 
   const LEFT_ANCHOR_X = 20;
@@ -239,19 +240,27 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
           })}
         </svg>
 
-        {/* Small Outer Rib Numbers on Both Sides */}
+        {/* Matte 3D Embossed White Rib Numbers Centered Directly On Top of Each Rib (Zero Glow) */}
         <div className="pointer-events-none absolute inset-0 z-[25]">
           {ribNumbers.map((r) => (
             <React.Fragment key={`rib-${chestView}-${r.rib}`}>
               <span
-                style={{ left: `${r.leftX}%`, top: `${r.y}%` }}
-                className="absolute -translate-x-full -translate-y-1/2 pr-1 text-[9px] sm:text-[10px] font-mono font-extrabold text-cyan-200 tracking-tighter [text-shadow:0_0_7px_rgba(34,211,238,0.9),0_1px_2px_rgba(0,0,0,0.95)]"
+                style={{
+                  left: `${r.leftX}%`,
+                  top: `${r.y}%`,
+                  textShadow: "0 1px 0 #334155, 0 2px 0 #0f172a, 0 3px 3px rgba(0,0,0,0.85)",
+                }}
+                className="absolute -translate-x-1/2 -translate-y-1/2 text-[10px] sm:text-[11px] font-sans font-black text-white tracking-tight select-none"
               >
                 {r.rib}
               </span>
               <span
-                style={{ left: `${r.rightX}%`, top: `${r.y}%` }}
-                className="absolute -translate-y-1/2 pl-1 text-[9px] sm:text-[10px] font-mono font-extrabold text-cyan-200 tracking-tighter [text-shadow:0_0_7px_rgba(34,211,238,0.9),0_1px_2px_rgba(0,0,0,0.95)]"
+                style={{
+                  left: `${r.rightX}%`,
+                  top: `${r.y}%`,
+                  textShadow: "0 1px 0 #334155, 0 2px 0 #0f172a, 0 3px 3px rgba(0,0,0,0.85)",
+                }}
+                className="absolute -translate-x-1/2 -translate-y-1/2 text-[10px] sm:text-[11px] font-sans font-black text-white tracking-tight select-none"
               >
                 {r.rib}
               </span>

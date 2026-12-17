@@ -676,26 +676,37 @@ export const LUNG_POINTS_BY_VIEW: Record<ChestView, AuscPoint[]> = {
   ],
 };
 
-// Small outer anatomical rib numbers (Ribs 1–7) along both lateral borders (Anterior & Posterior)
+// On-rib anatomical rib numbers (Ribs 1–7) centered directly on top of each ivory rib (Anterior / Heart)
 export const RIB_NUMBERS_BILATERAL: ReadonlyArray<{ rib: number; y: number; leftX: number; rightX: number }> = [
-  { rib: 1, y: 23, leftX: 34.5, rightX: 65.5 },
-  { rib: 2, y: 29, leftX: 30.5, rightX: 69.5 },
-  { rib: 3, y: 35.5, leftX: 28.0, rightX: 72.0 },
-  { rib: 4, y: 42.5, leftX: 26.8, rightX: 73.2 },
-  { rib: 5, y: 49.5, leftX: 26.5, rightX: 73.5 },
-  { rib: 6, y: 56.8, leftX: 27.0, rightX: 73.0 },
-  { rib: 7, y: 64.2, leftX: 28.5, rightX: 71.5 },
+  { rib: 1, y: 30.2, leftX: 41.5, rightX: 58.5 },
+  { rib: 2, y: 35.0, leftX: 38.2, rightX: 61.8 },
+  { rib: 3, y: 41.5, leftX: 36.2, rightX: 63.8 },
+  { rib: 4, y: 48.2, leftX: 35.2, rightX: 64.8 },
+  { rib: 5, y: 55.2, leftX: 35.0, rightX: 65.0 },
+  { rib: 6, y: 62.2, leftX: 35.5, rightX: 64.5 },
+  { rib: 7, y: 68.8, leftX: 36.8, rightX: 63.2 },
 ];
 
-// Lateral rib numbers along anterior & posterior borders of the lateral ribcage
+// On-rib anatomical rib numbers (Ribs 1–7) centered directly on top of each posterior rib
+export const RIB_NUMBERS_POSTERIOR: ReadonlyArray<{ rib: number; y: number; leftX: number; rightX: number }> = [
+  { rib: 1, y: 22.8, leftX: 42.2, rightX: 57.8 },
+  { rib: 2, y: 29.0, leftX: 38.0, rightX: 62.0 },
+  { rib: 3, y: 35.5, leftX: 35.2, rightX: 64.8 },
+  { rib: 4, y: 42.5, leftX: 34.5, rightX: 65.5 },
+  { rib: 5, y: 49.5, leftX: 34.0, rightX: 66.0 },
+  { rib: 6, y: 56.8, leftX: 34.5, rightX: 65.5 },
+  { rib: 7, y: 64.2, leftX: 35.5, rightX: 64.5 },
+];
+
+// On-rib anatomical rib numbers (Ribs 2–8) centered directly on top of each lateral rib
 export const RIB_NUMBERS_LATERAL: ReadonlyArray<{ rib: number; y: number; leftX: number; rightX: number }> = [
-  { rib: 2, y: 27, leftX: 33, rightX: 72 },
-  { rib: 3, y: 34, leftX: 29, rightX: 74 },
-  { rib: 4, y: 41.5, leftX: 27, rightX: 75 },
-  { rib: 5, y: 49, leftX: 26, rightX: 75 },
-  { rib: 6, y: 57, leftX: 26.5, rightX: 74.5 },
-  { rib: 7, y: 65, leftX: 28, rightX: 73.5 },
-  { rib: 8, y: 73, leftX: 31, rightX: 72 },
+  { rib: 2, y: 27.5, leftX: 40.5, rightX: 63.5 },
+  { rib: 3, y: 34.2, leftX: 36.8, rightX: 66.5 },
+  { rib: 4, y: 41.5, leftX: 34.8, rightX: 68.5 },
+  { rib: 5, y: 49.0, leftX: 33.8, rightX: 69.0 },
+  { rib: 6, y: 57.0, leftX: 34.2, rightX: 68.2 },
+  { rib: 7, y: 65.0, leftX: 35.5, rightX: 66.8 },
+  { rib: 8, y: 73.0, leftX: 38.2, rightX: 64.8 },
 ];
 
 /** Returns 1 or 2 clinical points that pulse synchronously for the active heart rhythm/murmur */
@@ -718,11 +729,7 @@ export function activeLungPulseIds(patternId: string, view: ChestView): string[]
     if (patternId === "stridor") return ["trachea"];
     if (patternId === "bronchial") return ["r_apex", "trachea"];
     if (patternId === "asthma_wheeze" || patternId === "copd_rhonchi") return ["r_mid", "l_mid"];
-    if (
-      patternId === "fine_crackles" ||
-      patternId === "coarse_crackles" ||
-      patternId === "pleural_rub"
-    ) {
+    if (patternId === "fine_crackles" || patternId === "coarse_crackles") {
       return ["r_base", "l_base"];
     }
     return ["r_mid", "l_mid"];
@@ -731,7 +738,6 @@ export function activeLungPulseIds(patternId: string, view: ChestView): string[]
     if (patternId === "stridor") return ["p1", "p2"];
     if (patternId === "bronchial") return ["p_tri", "p4"];
     if (patternId === "asthma_wheeze" || patternId === "copd_rhonchi") return ["p3", "p4"];
-    if (patternId === "pleural_rub") return ["p5", "p6"];
     if (patternId === "fine_crackles" || patternId === "coarse_crackles") return ["p7", "p8"];
     return ["p5", "p6"];
   }
@@ -739,11 +745,7 @@ export function activeLungPulseIds(patternId: string, view: ChestView): string[]
   if (patternId === "stridor") return ["lat_high"];
   if (patternId === "bronchial") return ["lat_mid"];
   if (patternId === "asthma_wheeze" || patternId === "copd_rhonchi") return ["lat_high", "lat_mid"];
-  if (
-    patternId === "fine_crackles" ||
-    patternId === "coarse_crackles" ||
-    patternId === "pleural_rub"
-  ) {
+  if (patternId === "fine_crackles" || patternId === "coarse_crackles") {
     return ["lat_base", "lat_cp"];
   }
   return ["lat_mid"];
@@ -991,14 +993,6 @@ export const BREATH_AUSCULTATION_GUIDES: Record<string, ConditionAuscultationGui
     maneuverAr: "استمع في بداية الشهيق والزفير معاً؛ جرّب السعال (قد تتغير جزئياً في توسع القصبات بينما تستمر في الوذمة الرئوية الحادة).",
     propagationEn: "Diffuse bibasilar in acute pulmonary edema, or focal/asymmetric over a specific lobe in bronchiectasis or lobar pneumonia.",
     propagationAr: "ثنائية منتشرة في الوذمة الرئوية الحادة، أو موضعية فوق فص محدد في الالتهاب الرئوي أو توسع القصبات.",
-  },
-  pleural_rub: {
-    stethoscopeEn: "Press the Diaphragm FIRMLY over the localized site of pleuritic chest pain — typically the Inferolateral / Axillary Base (Points 5 & 6 posterior, Lateral base).",
-    stethoscopeAr: "اضغط بالغشاء (Diaphragm) بقوة فوق موضع ألم الصدر الجنبي — غالباً القاعدة الجانبية والإبطية (نقاط 5 و6 خلفياً والجانب).",
-    maneuverEn: "KEY DIFFERENTIATOR: Ask the patient to HOLD THEIR BREATH — a Pleural Rub STOPS completely during apnea (whereas a Pericardial Friction Rub continues with the heartbeat!).",
-    maneuverAr: "الاختبار الفارق الحاسم: اطلب من المريض حبس نفسه — الاحتكاك الجنبي يتوقف تماماً مع حبس النفس (بينما الاحتكاك التاموري يستمر مع نبض القلب!).",
-    propagationEn: "Strictly localized, harsh leathery/creaking grating heard in BOTH inspiration and expiration (biphasic); does not clear with coughing.",
-    propagationAr: "موضّع تماماً كصوت احتكاك جلد خشن يُسمع في الشهيق والزفير معاً (ثنائي الطور) ولا يختفي بالسعال.",
   },
   cheyne_stokes: {
     stethoscopeEn: "Place the Diaphragm over mid-lung fields for at least 60–90 seconds continuously to observe the full waxing-and-waning cycle plus central apnea periods.",
