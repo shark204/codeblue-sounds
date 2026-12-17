@@ -87,20 +87,20 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
       {/* Pure CSS Synchronized Ring Pulse (Only on Active Clinical Point Circles, Zero Hologram Motion) */}
       <style>{`
         @keyframes cbSpotHalo {
-          0% { transform: scale(1); opacity: 0.85; }
-          70% { transform: scale(1.95); opacity: 0; }
-          100% { transform: scale(1.95); opacity: 0; }
+          0% { transform: scale3d(1, 1, 1); opacity: 0.82; }
+          70% { transform: scale3d(1.9, 1.9, 1); opacity: 0; }
+          100% { transform: scale3d(1.9, 1.9, 1); opacity: 0; }
         }
         @keyframes cbSpotCore {
-          0%, 100% { transform: scale(1); }
-          35% { transform: scale(1.14); }
-          65% { transform: scale(1); }
+          0%, 100% { transform: scale3d(1, 1, 1); }
+          35% { transform: scale3d(1.12, 1.12, 1); }
+          65% { transform: scale3d(1, 1, 1); }
         }
       `}</style>
 
       {/* Top Header + Chest View Switcher (Anterior / Posterior / Lateral) */}
       <div className="shrink-0 mb-1.5 flex flex-wrap items-center justify-center gap-1.5">
-        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-700/60 bg-slate-900/80 backdrop-blur-md shadow-lg">
+        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-700/60 bg-slate-900/80 shadow-lg">
           <Stethoscope
             className={`w-3.5 h-3.5 shrink-0 ${isHeart ? "text-rose-400" : "text-cyan-400"}`}
           />
@@ -118,7 +118,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
         <button
           type="button"
           onClick={() => setShowAllSpots((v) => !v)}
-          className={`px-2.5 py-1 rounded-full text-[10.5px] sm:text-[11px] font-bold border backdrop-blur-md transition cursor-pointer ${
+          className={`px-2.5 py-1 rounded-full text-[10.5px] sm:text-[11px] font-bold border transition cursor-pointer ${
             showAllSpots
               ? "bg-slate-800/90 text-slate-200 border-slate-600/70 hover:bg-slate-700/90"
               : isHeart
@@ -137,7 +137,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
         </button>
 
         {!isHeart && (
-          <div className="inline-flex items-center rounded-full border border-slate-700/70 bg-slate-900/85 p-0.5 backdrop-blur-md shadow-lg">
+          <div className="inline-flex items-center rounded-full border border-slate-700/70 bg-slate-900/85 p-0.5 shadow-lg">
             {(
               [
                 { id: "anterior", en: "Anterior", ar: "أمامي" },
@@ -168,7 +168,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
       {/* Static Holographic Ribcage + Organ Stage */}
       <div className="relative w-full max-w-[390px] sm:max-w-[430px] lg:max-w-[450px] aspect-[5/4.5] max-h-[50vh] md:flex-1 md:min-h-0 md:max-h-[48vh] flex items-center justify-center">
         <div
-          className="pointer-events-none absolute inset-10 rounded-full blur-3xl opacity-35"
+          className="pointer-events-none absolute inset-6 rounded-full opacity-45"
           style={{
             background: isHeart
               ? "radial-gradient(circle, rgba(244,63,94,0.38) 0%, rgba(56,189,248,0.12) 55%, transparent 78%)"
@@ -188,11 +188,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
           decoding="async"
           loading="eager"
           className="pointer-events-none relative z-10 h-[94%] w-auto max-w-[56%] sm:max-w-[58%] object-contain"
-          style={{
-            filter: isHeart
-              ? "drop-shadow(0 0 20px rgba(244,63,94,0.22))"
-              : "drop-shadow(0 0 20px rgba(34,211,238,0.22))",
-          }}
+
         />
 
         {/* SVG Overlay: Sequence Path + Leader Lines */}
@@ -201,15 +197,6 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
           preserveAspectRatio="none"
           className="pointer-events-none absolute inset-0 z-20 w-full h-full"
         >
-          <defs>
-            <filter id="cbNeonLine" x="-40%" y="-40%" width="180%" height="180%">
-              <feGaussianBlur stdDeviation="0.65" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-          </defs>
           {seqPoints.length >= 2 && (
             <polyline
               points={seqPoints.map((p) => `${p.x},${p.y}`).join(" ")}
@@ -299,9 +286,9 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
                       aria-hidden="true"
                       className="pointer-events-none absolute -inset-2.5 rounded-full"
                       style={{
-                        background: `radial-gradient(circle, transparent 34%, ${pt.color}99 58%, ${pt.color}28 76%, transparent 90%)`,
-                        filter: "blur(4px)",
+                        background: `radial-gradient(circle, transparent 32%, ${pt.color}88 55%, ${pt.color}24 74%, transparent 92%)`,
                         animation: `cbSpotHalo ${pulseDur} cubic-bezier(0.2, 0.7, 0.3, 1) infinite`,
+                        willChange: "transform, opacity",
                       }}
                     />
                   )}
@@ -325,6 +312,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
                       animation: isPulsing
                         ? `cbSpotCore ${pulseDur} ease-in-out infinite`
                         : undefined,
+                      willChange: isPulsing ? "transform" : undefined,
                     }}
                   >
                     {pt.order}
@@ -345,7 +333,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
                         ? `0 0 10px ${pt.color}99, 0 0 22px ${pt.glow}`
                         : "none",
                   }}
-                  className={`absolute -translate-y-1/2 px-1.5 py-0.5 sm:px-2 sm:py-0.5 rounded-md text-[9px] sm:text-[10px] font-bold whitespace-nowrap border backdrop-blur-md transition-colors cursor-pointer ${
+                  className={`absolute -translate-y-1/2 px-1.5 py-0.5 sm:px-2 sm:py-0.5 rounded-md text-[9px] sm:text-[10px] font-bold whitespace-nowrap border transition-colors cursor-pointer ${
                     isSelected || isPulsing
                       ? "bg-slate-950/92 text-white"
                       : "bg-slate-900/72 text-slate-200 hover:text-white hover:bg-slate-900/90"
@@ -367,7 +355,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
       {/* Bottom Clinical Auscultation Detail Card */}
       <div
         dir={isAr ? "rtl" : "ltr"}
-        className="shrink-0 mt-1.5 w-full max-w-[440px] md:max-w-[410px] md:max-h-[28vh] flex flex-col rounded-2xl border border-slate-700/60 bg-slate-900/88 backdrop-blur-md px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-2xl"
+        className="shrink-0 mt-1.5 w-full max-w-[440px] md:max-w-[410px] md:max-h-[28vh] flex flex-col rounded-2xl border border-slate-700/60 bg-slate-900/88 px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-2xl"
       >
         <div className="shrink-0 flex items-center justify-between gap-2 mb-1">
           <div className="flex items-center gap-2 min-w-0">
