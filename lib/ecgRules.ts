@@ -361,6 +361,15 @@ const EXTRA_KB: Record<
     immediate_action_ar:
       "افحص البوتاسيوم والمغنيسيوم (عوّض فوق 4.0 و2.0)، واستبعد الإقفار بالتروبونين، وراجع المنبهات والديجوكسين، وقِس QTc لتقييم خطر R-on-T. العلاج فقط عند وجود أعراض أو تكرار أو خطورة عالية.",
   },
+  DIGITALIS_EFFECT: {
+    urgency: "ABNORMAL",
+    name_en: "Digitalis Effect (Scooped ST Depression / Short QT)",
+    name_ar: "تأثير الديجوكسين / الديجيتاليس (Digitalis Effect)",
+    explanation_en: "Diffuse ST-segment depression accompanied by a shortened QTc (<=370 ms) without acute ischemic chest pain is a classic digitalis (digoxin) repolarization effect rather than primary NSTEMI.",
+    explanation_ar: "انخفاض شريحة ST المصحوب بقِصَر فترة QTc (<= 370 مللي ثانية) دون ألم صدري إقفاري حاد يميّز تأثير الديجوكسين (Digitalis Effect) عن الـ NSTEMI الأولي.",
+    immediate_action_en: "Verify digoxin/digitalis medication history, check serum K+, Mg2+, renal function (creatinine), and serum digoxin level if toxicity symptoms or arrhythmias are present.",
+    immediate_action_ar: "راجع استخدام الديجوكسين، واسحب شوارد (البوتاسيوم والمغنيسيوم) ووظائف الكلى ومستوى الديجوكسين بالدم عند وجود أعراض سمّية أو اضطراب نظم.",
+  },
   PSVT: {
     urgency: "ABNORMAL",
     name_en: "Paroxysmal supraventricular tachycardia (a regular narrow-complex tachycardia at 140 bpm or more)",
@@ -733,7 +742,19 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
     // should also become age-dependent (the maximum predicted heart rate falls with age) once age is
     // available to the engine, which it currently is not.
     const psvtCfg = (arrCfg as unknown as { psvt?: { min_rate_bpm?: number; max_qrs_ms?: number; max_rr_cv?: number } }).psvt ?? {};
-    const psvtMinRate = typeof psvtCfg.min_rate_bpm === "number" ? psvtCfg.min_rate_bpm : 140;
+    const basePsvtMinRate = typeof psvtCfg.min_rate_bpm === "number" ? psvtCfg.min_rate_bpm : 140;
+    const bandMidpointAge =
+      ecg.age_band === "age_paed" ? 10 :
+      ecg.age_band === "age_adolescent" ? 16 :
+      ecg.age_band === "age_18_39" ? 28 :
+      ecg.age_band === "age_40_64" ? 52 :
+      ecg.age_band === "age_65_plus" ? 72 : null;
+    const effectivePsvtAge = typeof ecg.age === "number" && Number.isFinite(ecg.age) && ecg.age > 0 ? ecg.age : bandMidpointAge;
+    // Age-adjusted PSVT rate floor: young patients easily reach 145-160 bpm in sinus tachycardia (220 - age);
+    // raise floor to 85% of predicted max sinus rate (capped at 175 bpm) when age is known, keeping 140 bpm default.
+    const psvtMinRate = effectivePsvtAge != null
+      ? Math.max(basePsvtMinRate, Math.min(175, Math.round((220 - effectivePsvtAge) * 0.85)))
+      : basePsvtMinRate;
     const psvtMaxQrs = typeof psvtCfg.max_qrs_ms === "number" ? psvtCfg.max_qrs_ms : 119;
     const psvtMaxRrCv = typeof psvtCfg.max_rr_cv === "number" ? psvtCfg.max_rr_cv : 0.06;
 
@@ -1112,6 +1133,25 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
       findings.push(mildQt);
     } else if (!isAiQtc && qtc.primary <= qtCfg.short_qt_max_ms && (qrsMs === null || qrsMs < 120) && (qtMs === null || qtMs < 360) && typeof qtcHr === "number" && Number.isFinite(qtcHr) && qtcHr > 20 && qtcHr <= 150) {
       findings.push(makeFinding("SHORT_QT", [`QTc (${qtc.formula}) = ${qtc.primary} ms (<= ${qtCfg.short_qt_max_ms} ms)`]));
+    }
+    // Digitalis effect: >=2 ST-depression leads paired with shortened QTc (<=370 ms) in a narrow QRS without acute STEMI
+    const stDepCountForDig = Array.isArray(ecg.st_depression_leads) ? ecg.st_depression_leads.length : 0;
+    const hasAcuteSteForDig = Array.isArray(ecg.st_elevation_leads) && ecg.st_elevation_leads.length >= 2;
+    if (
+      stDepCountForDig >= 2 &&
+      !hasAcuteSteForDig &&
+      qtc.primary <= 370 &&
+      (qrsMs === null || qrsMs < 120) &&
+      typeof qtcHr === "number" &&
+      Number.isFinite(qtcHr) &&
+      qtcHr > 20 &&
+      qtcHr <= 140
+    ) {
+      findings.push(
+        makeFinding("DIGITALIS_EFFECT", [
+          `ST depression in ${ecg.st_depression_leads!.join(", ")} with short QTc (${qtc.formula}) = ${qtc.primary} ms (<= 370 ms)`,
+        ])
+      );
     }
   }
 

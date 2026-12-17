@@ -347,6 +347,23 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
       "عوّض البوتاسيوم (>4.0) والمغنيسيوم (>2.0)، عالج الإقفار أو نقص الأكسجين، ويمكن استخدام حاصر بيتا إذا كانت الأعراض مزعجة.",
   }),
 
+  DIGITALIS_EFFECT: mk({
+    title_en: "Digitalis Effect (Digoxin Repolarization Pattern)",
+    title_ar: "تأثير الديجوكسين (Digitalis Effect)",
+    explanation_en:
+      "Characteristic downsloping 'scooped' (Salvador Dali mustache) ST-segment depression with flattened/inverted T waves and a shortened QTc interval. Reflects therapeutic digoxin effect rather than acute NSTEMI; does not by itself prove toxicity unless accompanied by arrhythmias or GI/visual symptoms.",
+    explanation_ar:
+      "انخفاض مقعّر مميّز في شريحة ST (بشكل ملعقة) مع تسطّح أو انقلاب موجة T وقِصَر فترة QTc. يعكس التأثير الدوائي للديجوكسين وليس NSTEMI حاداً، ولا يعني التسمّم وحده ما لم تصاحبه اضطرابات نظم أو أعراض سمّية.",
+    inv_en:
+      "Confirm digoxin use, check BMP (K+, Mg2+, Ca2+, creatinine/eGFR — hypokalemia precipitates toxicity), and draw serum digoxin level (>=6 h post-dose) if toxicity is suspected.",
+    inv_ar:
+      "تأكّد من تناول الديجوكسين، واسحب شوارد (البوتاسيوم والمغنيسيوم والكالسيوم) ووظائف الكلى، ومستوى الديجوكسين بالدم (بعد >= 6 ساعات من الجرعة) عند الاشتباه بالتسمّم.",
+    ttt_en:
+      "Isolated digitalis effect without toxicity needs no specific therapy — avoid mislabeling as NSTEMI. If toxicity is present (bidirectional VT, atrial tachycardia with block, high-grade AVB, K+ > 5.0, or hemodynamic instability), stop digoxin, correct K+/Mg2+, and administer Digoxin Immune Fab (DigiFab).",
+    ttt_ar:
+      "تأثير الديجوكسين المعزول دون أعراض سمّية لا يحتاج علاجاً — فقط تجنّب تشخيصه خطأً كـ NSTEMI. أما عند وجود سمّية (اضطراب نظم خطير أو ارتفاع البوتاسيوم > 5)، أوقف الدواء وصحّح الشوارد وأعطِ ترياق Digoxin Immune Fab.",
+  }),
+
   SHORT_QT: mk({
     title_en: "Short QTc Interval (< 350 ms)",
     title_ar: "قِصَر فترة QTc (< 350 مللي ثانية)",

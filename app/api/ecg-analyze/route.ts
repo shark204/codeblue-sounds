@@ -1351,19 +1351,24 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       },
       // Single Source of Truth: exact WizardFeatures object evaluated by runHybridEcgDiagnosis on the server
       canonical_features: features,
-      resolved_st: {
-        st_measurable: (v4StemiPresent && !v4StemiHasAcute && !v4StemiFiredSet.has("NSTEMI_STD_TWI") && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : (effectiveStMeasurable || v4HasSt),
-        st_elevation_mm: Object.keys(stMap).length > 0
+      resolved_st: (() => {
+        const resolvedSteMm = Object.keys(stMap).length > 0
           ? stMap
           : (Object.keys(stSigned).length > 0
               ? Object.fromEntries(Object.entries(stSigned).filter(([, v]) => v > 0))
-              : null),
-        st_depression_leads: mergedStDep,
-        t_wave_inversion_leads: twi,
-        source: v4HasSt
+              : null);
+        const resolvedSteLeads = resolvedSteMm ? stLeadLists(resolvedSteMm).elevationLeads : [];
+        return {
+          st_measurable: (v4StemiPresent && !v4StemiHasAcute && !v4StemiFiredSet.has("NSTEMI_STD_TWI") && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : (effectiveStMeasurable || v4HasSt),
+          st_elevation_mm: resolvedSteMm,
+          st_elevation_leads: resolvedSteLeads,
+          st_depression_leads: mergedStDep,
+          t_wave_inversion_leads: twi,
+          source: v4HasSt
           ? "v4_stemi_specialist"
           : (v2HasSt ? "v2_onnx" : (modalData.st_measurable === true ? "legacy_st_model" : (hasWaveform && wfStAllowed ? "waveform" : null))),
-      },
+        };
+      })(),
       printed_interpretation: {
         present: printedRaw.trim().length > 0,
         abnormal: printedAbnormal,
@@ -1595,6 +1600,15 @@ export async function POST(req: NextRequest) {
             }
           } else if (serverHybrid.resolved_st.st_elevation_mm && Object.keys(serverHybrid.resolved_st.st_elevation_mm).length > 0) {
             data.st_elevation_mm = serverHybrid.resolved_st.st_elevation_mm;
+            const resolvedSteLeads = Array.isArray(serverHybrid.resolved_st.st_elevation_leads) && serverHybrid.resolved_st.st_elevation_leads.length > 0
+              ? serverHybrid.resolved_st.st_elevation_leads
+              : stLeadLists(serverHybrid.resolved_st.st_elevation_mm).elevationLeads;
+            if (resolvedSteLeads.length > 0) {
+              data.st_elevation_leads = resolvedSteLeads;
+            }
+          }
+          if (!serverHybrid.v4_sync?.ruledOutAcuteStemi && (!Array.isArray(data.st_elevation_leads) || data.st_elevation_leads.length === 0) && data.st_elevation_mm && typeof data.st_elevation_mm === "object" && Object.keys(data.st_elevation_mm).length > 0) {
+            data.st_elevation_leads = stLeadLists(data.st_elevation_mm as Record<string, number>).elevationLeads;
           }
           if (!serverHybrid.v4_sync?.ruledOutAcuteStemi && serverHybrid.resolved_st.st_depression_leads.length > 0) {
             data.st_depression_leads = serverHybrid.resolved_st.st_depression_leads;
@@ -1876,6 +1890,15 @@ export async function POST(req: NextRequest) {
           }
         } else if (serverHybrid.resolved_st.st_elevation_mm && Object.keys(serverHybrid.resolved_st.st_elevation_mm).length > 0) {
           data.st_elevation_mm = serverHybrid.resolved_st.st_elevation_mm;
+          const resolvedSteLeads = Array.isArray(serverHybrid.resolved_st.st_elevation_leads) && serverHybrid.resolved_st.st_elevation_leads.length > 0
+            ? serverHybrid.resolved_st.st_elevation_leads
+            : stLeadLists(serverHybrid.resolved_st.st_elevation_mm).elevationLeads;
+          if (resolvedSteLeads.length > 0) {
+            data.st_elevation_leads = resolvedSteLeads;
+          }
+        }
+        if (!serverHybrid.v4_sync?.ruledOutAcuteStemi && (!Array.isArray(data.st_elevation_leads) || data.st_elevation_leads.length === 0) && data.st_elevation_mm && typeof data.st_elevation_mm === "object" && Object.keys(data.st_elevation_mm).length > 0) {
+          data.st_elevation_leads = stLeadLists(data.st_elevation_mm as Record<string, number>).elevationLeads;
         }
         if (!serverHybrid.v4_sync?.ruledOutAcuteStemi && serverHybrid.resolved_st.st_depression_leads.length > 0) {
           data.st_depression_leads = serverHybrid.resolved_st.st_depression_leads;

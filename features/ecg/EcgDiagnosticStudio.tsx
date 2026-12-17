@@ -849,12 +849,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     Boolean(features.fever_or_cocaine_or_sodium_blocker) ||
     Boolean(features.is_competitive_athlete);
   const hasRequiredDemographics = Boolean(features.age_band) && (features.sex === "male" || features.sex === "female");
-  const hasRequiredClinicalContext = hasRequiredDemographics && symptomChoice !== null;
+  const hasRequiredClinicalContext = hasAnyClinicalCardInput;
   const requestShowResults = () => {
-    if (layoutMode !== "single_lead" && !hasRequiredClinicalContext) {
-      setStep(hasRequiredDemographics ? 2 : 1);
-      return;
-    }
     if (!hasAnalyzedImage) {
       setAwaitingImage(true);
       return;
@@ -865,9 +861,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     setShowResults(true);
   };
   const advanceFrom = (cur: number) => {
-    if (cur === 1 && !hasRequiredDemographics) return;
     if (cur === 2) {
-      if (!hasRequiredDemographics) { setStep(1); return; }
       if (!hasAnalyzedImage) { setAwaitingImage(true); return; }
       userEditingInputsRef.current = false;
       // Step 2 (Symptoms) completes the core clinical flow: open results immediately without trapping on optional Steps 3/4
@@ -2040,11 +2034,11 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                     </button>
                     <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-none justify-end">
                       {step === 1 && !hasRequiredDemographics && (
-                        <span className={`text-[11px] font-bold ${isLight ? "text-rose-600" : "text-rose-300"}`}>
-                          {isAr ? "اختر الفئة العمرية والنوع أولاً" : "Select Age Group & Sex first"}
+                        <span className={`text-[11px] font-medium ${isLight ? "text-slate-600" : "text-slate-300"}`}>
+                          {isAr ? "السن والنوع اختياريان (يحسّنان دقة STEMI و QTc)" : "Age & Sex optional (refines STEMI & QTc)"}
                         </span>
                       )}
-                      {hasAnalyzedImage && hasRequiredClinicalContext && step !== 4 && (
+                      {hasAnalyzedImage && step !== 4 && (
                         <button
                           type="button"
                           onClick={requestShowResults}
@@ -2057,7 +2051,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                       {stepIdx < visibleSteps.length - 1 && (
                         <button
                           type="button"
-                          disabled={step === 1 && !hasRequiredDemographics}
                           onClick={() => setStep(visibleSteps[Math.min(visibleSteps.length - 1, stepIdx + 1)] ?? 1)}
                           className="cb-btn-primary inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl text-xs font-black cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                         >

@@ -134,6 +134,7 @@ export const CANONICAL_HIERARCHY: Record<string, CanonicalNode> = {
 
   // NSTEMI / Subendocardial Ischemia family
   NSTEMI_ISCHEMIA: { parent: "ISCHEMIA_ACS", specificity: 2 },
+  DIGITALIS_EFFECT: { parent: "DIGITALIS_EFFECT", specificity: 3 },
   WELLENS_SYNDROME: { parent: "ISCHEMIA_ACS", specificity: 3 },
   ST_DEPRESSION_ISCHEMIA: { parent: "ISCHEMIA_ACS", specificity: 2 },
   HYPERTENSIVE_ACS_DISSECTION: { parent: "ISCHEMIA_ACS", specificity: 3 },

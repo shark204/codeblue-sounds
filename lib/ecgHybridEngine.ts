@@ -2032,7 +2032,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     // Suppress uncorroborated STEMI/MI mimic (capped below CRITICAL or AI-only without measured ST elevation)
     // when LBBB, confirmed WPW, Pacemaker, AFib/AFLT, or benign vagal pattern explains secondary ST changes
     const hasMeasuredStElev = f.st_provenance !== "pixel_estimate" && Object.keys(f.st_elevation_mm || {}).length > 0;
-    const isStemiFamily = x.code === "STEMI" || x.code === "POSTERIOR_STEMI" || x.code === "ANTERIOR_SEPTAL_MI" || x.code === "INFERIOR_POSTERIOR_MI" || x.code === "LATERAL_MI";
+    const isStemiFamily = x.code === "STEMI" || x.code === "POSTERIOR_STEMI" || x.code === "ANTERIOR_SEPTAL_MI" || x.code === "INFERIOR_POSTERIOR_MI" || x.code === "LATERAL_MI" || x.code === "STEMI_ANTERIOR" || x.code === "STEMI_INFERIOR" || x.code === "STEMI_LATERAL" || x.code === "STEMI_POSTERIOR" || x.code === "DE_WINTER_STEMI" || x.code === "RV_STEMI";
     const hasWideConductionMimic = activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM");
     const hasRbbbOrLvhMimic = activeCodeSet.has("RBBB") || activeCodeSet.has("LVH");
     const hasSgarbossaPositive = activeCodeSet.has("SGARBOSSA_POSITIVE");
@@ -2048,6 +2048,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       (!isV4CorroboratedFinding || isMimicSecondaryPosterior) &&
       !f.chest_pain_or_shock &&
       !hasSgarbossaPositive &&
+      !(x.source === "hybrid" && hasMeasuredStElev && !hasWideConductionMimic) &&
       (x.urgency !== "CRITICAL" ||
         hasWideConductionMimic ||
         isMimicSecondaryPosterior ||
@@ -2352,7 +2353,21 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   }
   const isPvcCode = (c: string) => c === "VENTRICULAR_ECTOPY" || c === "PVC_VENTRICULAR_ECTOPY";
   const isStemiRankCode = (c: string) =>
-    c === "STEMI" || c === "ANTERIOR_SEPTAL_MI" || c === "INFERIOR_POSTERIOR_MI" || c === "LATERAL_MI" || c === "POSTERIOR_STEMI" || c === "RV_STEMI";
+    c === "STEMI" || c === "ANTERIOR_SEPTAL_MI" || c === "INFERIOR_POSTERIOR_MI" || c === "LATERAL_MI" || c === "POSTERIOR_STEMI" || c === "RV_STEMI" ||
+    c === "STEMI_ANTERIOR" || c === "STEMI_INFERIOR" || c === "STEMI_LATERAL" || c === "STEMI_POSTERIOR" || c === "INFERIOR_POSTEROLATERAL_MI" || c === "DE_WINTER_STEMI" || c === "CARDIOGENIC_SHOCK_RV_MI" || c === "SGARBOSSA_POSITIVE";
+  const isPacedCode = (c: string) => c === "PACEMAKER_RHYTHM" || c === "PACED_RHYTHM";
+  // Safe Pacemaker allow-list: Paced rhythm ONLY outranks pacing-induced mimics & secondary findings,
+  // NEVER overriding emergencies (STEMI, Sgarbossa, VT, VF, Torsades, CHB, Hyperkalemia, AFib RVR, SVT, Long QT Critical, Pericarditis).
+  const PACED_SECONDARY_MIMICS = new Set([
+    "LBBB", "COMPLETE_LBBB", "RBBB", "IVCD", "LAFB", "LPFB",
+    "LVH", "LVH_VOLTAGE", "LVH_STRAIN", "RVH", "LOW_QRS_VOLTAGE", "RIGHT_ATRIAL_ENLARGEMENT",
+    "FIRST_DEGREE_AV_BLOCK", "SINUS_TACHYCARDIA", "SINUS_BRADYCARDIA",
+    "NSTEMI_ISCHEMIA", "NON_SPECIFIC_ST_T", "EARLY_REPOLARIZATION",
+  ]);
+  const pacedOutranks = (pacedCandidateCode: string, otherCode: string, acsCardActive: boolean) =>
+    isPacedCode(pacedCandidateCode) &&
+    PACED_SECONDARY_MIMICS.has(otherCode) &&
+    !(otherCode === "NSTEMI_ISCHEMIA" && acsCardActive);
   // v5.11 Freeze: Root-cause ranking precedence
   // 1) Primary rhythm/conduction disorders outrank secondary structural/voltage findings (LVH, RVH, RAE, LOW_QRS_VOLTAGE)
   // 2) Blind image-only NSTEMI_ISCHEMIA (without chest pain or verified ST depression) does not steal Rank 1 from primary rhythm/conduction disorders
@@ -2386,24 +2401,29 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const hasVerifiedStDep =
     (f.st_depression_leads?.length ?? 0) > 0 &&
     (f.st_provenance === "manual" || f.st_provenance === "printed_header");
-  const hasStrongLvhConfounder = rankedActive.some((x) => x.code === "LVH" && (x.fusionConfidence ?? 0) >= 0.70);
+  const hasStrongLvhConfounder = rankedActive.some((x) => (x.code === "LVH" || x.code === "LVH_STRAIN") && (x.fusionConfidence ?? 0) >= 0.50);
+  const hasLongQtPrimary = rankedActive.some((x) => x.code === "LONG_QT" || x.code === "LONG_QT_CRITICAL");
+  const hasDigitalisPrimary = rankedActive.some((x) => x.code === "DIGITALIS_EFFECT");
+  const hasAcsClinicalCardPre = Boolean(f.chest_pain_or_shock || f.pain_free_window || f.hemodynamic_unstable);
   const isStrongNstemi =
     !hasSecondaryStConfounderPrimary &&
+    !hasDigitalisPrimary &&
     Boolean(
       nstemiCandidate &&
       (hasVerifiedStDep ||
         Boolean(f.chest_pain_or_shock) ||
         (!hasCompetingNonIschemicPrimary &&
           !hasStrongLvhConfounder &&
+          !hasLongQtPrimary &&
           ((f.st_depression_leads?.length ?? 0) >= 2 ||
             (nstemiCandidate.fusionConfidence ?? 0) >= 0.88)))
     );
   const isSecondaryBlindNstemi =
     hasSecondaryStConfounderPrimary ||
-    (!f.chest_pain_or_shock &&
+    (!hasAcsClinicalCardPre &&
       !hasAnyStemiInActive &&
       !isStrongNstemi &&
-      (hasCompetingNonIschemicPrimary || hasStrongLvhConfounder) &&
+      (hasCompetingNonIschemicPrimary || hasStrongLvhConfounder || hasLongQtPrimary || hasDigitalisPrimary) &&
       f.st_provenance !== "manual" &&
       f.st_provenance !== "printed_header");
   if (isSecondaryBlindNstemi) {
@@ -2427,12 +2447,19 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     // Root-cause fix #1: Confirmed STEMI ALWAYS outranks NSTEMI_ISCHEMIA regardless of urgency tie-break
     if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
     if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
+    // Root-cause fix #6 (Safe Pacemaker precedence): outranks ONLY pacing-induced mimics, never emergencies
+    if (pacedOutranks(a.code, b.code, hasAcsClinicalCardPre)) return -1;
+    if (pacedOutranks(b.code, a.code, hasAcsClinicalCardPre)) return 1;
     const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
     if (uDiff !== 0) return uDiff;
-    // Root-cause fix #2: Blind NSTEMI_ISCHEMIA yields to primary rhythm/conduction disorders and strong LVH strain
+    // Root-cause fix #2 & #5: Blind NSTEMI_ISCHEMIA yields to primary rhythm/conduction disorders, LVH strain, Long QT, and Digitalis effect
     if (isSecondaryBlindNstemi) {
-      if (a.code === "NSTEMI_ISCHEMIA" && (NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code) || (b.code === "LVH" && hasStrongLvhConfounder))) return 1;
-      if (b.code === "NSTEMI_ISCHEMIA" && (NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code) || (a.code === "LVH" && hasStrongLvhConfounder))) return -1;
+      const yieldsTo = (c: string) =>
+        NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(c) ||
+        ((c === "LVH" || c === "LVH_STRAIN") && hasStrongLvhConfounder) ||
+        c === "LONG_QT" || c === "LONG_QT_CRITICAL" || c === "DIGITALIS_EFFECT";
+      if (a.code === "NSTEMI_ISCHEMIA" && yieldsTo(b.code)) return 1;
+      if (b.code === "NSTEMI_ISCHEMIA" && yieldsTo(a.code)) return -1;
     }
     // Root-cause fix #3: Secondary structural/voltage findings (LVH, RAE, LOW_QRS_VOLTAGE) yield to active primary rhythm/conduction disorders
     const aIsStruct = SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES.has(a.code);
@@ -2507,13 +2534,19 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       rankedActive = [...rankedActive].sort((a, b) => {
         if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
         if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
+        if (pacedOutranks(a.code, b.code, hasAcsClinicalCardPre)) return -1;
+        if (pacedOutranks(b.code, a.code, hasAcsClinicalCardPre)) return 1;
         const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
         if (uDiff !== 0) return uDiff;
         if (isHighGradeAvbCode(a.code) && isGenericBradyCode(b.code)) return -1;
         if (isHighGradeAvbCode(b.code) && isGenericBradyCode(a.code)) return 1;
         if (isSecondaryBlindNstemi) {
-          if (a.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code)) return 1;
-          if (b.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code)) return -1;
+          const yieldsTo = (c: string) =>
+            NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(c) ||
+            ((c === "LVH" || c === "LVH_STRAIN") && hasStrongLvhConfounder) ||
+            c === "LONG_QT" || c === "LONG_QT_CRITICAL" || c === "DIGITALIS_EFFECT";
+          if (a.code === "NSTEMI_ISCHEMIA" && yieldsTo(b.code)) return 1;
+          if (b.code === "NSTEMI_ISCHEMIA" && yieldsTo(a.code)) return -1;
         }
         const aIsStruct = SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES.has(a.code);
         const bIsStruct = SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES.has(b.code);
@@ -2677,7 +2710,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const hasLongQtRiskCard = Boolean(f.syncope_or_family_scd || f.fever_or_cocaine_or_sodium_blocker);
   if (rankedActive.length > 1) {
     const hasSecondaryRepolAnchor = rankedActive.some((x) =>
-      ["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "LVH", "LVH_STRAIN"].includes(x.code)
+      ["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "LVH", "LVH_STRAIN", "LONG_QT", "LONG_QT_CRITICAL", "DIGITALIS_EFFECT"].includes(x.code)
     );
     const hasPrimaryRhythmAnchor = rankedActive.some((x) =>
       ["ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "RBBB", "SINUS_BRADYCARDIA"].includes(x.code)
@@ -2687,9 +2720,12 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
         if (x.code !== "NSTEMI_ISCHEMIA") return x;
         const isLbbbOrPaced = rankedActive.some((a) => ["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM"].includes(a.code));
         const isLvh = rankedActive.some((a) => ["LVH", "LVH_STRAIN"].includes(a.code));
+        const isLongQtOrDig = rankedActive.some((a) => ["LONG_QT", "LONG_QT_CRITICAL", "DIGITALIS_EFFECT"].includes(a.code));
+        const hasManualStDep = f.st_provenance === "manual" || f.st_provenance === "printed_header";
         const shouldDemoteSecondarySt =
           isLbbbOrPaced ||
-          (isLvh && x.fusionConfidence < 0.78) ||
+          (isLvh && !hasManualStDep) ||
+          (isLongQtOrDig && !hasManualStDep) ||
           (hasPrimaryRhythmAnchor && x.fusionConfidence < 0.72);
         if (!shouldDemoteSecondarySt) return x;
         return {
@@ -2703,9 +2739,13 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       });
     }
     if (!hasLongQtRiskCard) {
-      const hasNonQtPrimary = rankedActive.some(
-        (x) => x.code !== "LONG_QT" && x.code !== "LONG_QT_CRITICAL" && x.code !== "NORMAL_SINUS_RHYTHM"
-      );
+      // Do NOT let blind NSTEMI_ISCHEMIA (or minor structural/voltage findings) demote LONG_QT
+      const nonDemotingForQt = new Set([
+        "LONG_QT", "LONG_QT_CRITICAL", "NORMAL_SINUS_RHYTHM",
+        "LVH", "LVH_VOLTAGE", "LOW_QRS_VOLTAGE", "RIGHT_ATRIAL_ENLARGEMENT", "FIRST_DEGREE_AV_BLOCK",
+        ...(!hasAcsClinicalCard ? ["NSTEMI_ISCHEMIA"] : []),
+      ]);
+      const hasNonQtPrimary = rankedActive.some((x) => !nonDemotingForQt.has(x.code));
       if (hasNonQtPrimary) {
         rankedActive = rankedActive.map((x) =>
           x.code === "LONG_QT"
@@ -2725,12 +2765,18 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     rankedActive.sort((a, b) => {
       if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
       if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
+      if (pacedOutranks(a.code, b.code, hasAcsClinicalCard)) return -1;
+      if (pacedOutranks(b.code, a.code, hasAcsClinicalCard)) return 1;
       const pa = URGENCY_PRIORITY[a.urgency] ?? 9;
       const pb = URGENCY_PRIORITY[b.urgency] ?? 9;
       if (pa !== pb) return pa - pb;
       if (isSecondaryBlindNstemi) {
-        if (a.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code)) return 1;
-        if (b.code === "NSTEMI_ISCHEMIA" && NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code)) return -1;
+        const yieldsTo = (c: string) =>
+          NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(c) ||
+          ((c === "LVH" || c === "LVH_STRAIN") && hasStrongLvhConfounder) ||
+          c === "LONG_QT" || c === "LONG_QT_CRITICAL" || c === "DIGITALIS_EFFECT";
+        if (a.code === "NSTEMI_ISCHEMIA" && yieldsTo(b.code)) return 1;
+        if (b.code === "NSTEMI_ISCHEMIA" && yieldsTo(a.code)) return -1;
       }
       const aIsStruct = SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES.has(a.code);
       const bIsStruct = SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES.has(b.code);
