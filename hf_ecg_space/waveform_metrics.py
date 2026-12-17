@@ -467,23 +467,23 @@ def arrhythmia_quality(leads_mm, lead_peaks, fs, av_block, ectopy_pattern, n_bea
     if not ectopy_pattern:
         ect_reason = "no_pattern_measured"
     elif strip:
-        # With the strip: the pattern must alternate for three consecutive pairs, the premature complex must be
-        # wide or discordant, and the pattern must survive both halves of the strip. One short-long pair is not
-        # bigeminy; it is one early beat.
+        # With the strip: bigeminy/trigeminy require >=2 consecutive alternating pairs (or split agreement);
+        # frequent/isolated ectopy (PVC or PAC) requires >=1 confirmed premature-beat + pause pair and >=6 beats.
+        # Do NOT reject narrow premature complexes (wide=False), because PACs are narrow-QRS by definition.
         split_ok = strip.get("ectopy_split_agrees")
         pairs_n = int(strip.get("ectopy_consecutive_pairs") or 0)
         wide = strip.get("premature_qrs_wide_or_discordant")
+        prem_frac = float(strip.get("premature_fraction") or 0.0)
         q["ectopy_split_agrees"] = split_ok
         q["ectopy_consecutive_pairs"] = pairs_n
         q["premature_qrs_wide_or_discordant"] = wide
-        if (q["n_beats"] or 0) < ARRHYTHMIA_MIN_BEATS:
+        is_repeating_pattern = ectopy_pattern in ("bigeminy", "trigeminy")
+        if (q["n_beats"] or 0) < 6:
             ect_reason = "too_few_beats"
-        elif pairs_n < ECTOPY_MIN_CONSECUTIVE_PAIRS:
-            ect_reason = "pattern_not_three_consecutive_pairs"
-        elif wide is not True:
-            ect_reason = "premature_qrs_not_wide_or_discordant"
-        elif not split_ok:
-            ect_reason = "pattern_not_reproducible_on_a_different_beat_set"
+        elif is_repeating_pattern and pairs_n < 2 and not split_ok:
+            ect_reason = "pattern_not_repeating_pairs"
+        elif not is_repeating_pattern and pairs_n < 1 and prem_frac < 0.12:
+            ect_reason = "no_confirmed_premature_pair"
     else:
         pats = [ectopy_from_rr([float(v) for v in rr])["pattern"] for rr in rr_by_lead.values() if rr.size >= 5]
         agree = sum(1 for p in pats if p == ectopy_pattern)
@@ -1017,10 +1017,12 @@ def measure_leads_from_ink(
     if strip:
         out["rhythm_strip"] = strip
         out["single_window"] = {k: out.get(k) for k in
-                                ("n_beats", "rr_cv", "max_rr_ratio", "ectopy_pattern", "premature_fraction")}
-        for k in ("n_beats", "rr_cv", "max_rr_ratio", "ectopy_pattern", "premature_fraction"):
+                                ("n_beats", "rr_cv", "max_rr_ratio", "rr_series", "ectopy_pattern", "premature_beats_wide", "premature_fraction")}
+        for k in ("n_beats", "rr_cv", "max_rr_ratio", "rr_series", "ectopy_pattern", "premature_fraction"):
             if strip.get(k) is not None:
                 out[k] = strip[k]
+        if strip.get("premature_qrs_wide_or_discordant") is not None:
+            out["premature_beats_wide"] = bool(strip["premature_qrs_wide_or_discordant"])
     if with_matrix:
         # For the P-wave model. Popped by the caller so the raw array never reaches the JSON response.
         mat = leads_matrix_250hz(leads_mm, fs, lead_ii=lead_ii_250hz, gain_mm_mv=gain_mm_mv)
@@ -1077,9 +1079,22 @@ def measure_waveform(
             measured.append(str(name))
     v1r = r_mm.get("V1")
     v1s = s_mm.get("V1")
+    v3s = s_mm.get("V3")
+    v5r = r_mm.get("V5")
+    v6r = r_mm.get("V6")
+    avlr = r_mm.get("aVL")
     v1_ratio = round(v1r / v1s, 2) if isinstance(v1r, (int, float)) and isinstance(v1s, (int, float)) and v1s > 0.2 else None
+    max_v5_v6_r = max([v for v in (v5r, v6r) if isinstance(v, (int, float))], default=None)
+    sokolow_lyon_mm = round(float(v1s) + float(max_v5_v6_r), 1) if isinstance(v1s, (int, float)) and max_v5_v6_r is not None else None
+    cornell_mm = round(float(avlr) + float(v3s), 1) if isinstance(avlr, (int, float)) and isinstance(v3s, (int, float)) else None
+    chest_voltage_mm = {
+        ld: {"r_mm": r_mm.get(ld), "s_mm": s_mm.get(ld)}
+        for ld in ("V1", "V2", "V3", "V4", "V5", "V6")
+        if ld in r_mm or ld in s_mm
+    }
 
     rr = rr_metrics(primary_peaks, fs)
+    rr_series_rounded = [round(float(v), 3) for v in (rr.get("rr_series") or [])]
     wide_flags = None
     if qrs_widths_by_beat:
         wide_flags = [None if w is None else bool(float(w) > 120.0) for w in qrs_widths_by_beat]
@@ -1089,7 +1104,11 @@ def measure_waveform(
         "st_sd_mm": st_sd,
         "r_mm": r_mm,
         "s_mm": s_mm,
+        "chest_voltage_mm": chest_voltage_mm,
+        "sokolow_lyon_mm": sokolow_lyon_mm,
+        "cornell_mm": cornell_mm,
         "v1_r_to_s_ratio": v1_ratio,
+        "rr_series": rr_series_rounded,
         "rr_cv": rr["rr_cv"],
         "max_rr_ratio": rr["max_rr_ratio"],
         "n_beats": rr["n_beats"],

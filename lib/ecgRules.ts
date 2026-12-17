@@ -361,6 +361,42 @@ const EXTRA_KB: Record<
     immediate_action_ar:
       "افحص البوتاسيوم والمغنيسيوم (عوّض فوق 4.0 و2.0)، واستبعد الإقفار بالتروبونين، وراجع المنبهات والديجوكسين، وقِس QTc لتقييم خطر R-on-T. العلاج فقط عند وجود أعراض أو تكرار أو خطورة عالية.",
   },
+  IRBBB: {
+    urgency: "ABNORMAL",
+    name_en: "Incomplete Right Bundle Branch Block (IRBBB)",
+    name_ar: "إحصار الغصن الأيمن غير الكامل (IRBBB)",
+    explanation_en: "rSR' pattern in V1–V2 with QRS duration 95–119 ms (< 120 ms). Often a benign normal variant in young adults, though it can also appear with right ventricular volume overload (e.g., ASD) or right-sided strain.",
+    explanation_ar: "نمط rSR' في V1–V2 مع عرض QRS أقل من 120 مللي ثانية (95–119 ms). غالباً يكون طبيعياً وحميداً في الشباب، لكنه قد يصاحب توسّع البطين الأيمن أو ثقب الحاجز الأذيني (ASD).",
+    immediate_action_en: "If asymptomatic with normal exam, no acute treatment is needed. Consider echocardiography if a fixed split S2, murmur, or right-heart symptoms are present, and verify V1–V2 lead placement.",
+    immediate_action_ar: "لا يحتاج علاجاً عاجلاً إذا كان بدون أعراض وفحص القلب طبيعي. اطلب إيكو قلب عند وجود نفخة أو انقسام ثابت في S2 أو أعراض بالجانب الأيمن، وتأكد من موضع أقطاب V1–V2.",
+  },
+  ILBBB: {
+    urgency: "ABNORMAL",
+    name_en: "Incomplete Left Bundle Branch Block (ILBBB)",
+    name_ar: "إحصار الغصن الأيسر غير الكامل (ILBBB)",
+    explanation_en: "Left bundle branch conduction delay morphology (notched/slurred R in I, aVL, V5–V6 with absent septal Q waves) with QRS duration 100–119 ms (< 120 ms). Often reflects underlying LVH or early left-sided conduction disease.",
+    explanation_ar: "نمط تأخر توصيل الغصن الأيسر مع عرض QRS بين 100 و119 مللي ثانية (أقل من 120 ms). يرتبط غالباً بتضخم البطين الأيسر (LVH) أو بداية اعتلال التوصيل الأيسر.",
+    immediate_action_en: "Compare with prior ECGs, assess for hypertension/LVH or structural heart disease, and arrange outpatient echocardiography and Cardiology follow-up if progressive.",
+    immediate_action_ar: "قارن بتخطيطات سابقة، وقيّم وجود ضغط دم أو تضخم بالبطين الأيسر، ورتّب لإيكو قلب ومتابعة قلبية عند تطوره.",
+  },
+  LEFT_ATRIAL_ENLARGEMENT: {
+    urgency: "ABNORMAL",
+    name_en: "Left Atrial Enlargement (LAE / P Mitrale)",
+    name_ar: "تضخم الأذين الأيسر (Left Atrial Enlargement / LAE)",
+    explanation_en: "Prolonged notched P wave (>= 120 ms, P mitrale) in inferior leads and/or deep terminal negative P-wave deflection in V1 (> 1 mm deep and > 40 ms wide), reflecting left atrial dilation or overload.",
+    explanation_ar: "موجة P عريضة ومثلومة (>= 120 ms) في الأقطاب السفلية أو جزء سالب عميق في نهاية موجة P في V1، مما يشير إلى توسّع أو زيادة حمل على الأذين الأيسر.",
+    immediate_action_en: "Evaluate for hypertension, mitral valve disease, LVH/diastolic dysfunction, and increased risk of atrial fibrillation; arrange transthoracic echocardiography.",
+    immediate_action_ar: "قيّم وجود ارتفاع ضغط الدم أو أمراض الصمام الميترالي أو تضخم البطين الأيسر، ورتّب لإيكو قلب مع الانتباه لاحتمالية الرجفان الأذيني.",
+  },
+  RIGHT_ATRIAL_ENLARGEMENT: {
+    urgency: "ABNORMAL",
+    name_en: "Right Atrial Enlargement (RAE / P Pulmonale)",
+    name_ar: "تضخم الأذين الأيمن (Right Atrial Enlargement / RAE)",
+    explanation_en: "Tall peaked P wave (>= 2.5 mm in leads II, III, aVF or >= 1.5 mm positive component in V1 — P pulmonale), reflecting right atrial overload from pulmonary hypertension, COPD, or tricuspid/pulmonary valve disease.",
+    explanation_ar: "موجة P طويلة ومؤتفة (>= 2.5 مم في II وIII وaVF — P pulmonale)، تشير إلى زيادة حمل على الأذين الأيمن بسبب ارتفاع ضغط الشريان الرئوي أو COPD أو أمراض الصمامات اليمنى.",
+    immediate_action_en: "Evaluate for COPD/cor pulmonale, pulmonary hypertension, PE, or congenital/valvular right-heart disease; consider SpO2, Chest X-ray, and echocardiography.",
+    immediate_action_ar: "قيّم وجود COPD أو ارتفاع ضغط الشريان الرئوي أو جلطة رئوية أو أمراض الصمامات اليمنى، مع قياس الأكسجين وأشعة صدر وإيكو قلب.",
+  },
   DIGITALIS_EFFECT: {
     urgency: "ABNORMAL",
     name_en: "Digitalis Effect (Scooped ST Depression / Short QT)",
@@ -650,12 +686,18 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
   const morphLbbb = morph.includes("lbbb") && !incompleteLike;
   let hasRbbb = false;
   let hasLbbb = false;
+  const isIncompleteRbbbQrs = qrsMs != null && qrsMs >= 95 && qrsMs < intCfg.qrs.wide_qrs_min_ms;
+  const isIncompleteLbbbQrs = qrsMs != null && qrsMs >= 100 && qrsMs < intCfg.qrs.wide_qrs_min_ms;
   if (wideQrs && (morphRbbb || (ecg.rsr_prime_v1 && ecg.wide_s_i_v6))) {
     hasRbbb = true;
     findings.push(makeFinding("RBBB", [qrsText, "rSR' in V1-V2 & wide S in I/V6"]));
+  } else if ((isIncompleteRbbbQrs && (morph.includes("rbbb") || ecg.rsr_prime_v1)) || (incompleteLike && morph.includes("rbbb") && !wideQrs)) {
+    findings.push(makeFinding("IRBBB", [qrsText, "rSR' in V1-V2 with QRS < 120 ms (Incomplete RBBB)"]));
   } else if (wideQrs && (morphLbbb || (ecg.broad_monophasic_r_lateral && ecg.deep_qs_v1))) {
     hasLbbb = true;
     findings.push(makeFinding("LBBB", [qrsText, "Broad notched R in I/aVL/V5-V6 & deep QS in V1"]));
+  } else if ((isIncompleteLbbbQrs && (morph.includes("lbbb") || (ecg.broad_monophasic_r_lateral && ecg.deep_qs_v1))) || (incompleteLike && morph.includes("lbbb") && !wideQrs)) {
+    findings.push(makeFinding("ILBBB", [qrsText, "Left bundle delay morphology with QRS < 120 ms (Incomplete LBBB)"]));
   } else if (
     wideQrs &&
     qrsMs != null &&

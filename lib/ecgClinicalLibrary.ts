@@ -347,6 +347,57 @@ export const ECG_CLINICAL_LIBRARY: Record<string, EcgClinicalEntry> = {
       "عوّض البوتاسيوم (>4.0) والمغنيسيوم (>2.0)، عالج الإقفار أو نقص الأكسجين، ويمكن استخدام حاصر بيتا إذا كانت الأعراض مزعجة.",
   }),
 
+  IRBBB: mk({
+    title_en: "Incomplete Right Bundle Branch Block (IRBBB)",
+    title_ar: "إحصار الغصن الأيمن غير الكامل (IRBBB)",
+    explanation_en:
+      "rSR' pattern in leads V1–V2 with QRS duration < 120 ms (typically 95–119 ms). Frequently a benign normal variant in healthy young adults or athletes, but can also reflect right ventricular volume overload (atrial septal defect) or high V1–V2 electrode placement.",
+    explanation_ar:
+      "نمط rSR' في القطبين V1–V2 مع عرض QRS أقل من 120 مللي ثانية (عادة 95–119 ms). غالباً يكون طبيعياً في الشباب والرياضيين، وقد يرتبط أحياناً بزيادة حجم البطين الأيمن (مثل ثقب الحاجز الأذيني ASD) أو ارتفاع موضع أقطاب V1–V2.",
+    inv_en:
+      "Verify V1–V2 electrode placement (4th intercostal space). No workup needed if asymptomatic with normal exam; order Echocardiography if fixed-split S2, murmur, or dyspnea is present.",
+    inv_ar:
+      "تأكّد من وضع أقطاب V1–V2 في الفراغ الوربي الرابع. لا حاجة لفحوصات إضافية إذا كان بدون أعراض وفحص القلب طبيعي؛ اطلب إيكو قلب عند وجود نفخة أو انقسام ثابت في S2.",
+    ttt_en:
+      "Benign isolated IRBBB requires reassurance only and no specific therapy. Treat any underlying right-heart or structural cause if identified.",
+    ttt_ar:
+      "لا يحتاج IRBBB المعزول الحميد إلى علاج — طمأنة فقط. يتم علاج السبب القلبي الكامن إن وُجد.",
+  }),
+
+  ILBBB: mk({
+    title_en: "Incomplete Left Bundle Branch Block (ILBBB)",
+    title_ar: "إحصار الغصن الأيسر غير الكامل (ILBBB)",
+    explanation_en:
+      "Delayed left ventricular activation with notched/slurred R waves in I, aVL, V5–V6 and absent septal Q waves, but QRS duration remains 100–119 ms (< 120 ms). Commonly associated with LVH, hypertension, or early structural/conduction disease.",
+    explanation_ar:
+      "تأخر تنشيط البطين الأيسر مع موجة R مشقوقة في I وaVL وV5–V6 وغياب موجات Q الحاجزية، مع بقاء عرض QRS بين 100 و119 مللي ثانية. يرتبط غالباً بتضخم البطين الأيسر (LVH) أو الضغط المرتفع.",
+    inv_en:
+      "Compare with prior ECGs to assess progression toward complete LBBB; arrange outpatient Echocardiography to evaluate LVH and systolic function.",
+    inv_ar:
+      "قارن بتخطيطات سابقة لمتابعة أي تطور نحو LBBB كامل، ورتّب لإيكو قلب لتقييم تضخم البطين الأيسر وكفاءته.",
+    ttt_en:
+      "Manage underlying hypertension, LVH, or structural heart disease; no acute pacing or specific antiarrhythmic therapy is indicated for isolated ILBBB.",
+    ttt_ar:
+      "عالج السبب الكامن مثل ارتفاع ضغط الدم أو تضخم البطين الأيسر، ولا يوجد علاج دوائي خاص لـ ILBBB المعزول.",
+  }),
+
+  LEFT_ATRIAL_ENLARGEMENT: mk({
+    title_en: "Left Atrial Enlargement (LAE / P Mitrale)",
+    title_ar: "تضخم الأذين الأيسر (Left Atrial Enlargement / LAE)",
+    explanation_en:
+      "Bifid, prolonged P wave (>= 120 ms, 'P mitrale') in lead II and/or a deep, wide terminal negative P-wave component in V1 (> 1 mm deep, > 40 ms wide). Indicates left atrial dilation/pressure overload (hypertension, mitral stenosis/regurgitation, LVH).",
+    explanation_ar:
+      "موجة P عريضة ومثلومة (>= 120 ms) في القطب II أو جزء سالب عميق وعريض في نهاية موجة P في V1. يشير إلى توسّع أو زيادة ضغط الأذين الأيسر بسبب ارتفاع الضغط أو أمراض الصمام الميترالي أو تضخم البطين الأيسر.",
+    inv_en:
+      "Transthoracic Echocardiography to assess left atrial size, mitral valve pathology, and LV diastolic function; screen for paroxysmal AFib if palpitations occur.",
+    inv_ar:
+      "إيكو قلب لتقييم حجم الأذين الأيسر والصمام الميترالي ووظيفة البطين الأيسر، ومتابعة أي أعراض خفقان لاستبعاد الرجفان الأذيني.",
+    ttt_en:
+      "Treat the underlying cause (blood pressure control, mitral valve management, heart failure optimization) — no direct drug therapy for LAE itself.",
+    ttt_ar:
+      "علاج السبب الأساسي (ضبط ضغط الدم أو الصمام الميترالي أو قصور القلب) دون علاج مباشر لـ LAE نفسه.",
+  }),
+
   DIGITALIS_EFFECT: mk({
     title_en: "Digitalis Effect (Digoxin Repolarization Pattern)",
     title_ar: "تأثير الديجوكسين (Digitalis Effect)",

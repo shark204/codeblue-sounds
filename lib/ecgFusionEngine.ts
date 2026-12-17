@@ -189,6 +189,14 @@ export const CANONICAL_HIERARCHY: Record<string, CanonicalNode> = {
   INCOMPLETE_RBBB: { parent: "RBBB", specificity: 2 },
   LBBB: { parent: "LBBB", specificity: 2 },
   COMPLETE_LBBB: { parent: "LBBB", specificity: 3 },
+  IRBBB: { parent: "IRBBB", specificity: 2 },
+  INCOMPLETE_RBBB: { parent: "IRBBB", specificity: 2 },
+  ILBBB: { parent: "ILBBB", specificity: 2 },
+  INCOMPLETE_LBBB: { parent: "ILBBB", specificity: 2 },
+  LEFT_ATRIAL_ENLARGEMENT: { parent: "LAE", specificity: 2 },
+  LAE: { parent: "LAE", specificity: 1 },
+  RIGHT_ATRIAL_ENLARGEMENT: { parent: "RAE", specificity: 2 },
+  RAE: { parent: "RAE", specificity: 1 },
 
   // LVH / RVH families. RVH gets its own parent: a right ventricular diagnosis must never be
   // reported under the left ventricular family, which is where the combined LVH_RVH class used to go.

@@ -477,9 +477,9 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       y_PAC: { code: "ATRIAL_ECTOPY", label: "Premature Atrial Contractions (PACs)" },
       y_BIGU: { code: "PVC_BIGEMINY", label: "Ventricular Bigeminy (Alternating PVCs)" },
       y_CRBBB: { code: "RBBB", label: "Right Bundle Branch Block (RBBB)" },
-      y_IRBBB: { code: "RBBB", label: "Incomplete Right Bundle Branch Block (IRBBB)" },
+      y_IRBBB: { code: "IRBBB", label: "Incomplete Right Bundle Branch Block (IRBBB)" },
       y_CLBBB: { code: "LBBB", label: "Left Bundle Branch Block (LBBB)" },
-      y_ILBBB: { code: "LBBB", label: "Incomplete Left Bundle Branch Block (ILBBB)" },
+      y_ILBBB: { code: "ILBBB", label: "Incomplete Left Bundle Branch Block (ILBBB)" },
       y_LAFB: { code: "LAFB", label: "Left Anterior Fascicular Block (LAFB)" },
       y_LPFB: { code: "LPFB", label: "Left Posterior Fascicular Block (LPFB)" },
       y_PACE: { code: "PACEMAKER_RHYTHM", label: "Pacemaker Rhythm" },
@@ -1584,6 +1584,21 @@ export async function POST(req: NextRequest) {
         data.measurement_provenance = serverHybrid.measurement_provenance;
         data.header_bridge = serverHybrid.header_bridge;
         data.paper_scale = serverHybrid.paper_scale;
+        if (data.waveform && typeof data.waveform === "object") {
+          const wfObj = data.waveform as Record<string, unknown>;
+          if (wfObj.sokolow_lyon_mm != null) data.sokolow_lyon_mm = wfObj.sokolow_lyon_mm;
+          if (wfObj.cornell_mm != null) data.cornell_mm = wfObj.cornell_mm;
+          if (wfObj.chest_voltage_mm && typeof wfObj.chest_voltage_mm === "object" && Object.keys(wfObj.chest_voltage_mm as Record<string, unknown>).length > 0) {
+            data.chest_voltage_mm = wfObj.chest_voltage_mm;
+          }
+          if (Array.isArray(wfObj.rr_series) && wfObj.rr_series.length > 0) {
+            data.rr_series = wfObj.rr_series;
+          }
+          if (wfObj.ectopy_pattern != null) {
+            data.ectopy_pattern = wfObj.ectopy_pattern;
+            if (typeof wfObj.premature_beats_wide === "boolean") data.premature_beats_wide = wfObj.premature_beats_wide;
+          }
+        }
         if (serverHybrid.resolved_st) {
           data.st_measurable = serverHybrid.resolved_st.st_measurable;
           if (serverHybrid.v4_sync?.ruledOutAcuteStemi) {
@@ -1874,6 +1889,21 @@ export async function POST(req: NextRequest) {
       data.measurement_provenance = serverHybrid.measurement_provenance;
       data.header_bridge = serverHybrid.header_bridge;
       data.paper_scale = serverHybrid.paper_scale;
+        if (data.waveform && typeof data.waveform === "object") {
+          const wfObj = data.waveform as Record<string, unknown>;
+          if (wfObj.sokolow_lyon_mm != null) data.sokolow_lyon_mm = wfObj.sokolow_lyon_mm;
+          if (wfObj.cornell_mm != null) data.cornell_mm = wfObj.cornell_mm;
+          if (wfObj.chest_voltage_mm && typeof wfObj.chest_voltage_mm === "object" && Object.keys(wfObj.chest_voltage_mm as Record<string, unknown>).length > 0) {
+            data.chest_voltage_mm = wfObj.chest_voltage_mm;
+          }
+          if (Array.isArray(wfObj.rr_series) && wfObj.rr_series.length > 0) {
+            data.rr_series = wfObj.rr_series;
+          }
+          if (wfObj.ectopy_pattern != null) {
+            data.ectopy_pattern = wfObj.ectopy_pattern;
+            if (typeof wfObj.premature_beats_wide === "boolean") data.premature_beats_wide = wfObj.premature_beats_wide;
+          }
+        }
       if (serverHybrid.resolved_st) {
         data.st_measurable = serverHybrid.resolved_st.st_measurable;
         if (serverHybrid.v4_sync?.ruledOutAcuteStemi) {

@@ -1844,7 +1844,9 @@ def fastapi_app():
             }
             _n_ocr_boxes = len(patches)
             _used_geometry = False
-            if len(patches) < GEOMETRIC_FALLBACK_MIN_LEADS:
+            _used_geometry_for_rhythm = False
+            _missing_chest_leads = not all(k in patches for k in ("V1", "V5", "V6"))
+            if len(patches) < GEOMETRIC_FALLBACK_MIN_LEADS or _missing_chest_leads:
                 # A photo of a print defeats the lead-label OCR (blur, rotation, uneven light), and without
                 # boxes the waveform block comes back empty: on 29 photographed prints it produced ST on 3.
                 # The sheet's own geometry still holds, so the missing ROIs are placed from it. The boxes the
@@ -1865,6 +1867,7 @@ def fastapi_app():
                     used_boxes[str(lead)] = (x1, y1, x2, y2)
                     _used_geometry = True
                 if _used_geometry:
+                    _used_geometry_for_rhythm = (_n_ocr_boxes < GEOMETRIC_FALLBACK_MIN_LEADS)
                     anchor_source = "geometric_grid" if _n_ocr_boxes == 0 else "ocr_anchors+geometric_grid"
             if not patches:
                 return {}
@@ -1932,12 +1935,10 @@ def fastapi_app():
             if out:
                 out["rhythm_source"] = rhythm_source
                 out["anchor_source"] = anchor_source
-                if _used_geometry:
-                    # The RR series from a placed layout is coarser than the one from fitted boxes: on the
-                    # photographed prints rr_cv came out 0.46-0.60 against 0.12-0.25 clean. The rules read
-                    # rr_cv, max_rr_ratio and n_beats by name with no source check, so an approximate series
-                    # must not travel under those names: it moves to the display-only *_approx keys and the
-                    # RR-driven rules abstain by absence. No threshold is touched by this.
+                if _used_geometry_for_rhythm and rhythm_source != "bottom_strip_fallback":
+                    # Only move RR/ectopy to *_approx when the rhythm itself came from approximate grid boxes
+                    # (never when a reliable continuous bottom rhythm strip was measured, or when geometry only
+                    # filled missing chest leads for Sokolow-Lyon voltage).
                     out["rr_source"] = "geometric_grid_approximate"
                     for _k in ("rr_cv", "max_rr_ratio", "n_beats", "ectopy_pattern", "premature_fraction"):
                         if _k in out:

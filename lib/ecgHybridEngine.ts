@@ -2359,8 +2359,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   // Safe Pacemaker allow-list: Paced rhythm ONLY outranks pacing-induced mimics & secondary findings,
   // NEVER overriding emergencies (STEMI, Sgarbossa, VT, VF, Torsades, CHB, Hyperkalemia, AFib RVR, SVT, Long QT Critical, Pericarditis).
   const PACED_SECONDARY_MIMICS = new Set([
-    "LBBB", "COMPLETE_LBBB", "RBBB", "IVCD", "LAFB", "LPFB",
-    "LVH", "LVH_VOLTAGE", "LVH_STRAIN", "RVH", "LOW_QRS_VOLTAGE", "RIGHT_ATRIAL_ENLARGEMENT",
+    "LBBB", "COMPLETE_LBBB", "ILBBB", "RBBB", "IRBBB", "IVCD", "LAFB", "LPFB",
+    "LVH", "LVH_VOLTAGE", "LVH_STRAIN", "RVH", "LOW_QRS_VOLTAGE", "RIGHT_ATRIAL_ENLARGEMENT", "LEFT_ATRIAL_ENLARGEMENT",
     "FIRST_DEGREE_AV_BLOCK", "SINUS_TACHYCARDIA", "SINUS_BRADYCARDIA",
     "NSTEMI_ISCHEMIA", "NON_SPECIFIC_ST_T", "EARLY_REPOLARIZATION",
   ]);
@@ -2375,14 +2375,14 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   // 4) BRUGADA_TYPE_1 never hijacks competing STEMI / LBBB / Paced / Hyperkalemia unless explicitly selected by clinician
   const NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES = new Set([
     "ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA",
-    "PACEMAKER_RHYTHM", "PACED_RHYTHM", "LBBB", "RBBB", "IVCD", "LAFB", "LPFB", "WPW_PATTERN",
+    "PACEMAKER_RHYTHM", "PACED_RHYTHM", "LBBB", "ILBBB", "RBBB", "IRBBB", "IVCD", "LAFB", "LPFB", "WPW_PATTERN",
     "FIRST_DEGREE_AV_BLOCK", "MOBITZ_I_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "COMPLETE_HEART_BLOCK",
     "TRIFASCICULAR_BLOCK_PATTERN", "BIFASCICULAR_BLOCK",
     "SINUS_BRADYCARDIA", "SINUS_TACHYCARDIA", "PVC_BIGEMINY", "VENTRICULAR_TRIGEMINY",
     "VENTRICULAR_ECTOPY", "PVC_VENTRICULAR_ECTOPY", "ATRIAL_ECTOPY",
   ]);
   const SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES = new Set([
-    "LVH", "RVH", "RIGHT_ATRIAL_ENLARGEMENT", "LOW_QRS_VOLTAGE",
+    "LVH", "RVH", "RIGHT_ATRIAL_ENLARGEMENT", "LEFT_ATRIAL_ENLARGEMENT", "LOW_QRS_VOLTAGE",
   ]);
   const SECONDARY_ST_CONFOUNDER_PRIMARIES = new Set(["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "WPW_PATTERN"]);
   const hasSecondaryStConfounderPrimary =
@@ -2785,6 +2785,34 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       if (aIsStruct && bIsPrimRhy) return 1;
       if (bIsStruct && aIsPrimRhy) return -1;
       return (b.rankScore ?? 0) - (a.rankScore ?? 0);
+    });
+  }
+  // Batch 3 (#8): Refine Complete RBBB/LBBB -> Incomplete RBBB (IRBBB) / Incomplete LBBB (ILBBB)
+  // when measured QRS duration is reliably < 120 ms (standard AHA/ACC cutoff: complete BBB requires QRS >= 120 ms).
+  const measuredQrsForBbb = typeof f.qrs_ms === "number" && Number.isFinite(f.qrs_ms) && f.qrs_ms >= 60 && f.qrs_ms <= 260 ? f.qrs_ms : null;
+  if (measuredQrsForBbb != null && measuredQrsForBbb < 118) {
+    rankedActive = rankedActive.map((x) => {
+      if (x.code === "RBBB" && measuredQrsForBbb >= 90) {
+        return {
+          ...x,
+          code: "IRBBB",
+          canonicalParent: "IRBBB",
+          name_en: "Incomplete Right Bundle Branch Block (IRBBB)",
+          name_ar: "إحصار الغصن الأيمن غير الكامل (IRBBB)",
+          evidence: [...(x.evidence ?? []), `QRS = ${Math.round(measuredQrsForBbb)} ms (< 120 ms → Incomplete RBBB)`],
+        };
+      }
+      if (x.code === "LBBB" && measuredQrsForBbb >= 98) {
+        return {
+          ...x,
+          code: "ILBBB",
+          canonicalParent: "ILBBB",
+          name_en: "Incomplete Left Bundle Branch Block (ILBBB)",
+          name_ar: "إحصار الغصن الأيسر غير الكامل (ILBBB)",
+          evidence: [...(x.evidence ?? []), `QRS = ${Math.round(measuredQrsForBbb)} ms (< 120 ms → Incomplete LBBB)`],
+        };
+      }
+      return x;
     });
   }
   const finalFindings = [...rankedActive, ...demotedMerged];
