@@ -2050,8 +2050,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       !f.chest_pain_or_shock &&
       !hasSgarbossaPositive &&
       !(x.source === "hybrid" && hasMeasuredStElev && !hasWideConductionMimic) &&
-      (x.urgency !== "CRITICAL" ||
-        hasWideConductionMimic ||
+      (hasWideConductionMimic ||
         isMimicSecondaryPosterior ||
         (x.source === "ai_model" && !hasMeasuredStElev && (
           hasWideConductionMimic ||
