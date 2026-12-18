@@ -91,14 +91,14 @@ const pdfNotEcgMessage = (isAr: boolean) =>
     : "⚠️ That PDF is a document, not a readable ECG. Only the first page is rendered for analysis, so if it is not an ECG tracing, upload an image or a screenshot of the ECG itself (JPG / PNG / WebP).";
 const MEDICAL_CONTEXT_CHIPS: { key: keyof WizardFeatures; labelAr: string; labelEn: string }[] = [
   { key: "on_digoxin", labelAr: "يتناول ديجوكسين (Digoxin)", labelEn: "On Digoxin / Digitalis" },
-  { key: "hypo_k_or_diuretics", labelAr: "مدرات بول / قيء أو إسهال شديد (اشتباه نقص بوتاسيوم)", labelEn: "Diuretics / Severe Vomiting or Diarrhea (Low K+ risk)" },
-  { key: "dka_ckd_or_high_k", labelAr: "فشل كلوي / غيبوبة سكر (DKA) / اشتباه ارتفاع بوتاسيوم", labelEn: "CKD / DKA / Suspected High K+" },
+  { key: "hypo_k_or_diuretics", labelAr: "مدرات بول / قيء أو إسهال شديد", labelEn: "Diuretics / Severe Vomiting or Diarrhea" },
+  { key: "dka_ckd_or_high_k", labelAr: "فشل كلوي / غسيل كلى / عدم انتظام سكر شديد", labelEn: "Kidney Failure (CKD) / Dialysis / Severe Hyperglycemia" },
   { key: "has_pacemaker", labelAr: "مركّب منظم ضربات قلب (Pacemaker)", labelEn: "Has Pacemaker" },
-  { key: "fever_or_cocaine_or_sodium_blocker", labelAr: "حمى شديدة / كوكايين / دواء حاصر لقنوات الصوديوم", labelEn: "High Fever / Cocaine / Na+ Blocker" },
+  { key: "fever_or_cocaine_or_sodium_blocker", labelAr: "مضادات اكتئاب (TCA) / أدوية نظم القلب / كوكايين أو جرعة زائدة", labelEn: "TCA / Antiarrhythmics / Cocaine or Drug Overdose" },
   { key: "tremor_or_nebulizer_or_loose_lead", labelAr: "رعشة / يستخدم نيبولايزر / حركة أثناء التخطيط", labelEn: "Tremor / Nebulizer / Movement" },
   { key: "syncope_or_family_scd", labelAr: "تاريخ عائلي لموت مفاجئ أو إغماء متكرر", labelEn: "Recurrent Syncope / Family SCD" },
   { key: "post_emotional_stress", labelAr: "صدمة عاطفية أو ضغط نفسي/جسدي شديد", labelEn: "Severe Emotional / Physical Stress" },
-  { key: "is_competitive_athlete", labelAr: "رياضي محترف (تمرين شاق يومياً)", labelEn: "Competitive Athlete (Intense Daily Training)" },
+  { key: "is_competitive_athlete", labelAr: "مجهود بدني كبير يومياً / رياضي", labelEn: "Heavy Daily Physical Exertion / Athlete" },
 ];
 type PrintedUrgency = "CRITICAL" | "URGENT" | "ABNORMAL" | "NORMAL";
 const URGENCY_ORDER: Record<PrintedUrgency, number> = { CRITICAL: 0, URGENT: 1, ABNORMAL: 2, NORMAL: 3 };
