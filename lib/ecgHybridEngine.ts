@@ -1499,9 +1499,14 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       f.hemodynamic_unstable ||
       (f.hr_bpm != null && f.hr_bpm < 50) ||
       hasAnyCode("HIGH_GRADE_AV_BLOCK", "VENTRICULAR_ECTOPY", "BIGEMINY", "VENTRICULAR_TACHYCARDIA");
+    const digActiveEcgChange =
+      digToxicSigns ||
+      f.st_depression_leads.length >= 1 ||
+      f.t_wave_inversion_leads.length >= 2 ||
+      hasAnyCode("NSTEMI_ISCHEMIA", "ATRIAL_FIBRILLATION", "AFIB", "ATRIAL_FLUTTER", "FIRST_DEGREE_AV_BLOCK", "LVH", "LVH_STRAIN");
     adjustments.push({
       code: "DIGITALIS_EFFECT",
-      urgency: digToxicSigns ? "URGENT" : "ABNORMAL",
+      urgency: digActiveEcgChange ? "URGENT" : "ABNORMAL",
       title_en: digToxicSigns
         ? "Digitalis Effect / Suspected Digoxin Toxicity"
         : "Digitalis Effect (Digoxin-Associated ST/T & Conduction Changes)",
@@ -1523,11 +1528,12 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     });
   }
 
-  // 8a-2. Hypokalemia (gated on ECG corroboration — never invents on a normal ECG)
+  // 8a-2. Hypokalemia (gated on non-normal ECG corroboration — never invents on a normal ECG)
   if (
     f.hypo_k_or_diuretics &&
     (f.prominent_u_waves ||
       f.prolonged_qt_visual ||
+      (rulesResult.measurements.qtc_primary_ms != null && rulesResult.measurements.qtc_primary_ms >= 460) ||
       f.st_depression_leads.length >= 1 ||
       f.t_wave_inversion_leads.length >= 2 ||
       hasAnyCode(
@@ -1536,11 +1542,22 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
         "LONG_QT_CRITICAL",
         "NSTEMI_ISCHEMIA",
         "VENTRICULAR_ECTOPY",
+        "PVC_VENTRICULAR_ECTOPY",
         "ATRIAL_ECTOPY",
+        "PAC_ATRIAL_ECTOPY",
         "BIGEMINY",
+        "PVC_BIGEMINY",
         "POLYMORPHIC_VT_TORSADES",
         "TORSADES_DE_POINTES",
-        "VENTRICULAR_TACHYCARDIA"
+        "VENTRICULAR_TACHYCARDIA",
+        "ATRIAL_FIBRILLATION",
+        "AFIB",
+        "ATRIAL_FLUTTER",
+        "SINUS_TACHYCARDIA",
+        "FIRST_DEGREE_AV_BLOCK",
+        "LVH",
+        "LVH_STRAIN",
+        "OLD_MI_WIDE"
       ))
   ) {
     const severeHypoK =

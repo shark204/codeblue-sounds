@@ -515,7 +515,7 @@ function evaluateCardRule(code: string, c: WizardFeatures, finding?: ScopedFindi
     case "WPW_PATTERN":
       if (hasSyncope(c) || Boolean(c.palpitations)) {
         return {
-          urgency: "URGENT",
+          urgencyDelta: "up_urgent",
           warningEn: "Symptomatic WPW syndrome (palpitations/syncope): urgent EP referral — strictly avoid AV nodal blockers (adenosine, diltiazem, verapamil, digoxin) if AFib develops.",
           warningAr: "متلازمة WPW عرضية (خفقان/إغماء): تقييم كهرباء قلب عاجل — وممنوع AV nodal blockers لو دخل AFib.",
         };
@@ -529,7 +529,7 @@ function evaluateCardRule(code: string, c: WizardFeatures, finding?: ScopedFindi
     case "BIGEMINY":
       if (hasSyncope(c) || Boolean(c.palpitations) || Boolean(c.hypo_k_or_diuretics) || Boolean(c.on_digoxin)) {
         return {
-          urgency: "URGENT",
+          urgencyDelta: "up_urgent",
           warningEn: "Symptomatic ventricular ectopy / bigeminy: check stat K+, Mg2+, TSH, and digoxin level (if applicable), and arrange ambulatory rhythm monitoring.",
           warningAr: "انقباضات بطينية / Bigeminy عرضية: افحص البوتاسيوم والماغنسيوم وTSH ومستوى الديجوكسين (إن وجد) ورتب لمراقبة هولتر.",
         };

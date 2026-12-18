@@ -1810,7 +1810,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                       <UserCheck className="w-4 h-4 shrink-0" />
                       {hasAnalyzedImage
                         ? (isAr ? `حالة المريض — بطاقة ${stepIdx + 1} من ${visibleSteps.length}` : `Patient Context — Card ${stepIdx + 1} of ${visibleSteps.length}`)
-                        : (isAr ? `الفايتلز وحالة المريض (${stepIdx + 1} من 2) — باقي البطاقات تظهر بعد قراءة الصورة عند الحاجة` : `Vitals & Patient Status (${stepIdx + 1} of 2) — Extra cards unlock after ECG analysis if needed`)}
+                        : (isAr ? `حالة المريض — بطاقة ${stepIdx + 1} من ${visibleSteps.length}` : `Patient Context — Card ${stepIdx + 1} of ${visibleSteps.length}`)}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {visibleSteps.map((n, idx) => (

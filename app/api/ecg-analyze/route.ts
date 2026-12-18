@@ -120,6 +120,41 @@ function hasValidMagicBytes(buf: Uint8Array): boolean {
 }
 
 /** Parse optional clinical cards from FormData (`cards` JSON object, JSON array, or comma-separated tokens). */
+const MAX_VERCEL_RESPONSE_BYTES = 3_800_000; // Stay safely under Vercel's 4.5 MB serverless response limit
+
+function safeJsonResponse(payload: Record<string, unknown>, init?: ResponseInit): NextResponse {
+  try {
+    let serialized = JSON.stringify(payload);
+    if (Buffer.byteLength(serialized, "utf8") > MAX_VERCEL_RESPONSE_BYTES) {
+      const trimmed: Record<string, unknown> = { ...payload };
+      const droppedKeys: string[] = [];
+      for (const k of ["gradcam_data_url", "gradcam_overlay", "overlay_data_url", "gradcam_b64", "debug_image_b64", "annotated_image_b64"]) {
+        if (typeof trimmed[k] === "string" && (trimmed[k] as string).length > 200_000) {
+          delete trimmed[k];
+          droppedKeys.push(k);
+        }
+      }
+      serialized = JSON.stringify(trimmed);
+      if (Buffer.byteLength(serialized, "utf8") > MAX_VERCEL_RESPONSE_BYTES) {
+        for (const [k, v] of Object.entries(trimmed)) {
+          if (typeof v === "string" && v.length > 400_000 && v.startsWith("data:image/")) {
+            delete trimmed[k];
+            droppedKeys.push(k);
+          }
+        }
+      }
+      if (droppedKeys.length > 0) {
+        trimmed.gradcam_omitted_for_size = true;
+        trimmed.omitted_large_fields = droppedKeys;
+      }
+      return NextResponse.json(trimmed, init);
+    }
+  } catch {
+    // Fall through to standard NextResponse.json
+  }
+  return NextResponse.json(payload, init);
+}
+
 export function parseCardsFromForm(raw: FormDataEntryValue | null): { cards: Partial<WizardFeatures>; ignored: string[] } {
   if (!raw || typeof raw !== "string" || !raw.trim()) return { cards: {}, ignored: [] };
   const trimmed = raw.trim();
@@ -1699,7 +1734,7 @@ export async function POST(req: NextRequest) {
           !isLowConfResp
         );
       }
-      return NextResponse.json(data);
+      return safeJsonResponse(data);
     }
 
     if (!authUser.isAdmin) {
@@ -2071,7 +2106,7 @@ export async function POST(req: NextRequest) {
 
     const slotSucceeded = !(Boolean(data.low_confidence) || Boolean(data.invalid_ecg_image));
     await releaseEcgSlot(admin, acquiredSlot, slotSucceeded);
-    return NextResponse.json(data);
+    return safeJsonResponse(data);
   } catch (err) {
     await releaseEcgSlot(getSupabaseAdmin(), acquiredSlot, false);
     if (quotaConsumedForUser) await refundDailyQuotaOnce(getSupabaseAdmin(), quotaConsumedForUser, usageDateUtc, refundState);
