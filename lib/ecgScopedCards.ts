@@ -226,6 +226,14 @@ export const CARD_RELEVANT_ECG_CODES = new Set<string>([
   "HCM_PATTERN",
   "HYPERKALEMIA",
   "HYPERKALEMIA_SEVERE",
+  "HYPOKALEMIA",
+  "DIGITALIS_EFFECT",
+  "VENTRICULAR_ECTOPY",
+  "PVC_VENTRICULAR_ECTOPY",
+  "PVC_BIGEMINY",
+  "BIGEMINY",
+  "ATRIAL_ECTOPY",
+  "PAC_ATRIAL_ECTOPY",
 ]);
 
 export function ecgFindingsNeedClinicalCards(activeCodes: string[]): boolean {
@@ -503,12 +511,38 @@ function evaluateCardRule(code: string, c: WizardFeatures, finding?: ScopedFindi
       }
       return null;
 
-    // 24: WPW_PATTERN + syncope / palpitations
+    // 24: WPW_PATTERN + syncope / palpitations -> Symptomatic WPW Syndrome (URGENT)
     case "WPW_PATTERN":
       if (hasSyncope(c) || Boolean(c.palpitations)) {
         return {
-          warningEn: "Strictly avoid AV nodal blockers (adenosine, diltiazem, verapamil, digoxin) if AFib develops.",
-          warningAr: "ممنوع AV nodal blockers لو دخل AFib.",
+          urgency: "URGENT",
+          warningEn: "Symptomatic WPW syndrome (palpitations/syncope): urgent EP referral — strictly avoid AV nodal blockers (adenosine, diltiazem, verapamil, digoxin) if AFib develops.",
+          warningAr: "متلازمة WPW عرضية (خفقان/إغماء): تقييم كهرباء قلب عاجل — وممنوع AV nodal blockers لو دخل AFib.",
+        };
+      }
+      return null;
+
+    // 24b: Symptomatic Ventricular Ectopy / Bigeminy + palpitations / syncope / low K+ / digoxin
+    case "VENTRICULAR_ECTOPY":
+    case "PVC_VENTRICULAR_ECTOPY":
+    case "PVC_BIGEMINY":
+    case "BIGEMINY":
+      if (hasSyncope(c) || Boolean(c.palpitations) || Boolean(c.hypo_k_or_diuretics) || Boolean(c.on_digoxin)) {
+        return {
+          urgency: "URGENT",
+          warningEn: "Symptomatic ventricular ectopy / bigeminy: check stat K+, Mg2+, TSH, and digoxin level (if applicable), and arrange ambulatory rhythm monitoring.",
+          warningAr: "انقباضات بطينية / Bigeminy عرضية: افحص البوتاسيوم والماغنسيوم وTSH ومستوى الديجوكسين (إن وجد) ورتب لمراقبة هولتر.",
+        };
+      }
+      return null;
+
+    // 24c: Symptomatic Atrial Ectopy + palpitations
+    case "ATRIAL_ECTOPY":
+    case "PAC_ATRIAL_ECTOPY":
+      if (Boolean(c.palpitations)) {
+        return {
+          warningEn: "Symptomatic PACs with palpitations: screen for triggers (TSH, electrolytes, anemia, caffeine/stimulants) and consider Holter monitoring for paroxysmal AFib.",
+          warningAr: "انقباضات أذينية مع خفقان: افحص TSH والشوارد والأنيميا والمنبهات وقيّم عمل هولتر لاستبعاد رجفان أذيني متقطع.",
         };
       }
       return null;
@@ -747,7 +781,7 @@ export function collectStandaloneCardWarnings(cards: WizardFeatures, activeCodes
         : "فترة راحة بعد ألم صدري حديث: لا تطمئن برسم واحد وممنوع اختبار المجهود — أعد التخطيط والتروبونين تسلسلياً وراقب تطور انقلاب T الأمامي (Wellens).",
     });
   }
-  if (cards.palpitations && !hasAny("WPW_PATTERN", "ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA", "VT_MONOMORPHIC", "VENTRICULAR_TACHYCARDIA", "PVC_BIGEMINY", "PVC_VENTRICULAR_ECTOPY", "PAC_ATRIAL_ECTOPY")) {
+  if (cards.palpitations && !hasAny("WPW_PATTERN", "ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA", "VT_MONOMORPHIC", "VENTRICULAR_TACHYCARDIA", "PVC_BIGEMINY", "BIGEMINY", "PVC_VENTRICULAR_ECTOPY", "VENTRICULAR_ECTOPY", "PAC_ATRIAL_ECTOPY", "ATRIAL_ECTOPY")) {
     out.push({
       code: "PALPITATIONS_PAROXYSMAL_WORKUP",
       text_en: "Palpitations reported without a captured tachyarrhythmia on resting 12-lead — consider ambulatory rhythm monitoring (Holter/patch) and check electrolytes/TSH.",

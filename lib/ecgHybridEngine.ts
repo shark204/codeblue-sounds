@@ -2807,13 +2807,33 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   //    ST-T repolarization changes (NSTEMI_ISCHEMIA) must NOT hijack #1 above the primary rhythm/structural diagnosis.
   // 2) Non-critical LONG_QT (without syncope/QT-drug card) must NOT cover up primary diagnoses — stays #1 only when isolated.
   const hasAcsClinicalCard = Boolean(f.chest_pain_or_shock || f.pain_free_window || f.hemodynamic_unstable);
-  const hasLongQtRiskCard = Boolean(f.syncope_or_family_scd || f.fever_or_cocaine_or_sodium_blocker);
+  const hasLongQtRiskCard = Boolean(f.syncope_or_family_scd || f.fever_or_cocaine_or_sodium_blocker || f.hypo_k_or_diuretics);
   if (rankedActive.length > 1) {
     const hasSecondaryRepolAnchor = rankedActive.some((x) =>
       ["LBBB", "PACEMAKER_RHYTHM", "PACED_RHYTHM", "LVH", "LVH_STRAIN", "LONG_QT", "LONG_QT_CRITICAL", "DIGITALIS_EFFECT"].includes(x.code)
     );
     const hasPrimaryRhythmAnchor = rankedActive.some((x) =>
-      ["ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "RBBB", "SINUS_BRADYCARDIA"].includes(x.code)
+      [
+        "ATRIAL_FIBRILLATION",
+        "ATRIAL_FIBRILLATION_RVR",
+        "ATRIAL_FLUTTER",
+        "RBBB",
+        "SINUS_BRADYCARDIA",
+        ...(f.palpitations
+          ? [
+              "WPW_PATTERN",
+              "SVT_NARROW",
+              "SVT_TACHYCARDIA",
+              "VENTRICULAR_ECTOPY",
+              "PVC_VENTRICULAR_ECTOPY",
+              "PVC_BIGEMINY",
+              "BIGEMINY",
+              "ATRIAL_ECTOPY",
+              "PAC_ATRIAL_ECTOPY",
+              "SINUS_TACHYCARDIA",
+            ]
+          : []),
+      ].includes(x.code)
     );
     if (!hasAcsClinicalCard && (hasSecondaryRepolAnchor || hasPrimaryRhythmAnchor)) {
       rankedActive = rankedActive.map((x) => {
