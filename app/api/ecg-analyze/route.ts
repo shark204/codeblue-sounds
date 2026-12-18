@@ -142,6 +142,15 @@ export function parseCardsFromForm(raw: FormDataEntryValue | null): { cards: Par
     else if (["drugs", "cocaine", "sodium_blocker", "fever_or_cocaine_or_sodium_blocker"].includes(t)) out.fever_or_cocaine_or_sodium_blocker = true;
     else if (["hypoxia", "low_spo2", "spo2_low"].includes(t)) out.spo2_status = "low";
     else if (["hyperglycemia", "dka", "high_glucose", "glucose_high"].includes(t)) { out.glucose_status = "high"; out.dka_ckd_or_high_k = true; }
+    else if (["dka_ckd_or_high_k", "ckd", "high_k", "hyperkalemia", "renal_failure"].includes(t)) out.dka_ckd_or_high_k = true;
+    else if (["on_digoxin", "digoxin", "digitalis"].includes(t)) out.on_digoxin = true;
+    else if (["hypo_k_or_diuretics", "hypokalemia", "low_k", "diuretics", "diarrhea", "vomiting"].includes(t)) out.hypo_k_or_diuretics = true;
+    else if (["has_pacemaker", "pacemaker", "paced"].includes(t)) out.has_pacemaker = true;
+    else if (["tremor_or_nebulizer_or_loose_lead", "tremor", "nebulizer", "loose_lead", "artifact"].includes(t)) out.tremor_or_nebulizer_or_loose_lead = true;
+    else if (["post_emotional_stress", "emotional_stress", "stress", "takotsubo"].includes(t)) out.post_emotional_stress = true;
+    else if (["onset_acute", "acute"].includes(t)) out.symptom_onset = "acute";
+    else if (["onset_subacute", "subacute"].includes(t)) out.symptom_onset = "subacute";
+    else if (["onset_chronic", "chronic"].includes(t)) out.symptom_onset = "chronic";
     else if (["pulse", "pulseless", "no_pulse", "pulse_absent"].includes(t)) out.pulse_absent = true;
     else if (["palpitations", "palpitation"].includes(t)) out.palpitations = true;
     else if (["pain_free", "pain_free_window"].includes(t)) out.pain_free_window = true;

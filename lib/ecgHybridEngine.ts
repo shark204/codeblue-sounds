@@ -80,6 +80,8 @@ export interface WizardFeatures {
   chest_pain_or_shock: boolean;
   fever_or_cocaine_or_sodium_blocker: boolean;
   dka_ckd_or_high_k: boolean;
+  on_digoxin: boolean;
+  hypo_k_or_diuretics: boolean;
   tremor_or_nebulizer_or_loose_lead: boolean;
   has_pacemaker: boolean;
   syncope_or_family_scd: boolean;
@@ -179,6 +181,8 @@ export const INITIAL_WIZARD_FEATURES: WizardFeatures = {
   chest_pain_or_shock: false,
   fever_or_cocaine_or_sodium_blocker: false,
   dka_ckd_or_high_k: false,
+  on_digoxin: false,
+  hypo_k_or_diuretics: false,
   tremor_or_nebulizer_or_loose_lead: false,
   has_pacemaker: false,
   syncope_or_family_scd: false,
@@ -957,6 +961,8 @@ export function buildEcgInputFromWizard(f: WizardFeatures): ECGInput {
     pr_depression: f.pr_depression || undefined,
     wellens_pattern: f.wellens_pattern ?? undefined,
     prominent_u_waves: f.prominent_u_waves || undefined,
+    on_digoxin: f.on_digoxin || undefined,
+    hypo_k_or_diuretics: f.hypo_k_or_diuretics || undefined,
     osborn_j_waves: f.osborn_j_waves || undefined,
     polymorphic_vt: f.polymorphic_vt || undefined,
     s1q3t3: f.s1q3t3 || undefined,
@@ -1467,6 +1473,99 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     });
   }
 
+  // 8a-1. Digitalis Effect / Toxicity (gated on ECG corroboration — never invents on a normal ECG)
+  if (
+    f.on_digoxin &&
+    (f.st_depression_leads.length >= 1 ||
+      f.t_wave_inversion_leads.length >= 2 ||
+      (f.pr_ms != null && f.pr_ms > 200) ||
+      (f.hr_bpm != null && f.hr_bpm < 60) ||
+      hasAnyCode(
+        "DIGITALIS_EFFECT",
+        "NSTEMI_ISCHEMIA",
+        "ATRIAL_FIBRILLATION",
+        "AFIB",
+        "ATRIAL_FLUTTER",
+        "FIRST_DEGREE_AV_BLOCK",
+        "HIGH_GRADE_AV_BLOCK",
+        "VENTRICULAR_ECTOPY",
+        "BIGEMINY",
+        "SINUS_BRADYCARDIA",
+        "LVH",
+        "LVH_STRAIN"
+      ))
+  ) {
+    const digToxicSigns =
+      f.hemodynamic_unstable ||
+      (f.hr_bpm != null && f.hr_bpm < 50) ||
+      hasAnyCode("HIGH_GRADE_AV_BLOCK", "VENTRICULAR_ECTOPY", "BIGEMINY", "VENTRICULAR_TACHYCARDIA");
+    adjustments.push({
+      code: "DIGITALIS_EFFECT",
+      urgency: digToxicSigns ? "URGENT" : "ABNORMAL",
+      title_en: digToxicSigns
+        ? "Digitalis Effect / Suspected Digoxin Toxicity"
+        : "Digitalis Effect (Digoxin-Associated ST/T & Conduction Changes)",
+      title_ar: digToxicSigns
+        ? "تأثير الديجوكسين / اشتباه تسمم بالديجوكسين (Digoxin Toxicity)"
+        : "تأثير الديجوكسين (تغيرات ST/T والتوصيل المصاحبة للديجوكسين)",
+      reason_en: digToxicSigns
+        ? "In a patient taking digoxin, AV block, severe bradycardia, or frequent ventricular ectopy/bigeminy raises concern for digoxin toxicity rather than isolated ischemia."
+        : "In a patient taking digoxin, downsloping/scooped ST depression, T-wave flattening, PR prolongation, or slow AFib commonly reflects digitalis effect rather than acute NSTEMI.",
+      reason_ar: digToxicSigns
+        ? "في مريض يتناول ديجوكسين، وجود إحصار أذيني بطيني أو بطء قلب شديد أو انقباضات بطينية متكررة يثير اشتباه تسمم الديجوكسين."
+        : "في مريض يتناول ديجوكسين، انخفاض ST المقعّر أو تسطح T أو طول PR غالباً ما يمثل تأثير الديجوكسين وليس بالضرورة قصوراً حاداً بالشريان التاجي.",
+      action_en: digToxicSigns
+        ? "Hold digoxin, check serum digoxin level, K+, Mg2+, and renal function urgently; consider Digoxin-specific Fab if life-threatening toxicity."
+        : "Correlate with ischemic symptoms and troponin; check serum K+, Mg2+, creatinine, and digoxin level if toxicity symptoms (nausea, visual halos) exist.",
+      action_ar: digToxicSigns
+        ? "إيقاف الديجوكسين مؤقتاً وطلب مستوى الديجوكسين والبوتاسيوم والماغنسيوم ووظائف الكلى عاجلاً."
+        : "الربط بالأعراض الإقفارية والتروبونين، ومتابعة البوتاسيوم والماغنسيوم ووظائف الكلى ومستوى الديجوكسين عند وجود أعراض تسمم.",
+    });
+  }
+
+  // 8a-2. Hypokalemia (gated on ECG corroboration — never invents on a normal ECG)
+  if (
+    f.hypo_k_or_diuretics &&
+    (f.prominent_u_waves ||
+      f.prolonged_qt_visual ||
+      f.st_depression_leads.length >= 1 ||
+      f.t_wave_inversion_leads.length >= 2 ||
+      hasAnyCode(
+        "HYPOKALEMIA",
+        "LONG_QT",
+        "LONG_QT_CRITICAL",
+        "NSTEMI_ISCHEMIA",
+        "VENTRICULAR_ECTOPY",
+        "ATRIAL_ECTOPY",
+        "BIGEMINY",
+        "POLYMORPHIC_VT_TORSADES",
+        "TORSADES_DE_POINTES",
+        "VENTRICULAR_TACHYCARDIA"
+      ))
+  ) {
+    const severeHypoK =
+      f.hemodynamic_unstable ||
+      hasAnyCode("LONG_QT_CRITICAL", "POLYMORPHIC_VT_TORSADES", "TORSADES_DE_POINTES", "VENTRICULAR_TACHYCARDIA");
+    adjustments.push({
+      code: "HYPOKALEMIA",
+      urgency: severeHypoK ? "CRITICAL" : "URGENT",
+      title_en: severeHypoK
+        ? "Severe Hypokalemia Risk (High Torsades / Arrhythmia Risk)"
+        : "Suspected Hypokalemia (Electrolyte-Induced Repolarization Changes)",
+      title_ar: severeHypoK
+        ? "اشتباه نقص بوتاسيوم شديد (خطر مرتفع لاضطرابات النظم وTorsades)"
+        : "اشتباه نقص البوتاسيوم (تغيرات إعادة الاستقطاب المرتبطة بالأملاح)",
+      reason_en:
+        "Diuretic use or severe GI losses (vomiting/diarrhea) with ST depression, T-wave flattening/inversion, apparent QT prolongation (QU fusion), prominent U waves, or ectopy strongly points to hypokalemia.",
+      reason_ar:
+        "استخدام مدرات البول أو فقدان السوائل (قيء/إسهال شديد) مع انخفاض ST أو تسطح T أو استطالة QT الظاهرية أو موجات U أو انقباضات هاجرة يشير بقوة لنقص البوتاسيوم.",
+      action_en:
+        "Check stat serum K+ and Mg2+ immediately; place on telemetry and replete potassium (and magnesium) promptly while avoiding QT-prolonging drugs.",
+      action_ar:
+        "قياس البوتاسيوم والماغنسيوم فوراً، مراقبة القلب المستمرة، وتعويض البوتاسيوم والماغنسيوم مع تجنب الأدوية المطيلة لـ QT.",
+    });
+  }
+
   // 8b. Composite Conduction Syndromes (Bifascicular & "Trifascicular" Block Pattern per AHA/ACCF/HRS)
   const comp = detectCompositeConductionSyndrome({
     hasRbbb: hasAnyCode("RBBB", "COMPLETE_RBBB") || f.qrs_morphology === "rbbb",
@@ -1509,6 +1608,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     "PACEMAKER_DEMAND_INHIBITION",
     "HCM_PATTERN",
     "TAKOTSUBO_CARDIOMYOPATHY",
+    "DIGITALIS_EFFECT",
+    "HYPOKALEMIA",
   ]);
   const streamAAdjustments = cardMode === "legacy"
     ? adjustments

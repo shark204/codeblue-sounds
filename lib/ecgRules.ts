@@ -114,6 +114,8 @@ export interface ECGInput {
   flattened_or_absent_p_hyperk?: boolean;
   sine_wave_pattern?: boolean;
   prominent_u_waves?: boolean;
+  on_digoxin?: boolean;
+  hypo_k_or_diuretics?: boolean;
   u_wave_amplitude_mm?: number | null;
   osborn_j_waves?: boolean;
   low_voltage?: boolean;
@@ -1179,7 +1181,7 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
     // Digitalis effect: >=2 ST-depression leads paired with shortened QTc (<=370 ms) in a narrow QRS without acute STEMI
     const stDepCountForDig = Array.isArray(ecg.st_depression_leads) ? ecg.st_depression_leads.length : 0;
     const hasAcuteSteForDig = Array.isArray(ecg.st_elevation_leads) && ecg.st_elevation_leads.length >= 2;
-    if (
+    const digByEcgOnly =
       stDepCountForDig >= 2 &&
       !hasAcuteSteForDig &&
       qtc.primary <= 370 &&
@@ -1187,13 +1189,16 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
       typeof qtcHr === "number" &&
       Number.isFinite(qtcHr) &&
       qtcHr > 20 &&
-      qtcHr <= 140
-    ) {
-      findings.push(
-        makeFinding("DIGITALIS_EFFECT", [
-          `ST depression in ${ecg.st_depression_leads!.join(", ")} with short QTc (${qtc.formula}) = ${qtc.primary} ms (<= 370 ms)`,
-        ])
-      );
+      qtcHr <= 140;
+    const digByDrugAndEcg =
+      Boolean(ecg.on_digoxin) &&
+      !hasAcuteSteForDig &&
+      (stDepCountForDig >= 1 || qtc.primary <= 380);
+    if (digByEcgOnly || digByDrugAndEcg) {
+      const digEv = digByEcgOnly
+        ? [`ST depression in ${ecg.st_depression_leads!.join(", ")} with short QTc (${qtc.formula}) = ${qtc.primary} ms (<= 370 ms)`]
+        : [`Patient on Digoxin/Digitalis with compatible repolarization/QTc (${qtc.formula} = ${qtc.primary} ms${stDepCountForDig >= 1 ? `, ST depression in ${ecg.st_depression_leads!.join(", ")}` : ""})`];
+      findings.push(makeFinding("DIGITALIS_EFFECT", digEv));
     }
   }
 
@@ -1219,6 +1224,17 @@ export function interpretECG(ecg: ECGInput): ECGInterpretationResult {
 
   if (ecg.prominent_u_waves || (ecg.u_wave_amplitude_mm ?? 0) >= arrCfg.hypokalemia.prominent_u_wave_mm) {
     findings.push(makeFinding("HYPOKALEMIA", [`Prominent U waves (${ecg.u_wave_amplitude_mm ?? ">=1.5"} mm)`]));
+  } else if (
+    ecg.hypo_k_or_diuretics &&
+    ((ecg.st_depression_leads && ecg.st_depression_leads.length >= 1) ||
+      (ecg.t_wave_inversion_leads && ecg.t_wave_inversion_leads.length >= 2) ||
+      (qtc.primary != null && qtc.primary >= 460))
+  ) {
+    const hkEv: string[] = ["Clinical low-K+ risk (diuretics / severe vomiting or diarrhea)"];
+    if (ecg.st_depression_leads && ecg.st_depression_leads.length >= 1) hkEv.push(`ST depression (${ecg.st_depression_leads.join(", ")})`);
+    if (ecg.t_wave_inversion_leads && ecg.t_wave_inversion_leads.length >= 2) hkEv.push(`T-wave flattening/inversion (${ecg.t_wave_inversion_leads.join(", ")})`);
+    if (qtc.primary != null && qtc.primary >= 460) hkEv.push(`Prolonged QT/QU interval (QTc ${qtc.primary} ms)`);
+    findings.push(makeFinding("HYPOKALEMIA", hkEv));
   }
   if (ecg.osborn_j_waves) findings.push(makeFinding("HYPOTHERMIA_OSBORN", ["Osborn (J) waves detected"]));
 

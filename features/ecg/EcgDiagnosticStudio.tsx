@@ -22,7 +22,7 @@ import { EcgSingleLeadCard } from "@/features/ecg/EcgSingleLeadCard";
 import { EcgSmartCameraModal } from "@/features/ecg/EcgSmartCameraModal";
 import { EcgQuickCropModal } from "@/features/ecg/EcgQuickCropModal";
 import { EcgCompareModal } from "@/features/ecg/EcgCompareModal";
-import { EcgSmartConfirmCard, getRelevantWizardSteps, getSmartConfirmGroup } from "@/features/ecg/EcgSmartConfirmCard";
+import { EcgSmartConfirmCard, getSmartConfirmGroup } from "@/features/ecg/EcgSmartConfirmCard";
 import { makeProvenanced } from "@/lib/ecgMeasurementUncertainty";
 import { type MeasurementValueKey } from "@/lib/ecgMeasurementSourceDisplay";
 import { fuseMultiImageAnalyses, PerImageAnalysis } from "@/lib/ecgMultiImageFusion";
@@ -62,12 +62,15 @@ const pdfNotEcgMessage = (isAr: boolean) =>
     ? "⚠️ الملف المرفوع مستند PDF مش صورة ECG مقروءة. النظام بيحوّل أول صفحة من المستند لصورة للتحليل، فلو المستند مش تخطيط ECG ارفع صورة أو سكرين شوت للتخطيط نفسه (JPG / PNG / WebP)."
     : "⚠️ That PDF is a document, not a readable ECG. Only the first page is rendered for analysis, so if it is not an ECG tracing, upload an image or a screenshot of the ECG itself (JPG / PNG / WebP).";
 const MEDICAL_CONTEXT_CHIPS: { key: keyof WizardFeatures; labelAr: string; labelEn: string }[] = [
+  { key: "on_digoxin", labelAr: "يتناول ديجوكسين (Digoxin)", labelEn: "On Digoxin / Digitalis" },
+  { key: "hypo_k_or_diuretics", labelAr: "مدرات بول / قيء أو إسهال شديد (اشتباه نقص بوتاسيوم)", labelEn: "Diuretics / Severe Vomiting or Diarrhea (Low K+ risk)" },
   { key: "dka_ckd_or_high_k", labelAr: "فشل كلوي / غيبوبة سكر (DKA) / اشتباه ارتفاع بوتاسيوم", labelEn: "CKD / DKA / Suspected High K+" },
-  { key: "fever_or_cocaine_or_sodium_blocker", labelAr: "حمى شديدة / كوكايين / دواء حاصر لقنوات الصوديوم", labelEn: "High Fever / Cocaine / Na+ Blocker" },
   { key: "has_pacemaker", labelAr: "مركّب منظم ضربات قلب (Pacemaker)", labelEn: "Has Pacemaker" },
+  { key: "fever_or_cocaine_or_sodium_blocker", labelAr: "حمى شديدة / كوكايين / دواء حاصر لقنوات الصوديوم", labelEn: "High Fever / Cocaine / Na+ Blocker" },
   { key: "tremor_or_nebulizer_or_loose_lead", labelAr: "رعشة / يستخدم نيبولايزر / حركة أثناء التخطيط", labelEn: "Tremor / Nebulizer / Movement" },
   { key: "syncope_or_family_scd", labelAr: "تاريخ عائلي لموت مفاجئ أو إغماء متكرر", labelEn: "Recurrent Syncope / Family SCD" },
   { key: "post_emotional_stress", labelAr: "صدمة عاطفية أو ضغط نفسي/جسدي شديد", labelEn: "Severe Emotional / Physical Stress" },
+  { key: "is_competitive_athlete", labelAr: "رياضي محترف (تمرين شاق يومياً)", labelEn: "Competitive Athlete (Intense Daily Training)" },
 ];
 type PrintedUrgency = "CRITICAL" | "URGENT" | "ABNORMAL" | "NORMAL";
 const URGENCY_ORDER: Record<PrintedUrgency, number> = { CRITICAL: 0, URGENT: 1, ABNORMAL: 2, NORMAL: 3 };
@@ -381,7 +384,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
         const fd = new FormData();
         const effHint = layoutOverride ?? selectedLayout; fd.append("file", blob, rawFile?.name || "ecg.png"); fd.append("layout_hint", effHint);
         const cf = featuresRef.current; const cardPayload: Record<string, unknown> = {};
-        (["age","age_band","sex","bp_status","glucose_status","spo2_status","temp_status","symptom_onset","chest_pain_or_shock","pleuritic_or_dehydration_or_bleed","palpitations","pain_free_window","hemodynamic_unstable","dka_ckd_or_high_k","fever_or_cocaine_or_sodium_blocker","has_pacemaker","tremor_or_nebulizer_or_loose_lead","syncope_or_family_scd","post_emotional_stress","is_competitive_athlete","asymptomatic_nocturnal"] as const).forEach((k) => { const v = cf[k]; if (v != null && v !== false && v !== "unknown" && v !== "normal" && !(k === "symptom_onset" && v === "acute")) cardPayload[k] = v; });
+        (["age","age_band","sex","bp_status","glucose_status","spo2_status","temp_status","symptom_onset","chest_pain_or_shock","pleuritic_or_dehydration_or_bleed","palpitations","pain_free_window","hemodynamic_unstable","dka_ckd_or_high_k","on_digoxin","hypo_k_or_diuretics","fever_or_cocaine_or_sodium_blocker","has_pacemaker","tremor_or_nebulizer_or_loose_lead","syncope_or_family_scd","post_emotional_stress","is_competitive_athlete","asymptomatic_nocturnal"] as const).forEach((k) => { const v = cf[k]; if (v != null && v !== false && v !== "unknown" && v !== "normal" && !(k === "symptom_onset" && v === "acute")) cardPayload[k] = v; });
         if (Object.keys(cardPayload).length > 0) fd.append("cards", JSON.stringify(cardPayload));
         const apiRes = await postEcgAnalyze(fd, isAr); if (mySeq !== uploadSeqRef.current) return;
         if (!apiRes.ok) {
@@ -605,6 +608,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   hemodynamic_unstable: Boolean(prev.hemodynamic_unstable || serverCanon.hemodynamic_unstable),
                   pulse_absent: Boolean(prev.pulse_absent || serverCanon.pulse_absent),
                   dka_ckd_or_high_k: Boolean(prev.dka_ckd_or_high_k || serverCanon.dka_ckd_or_high_k),
+                  on_digoxin: Boolean(prev.on_digoxin || serverCanon.on_digoxin),
+                  hypo_k_or_diuretics: Boolean(prev.hypo_k_or_diuretics || serverCanon.hypo_k_or_diuretics),
                   fever_or_cocaine_or_sodium_blocker: Boolean(prev.fever_or_cocaine_or_sodium_blocker || serverCanon.fever_or_cocaine_or_sodium_blocker),
                   has_pacemaker: Boolean(prev.has_pacemaker || serverCanon.has_pacemaker),
                   tremor_or_nebulizer_or_loose_lead: Boolean(prev.tremor_or_nebulizer_or_loose_lead || serverCanon.tremor_or_nebulizer_or_loose_lead),
@@ -767,7 +772,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
       batchSeq = uploadSeqRef.current || ++uploadSeqRef.current;
     } else {
       // Fresh upload: reset prior case state and stamp monotonic request ID
-      batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; const keepPre = images.length === 0 ? featuresRef.current : null; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(keepPre ? { age: keepPre.age, age_band: keepPre.age_band, sex: keepPre.sex, bp_status: keepPre.bp_status, glucose_status: keepPre.glucose_status, spo2_status: keepPre.spo2_status, temp_status: keepPre.temp_status, symptom_onset: keepPre.symptom_onset, chest_pain_or_shock: keepPre.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: keepPre.pleuritic_or_dehydration_or_bleed, palpitations: keepPre.palpitations, pulse_absent: keepPre.pulse_absent, pain_free_window: keepPre.pain_free_window, hemodynamic_unstable: keepPre.hemodynamic_unstable, dka_ckd_or_high_k: keepPre.dka_ckd_or_high_k, fever_or_cocaine_or_sodium_blocker: keepPre.fever_or_cocaine_or_sodium_blocker, has_pacemaker: keepPre.has_pacemaker, tremor_or_nebulizer_or_loose_lead: keepPre.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: keepPre.syncope_or_family_scd, post_emotional_stress: keepPre.post_emotional_stress, is_competitive_athlete: keepPre.is_competitive_athlete, asymptomatic_nocturnal: keepPre.asymptomatic_nocturnal } : {}), ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setImageQualityNote(null); setGradcamUrl(null); setGradcamFocusRegion(null); userEditingInputsRef.current = false; setShowResults(false); setSmartConfirmOpen(false); if (!keepPre) setSymptomChoice(null); setStep(1); setImages([]);
+      batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; const keepPre = images.length === 0 ? featuresRef.current : null; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(keepPre ? { age: keepPre.age, age_band: keepPre.age_band, sex: keepPre.sex, bp_status: keepPre.bp_status, glucose_status: keepPre.glucose_status, spo2_status: keepPre.spo2_status, temp_status: keepPre.temp_status, symptom_onset: keepPre.symptom_onset, chest_pain_or_shock: keepPre.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: keepPre.pleuritic_or_dehydration_or_bleed, palpitations: keepPre.palpitations, pulse_absent: keepPre.pulse_absent, pain_free_window: keepPre.pain_free_window, hemodynamic_unstable: keepPre.hemodynamic_unstable, dka_ckd_or_high_k: keepPre.dka_ckd_or_high_k, on_digoxin: keepPre.on_digoxin, hypo_k_or_diuretics: keepPre.hypo_k_or_diuretics, fever_or_cocaine_or_sodium_blocker: keepPre.fever_or_cocaine_or_sodium_blocker, has_pacemaker: keepPre.has_pacemaker, tremor_or_nebulizer_or_loose_lead: keepPre.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: keepPre.syncope_or_family_scd, post_emotional_stress: keepPre.post_emotional_stress, is_competitive_athlete: keepPre.is_competitive_athlete, asymptomatic_nocturnal: keepPre.asymptomatic_nocturnal } : {}), ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setImageQualityNote(null); setGradcamUrl(null); setGradcamFocusRegion(null); userEditingInputsRef.current = false; setShowResults(false); setSmartConfirmOpen(false); if (!keepPre) setSymptomChoice(null); setStep(1); setImages([]);
     }
 
     accepted.forEach((file) => {
@@ -808,7 +813,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
       if (fused) { setFeatures((f) => ({ ...f, ai_predictions: fused.ai_diagnoses, lead_reversal_alert: fused.lead_reversal_alert })); }
       const nextIdx = Math.max(0, Math.min(activeImgIdx, next.length - 1));
       setActiveImgIdx(nextIdx);
-      if (next.length === 0) { setAnalyzingImg(false); setImgAnalysis(null); setRemoteAnalysis(null); setBackendSource(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false); setAnalysisPhase("idle"); setAnalysisError(null); setAnalysisBackendState(null); setFeatures((f) => ({ ...INITIAL_WIZARD_FEATURES, age: f.age, age_band: f.age_band, sex: f.sex, bp_status: f.bp_status, glucose_status: f.glucose_status, spo2_status: f.spo2_status, temp_status: f.temp_status, symptom_onset: f.symptom_onset, chest_pain_or_shock: f.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: f.pleuritic_or_dehydration_or_bleed, palpitations: f.palpitations, pulse_absent: f.pulse_absent, pain_free_window: f.pain_free_window, hemodynamic_unstable: f.hemodynamic_unstable, dka_ckd_or_high_k: f.dka_ckd_or_high_k, fever_or_cocaine_or_sodium_blocker: f.fever_or_cocaine_or_sodium_blocker, has_pacemaker: f.has_pacemaker, tremor_or_nebulizer_or_loose_lead: f.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: f.syncope_or_family_scd, post_emotional_stress: f.post_emotional_stress, is_competitive_athlete: f.is_competitive_athlete, asymptomatic_nocturnal: f.asymptomatic_nocturnal })); }
+      if (next.length === 0) { setAnalyzingImg(false); setImgAnalysis(null); setRemoteAnalysis(null); setBackendSource(null); setGradcamUrl(null); setGradcamFocusRegion(null); setShowResults(false); setAnalysisPhase("idle"); setAnalysisError(null); setAnalysisBackendState(null); setFeatures((f) => ({ ...INITIAL_WIZARD_FEATURES, age: f.age, age_band: f.age_band, sex: f.sex, bp_status: f.bp_status, glucose_status: f.glucose_status, spo2_status: f.spo2_status, temp_status: f.temp_status, symptom_onset: f.symptom_onset, chest_pain_or_shock: f.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: f.pleuritic_or_dehydration_or_bleed, palpitations: f.palpitations, pulse_absent: f.pulse_absent, pain_free_window: f.pain_free_window, hemodynamic_unstable: f.hemodynamic_unstable, dka_ckd_or_high_k: f.dka_ckd_or_high_k, on_digoxin: f.on_digoxin, hypo_k_or_diuretics: f.hypo_k_or_diuretics, fever_or_cocaine_or_sodium_blocker: f.fever_or_cocaine_or_sodium_blocker, has_pacemaker: f.has_pacemaker, tremor_or_nebulizer_or_loose_lead: f.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: f.syncope_or_family_scd, post_emotional_stress: f.post_emotional_stress, is_competitive_athlete: f.is_competitive_athlete, asymptomatic_nocturnal: f.asymptomatic_nocturnal })); }
       return next;
     });
   };
@@ -831,7 +836,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   const manualMeasurementKeys = (Object.entries(features.measurement_provenance ?? {}) as [MeasurementValueKey, { source?: string } | undefined][])
     .filter(([, p]) => p?.source === "manual")
     .map(([k]) => k);
-  const visibleSteps = useMemo(() => (hasAnalyzedImage ? getRelevantWizardSteps(features.ai_predictions, features.hr_bpm) : [1, 2]), [hasAnalyzedImage, features.ai_predictions, features.hr_bpm]);
+  const visibleSteps = useMemo(() => [1, 2, 3], []);
   const stepIdx = Math.max(0, visibleSteps.indexOf(step));
   const hasAnyClinicalCardInput =
     symptomChoice !== null ||
@@ -846,6 +851,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     Boolean(features.asymptomatic_nocturnal) ||
     Boolean(features.pleuritic_or_dehydration_or_bleed) ||
     Boolean(features.dka_ckd_or_high_k) ||
+    Boolean(features.on_digoxin) ||
+    Boolean(features.hypo_k_or_diuretics) ||
     Boolean(features.fever_or_cocaine_or_sodium_blocker) ||
     Boolean(features.is_competitive_athlete);
   const hasRequiredDemographics = Boolean(features.age_band) && (features.sex === "male" || features.sex === "female");
@@ -861,14 +868,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     setShowResults(true);
   };
   const advanceFrom = (cur: number) => {
-    if (cur === 2) {
-      if (!hasAnalyzedImage) { setAwaitingImage(true); return; }
-      userEditingInputsRef.current = false;
-      // Step 2 (Symptoms) completes the core clinical flow: open results immediately without trapping on optional Steps 3/4
-      setSmartConfirmOpen(false);
-      setShowResults(true);
-      return;
-    }
     const i = visibleSteps.indexOf(cur);
     if (i >= 0 && i < visibleSteps.length - 1) setStep(visibleSteps[i + 1]); else requestShowResults();
   };
@@ -930,7 +929,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   // so network payload (cards_received, finalUrgency, cardWarningEn) and UI badge never diverge.
   const activeCardPayloadJson = useMemo(() => {
     const payload: Record<string, unknown> = {};
-    (["age","age_band","sex","bp_status","glucose_status","spo2_status","temp_status","symptom_onset","chest_pain_or_shock","pleuritic_or_dehydration_or_bleed","palpitations","pain_free_window","hemodynamic_unstable","pulse_absent","dka_ckd_or_high_k","fever_or_cocaine_or_sodium_blocker","has_pacemaker","tremor_or_nebulizer_or_loose_lead","syncope_or_family_scd","post_emotional_stress","is_competitive_athlete","asymptomatic_nocturnal"] as const).forEach((k) => {
+    (["age","age_band","sex","bp_status","glucose_status","spo2_status","temp_status","symptom_onset","chest_pain_or_shock","pleuritic_or_dehydration_or_bleed","palpitations","pain_free_window","hemodynamic_unstable","pulse_absent","dka_ckd_or_high_k","on_digoxin","hypo_k_or_diuretics","fever_or_cocaine_or_sodium_blocker","has_pacemaker","tremor_or_nebulizer_or_loose_lead","syncope_or_family_scd","post_emotional_stress","is_competitive_athlete","asymptomatic_nocturnal"] as const).forEach((k) => {
       const v = features[k];
       if (v != null && v !== false && v !== "unknown" && v !== "normal" && !(k === "symptom_onset" && v === "acute")) payload[k] = v;
     });
@@ -940,6 +939,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     features.spo2_status, features.temp_status, features.symptom_onset, features.chest_pain_or_shock,
     features.pleuritic_or_dehydration_or_bleed, features.palpitations, features.pain_free_window,
     features.hemodynamic_unstable, features.pulse_absent, features.dka_ckd_or_high_k,
+    features.on_digoxin, features.hypo_k_or_diuretics,
     features.fever_or_cocaine_or_sodium_blocker, features.has_pacemaker,
     features.tremor_or_nebulizer_or_loose_lead, features.syncope_or_family_scd,
     features.post_emotional_stress, features.is_competitive_athlete, features.asymptomatic_nocturnal,
@@ -1932,83 +1932,93 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                     </div>
                   </div>
                 )}
-                {/* CARD 2: Symptoms */}
+                {/* CARD 2: Symptoms (2-column grid, Asymptomatic FIRST, zero diagnosis leaks) */}
                 {step === 2 && (
-                  <div className="space-y-2">
-                    <h2 className="text-base font-black flex flex-wrap items-center gap-2"><HeartPulse className="w-5 h-5 text-teal-400" /><span>{isAr ? "2. هل المريض يعاني من أعراض حالياً؟" : "2. Does the patient have current symptoms?"}</span><span className="text-[11px] font-extrabold text-rose-500">* {isAr ? "مطلوب" : "Required"}</span></h2>
-                    {([
-                      { id: "chest_pain", ar: "ألم صدري حاد / ضيق نفس شديد / صدمة دورانية", en: "Acute Chest Pain / Severe Dyspnea / Shock", patch: { chest_pain_or_shock: true, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
-                      { id: "pain_free", ar: "ألم صدري حديث واختفى الآن (فترة راحة — اشتباه Wellens)", en: "Recent Chest Pain — Now Pain-Free (Wellens Window)", patch: { chest_pain_or_shock: true, pain_free_window: true, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
-                      { id: "syncope", ar: "دوخة شديدة / إغماء (Syncope)", en: "Severe Dizziness / Syncope", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: true, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
-                      { id: "palpitations", ar: "خفقان / تسارع ضربات القلب (Palpitations)", en: "Palpitations / Racing Heartbeat", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: true, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
-                      { id: "secondary_trigger", ar: "ألم جنبي مع النفس / جفاف شديد / نزيف / عدوى", en: "Pleuritic Pain / Dehydration / Bleeding / Infection", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: true, asymptomatic_nocturnal: false } },
-                      { id: "asymptomatic", ar: "بدون أعراض (فحص روتيني أو حدث أثناء النوم)", en: "Asymptomatic (Routine Check or Nocturnal)", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: true } },
-                    ] as const).map((opt) => (
-                      <button key={opt.id} type="button" onClick={() => { setSymptomChoice(opt.id); setFeatures((p) => ({ ...p, ...opt.patch })); advanceFrom(2); }} className={btnOptionCls(symptomChoice === opt.id)}>
-                        <span className="font-bold text-sm">{isAr ? opt.ar : opt.en}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {/* CARD 3: Competitive Athlete */}
-                {step === 3 && visibleSteps.includes(3) && (
                   <div className="space-y-2.5">
-                    <h2 className="text-base font-black">
-                      {isAr ? "3. هل المريض رياضي محترف (تمرين شاق يومياً)؟" : "3. Is the patient a Competitive Athlete (intense daily training)?"}
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFeatures((p) => ({ ...p, is_competitive_athlete: true }));
-                        advanceFrom(3);
-                      }}
-                      className={btnOptionCls(features.is_competitive_athlete)}
-                    >
-                      <span className="font-bold text-sm">{isAr ? "نعم — رياضي محترف / تمرين شاق يوميًا" : "Yes — Competitive Athlete (intense daily training)"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFeatures((p) => ({ ...p, is_competitive_athlete: false }));
-                        advanceFrom(3);
-                      }}
-                      className={btnOptionCls(!features.is_competitive_athlete && step > 3)}
-                    >
-                      <span className="font-bold text-sm">{isAr ? "لا — مريض عادي" : "No — Non-athlete"}</span>
-                    </button>
+                    <h2 className="text-base font-black flex flex-wrap items-center gap-2"><HeartPulse className="w-5 h-5 text-teal-400" /><span>{isAr ? "2. هل المريض يعاني من أعراض حالياً؟" : "2. Does the patient have current symptoms?"}</span></h2>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {([
+                        { id: "asymptomatic", ar: "بدون أعراض (فحص روتيني أو أثناء النوم)", en: "Asymptomatic (Routine Check or Nocturnal)", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: true } },
+                        { id: "chest_pain", ar: "ألم صدري حاد / ضيق نفس شديد / صدمة دورانية", en: "Acute Chest Pain / Severe Dyspnea / Shock", patch: { chest_pain_or_shock: true, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
+                        { id: "pain_free", ar: "ألم صدري حديث واختفى الآن (فترة راحة)", en: "Recent Chest Pain — Now Pain-Free", patch: { chest_pain_or_shock: true, pain_free_window: true, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
+                        { id: "syncope", ar: "دوخة شديدة / إغماء (Syncope)", en: "Severe Dizziness / Syncope", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: true, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
+                        { id: "palpitations", ar: "خفقان / تسارع ضربات القلب (Palpitations)", en: "Palpitations / Racing Heartbeat", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: true, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
+                        { id: "secondary_trigger", ar: "ألم جنبي مع النفس / جفاف شديد / نزيف / عدوى", en: "Pleuritic Pain / Dehydration / Bleeding / Infection", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: true, asymptomatic_nocturnal: false } },
+                      ] as const).map((opt) => (
+                        <button key={opt.id} type="button" onClick={() => { setSymptomChoice(opt.id); setFeatures((p) => ({ ...p, ...opt.patch })); advanceFrom(2); }} className={btnOptionCls(symptomChoice === opt.id)}>
+                          <span className="font-bold text-sm">{isAr ? opt.ar : opt.en}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
 
-                {/* CARD 4: Quick Medical Background */}
-                {step === 4 && visibleSteps.includes(4) && (
+                {/* CARD 3: Fixed Medical Background & Medications (2-column grid, Free FIRST) */}
+                {step === 3 && (
                   <div className="space-y-3">
                     <h2 className="text-base font-black">
-                      {isAr ? "4. هل ينطبق على المريض أي من الحالات التالية؟" : "4. Do any of these clinical backgrounds apply?"}
+                      {isAr ? "3. الخلفية الطبية والأدوية (اختر ما ينطبق):" : "3. Medical Background & Medications (select all that apply):"}
                     </h2>
-                    <div className="flex flex-wrap gap-2">
-                      {MEDICAL_CONTEXT_CHIPS.map((chip) => {
-                        const active = Boolean(features[chip.key]);
-                        return (
+                    {(() => {
+                      const anyMedicalActive = MEDICAL_CONTEXT_CHIPS.some((c) => Boolean(features[c.key]));
+                      const clearAllMedical = () => {
+                        setFeatures((p) => ({
+                          ...p,
+                          on_digoxin: false,
+                          hypo_k_or_diuretics: false,
+                          dka_ckd_or_high_k: false,
+                          has_pacemaker: false,
+                          fever_or_cocaine_or_sodium_blocker: false,
+                          tremor_or_nebulizer_or_loose_lead: false,
+                          syncope_or_family_scd: symptomChoice === "syncope",
+                          post_emotional_stress: false,
+                          is_competitive_athlete: false,
+                        }));
+                        if (hasAnalyzedImage) requestShowResults();
+                      };
+                      return (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <button
-                            key={chip.key}
                             type="button"
-                            onClick={() => toggleFlag(chip.key)}
-                            className={`min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-bold border cb-hover-lift cursor-pointer ${
-                              active
+                            onClick={clearAllMedical}
+                            className={`min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-bold border text-start cb-hover-lift cursor-pointer ${
+                              !anyMedicalActive
                                 ? isLight
-                                  ? "bg-teal-500/20 border-teal-600 text-[#881337] shadow-sm"
-                                  : "bg-teal-500/22 border-teal-400 text-rose-50 shadow-sm"
+                                  ? "bg-teal-500/20 border-teal-600 text-teal-900 shadow-sm"
+                                  : "bg-teal-500/22 border-teal-400 text-teal-100 shadow-sm"
                                 : isLight
                                   ? "cb-glass-nested text-slate-700 hover:border-teal-500/50"
                                   : "cb-glass-nested text-slate-200 hover:border-teal-400/50"
                             }`}
                           >
-                            {active ? "✓ " : "+ "}
-                            {isAr ? chip.labelAr : chip.labelEn}
+                            {!anyMedicalActive ? "✓ " : ""}
+                            {isAr ? "خالي — لا يوجد أي مما سبق (Free)" : "Free — None of the below"}
                           </button>
-                        );
-                      })}
-                    </div>
+                          {MEDICAL_CONTEXT_CHIPS.map((chip) => {
+                            const active = Boolean(features[chip.key]);
+                            return (
+                              <button
+                                key={chip.key}
+                                type="button"
+                                onClick={() => toggleFlag(chip.key)}
+                                className={`min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-bold border text-start cb-hover-lift cursor-pointer ${
+                                  active
+                                    ? isLight
+                                      ? "bg-teal-500/20 border-teal-600 text-[#881337] shadow-sm"
+                                      : "bg-teal-500/22 border-teal-400 text-rose-50 shadow-sm"
+                                    : isLight
+                                      ? "cb-glass-nested text-slate-700 hover:border-teal-500/50"
+                                      : "cb-glass-nested text-slate-200 hover:border-teal-400/50"
+                                }`}
+                              >
+                                {active ? "✓ " : "+ "}
+                                {isAr ? chip.labelAr : chip.labelEn}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                     <button
                       type="button"
                       disabled={!hasAnalyzedImage}
