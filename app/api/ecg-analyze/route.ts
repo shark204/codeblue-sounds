@@ -1022,6 +1022,11 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     r_avl_mm: wfNum(wfR.aVL),
     v1_r_to_s_ratio: wfNum(wfRaw.v1_r_to_s_ratio),
     tall_r_v1_v2: (wfNum(wfR.V1) ?? 0) >= 7 || (wfNum(wfR.V2) ?? 0) >= 7 || undefined,
+    lvh_voltage:
+      Boolean(cards.lvh_voltage) ||
+      (wfNum(wfRaw.sokolow_lyon_mm) ?? wfSokolow) >= 35 ||
+      (wfNum(wfRaw.cornell_mm) ?? wfCornell) > (effSex === "female" ? 20 : 28) ||
+      (wfNum(wfR.aVL) ?? 0) >= 11,
     rr_cv: wfNum(wfRaw.rr_cv),
     // A pause on its own is not a blocked beat: on these prints the longest RR is a 1.75-2.25x outlier as
     // often as it is a dropped QRS. The RR limb therefore needs the pause to reproduce across the rows AND a
@@ -1094,7 +1099,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     const PRINTED_ABNORMAL_RE = /\b(abnormal|ischemi\w*|infarct\w*|stemi|nstemi|block|fibrillation|flutter|tachycardi\w*|bradycardi\w*|junctional|hypertroph\w*|prolong\w*|t\s*wave|old\s+mi|paced?)\b/i;
     const printedAbnormal = printedRaw.trim().length > 0 && PRINTED_ABNORMAL_RE.test(printedRaw) && !PRINTED_NORMAL_RE.test(printedRaw);
     const primaryModelAbnormalCodes = aiList
-      .filter((d) => d.code && !NSR_CODES.has(String(d.code)) && String(d.code) !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS")
+      .filter((d) => d.code && !d.signal_only && !NSR_CODES.has(String(d.code)) && String(d.code) !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS")
       .map((d) => String(d.code));
     // The interpretation the machine printed on the record is the strongest evidence we have: the device
     // itself read the paper and wrote the diagnosis on it. It enters the findings as a tagged source, and
@@ -1594,6 +1599,12 @@ export async function POST(req: NextRequest) {
           if (Array.isArray(wfObj.rr_series) && wfObj.rr_series.length > 0) {
             data.rr_series = wfObj.rr_series;
           }
+          if (typeof wfObj.rr_cv === "number" && Number.isFinite(wfObj.rr_cv)) {
+            data.rr_cv = wfObj.rr_cv;
+          }
+          if (typeof wfObj.max_rr_ratio === "number" && Number.isFinite(wfObj.max_rr_ratio)) {
+            data.max_rr_ratio = wfObj.max_rr_ratio;
+          }
           if (wfObj.ectopy_pattern != null) {
             data.ectopy_pattern = wfObj.ectopy_pattern;
             if (typeof wfObj.premature_beats_wide === "boolean") data.premature_beats_wide = wfObj.premature_beats_wide;
@@ -1898,6 +1909,12 @@ export async function POST(req: NextRequest) {
           }
           if (Array.isArray(wfObj.rr_series) && wfObj.rr_series.length > 0) {
             data.rr_series = wfObj.rr_series;
+          }
+          if (typeof wfObj.rr_cv === "number" && Number.isFinite(wfObj.rr_cv)) {
+            data.rr_cv = wfObj.rr_cv;
+          }
+          if (typeof wfObj.max_rr_ratio === "number" && Number.isFinite(wfObj.max_rr_ratio)) {
+            data.max_rr_ratio = wfObj.max_rr_ratio;
           }
           if (wfObj.ectopy_pattern != null) {
             data.ectopy_pattern = wfObj.ectopy_pattern;

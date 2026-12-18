@@ -261,7 +261,7 @@ export const RHYTHMS: readonly RhythmDefinition[] = [
     id: "normal",
     label: "Normal sinus rhythm",
     group: "Sinus",
-    rate: `${RESTING_BPM} bpm`,
+    rate: `Normal (${RESTING_BPM} bpm)`,
     what:
       "Each beat starts in the atria; after a short pause at the AV node the ventricles " +
       "contract. The first sound is the AV valves closing, the second the aortic and " +
@@ -297,7 +297,7 @@ export const RHYTHMS: readonly RhythmDefinition[] = [
     id: "av_block_1",
     label: "First-degree AV block",
     group: "Conduction blocks",
-    rate: `${RESTING_BPM} bpm`,
+    rate: `Prolonged PR · ${RESTING_BPM} bpm`,
     what:
       "Every atrial beat reaches the ventricles, but late: the pause between the atria " +
       "and the ventricles is longer than 0.2 seconds.",
@@ -477,7 +477,7 @@ export const RHYTHMS: readonly RhythmDefinition[] = [
     id: "aortic_stenosis",
     label: "Aortic stenosis",
     group: "Murmurs and extra sounds",
-    rate: `${RESTING_BPM} bpm`,
+    rate: `Systolic ejection · ${RESTING_BPM} bpm`,
     what:
       "A narrowed aortic valve: blood forced through it in systole makes a harsh murmur " +
       "that swells and fades between S1 and S2. The second sound is softer, and the pulse " +
@@ -493,7 +493,7 @@ export const RHYTHMS: readonly RhythmDefinition[] = [
     id: "mitral_regurgitation",
     label: "Mitral regurgitation",
     group: "Murmurs and extra sounds",
-    rate: `${RESTING_BPM} bpm`,
+    rate: `Holosystolic · ${RESTING_BPM} bpm`,
     what:
       "A mitral valve that does not close: some blood leaks back into the left atrium for " +
       "all of systole, heard as an even, blowing murmur from S1 right up to S2. S1 is soft.",
@@ -514,7 +514,7 @@ export const RHYTHMS: readonly RhythmDefinition[] = [
     id: "aortic_regurgitation",
     label: "Aortic regurgitation",
     group: "Murmurs and extra sounds",
-    rate: `${RESTING_BPM} bpm`,
+    rate: `Early diastolic · ${RESTING_BPM} bpm`,
     what:
       "An aortic valve that does not close: blood falls back into the left ventricle in " +
       "diastole, heard as a high, blowing murmur that starts at S2 and fades.",
@@ -528,7 +528,7 @@ export const RHYTHMS: readonly RhythmDefinition[] = [
     id: "mitral_stenosis",
     label: "Mitral stenosis",
     group: "Murmurs and extra sounds",
-    rate: `${RESTING_BPM} bpm`,
+    rate: `Mid-diastolic · ${RESTING_BPM} bpm`,
     what:
       "A narrowed mitral valve: a loud S1, a short opening snap after S2 as the stiff valve " +
       "opens, then a low rumble through diastole that grows as the atria contract.",
@@ -544,7 +544,7 @@ export const RHYTHMS: readonly RhythmDefinition[] = [
     id: "third_heart_sound",
     label: "Third heart sound (S3)",
     group: "Murmurs and extra sounds",
-    rate: `${RESTING_BPM} bpm`,
+    rate: `Early diastolic gallop · ${RESTING_BPM} bpm`,
     what:
       "A low thud just after S2, as blood rushes into a ventricle that is overfilled: " +
       "lub-dub-ta, like the word Kentucky. Normal in children and athletes, a sign of " +
@@ -559,7 +559,7 @@ export const RHYTHMS: readonly RhythmDefinition[] = [
     id: "fourth_heart_sound",
     label: "Fourth heart sound (S4)",
     group: "Murmurs and extra sounds",
-    rate: `${RESTING_BPM} bpm`,
+    rate: `Presystolic gallop · ${RESTING_BPM} bpm`,
     what:
       "A low thud just before S1, as the atria push blood into a stiff ventricle: " +
       "ta-lub-dub, like the word Tennessee.",

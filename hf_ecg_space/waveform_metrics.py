@@ -496,11 +496,12 @@ def arrhythmia_quality(leads_mm, lead_peaks, fs, av_block, ectopy_pattern, n_bea
             second = ectopy_from_rr([float(x) for x in best[mid:]])["pattern"] if best.size - mid >= 3 else None
             split_ok = first == ectopy_pattern and second == ectopy_pattern
             q["ectopy_split_agrees"] = bool(split_ok)
-        if (q["n_beats"] or 0) < ARRHYTHMIA_MIN_BEATS:
+        is_repeating_pattern = ectopy_pattern in ("bigeminy", "trigeminy")
+        if (q["n_beats"] or 0) < (ARRHYTHMIA_MIN_BEATS if is_repeating_pattern else 6):
             ect_reason = "too_few_beats"
         elif agree < ECTOPY_MIN_LEADS:
             ect_reason = "pattern_in_one_lead_only"
-        elif not split_ok:
+        elif is_repeating_pattern and not split_ok:
             ect_reason = "pattern_not_reproducible_on_a_different_beat_set"
     q["ectopy_reliable"] = ect_reason is None
     q["ectopy_abstain_reason"] = ect_reason

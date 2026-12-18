@@ -1811,7 +1811,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                     <h2 className="text-base font-black flex items-center gap-2"><HeartPulse className="w-5 h-5 text-cyan-400" /><span>{isAr ? "1. السن والنوع والعلامات الحيوية" : "1. Age, Sex & Hemodynamic Stability"}</span></h2>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div className="cb-glass-nested rounded-2xl p-3 space-y-2">
-                        <div className={`text-xs font-bold flex items-center gap-1.5 ${isLight ? "text-slate-700" : "text-slate-200"}`}><span>{isAr ? "الفئة العمرية (Age)" : "Age Group"}</span><span className="text-[10px] font-extrabold text-rose-500">* {isAr ? "مطلوب" : "Required"}</span></div>
+                        <div className={`text-xs font-bold flex items-center gap-1.5 ${isLight ? "text-slate-700" : "text-slate-200"}`}><span>{isAr ? "الفئة العمرية (Age)" : "Age Group"}</span></div>
                         <div className="grid grid-cols-5 gap-1">
                           {([{ b: "age_paed", a: 8, l: "<13" }, { b: "age_adolescent", a: 15, l: "13–17" }, { b: "age_18_39", a: 28, l: "18–39" }, { b: "age_40_64", a: 50, l: "40–64" }, { b: "age_65_plus", a: 72, l: "65+" }] as const).map((o) => {
                             const act = features.age_band === o.b;
@@ -1820,7 +1820,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                         </div>
                       </div>
                       <div className="cb-glass-nested rounded-2xl p-3 space-y-2">
-                        <div className={`text-xs font-bold flex items-center gap-1.5 ${isLight ? "text-slate-700" : "text-slate-200"}`}><span>{isAr ? "النوع (Sex)" : "Sex"}</span><span className="text-[10px] font-extrabold text-rose-500">* {isAr ? "مطلوب" : "Required"}</span></div>
+                        <div className={`text-xs font-bold flex items-center gap-1.5 ${isLight ? "text-slate-700" : "text-slate-200"}`}><span>{isAr ? "النوع (Sex)" : "Sex"}</span></div>
                         <div className="grid grid-cols-2 gap-1.5">
                           {([{ v: "male", ar: "ذكر", en: "Male" }, { v: "female", ar: "أنثى", en: "Female" }] as const).map((o) => {
                             const act = features.sex === o.v;
