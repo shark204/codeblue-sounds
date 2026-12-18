@@ -146,7 +146,7 @@ export default function SoundsLabPage() {
           isLight ? "text-slate-900" : "text-slate-100"
         }`}
       >
-        <header dir={isAr ? "rtl" : "ltr"} className="shrink-0 mx-2 sm:mx-4 lg:mx-6 mt-2 sm:mt-2.5 cb-glass-pill min-h-[46px] sm:min-h-[54px] px-2 sm:px-4 lg:px-6 py-1.5 flex items-center justify-between gap-1.5 sm:gap-3 z-40 max-w-full overflow-x-clip">
+        <header dir={isAr ? "rtl" : "ltr"} className="shrink-0 sticky top-0 sm:static mx-0 sm:mx-4 lg:mx-6 mt-0 sm:mt-2.5 cb-glass-pill cb-mobile-top-bar min-h-[46px] sm:min-h-[54px] px-2.5 sm:px-4 lg:px-6 py-1.5 flex items-center justify-between gap-1.5 sm:gap-3 z-40 max-w-full overflow-x-clip">
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <img
               src="/icon.png"
@@ -228,7 +228,7 @@ export default function SoundsLabPage() {
           </div>
         </header>
 
-        <main dir={isAr ? "rtl" : "ltr"} className="shrink-0 min-h-[calc(100dvh-78px)] w-full max-w-[1440px] mx-auto px-4 md:px-8 lg:px-10 py-3 flex items-center">
+        <main dir={isAr ? "rtl" : "ltr"} className="shrink-0 min-h-[calc(100dvh-46px)] sm:min-h-[calc(100dvh-78px)] w-full max-w-[1440px] mx-auto px-4 md:px-8 lg:px-10 py-3 flex items-center">
           <div className="w-full grid grid-cols-1 lg:grid-cols-12 items-center gap-4 lg:gap-6 xl:gap-8">
             {/* Start Column: Entry / Launch Controls + Unmodified ECG Monitor Directly Below */}
             <div className="lg:col-span-4 flex flex-col gap-3">
@@ -343,7 +343,7 @@ export default function SoundsLabPage() {
 
   return (
     <div className={`h-[100dvh] w-screen bg-transparent flex flex-col overflow-hidden ${isLight ? "text-slate-900" : "text-slate-100"}`}>
-      <header className="shrink-0 mx-2 sm:mx-5 mt-1.5 sm:mt-2 cb-glass-pill min-h-[44px] sm:min-h-[52px] px-2 sm:px-5 py-1 sm:py-1.5 flex items-center justify-between gap-1.5 sm:gap-2 z-30 max-w-full overflow-x-clip">
+      <header className="shrink-0 mx-0 sm:mx-5 mt-0 sm:mt-2 cb-glass-pill cb-mobile-top-bar min-h-[44px] sm:min-h-[52px] px-2.5 sm:px-5 py-1 sm:py-1.5 flex items-center justify-between gap-1.5 sm:gap-2 z-30 max-w-full overflow-x-clip">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
