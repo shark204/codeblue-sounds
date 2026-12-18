@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin, verifyBearerUser } from "@/lib/supabaseAdmin";
+import { sendInstaPaySubmittedEmails } from "@/lib/resend";
 
 export const runtime = "nodejs";
 
@@ -107,6 +108,15 @@ export async function POST(req: NextRequest) {
     if (insErr) {
       return NextResponse.json({ ok: false, error: insErr.message }, { status: 500 });
     }
+
+    await sendInstaPaySubmittedEmails({
+      userEmail: user.email || "",
+      plan,
+      amountEgp: PLAN_PRICES_EGP[plan],
+      senderHandle: senderHandle || null,
+      referenceNote: referenceNote || null,
+      requestId: inserted?.id ?? null,
+    });
 
     return NextResponse.json({
       ok: true,

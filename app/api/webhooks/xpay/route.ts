@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { findAuthUserByEmail, getSupabaseAdmin, safeEqualSecret } from "@/lib/supabaseAdmin";
+import { sendSubscriptionActivatedEmail } from "@/lib/resend";
 
 export const runtime = "nodejs";
 
@@ -95,6 +96,21 @@ export async function POST(req: NextRequest) {
         { onConflict: "user_id" }
       );
 
+      if (!vpnBinMismatch) {
+        let recipientEmail = email;
+        if (!recipientEmail) {
+          const { data: authData } = await admin.auth.admin.getUserById(resolvedUserId).catch(() => ({ data: null }));
+          recipientEmail = authData?.user?.email || "";
+        }
+        if (recipientEmail) {
+          await sendSubscriptionActivatedEmail({
+            to: recipientEmail,
+            plan,
+            source: "XPay",
+            expiresAt,
+          });
+        }
+      }
     } else if (txStatus === "REFUNDED" || txStatus === "VOIDED" || txStatus === "CHARGEBACK" || txStatus === "DISPUTED") {
       await admin
         .from("subscriptions")

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { findAuthUserByEmail, getSupabaseAdmin, verifyBearerUser } from "@/lib/supabaseAdmin";
+import { sendInstaPayRejectedEmail, sendSubscriptionActivatedEmail } from "@/lib/resend";
 
 export const runtime = "nodejs";
 
@@ -149,6 +150,15 @@ export async function POST(req: NextRequest) {
         })
         .eq("id", requestId);
 
+      if (reqRow.email) {
+        await sendSubscriptionActivatedEmail({
+          to: String(reqRow.email),
+          plan,
+          source: "InstaPay",
+          expiresAt,
+        });
+      }
+
       return NextResponse.json({
         ok: true,
         message: isLifetime
@@ -164,14 +174,27 @@ export async function POST(req: NextRequest) {
       if (!requestId) {
         return NextResponse.json({ ok: false, error: "request_id is required" }, { status: 400 });
       }
+      const { data: reqRow } = await admin
+        .from("instapay_payment_requests")
+        .select("email, plan")
+        .eq("id", requestId)
+        .maybeSingle();
+      const rejectReason = String(body?.notes || "Rejected by admin");
       await admin
         .from("instapay_payment_requests")
         .update({
           status: "rejected",
-          admin_notes: String(body?.notes || "Rejected by admin"),
+          admin_notes: rejectReason,
           reviewed_at: new Date().toISOString(),
         })
         .eq("id", requestId);
+      if (reqRow?.email) {
+        await sendInstaPayRejectedEmail({
+          to: String(reqRow.email),
+          plan: reqRow.plan ? String(reqRow.plan) : null,
+          reason: rejectReason,
+        });
+      }
       return NextResponse.json({ ok: true, message: "تم رفض الطلب." });
     }
 
@@ -217,6 +240,13 @@ export async function POST(req: NextRequest) {
       source,
       dailyLimit: Number(body?.daily_limit || 20),
       notes: String(body?.notes || (isLifetime ? "Granted Lifetime via Admin" : `Granted ${days}d via Admin`)),
+    });
+
+    await sendSubscriptionActivatedEmail({
+      to: targetEmail,
+      plan,
+      source,
+      expiresAt,
     });
 
     return NextResponse.json({

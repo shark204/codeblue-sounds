@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin, verifyBearerUser } from "@/lib/supabaseAdmin";
+import { sendAccountDeletedEmail } from "@/lib/resend";
 
 export const runtime = "nodejs";
 
@@ -78,6 +79,9 @@ export async function DELETE(req: NextRequest) {
     }
 
     console.info(JSON.stringify({ event: "account_deleted", user: uid.slice(0, 8) }));
+    if (authUser.email) {
+      await sendAccountDeletedEmail({ to: authUser.email });
+    }
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(

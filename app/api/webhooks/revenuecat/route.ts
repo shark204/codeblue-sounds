@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin, safeEqualSecret } from "@/lib/supabaseAdmin";
+import { sendSubscriptionActivatedEmail } from "@/lib/resend";
 
 export const runtime = "nodejs";
 
@@ -200,6 +201,18 @@ export async function POST(req: NextRequest) {
         },
         { onConflict: "user_id" }
       );
+      if (eventType === "INITIAL_PURCHASE" || eventType === "NON_RENEWING_PURCHASE") {
+        const { data: authData } = await admin.auth.admin.getUserById(userId).catch(() => ({ data: null }));
+        const userEmail = authData?.user?.email || "";
+        if (userEmail) {
+          await sendSubscriptionActivatedEmail({
+            to: userEmail,
+            plan: finalPlan,
+            source: source === "revenuecat_web" ? "Web Billing" : "Google Play",
+            expiresAt: finalExpiresAt,
+          });
+        }
+      }
     } else if (isRevoke) {
       await admin
         .from("subscriptions")
