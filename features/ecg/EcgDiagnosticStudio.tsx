@@ -874,13 +874,12 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   useEffect(() => { if (!visibleSteps.includes(step)) setStep(visibleSteps[0] ?? 1); }, [visibleSteps, step]);
   useEffect(() => {
     if (!hasAnalyzedImage || showResults || userEditingInputsRef.current) return;
-    if (layoutMode !== "single_lead" && !hasRequiredClinicalContext) return;
-    if (awaitingImage || hasRequiredClinicalContext) {
+    if (awaitingImage) {
       setAwaitingImage(false);
       setSmartConfirmOpen(false);
       setShowResults(true);
     }
-  }, [awaitingImage, hasAnalyzedImage, hasRequiredClinicalContext, layoutMode, showResults]);
+  }, [awaitingImage, hasAnalyzedImage, showResults]);
   const resetAll = () => { uploadSeqRef.current += 1; manualIvRef.current = {};
     perImgRef.current = {};
     setFeatures(INITIAL_WIZARD_FEATURES);
@@ -1974,7 +1973,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                           post_emotional_stress: false,
                           is_competitive_athlete: false,
                         }));
-                        if (hasAnalyzedImage) requestShowResults();
+                        requestShowResults();
                       };
                       return (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

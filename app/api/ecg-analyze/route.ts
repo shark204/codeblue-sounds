@@ -128,7 +128,7 @@ export function parseCardsFromForm(raw: FormDataEntryValue | null): { cards: Par
 
   const applyToken = (tok: string) => {
     const t = tok.trim().toLowerCase().replace(/[\s-]+/g, "_");
-    if (!t || t === "asymptomatic" || t === "none" || t === "routine") return;
+    if (!t || t === "asymptomatic" || t === "none" || t === "free" || t === "routine") return;
     if (["chest_pain", "acute_chest_pain", "chest_pain_or_shock", "angina"].includes(t)) out.chest_pain_or_shock = true;
     else if (["hypotension", "shock", "low_bp", "bp_low"].includes(t)) { out.bp_status = "low"; out.hemodynamic_unstable = true; }
     else if (["unstable", "hemodynamic_unstable"].includes(t)) out.hemodynamic_unstable = true;

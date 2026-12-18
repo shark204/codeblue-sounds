@@ -1113,7 +1113,7 @@ export function matchCases(f: WizardFeatures, k = 3): MatchedCaseResult[] {
       maxPossible += 2.2;
       matched.push("Competitive Athlete context");
     }
-    if (f.asymptomatic_nocturnal && codes.includes("VAGAL_AV_BLOCK_BENIGN")) {
+    if (f.is_competitive_athlete && f.asymptomatic_nocturnal && codes.includes("VAGAL_AV_BLOCK_BENIGN")) {
       score += 2.5;
       maxPossible += 2.5;
       matched.push("Nocturnal asymptomatic context");
@@ -1893,7 +1893,6 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   );
   const allowAthleteTrap = Boolean(
     f.is_competitive_athlete ||
-      f.asymptomatic_nocturnal ||
       pitfallCodeSet.has("VAGAL_AV_BLOCK_BENIGN") ||
       pitfallCodeSet.has("ATHLETE_HEART")
   );
