@@ -642,7 +642,9 @@ def fastapi_app():
                     _work = img_bgr[_y0:_y1, _x0:_x1]
                     _ox, _oy = _x0, _y0
             H, W = _work.shape[:2]
-            scale = min(1.0, 1100.0 / float(max(1, W, H)))
+            # Portrait A4 OCR speedup: cap longest side at 768px on tall pages (~51% fewer pixels)
+            _ocr_max_side = 768.0 if H > int(W * 1.15) else 1100.0
+            scale = min(1.0, _ocr_max_side / float(max(1, W, H)))
             rs = (
                 cv2.resize(_work, (int(round(W * scale)), int(round(H * scale))), interpolation=cv2.INTER_AREA)
                 if scale < 1.0
@@ -4732,7 +4734,7 @@ def fastapi_app():
                 ai_diagnoses,
             ),
             "v4_specialists": v4_specialists_result if isinstance(v4_specialists_result, dict) else None,
-            "backend_code_version": "2026-12-18-bg-sub-ink-v3-portrait-physio",
+            "backend_code_version": "2026-12-18-bg-sub-ink-v3.2-fast-ocr",
             "waveform": waveform_metrics if waveform_metrics else None,
         }
 
