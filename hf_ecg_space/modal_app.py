@@ -3827,6 +3827,17 @@ def fastapi_app():
             mean_luma = float(gray.mean())
             dark_frac = float((gray < 65).mean())
             if mean_luma < 92.0 and dark_frac > 0.52:
+                # Only invert genuine dark-background ICU/monitor ECGs that contain saturated colored
+                # waveform traces (green, cyan, or amber/yellow). Never invert dark-mode UI screenshots!
+                _rf = rgb[:, :, 0].astype(np.float32)
+                _gf = rgb[:, :, 1].astype(np.float32)
+                _bf = rgb[:, :, 2].astype(np.float32)
+                _green_tr = (_gf - _rf > 25.0) & (_gf - _bf > 20.0) & (_gf > 110.0)
+                _cyan_tr = (_gf > 120.0) & (_bf > 120.0) & (_rf < 80.0) & ((_gf + _bf) * 0.5 - _rf > 50.0)
+                _amber_tr = (_rf > 160.0) & (_gf > 130.0) & (_bf < 85.0)
+                _mon_trace_frac = float(np.mean(_green_tr | _cyan_tr | _amber_tr))
+                if not (0.002 <= _mon_trace_frac <= 0.18):
+                    return pil_img, False
                 # Extract bright colored traces (green/cyan/yellow/white) cleanly
                 trace_max = rgb.max(axis=2)
                 inv = 255 - trace_max
@@ -4096,9 +4107,25 @@ def fastapi_app():
         else:
             from PIL import ImageOps as _ImageOps
             pil_img = _ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
-            # Auto-rotate portrait mobile photos of 12-lead ECGs to landscape before gate/OCR/models
+            # Orientation-aware portrait rotation: only rotate portrait ECGs 90° when waveforms actually
+            # run vertically (sideways phone photo). Upright portrait A4 ECG scans (e.g. 6x2 / 12x1) have
+            # strong horizontal waveform rows (h_std / v_std >> 1.5) and MUST NOT be turned sideways.
             if layout_hint != "single_lead" and pil_img.height > int(pil_img.width * 1.15):
-                pil_img = pil_img.transpose(Image.Transpose.ROTATE_270)
+                try:
+                    _ori_bgr = cv2.cvtColor(np.array(pil_img.resize((480, 480), Image.Resampling.BILINEAR)), cv2.COLOR_RGB2BGR)
+                    _ob, _og, _or = cv2.split(_ori_bgr.astype(np.float32))
+                    _opink = np.clip((_or - np.minimum(_og, _ob)) - 12.0, 0.0, 255.0)
+                    _ong = np.clip(0.55 * _or + 0.35 * _og + 0.10 * _ob + _opink * 0.95, 0.0, 255.0)
+                    _oink = np.clip(cv2.GaussianBlur(_ong, (31, 31), 0) - _ong, 0.0, 255.0)
+                    _othr = max(18.0, float(np.percentile(_oink, 97.5)) * 0.40)
+                    _obw = (_oink > _othr).astype(np.float32)[24:-24, 24:-24]
+                    _ok = np.ones(7, dtype=np.float32) / 7.0
+                    _oh = float(np.std(np.convolve(np.mean(_obw, axis=1), _ok, mode="same")))
+                    _ov = float(np.std(np.convolve(np.mean(_obw, axis=0), _ok, mode="same")))
+                    if (_oh / max(1e-6, _ov)) < 1.50:
+                        pil_img = pil_img.transpose(Image.Transpose.ROTATE_270)
+                except Exception:
+                    pil_img = pil_img.transpose(Image.Transpose.ROTATE_270)
 
         # Cap extreme image resolutions (>1400px) to keep Cloud Run latency safely under Vercel's 60s timeout
         _pw, _ph = pil_img.size
@@ -4490,11 +4517,60 @@ def fastapi_app():
                 mod_qrs = ai_intervals.get("qrs_ms") if isinstance(ai_intervals, dict) else None
 
         eff_hr = ocr_info.get("hr_bpm") or grid_hr or mod_hr
+        eff_qrs = ocr_info.get("qrs_ms") or grid_qrs or mod_qrs
         eff_qtc = ocr_info.get("qtc_ms") if ocr_info.get("qtc_ms") is not None else (ai_intervals.get("qtc_ms") if ai_intervals else None)
         if eff_hr is not None and eff_hr >= 62:
             ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "SINUS_BRADYCARDIA"]
+        if eff_hr is not None and eff_hr < 95:
+            ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") not in ("SVT_TACHYCARDIA", "SINUS_TACHYCARDIA")]
+        if eff_hr is not None and (eff_hr >= 110 or eff_hr <= 50):
+            ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "NORMAL_SINUS_RHYTHM" and d.get("code") != "NORMAL_SINUS_RHYTHM"]
+        if eff_qrs is not None and eff_qrs >= 125:
+            ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "SVT_TACHYCARDIA" and d.get("code") != "SVT_NARROW"]
         if eff_qtc is not None and eff_qtc <= 455:
             ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "LONG_QT_OR_ECTOPY"]
+        _v4_rhy_fired = set((v4_specialists_result or {}).get("rhythm", {}).get("fired_v4_rhythm") or []) if isinstance(v4_specialists_result, dict) else set()
+        if eff_qrs is not None and eff_qrs < 105:
+            ai_diagnoses = [
+                d for d in ai_diagnoses
+                if not (
+                    (d.get("raw_class") == "RBBB" and "RBBB" not in _v4_rhy_fired)
+                    or (d.get("raw_class") == "LBBB" and "LBBB" not in _v4_rhy_fired)
+                )
+            ]
+        # Multi-specialist PURE_NSR consensus guard: strip uncorroborated coarse LVH_RVH when v4 STEMI,
+        # v4 Rare-ER, v2 ONNX, and waveform voltage all agree the ECG is clean normal sinus rhythm.
+        if isinstance(v4_specialists_result, dict):
+            _v4_st = v4_specialists_result.get("stemi") or {}
+            _v4_re = v4_specialists_result.get("rare_er") or {}
+            _v4_st_fired = set(_v4_st.get("fired_v4_stemi") or [])
+            _v4_st_p_nsr = float((_v4_st.get("probs_v4_stemi") or {}).get("PURE_NSR") or 0.0)
+            _v4_re_p_nsr = float((_v4_re.get("probs_v5_rare_er") or {}).get("PURE_NSR") or 0.0)
+            _v4_re_fired = set(_v4_re.get("fired_v5_rare_er") or [])
+            _v2_fired = set((v2_onnx_result or {}).get("fired_v2") or []) if isinstance(v2_onnx_result, dict) else set()
+            _wf_sok = float((waveform_metrics or {}).get("sokolow_lyon_mm") or 0.0) if isinstance(waveform_metrics, dict) else 0.0
+            if (
+                "PURE_NSR" in _v4_st_fired
+                and _v4_st_p_nsr >= 0.85
+                and _v4_re_p_nsr >= 0.85
+                and not _v4_rhy_fired
+                and not _v4_re_fired
+                and "y_LVH" not in _v2_fired
+                and _wf_sok < 25.0
+            ):
+                ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "LVH_RVH"]
+                if not any(d.get("code") == "NORMAL_SINUS_RHYTHM" for d in ai_diagnoses):
+                    ai_diagnoses.insert(0, {
+                        "label": PRETTY_LABEL.get("NORMAL_SINUS_RHYTHM", "Normal Sinus Rhythm"),
+                        "raw_class": "NORMAL_SINUS_RHYTHM",
+                        "code": "NORMAL_SINUS_RHYTHM",
+                        "prob": round(_v4_st_p_nsr, 4),
+                        "raw_prob": round(_v4_st_p_nsr, 4),
+                        "threshold_used": 0.85,
+                        "uncertainty_std": 0.02,
+                        "uncertainty": 0.05,
+                        "source": "v4_pure_nsr_consensus",
+                    })
         ect_type = grid_measurements.get("ectopy_type") if isinstance(grid_measurements, dict) else None
         ect_blockers = {"ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "PACEMAKER_RHYTHM", "HIGH_GRADE_AV_BLOCK"}
         if ect_type and not any(d.get("raw_class") in ect_blockers for d in ai_diagnoses):
@@ -4656,7 +4732,7 @@ def fastapi_app():
                 ai_diagnoses,
             ),
             "v4_specialists": v4_specialists_result if isinstance(v4_specialists_result, dict) else None,
-            "backend_code_version": "2026-12-18-bg-sub-ink-v2",
+            "backend_code_version": "2026-12-18-bg-sub-ink-v3-portrait-physio",
             "waveform": waveform_metrics if waveform_metrics else None,
         }
 

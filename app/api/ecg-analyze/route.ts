@@ -940,7 +940,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       if (!info) continue;
       const pr = Number((rProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;
-      const effPr = h === "COMPLETE_HEART_BLOCK" ? Math.max(pr, 0.78) : pr;
+      const effPr = (h === "COMPLETE_HEART_BLOCK" || h === "VENTRICULAR_TACHYCARDIA") ? Math.max(pr, 0.78) : pr;
       upsertV4Ai(info.code, info.label, effPr, "v4_rhythm_specialist");
     }
     // If v4 Rhythm fired COMPLETE_HEART_BLOCK, remove weaker 2:1 AVB so Complete Heart Block (CRITICAL) is never downgraded
@@ -1020,6 +1020,65 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     }
   }
 
+
+  // --- PHYSIOLOGICAL SANITY & MULTI-SPECIALIST PURE_NSR CONSENSUS GUARD ---
+  // 1) Never allow SVT or Sinus Tachycardia when measured HR < 95 bpm.
+  // 2) Never allow uncorroborated coarse RBBB/LBBB when measured QRS < 105 ms and v4.rhythm / v2 did not confirm it.
+  // 3) When v4 STEMI (PURE_NSR >= 0.85), v4 Rhythm (no firing), v5 Rare-ER (no firing), and v2/waveform voltage
+  //    all agree the tracing is clean normal sinus rhythm, strip coarse v3 LVH false positive and surface NSR.
+  {
+    const effHrPre = pickNum("hr_bpm");
+    const effQrsPre = pickNum("qrs_ms");
+    if (effHrPre != null && effHrPre < 95) {
+      for (let idx = aiList.length - 1; idx >= 0; idx--) {
+        const c = String(aiList[idx]?.code ?? "");
+        if (c === "SVT_NARROW" || c === "SVT_TACHYCARDIA" || c === "SINUS_TACHYCARDIA") {
+          aiList.splice(idx, 1);
+        }
+      }
+    }
+    if (effHrPre != null && (effHrPre >= 110 || effHrPre <= 50)) {
+      for (let idx = aiList.length - 1; idx >= 0; idx--) {
+        const c = String(aiList[idx]?.code ?? "");
+        if (c === "NORMAL_SINUS_RHYTHM") aiList.splice(idx, 1);
+      }
+    }
+    if (effQrsPre != null && effQrsPre >= 125) {
+      for (let idx = aiList.length - 1; idx >= 0; idx--) {
+        const c = String(aiList[idx]?.code ?? "");
+        if (c === "SVT_NARROW" || c === "SVT_TACHYCARDIA") aiList.splice(idx, 1);
+      }
+    }
+    if (effQrsPre != null && effQrsPre < 105) {
+      const rbbbConfirmed = v4RhythmFiredSet.has("RBBB") || v2FiredHeads.has("y_CRBBB");
+      const lbbbConfirmed = v4RhythmFiredSet.has("LBBB") || v2FiredHeads.has("y_CLBBB");
+      for (let idx = aiList.length - 1; idx >= 0; idx--) {
+        const c = String(aiList[idx]?.code ?? "");
+        if ((c === "RBBB" && !rbbbConfirmed) || (c === "LBBB" && !lbbbConfirmed)) {
+          aiList.splice(idx, 1);
+        }
+      }
+    }
+    const v4StemiPureNsrP = Number(v4?.stemi?.probs_v4_stemi?.PURE_NSR ?? 0);
+    const v5RarePureNsrP = Number(v4?.rare_er?.probs_v5_rare_er?.PURE_NSR ?? 0);
+    const v4PureNsrConsensus =
+      v4StemiFiredSet.has("PURE_NSR") &&
+      v4StemiPureNsrP >= 0.85 &&
+      (v5RarePureNsrP === 0 || v5RarePureNsrP >= 0.85) &&
+      !v4StemiHasAcute &&
+      !v4StemiFiredSet.has("NSTEMI_STD_TWI") &&
+      v4RhythmFiredSet.size === 0 &&
+      v5RareFiredSet.size === 0 &&
+      !v2FiredHeads.has("y_LVH") &&
+      !wfHasLvh;
+    if (v4PureNsrConsensus) {
+      for (let idx = aiList.length - 1; idx >= 0; idx--) {
+        const c = String(aiList[idx]?.code ?? "");
+        if (c === "LVH" || c === "LVH_RVH") aiList.splice(idx, 1);
+      }
+      upsertV4Ai("NORMAL_SINUS_RHYTHM", "Normal Sinus Rhythm (v4 Multi-Specialist Consensus)", v4StemiPureNsrP, "v4_stemi_specialist");
+    }
+  }
 
   const demo = (modalData.demographics || {}) as { age?: number | null; age_band?: WizardFeatures["age_band"]; sex?: "male" | "female" | "unknown" | null };
   const effAge = cards.age ?? demo.age ?? null;
