@@ -192,49 +192,9 @@ export function PricingModal({
         return;
       }
 
-      // Egypt Web Checkout: Direct InstaPay flow (Egyptians only, never shown in Android Play app or to international users)
-      if (isEgp) {
-        setInstaPayPlan(plan);
-        return;
-      }
-
-      // International Web Checkout (non-Egypt): never show InstaPay/EGP
-      if (plan === "lifetime") {
-        setStatusMsg({
-          ok: true,
-          showManual: true,
-          plan,
-          text: isAr
-            ? "لتفعيل باقة مدى الحياة ($299)، يمكنك التفعيل عبر تطبيق Android (Google Play) أو التواصل معنا عبر واتساب."
-            : "To activate Lifetime Pro ($299), purchase directly in our Android app via Google Play or message support on WhatsApp.",
-        });
-        return;
-      }
-
-      const token = sess.session?.access_token || "";
-      const res = await fetch("/api/checkout/xpay", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ plan }),
-      });
-      const data = await res.json();
-      if (res.ok && data.checkout_url) {
-        window.location.href = data.checkout_url;
-        return;
-      }
-      setStatusMsg({
-        ok: Boolean(data.pending_gateway),
-        showManual: true,
-        plan,
-        text: data.pending_gateway
-          ? isAr
-            ? "بوابة الدفع الدولي على الويب قيد التفعيل النهائي الآن — يمكنك الاشتراك فورًا عبر تطبيق Android (Google Play) أو التواصل عبر واتساب."
-            : "International web card checkout is finalizing activation — subscribe instantly in our Android app via Google Play or contact WhatsApp support."
-          : data.error || (isAr ? "تعذر فتح صفحة الدفع الآن." : "Unable to open checkout right now."),
-      });
+      // Web / non-Android Checkout: Direct InstaPay flow (shown everywhere EXCEPT inside Android Play app)
+      setInstaPayPlan(plan);
+      return;
     } catch {
       setStatusMsg({
         ok: false,
@@ -333,7 +293,7 @@ export function PricingModal({
           </div>
         </div>
 
-        {instaPayPlan && !isNativeAndroid && isEgp && userEmail ? (
+        {instaPayPlan && !isNativeAndroid && userEmail ? (
           <InstaPayCheckoutPanel
             plan={instaPayPlan}
             isAr={isAr}
@@ -636,13 +596,9 @@ export function PricingModal({
                 ? isAr
                   ? "إلغاء في أي وقت · دفع آمن عبر Google Play Billing"
                   : "Cancel anytime · Secured via Google Play Billing"
-                : isEgp
-                  ? isAr
-                    ? "دفع فوري عبر InstaPay · تفعيل سريع ومضمون داخل مصر"
-                    : "Instant payment via InstaPay · Fast & secure activation (Egypt)"
-                  : isAr
-                    ? "إلغاء في أي وقت · دفع آمن ومشفر بالكامل"
-                    : "Cancel anytime · Secure encrypted checkout"}
+                : isAr
+                  ? "دفع فوري عبر InstaPay · تفعيل سريع ومضمون"
+                  : "Instant payment via InstaPay · Fast & secure activation"}
             </span>
           </div>
           {isNativeAndroid && (

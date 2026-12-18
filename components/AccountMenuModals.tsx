@@ -162,7 +162,7 @@ export function AccountMenuModals({
           q: isInsideAndroidApp() ? "كيف تتم الاشتراكات داخل التطبيق؟" : "ما هي طرق الدفع المتاحة في مصر وخارجها؟",
           a: isInsideAndroidApp()
             ? "داخل تطبيق أندرويد تتم جميع الاشتراكات وإدارتها وإلغاؤها حصريًا وبأمان عبر Google Play Billing."
-            : "على الويب عبر بوابة الدفع الإلكتروني المعتمدة، وداخل تطبيق أندرويد عبر Google Play Billing.",
+            : "على الويب عبر InstaPay، وداخل تطبيق أندرويد حصريًا عبر Google Play Billing.",
         },
         {
           q: "ما هي سياسة الإلغاء والاسترجاع؟",
@@ -190,7 +190,7 @@ export function AccountMenuModals({
           q: isInsideAndroidApp() ? "How are in-app subscriptions billed?" : "What payment methods are supported?",
           a: isInsideAndroidApp()
             ? "Inside the Android app, all subscriptions, renewals, and cancellations are managed exclusively and securely through Google Play Billing."
-            : "Web subscriptions use encrypted web checkout, and Android in-app subscriptions are processed via Google Play Billing.",
+            : "Web subscriptions are processed via InstaPay, and Android in-app subscriptions are processed exclusively via Google Play Billing.",
         },
         {
           q: "What is the cancellation and refund policy?",
