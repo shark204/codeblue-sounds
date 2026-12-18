@@ -9,7 +9,7 @@ import {
   Check,
   ShieldCheck,
   Loader2,
-  MessageCircle,
+  ExternalLink,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import {
@@ -18,10 +18,13 @@ import {
   fetchNativePlayPrices,
   purchaseNativePlayPlan,
 } from "@/lib/revenuecatNative";
-import { InstaPayCheckoutPanel } from "@/components/InstaPayCheckoutPanel";
 
 type CurrencyMode = "EGP" | "USD";
 type PlanId = "monthly" | "yearly" | "lifetime";
+
+const PLAY_STORE_URL =
+  process.env.NEXT_PUBLIC_PLAY_STORE_URL ||
+  "https://play.google.com/store/apps/details?id=com.codebluebank.ecg";
 
 export function PricingModal({
   open,
@@ -49,7 +52,6 @@ export function PricingModal({
   const [loadingPlan, setLoadingPlan] = useState<PlanId | null>(null);
   const [justSubscribedPlan, setJustSubscribedPlan] = useState<PlanId | null>(null);
   const currentActivePlan: PlanId | null = justSubscribedPlan || activePlan || null;
-  const [instaPayPlan, setInstaPayPlan] = useState<PlanId | null>(null);
   const [isNativeAndroid, setIsNativeAndroid] = useState(false);
   const [resetTimer, setResetTimer] = useState("");
   const [nativePrices, setNativePrices] = useState<{
@@ -64,16 +66,13 @@ export function PricingModal({
   const [statusMsg, setStatusMsg] = useState<{
     ok: boolean;
     text: string;
-    showManual?: boolean;
+    showPlayLink?: boolean;
     plan?: PlanId;
   } | null>(null);
 
   useEffect(() => {
     setMounted(true);
-    if (!open) {
-      setInstaPayPlan(null);
-      return;
-    }
+    if (!open) return;
     let active = true;
     // Unified USD display for all regions (including Egypt) on web
 
@@ -154,7 +153,7 @@ export function PricingModal({
       const { data: sess } = await supabase.auth.getSession();
       const userId = sess.session?.user?.id || "";
 
-      // Native Google Play Billing via RevenueCat inside Android app (NEVER fall back to InstaPay/web checkout)
+      // Native Google Play Billing via RevenueCat inside Android app
       const inAndroidApp = isInsideAndroidApp() || isNativeAndroidBillingAvailable() || isNativeAndroid;
       if (inAndroidApp) {
         if (!userId) {
@@ -192,25 +191,32 @@ export function PricingModal({
         return;
       }
 
-      // Web / non-Android Checkout: Direct InstaPay flow (shown everywhere EXCEPT inside Android Play app)
-      setInstaPayPlan(plan);
+      // Web / non-Android Checkout: Direct exclusively to Google Play Billing
+      try {
+        window.open(PLAY_STORE_URL, "_blank", "noopener,noreferrer");
+      } catch {}
+      setStatusMsg({
+        ok: true,
+        showPlayLink: true,
+        plan,
+        text: isAr
+          ? "الاشتراكات متاحة حصرياً عبر تطبيق Code Blue على Google Play — يتم تفعيل باقة Pro تلقائياً على حسابك في الموقع والتطبيق فور الاشتراك."
+          : "Subscriptions are processed exclusively via the Code Blue Android app on Google Play — your Pro access syncs automatically to your account across web and mobile.",
+      });
       return;
     } catch {
       setStatusMsg({
         ok: false,
-        showManual: true,
+        showPlayLink: true,
         plan,
-        text: isAr ? "تعذر الاتصال بالسيرفر، استخدم التفعيل الفوري عبر واتساب." : "Connection error. Activate directly via WhatsApp.",
+        text: isAr
+          ? "تعذر إتمام الطلب الآن. يمكنك الاشتراك مباشرة عبر تطبيق Google Play."
+          : "Unable to complete checkout right now. Subscribe directly via our Google Play app.",
       });
     } finally {
       setLoadingPlan(null);
     }
   };
-
-  const waPlan = statusMsg?.plan || "yearly";
-  const waText = encodeURIComponent(
-    `Hello Code Blue ECG, I want to activate Pro (${waPlan.toUpperCase()} - ${currency}) for: ${userEmail || ""}`
-  );
 
   const shellClass = isLight
     ? "border-rose-200 bg-gradient-to-b from-white via-rose-50/40 to-slate-50 text-slate-900 shadow-[0_28px_80px_rgba(15,23,42,0.22)]"
@@ -293,22 +299,7 @@ export function PricingModal({
           </div>
         </div>
 
-        {instaPayPlan && !isNativeAndroid && userEmail ? (
-          <InstaPayCheckoutPanel
-            plan={instaPayPlan}
-            isAr={isAr}
-            isLight={isLight}
-            userEmail={userEmail}
-            onBack={() => setInstaPayPlan(null)}
-            onOpenWhatsApp={() => {
-              const msg = encodeURIComponent(
-                `Hello Code Blue ECG, I just paid via InstaPay for Pro (${instaPayPlan.toUpperCase()} - ${currency}) for: ${userEmail}`
-              );
-              window.open(`https://wa.me/201036074403?text=${msg}`, "_blank", "noopener,noreferrer");
-            }}
-          />
-        ) : (
-        <>
+
         {/* 4-Column Balanced Layout: 2 Larger Highlighted Center Cards (Yearly & Lifetime) + 2 Side Cards (Free & Monthly) */}
         <div className="mt-2 grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-[0.88fr_1.18fr_1.18fr_0.88fr] lg:gap-3.5">
           {/* 1) STARTER FREE (Side Card) */}
@@ -558,8 +549,7 @@ export function PricingModal({
           </div>
         </div>
 
-        </>
-        )}
+
 
         {statusMsg && (
           <div
@@ -574,15 +564,15 @@ export function PricingModal({
             }`}
           >
             <div>{statusMsg.text}</div>
-            {statusMsg.showManual && !isNativeAndroid && (
+            {statusMsg.showPlayLink && !isNativeAndroid && (
               <a
-                href={`https://wa.me/201036074403?text=${waText}`}
+                href={PLAY_STORE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-[11px] font-bold text-white"
+                className="cb-btn-primary mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3.5 py-2 text-[11px] font-extrabold text-white shadow-sm"
               >
-                <MessageCircle className="h-3.5 w-3.5" />
-                <span>{isAr ? "تفعيل فوري عبر واتساب (01036074403)" : "Activate via WhatsApp (01036074403)"}</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>{isAr ? "فتح تطبيق Code Blue على Google Play" : "Continue on Google Play"}</span>
               </a>
             )}
           </div>
@@ -592,25 +582,19 @@ export function PricingModal({
           <div className="flex items-center justify-center gap-1.5">
             <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
             <span>
-              {isNativeAndroid
-                ? isAr
-                  ? "إلغاء في أي وقت · دفع آمن عبر Google Play Billing"
-                  : "Cancel anytime · Secured via Google Play Billing"
-                : isAr
-                  ? "دفع فوري عبر InstaPay · تفعيل سريع ومضمون"
-                  : "Instant payment via InstaPay · Fast & secure activation"}
+              {isAr
+                ? "إلغاء في أي وقت · الاشتراكات والدفع الآمن عبر Google Play Billing"
+                : "Cancel anytime · Subscriptions & secure billing via Google Play"}
             </span>
           </div>
-          {isNativeAndroid && (
-            <p className="max-w-lg text-[10px] leading-relaxed opacity-85">
-              {isAr
-                ? "تتجدد الباقات الشهرية والسنوية تلقائياً ما لم يتم الإلغاء قبل 24 ساعة على الأقل من نهاية الفترة الحالية عبر إعدادات حساب Google Play. "
-                : "Monthly and yearly subscriptions auto-renew unless canceled at least 24 hours before the end of the current period in Google Play Account Settings. "}
-              <a href="/privacy" className="underline text-rose-400 hover:text-rose-300">
-                {isAr ? "الخصوصية والشروط" : "Privacy & Terms"}
-              </a>
-            </p>
-          )}
+          <p className="max-w-lg text-[10px] leading-relaxed opacity-85">
+            {isAr
+              ? "تتجدد الباقات الشهرية والسنوية تلقائياً ما لم يتم الإلغاء قبل 24 ساعة على الأقل من نهاية الفترة الحالية عبر إعدادات حساب Google Play. "
+              : "Monthly and yearly subscriptions auto-renew unless canceled at least 24 hours before the end of the current period in Google Play Account Settings. "}
+            <a href="/privacy" className="underline text-rose-400 hover:text-rose-300">
+              {isAr ? "الخصوصية والشروط" : "Privacy & Terms"}
+            </a>
+          </p>
         </div>
       </div>
     </div>

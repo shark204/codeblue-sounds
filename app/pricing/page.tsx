@@ -4,6 +4,10 @@ import type { Metadata } from "next";
 import { Check, X, Crown, Sparkles, ShieldCheck, ArrowLeft } from "lucide-react";
 import ThemeRainControls from "@/components/ThemeRainControls";
 
+const PLAY_STORE_URL =
+  process.env.NEXT_PUBLIC_PLAY_STORE_URL ||
+  "https://play.google.com/store/apps/details?id=com.codebluebank.ecg";
+
 export const metadata: Metadata = {
   title: "Pricing & Plans | Code Blue: ECG & Sounds",
   description:
@@ -107,13 +111,15 @@ export default function PricingPage() {
               <span className="text-xs text-slate-300">/ year</span>
             </div>
 
-            <Link
-              href="/"
-              className="mt-5 w-full rounded-xl py-3 text-xs font-black text-white shadow-lg hover:brightness-110"
+            <a
+              href={PLAY_STORE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="cb-btn-primary mt-5 w-full rounded-xl py-3 text-xs font-black text-white shadow-lg hover:brightness-110"
               style={{ background: "linear-gradient(135deg, #be123c 0%, #881337 100%)" }}
             >
-              Subscribe Yearly · اشترك سنويًا
-            </Link>
+              Subscribe via Google Play · اشترك سنويًا
+            </a>
             <ul className="mt-6 space-y-2.5 text-start text-xs text-slate-200 flex-1">
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -143,13 +149,15 @@ export default function PricingPage() {
                             <span className="text-xs text-slate-300">/ once</span>
             </div>
 
-            <Link
-              href="/"
+            <a
+              href={PLAY_STORE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className="mt-5 w-full rounded-xl py-3 text-xs font-black text-slate-950 shadow-lg hover:brightness-110"
               style={{ background: "linear-gradient(135deg, #fbbf24 0%, #d97706 100%)" }}
             >
-              Get Lifetime · امتلك الباقة
-            </Link>
+              Get Lifetime on Google Play · امتلك الباقة
+            </a>
             <ul className="mt-6 space-y-2.5 text-start text-xs text-slate-200 flex-1">
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -174,12 +182,14 @@ export default function PricingPage() {
               <span className="text-3xl font-black text-rose-300">$11.99</span>
               <span className="text-xs text-slate-400">/ month</span>
             </div>
-            <Link
-              href="/"
+            <a
+              href={PLAY_STORE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className="mt-5 w-full rounded-xl border border-rose-400/60 py-2.5 text-xs font-extrabold text-rose-200 hover:bg-rose-500/15"
             >
-              Subscribe Monthly · شهريًا
-            </Link>
+              Subscribe via Google Play · شهريًا
+            </a>
             <ul className="mt-6 space-y-2.5 text-start text-xs text-slate-300 flex-1">
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
@@ -224,7 +234,7 @@ export default function PricingPage() {
         <footer className="rounded-2xl border border-white/10 bg-slate-900/60 p-4 text-center text-xs text-slate-300 space-y-1">
           <div className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
             <ShieldCheck className="h-4 w-4" />
-            <span>Android in-app subscriptions are processed exclusively via Google Play Billing</span>
+            <span>All Pro subscriptions are processed exclusively via Google Play Billing and sync automatically to your account</span>
           </div>
           <p className="text-slate-400">
             Developer: M.SHARKAWY (Code Blue Bank) · Cairo, Egypt (القاهرة - مصر) · Phone: +20 103 607 4403 (01036074403) · Email: support@codebluebank.com

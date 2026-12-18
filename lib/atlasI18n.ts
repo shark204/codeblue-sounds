@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from "react";
 import { useLanguageStore } from "@/stores/languageStore";
 import type { AnatomicalSystem } from "./schemas";
 
@@ -16,8 +17,14 @@ import type { AnatomicalSystem } from "./schemas";
 
 export function useAtlasLocale() {
   const locale = useLanguageStore((s) => s.locale);
+  const hydrate = useLanguageStore((s) => s.hydrate);
   const toggleLocale = useLanguageStore((s) => s.toggleLocale);
   const setLocale = useLanguageStore((s) => s.setLocale);
+
+  useEffect(() => {
+    hydrate();
+  }, [hydrate]);
+
   const isAr = locale === "ar";
 
   const at = <T,>(ar: T, en: T): T => (isAr ? ar : en);

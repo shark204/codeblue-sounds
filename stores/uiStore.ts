@@ -64,10 +64,12 @@ function releasePendingVeil() {
   } catch {}
 }
 
+// Deterministic SSR-safe defaults prevent React #418 hydration mismatches;
+// client components sync localStorage via hydrate() inside useEffect.
 export const useUIStore = create<UIState>((set, get) => ({
-  theme: readInitialTheme(),
-  rain: readInitialRain(),
-  hydrated: typeof window !== 'undefined',
+  theme: 'dark',
+  rain: false,
+  hydrated: false,
 
   hydrate: () => {
     if (typeof window === 'undefined') return;
@@ -100,7 +102,3 @@ export const useUIStore = create<UIState>((set, get) => ({
     set({ rain: next, hydrated: true });
   },
 }));
-
-if (typeof window !== 'undefined') {
-  releasePendingVeil();
-}

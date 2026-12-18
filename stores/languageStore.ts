@@ -5,6 +5,8 @@ export type Locale = 'en' | 'ar';
 
 interface LanguageState {
   locale: Locale;
+  hydrated: boolean;
+  hydrate: () => void;
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
 }
@@ -31,16 +33,25 @@ function persistLocale(locale: Locale) {
   } catch {}
 }
 
-export const useLanguageStore = create<LanguageState>((set) => ({
-  locale: readInitialLocale(),
+// Deterministic SSR-safe default ('en') prevents React #418 hydration mismatches;
+// hydrate() restores saved locale inside useEffect after mount.
+export const useLanguageStore = create<LanguageState>((set, get) => ({
+  locale: 'en',
+  hydrated: false,
+  hydrate: () => {
+    if (typeof window === 'undefined' || get().hydrated) return;
+    const saved = readInitialLocale();
+    persistLocale(saved);
+    set({ locale: saved, hydrated: true });
+  },
   setLocale: (locale) => {
     persistLocale(locale);
-    set({ locale });
+    set({ locale, hydrated: true });
   },
   toggleLocale: () =>
     set((s) => {
       const next: Locale = s.locale === 'ar' ? 'en' : 'ar';
       persistLocale(next);
-      return { locale: next };
+      return { locale: next, hydrated: true };
     }),
 }));
