@@ -92,14 +92,10 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
   return (
     <div
       ref={containerRef}
-      className={`relative w-full max-w-[640px] rounded-3xl border p-4 sm:p-5 backdrop-blur-xl transition-colors duration-300 ${
-        isLight
-          ? "bg-white/90 border-rose-300/60 shadow-[0_18px_50px_rgba(190,18,60,0.12)]"
-          : "bg-[#110a12]/85 border-rose-400/30 shadow-[0_20px_60px_rgba(0,0,0,0.55)]"
-      }`}
+      className="cb-glass-card relative w-full max-w-[640px] !rounded-3xl p-4 sm:p-5 transition-colors duration-300"
     >
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 pb-3 mb-2.5 border-b border-rose-500/15">
+      <div className={`flex items-center justify-between gap-2 pb-3 mb-2.5 border-b ${isLight ? "border-slate-200/80" : "border-white/10"}`}>
         <div className="flex items-center gap-2 min-w-0">
           <span
             className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
@@ -365,14 +361,10 @@ export function ClinicalCoverageCalendarVisual({ progress, isLight, isAr }: Visu
 
   return (
     <div
-      className={`relative w-full max-w-[560px] rounded-3xl border p-4 sm:p-5 backdrop-blur-xl transition-all duration-300 ${
-        isLight
-          ? "bg-white/90 border-rose-300/60 shadow-[0_18px_50px_rgba(190,18,60,0.12)]"
-          : "bg-[#110a12]/88 border-rose-400/30 shadow-[0_20px_60px_rgba(0,0,0,0.55)]"
-      }`}
+      className="cb-glass-card relative w-full max-w-[560px] !rounded-3xl p-4 sm:p-5 transition-all duration-300"
     >
       {/* Calendar Top Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-rose-500/15">
+      <div className={`flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b ${isLight ? "border-slate-200/80" : "border-white/10"}`}>
         <div className="flex items-center gap-2">
           <span
             className={`inline-flex h-8 w-8 items-center justify-center rounded-xl border ${
@@ -429,8 +421,8 @@ export function ClinicalCoverageCalendarVisual({ progress, isLight, isAr }: Visu
                   ? "bg-emerald-50/75 border-emerald-300/70"
                   : "bg-emerald-950/30 border-emerald-500/30"
                 : isLight
-                  ? "bg-slate-50/90 border-slate-200/90"
-                  : "bg-white/[0.03] border-white/10"
+                  ? "bg-white/60 border-slate-200/80"
+                  : "bg-white/[0.04] border-white/10"
             }`}
           >
             {/* Floating + Cards badge above hand-circled items */}

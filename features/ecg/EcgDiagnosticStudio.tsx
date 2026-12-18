@@ -885,7 +885,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     Boolean(features.hypo_k_or_diuretics) ||
     Boolean(features.fever_or_cocaine_or_sodium_blocker) ||
     Boolean(features.is_competitive_athlete);
-  const hasRequiredDemographics = Boolean(features.age_band) && (features.sex === "male" || features.sex === "female");
   const hasRequiredClinicalContext = hasAnyClinicalCardInput;
   const requestShowResults = () => {
     if (!hasAnalyzedImage) {
@@ -2029,11 +2028,21 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                         { id: "syncope", ar: "دوخة شديدة / إغماء (Syncope)", en: "Severe Dizziness / Syncope", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: true, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
                         { id: "palpitations", ar: "خفقان / تسارع ضربات القلب (Palpitations)", en: "Palpitations / Racing Heartbeat", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: true, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
                         { id: "secondary_trigger", ar: "ألم جنبي مع النفس / جفاف شديد / نزيف / عدوى", en: "Pleuritic Pain / Dehydration / Bleeding / Infection", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: true, asymptomatic_nocturnal: false } },
-                      ] as const).map((opt) => (
-                        <button key={opt.id} type="button" onClick={() => { setSymptomChoice(opt.id); setFeatures((p) => ({ ...p, ...opt.patch })); advanceFrom(2); }} className={btnOptionCls(symptomChoice === opt.id)}>
-                          <span className="font-bold text-sm">{isAr ? opt.ar : opt.en}</span>
-                        </button>
-                      ))}
+                      ] as const).map((opt) => {
+                        const isAsymDefault = opt.id === "asymptomatic" && (symptomChoice === null || symptomChoice === "asymptomatic");
+                        const cls = isAsymDefault
+                          ? `w-full min-h-[44px] text-start px-4 py-3.5 rounded-2xl border cb-hover-lift cursor-pointer flex items-center justify-between gap-3 ${
+                              isLight
+                                ? "bg-teal-500/20 border-teal-600 text-teal-900 shadow-sm"
+                                : "bg-teal-500/22 border-teal-400 text-teal-100 shadow-sm"
+                            }`
+                          : btnOptionCls(symptomChoice === opt.id);
+                        return (
+                          <button key={opt.id} type="button" onClick={() => { setSymptomChoice(opt.id); setFeatures((p) => ({ ...p, ...opt.patch })); advanceFrom(2); }} className={cls}>
+                            <span className="font-bold text-sm">{isAsymDefault ? "✓ " : ""}{isAr ? opt.ar : opt.en}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -2133,11 +2142,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                       <span>{isAr ? "السابق" : "Back"}</span>
                     </button>
                     <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-none justify-end">
-                      {step === 1 && !hasRequiredDemographics && (
-                        <span className={`text-[11px] font-medium ${isLight ? "text-slate-600" : "text-slate-300"}`}>
-                          {isAr ? "السن والنوع اختياريان (يحسّنان دقة STEMI و QTc)" : "Age & Sex optional (refines STEMI & QTc)"}
-                        </span>
-                      )}
                       {hasAnalyzedImage && step !== 4 && (
                         <button
                           type="button"
