@@ -260,7 +260,7 @@ export const BREATH_PATTERNS: Record<BreathPatternId, BreathPattern> = {
     id: "fine_crackles",
     audioSrc: "/audio/breath/fine_crackles.mp3",
     audioDuration: 12.54,
-    audioAttribution: "IPFeditor (3M Littmann) / Wikimedia Commons · CC BY-SA 3.0",
+    audioAttribution: "IPFeditor / Wikimedia Commons · CC BY-SA 3.0",
     label: "Fine late-inspiratory crackles (Velcro) — Pulmonary Fibrosis",
     label_ar: "فرقعات ناعمة بنهاية الشهيق (Velcro) — تليف الرئة البيني (IPF)",
     group: "Parenchymal Crackles / Rales · الفرقعات الرئوية وأمراض النسيج",

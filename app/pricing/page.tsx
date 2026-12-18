@@ -203,8 +203,9 @@ export default function PricingPage() {
           </h2>
           <p>
             Plans: Starter Free ($0), Pro Monthly ($11.99/month), Pro Yearly ($89.99/year), and Pro Lifetime
-            ($299 one-time for the lifetime of the service, subject to fair-use daily caps). Subscriptions may
-            be canceled at any time before the next renewal cycle. Refund requests for verified technical or duplicate
+            ($299 one-time for the lifetime of the service, subject to fair-use daily caps). Monthly and yearly
+            subscriptions auto-renew unless canceled at least 24 hours before the end of the current billing period
+            via Google Play Account Settings (Android app) or support. Refund requests for verified technical or duplicate
             billing issues are reviewed within 7 days of purchase via{" "}
             <a href="mailto:support@codebluebank.com" className="text-rose-300 underline">
               support@codebluebank.com
@@ -223,7 +224,7 @@ export default function PricingPage() {
         <footer className="rounded-2xl border border-white/10 bg-slate-900/60 p-4 text-center text-xs text-slate-300 space-y-1">
           <div className="inline-flex items-center gap-1.5 font-semibold text-emerald-300">
             <ShieldCheck className="h-4 w-4" />
-            <span>Payments processed securely via Google Play Billing &amp; Encrypted Web Checkout</span>
+            <span>Android in-app subscriptions are processed exclusively via Google Play Billing</span>
           </div>
           <p className="text-slate-400">
             Developer: M.SHARKAWY (Code Blue Bank) · Cairo, Egypt (القاهرة - مصر) · Phone: +20 103 607 4403 (01036074403) · Email: support@codebluebank.com

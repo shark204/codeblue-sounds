@@ -24,7 +24,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
-import { isNativeAndroidBillingAvailable, restoreNativePlayPurchases } from "@/lib/revenuecatNative";
+import { isInsideAndroidApp, isNativeAndroidBillingAvailable, restoreNativePlayPurchases } from "@/lib/revenuecatNative";
 
 export type AccountModalType =
   | null
@@ -104,7 +104,7 @@ export function AccountMenuModals({
           isAr ? `تم استعادة وتأكيد اشتراكك (${data.plan}) بنجاح.` : `Active subscription verified (${data.plan}).`
         );
       } else {
-        setRestoreMsg(isAr ? "حسابك حاليًا على الباقة المجانية (1 تحليل ECG يوميًا + الأصوات مجانًا)." : "Your account is currently on the Free plan (1 Fine-Tuned ECG/day + free auscultation).");
+        setRestoreMsg(isAr ? "حسابك حاليًا على الباقة المجانية (1 تحليل ECG يوميًا + أصوات التنفس مجانًا)." : "Your account is currently on the Free plan (1 Fine-Tuned ECG/day + free breath sounds).");
       }
     } catch {
       setRestoreMsg(isAr ? "حسابك حاليًا على الباقة المجانية." : "Your account is currently on the Free plan.");
@@ -159,8 +159,10 @@ export function AccountMenuModals({
           a: "ضع الورقة على سطح مستوٍ بإضاءة متساوية بدون انعكاس فلاش، وأمسك الهاتف بشكل عمودي تمامًا بحيث تظهر الـ 12 Lead وشريط النظم السفلي كاملة داخل الإطار.",
         },
         {
-          q: "ما هي طرق الدفع المتاحة في مصر وخارجها؟",
-          a: "على الويب عبر بوابة الدفع الإلكتروني المعتمدة في مصر (فيزا، ماستركارد، ميزة، فوري، ومحافظ إلكترونية)، وداخل تطبيق أندرويد عبر Google Play Billing.",
+          q: isInsideAndroidApp() ? "كيف تتم الاشتراكات داخل التطبيق؟" : "ما هي طرق الدفع المتاحة في مصر وخارجها؟",
+          a: isInsideAndroidApp()
+            ? "داخل تطبيق أندرويد تتم جميع الاشتراكات وإدارتها وإلغاؤها حصريًا وبأمان عبر Google Play Billing."
+            : "على الويب عبر بوابة الدفع الإلكتروني المعتمدة، وداخل تطبيق أندرويد عبر Google Play Billing.",
         },
         {
           q: "ما هي سياسة الإلغاء والاسترجاع؟",
@@ -185,8 +187,10 @@ export function AccountMenuModals({
           a: "Place the printout flat under even lighting without flash glare, holding your phone parallel so all 12 leads and the rhythm strip are crisp and uncropped.",
         },
         {
-          q: "What payment methods are supported?",
-          a: "Web checkout supports Visa, Mastercard, Meeza, Fawry, and Egyptian mobile wallets, and Android in-app subscriptions run via Google Play Billing.",
+          q: isInsideAndroidApp() ? "How are in-app subscriptions billed?" : "What payment methods are supported?",
+          a: isInsideAndroidApp()
+            ? "Inside the Android app, all subscriptions, renewals, and cancellations are managed exclusively and securely through Google Play Billing."
+            : "Web subscriptions use encrypted web checkout, and Android in-app subscriptions are processed via Google Play Billing.",
         },
         {
           q: "What is the cancellation and refund policy?",

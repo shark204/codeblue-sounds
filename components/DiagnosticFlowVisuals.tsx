@@ -300,6 +300,11 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
           <span>{isAr ? "أمان الطبيعي" : "Normal Safe"} <strong className={isLight ? "text-emerald-700" : "text-emerald-300"}>100%</strong></span>
         </div>
       </div>
+      <p className={`mt-2 text-[9px] leading-snug ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+        {isAr
+          ? "مرجع بحثي وتعليمي داخلي على عينات اختبار منشورة — ليس جهازاً طبياً مستقلاً ولا يغني عن تقييم الطبيب المختص."
+          : "Internal research benchmark on published test cohorts — educational & clinical reference only, not a standalone medical device."}
+      </p>
     </div>
   );
 }

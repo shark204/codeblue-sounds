@@ -20,6 +20,7 @@ import { useBreathStore } from "@/stores/breathStore";
 import { useUIStore } from "@/stores/uiStore";
 import { primeHeartSound } from "@/features/viewer/heartSound";
 import { useAtlasLocale } from "@/lib/atlasI18n";
+import { isInsideAndroidApp } from "@/lib/revenuecatNative";
 
 const SoundsLoadingFallback = () => (
   <div className="w-full py-10 flex flex-col items-center justify-center gap-2 text-xs font-bold text-slate-400">
@@ -56,6 +57,7 @@ export default function SoundsLabPage() {
   const { user, isAdmin, isPro, activePlan, openAuthModal, openPricingModal, requireAuth } = useAppAuth();
   const [wsPricingOpen, setWsPricingOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
+  const [isNativeAndroid, setIsNativeAndroid] = useState(false);
   const [view, setView] = useState<"landing" | "workspace">("landing");
   const [mode, setMode] = useState<"heart" | "breath" | "ecg-ai">("heart");
 
@@ -99,6 +101,7 @@ export default function SoundsLabPage() {
 
   useEffect(() => {
     hydrateUI();
+    setIsNativeAndroid(isInsideAndroidApp());
   }, [hydrateUI]);
 
   useEffect(() => {
@@ -190,6 +193,7 @@ export default function SoundsLabPage() {
             >
               <span>{isAr ? "التحقق العلمي" : "Validations"}</span>
             </Link>
+            {!isNativeAndroid && (
             <button
               type="button"
               disabled
@@ -213,6 +217,7 @@ export default function SoundsLabPage() {
                 {isAr ? "قريباً" : "Soon"}
               </span>
             </button>
+            )}
             <button
               type="button"
               onClick={() => setLocale(isAr ? "en" : "ar")}

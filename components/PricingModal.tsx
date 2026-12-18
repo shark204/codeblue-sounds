@@ -628,21 +628,33 @@ export function PricingModal({
           </div>
         )}
 
-        <div className={`mt-6 flex items-center justify-center gap-1.5 text-[11px] ${mutedText}`}>
-          <ShieldCheck className="h-4 w-4 text-emerald-500" />
-          <span>
-            {isNativeAndroid
-              ? isAr
-                ? "إلغاء في أي وقت · دفع آمن عبر Google Play Billing"
-                : "Cancel anytime · Secured via Google Play Billing"
-              : isEgp
+        <div className={`mt-6 flex flex-col items-center justify-center gap-1.5 text-center text-[11px] ${mutedText}`}>
+          <div className="flex items-center justify-center gap-1.5">
+            <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />
+            <span>
+              {isNativeAndroid
                 ? isAr
-                  ? "دفع فوري عبر InstaPay · تفعيل سريع ومضمون داخل مصر"
-                  : "Instant payment via InstaPay · Fast & secure activation (Egypt)"
-                : isAr
-                  ? "إلغاء في أي وقت · دفع آمن ومشفر بالكامل"
-                  : "Cancel anytime · Secure encrypted checkout"}
-          </span>
+                  ? "إلغاء في أي وقت · دفع آمن عبر Google Play Billing"
+                  : "Cancel anytime · Secured via Google Play Billing"
+                : isEgp
+                  ? isAr
+                    ? "دفع فوري عبر InstaPay · تفعيل سريع ومضمون داخل مصر"
+                    : "Instant payment via InstaPay · Fast & secure activation (Egypt)"
+                  : isAr
+                    ? "إلغاء في أي وقت · دفع آمن ومشفر بالكامل"
+                    : "Cancel anytime · Secure encrypted checkout"}
+            </span>
+          </div>
+          {isNativeAndroid && (
+            <p className="max-w-lg text-[10px] leading-relaxed opacity-85">
+              {isAr
+                ? "تتجدد الباقات الشهرية والسنوية تلقائياً ما لم يتم الإلغاء قبل 24 ساعة على الأقل من نهاية الفترة الحالية عبر إعدادات حساب Google Play. "
+                : "Monthly and yearly subscriptions auto-renew unless canceled at least 24 hours before the end of the current period in Google Play Account Settings. "}
+              <a href="/privacy" className="underline text-rose-400 hover:text-rose-300">
+                {isAr ? "الخصوصية والشروط" : "Privacy & Terms"}
+              </a>
+            </p>
+          )}
         </div>
       </div>
     </div>

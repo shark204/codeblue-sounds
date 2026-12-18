@@ -122,8 +122,8 @@ export default function PrivacyAndTermsPage() {
           </h2>
           <p className="text-slate-300">
             {isAr
-              ? "تُدار الحسابات والاشتراكات عبر Supabase Auth وGoogle Play / قنوات الدفع المعتمدة. يمكنك حذف حسابك وبياناتك نهائياً في أي وقت من داخل التطبيق عبر (قائمة الحساب ← الإعدادات ← حذف الحساب نهائياً) أو بمراسلة support@codebluebank.com من بريدك المسجّل (يُنفّذ خلال 48 ساعة)."
-              : "Accounts and subscriptions are securely managed via Supabase Auth and Google Play / authorized payment channels. You may permanently delete your account and associated records anytime inside the app via Account Menu → Settings → Delete Account Permanently, or by emailing support@codebluebank.com from your registered email (processed within 48 hours)."}
+              ? "تُدار الحسابات والاشتراكات عبر Supabase Auth وGoogle Play Billing. يمكنك حذف حسابك وبياناتك نهائياً في أي وقت من داخل التطبيق أو عبر الويب (حتى بعد حذف التطبيق) بتسجيل الدخول على ecg.codebluebank.com ← قائمة الحساب ← الإعدادات ← حذف الحساب نهائياً، أو بمراسلة support@codebluebank.com من بريدك المسجّل (يُنفّذ الحذف الكامل خلال 48 ساعة). ملاحظة: حذف الحساب لا يلغي اشتراك Google Play تلقائياً ويجب إلغاؤه من إعدادات Google Play."
+              : "Accounts and subscriptions are securely managed via Supabase Auth and Google Play Billing. You may permanently delete your account and all associated records anytime inside the app or from the web (even after uninstalling the app) by signing in at ecg.codebluebank.com → Account Menu → Settings → Delete Account Permanently, or by emailing support@codebluebank.com from your registered email (completed within 48 hours). Note: deleting your account does not automatically cancel an active Google Play subscription; cancel it in Google Play Account Settings."}
           </p>
         </section>
 
@@ -206,15 +206,26 @@ export default function PrivacyAndTermsPage() {
                 DBCLS BodyParts3D
               </a>{" "}
               ·{" "}
-              <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">
-                CC BY 4.0
+              <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">
+                CC BY-SA 2.1 JP
               </a>
+            </li>
+            <li>
+              <strong>Breath Auscultation Clinical Audio</strong> — Wikimedia Commons / PDSounds (Public Domain CC0; stethoscope-mastered); Wikimedia Commons respiratory recordings by James Heilman, MD and IPFeditor (stethoscope-mastered derivatives under{" "}
+              <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">
+                CC BY-SA 3.0
+              </a>
+              ); and HLS-CMDS Clinical Manikin Dataset (Torabiy, IEEE 2025) under{" "}
+              <a href="https://opensource.org/licenses/MIT" target="_blank" rel="noopener noreferrer" className="text-emerald-300 underline">
+                MIT License
+              </a>
+              . All heart sounds and murmurs are 100% original real-time Web Audio API synthesis.
             </li>
           </ul>
           <p className="text-[11px] text-slate-400">
             {isAr
-              ? "ملاحظة: ذكر هذه القواعد للالتزام بالتراخيص المفتوحة فقط، ولا يعني أي موافقة أو اعتماد رسمي من مؤلفيها أو من PhysioNet لمنصة Code Blue Bank."
-              : "Attribution is provided strictly to comply with open-data licenses and does not imply endorsement by PhysioNet or the original dataset authors."}
+              ? "ملاحظة: ذكر هذه القواعد والمصادر الصوتية للالتزام بالتراخيص المفتوحة فقط، ولا يعني أي شراكة أو اعتماد رسمي من مؤلفيها أو من PhysioNet أو Wikimedia أو أي علامة تجارية لأجهزة طبية."
+              : "Attribution is provided strictly to comply with open-data and open-audio licenses and does not imply endorsement or affiliation with PhysioNet, Wikimedia, or any medical device or stethoscope trademark holder."}
           </p>
         </section>
 
