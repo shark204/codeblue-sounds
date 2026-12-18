@@ -120,35 +120,95 @@ function hasValidMagicBytes(buf: Uint8Array): boolean {
 }
 
 /** Parse optional clinical cards from FormData (`cards` JSON object, JSON array, or comma-separated tokens). */
-const MAX_VERCEL_RESPONSE_BYTES = 3_800_000; // Stay safely under Vercel's 4.5 MB serverless response limit
+const MAX_VERCEL_RESPONSE_BYTES = 3_500_000; // Stay safely under Vercel's 4.5 MB serverless response limit
 
 function safeJsonResponse(payload: Record<string, unknown>, init?: ResponseInit): NextResponse {
   try {
-    let serialized = JSON.stringify(payload);
-    if (Buffer.byteLength(serialized, "utf8") > MAX_VERCEL_RESPONSE_BYTES) {
-      const trimmed: Record<string, unknown> = { ...payload };
-      const droppedKeys: string[] = [];
-      for (const k of ["gradcam_data_url", "gradcam_overlay", "overlay_data_url", "gradcam_b64", "debug_image_b64", "annotated_image_b64"]) {
-        if (typeof trimmed[k] === "string" && (trimmed[k] as string).length > 200_000) {
-          delete trimmed[k];
-          droppedKeys.push(k);
+    const initialSize = Buffer.byteLength(JSON.stringify(payload), "utf8");
+    if (initialSize <= MAX_VERCEL_RESPONSE_BYTES) {
+      return NextResponse.json(payload, init);
+    }
+
+    // Deep clone so caller references are never mutated
+    const trimmed = JSON.parse(JSON.stringify(payload)) as Record<string, unknown>;
+    const droppedKeys: string[] = [];
+
+    // Collect every large string (including nested objects/arrays & raw base64 blobs without data:image prefix)
+    type StringEntry = { path: string; len: number; isDataImg: boolean; parent: Record<string, unknown> | unknown[]; key: string | number };
+    const entries: StringEntry[] = [];
+    const walk = (node: unknown, path: string, depth: number) => {
+      if (depth > 8 || node == null) return;
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i++) {
+          const val = node[i];
+          if (typeof val === "string") {
+            const isDataImg = val.startsWith("data:image/");
+            if (isDataImg ? val.length > 40_000 : val.length > 100_000) {
+              entries.push({ path: `${path}[${i}]`, len: val.length, isDataImg, parent: node, key: i });
+            }
+          } else if (val && typeof val === "object") {
+            walk(val, `${path}[${i}]`, depth + 1);
+          }
         }
-      }
-      serialized = JSON.stringify(trimmed);
-      if (Buffer.byteLength(serialized, "utf8") > MAX_VERCEL_RESPONSE_BYTES) {
-        for (const [k, v] of Object.entries(trimmed)) {
-          if (typeof v === "string" && v.length > 400_000 && v.startsWith("data:image/")) {
-            delete trimmed[k];
-            droppedKeys.push(k);
+      } else if (typeof node === "object") {
+        const rec = node as Record<string, unknown>;
+        for (const k of Object.keys(rec)) {
+          const val = rec[k];
+          if (typeof val === "string") {
+            const isDataImg = val.startsWith("data:image/");
+            if (isDataImg ? val.length > 40_000 : val.length > 100_000) {
+              entries.push({ path: path ? `${path}.${k}` : k, len: val.length, isDataImg, parent: rec, key: k });
+            }
+          } else if (val && typeof val === "object") {
+            walk(val, path ? `${path}.${k}` : k, depth + 1);
           }
         }
       }
-      if (droppedKeys.length > 0) {
-        trimmed.gradcam_omitted_for_size = true;
-        trimmed.omitted_large_fields = droppedKeys;
+    };
+    walk(trimmed, "", 0);
+
+    // Drop largest fields first until safely under Vercel's response cap
+    entries.sort((a, b) => b.len - a.len);
+    let currentSize = initialSize;
+    for (const e of entries) {
+      if (currentSize <= MAX_VERCEL_RESPONSE_BYTES) break;
+      if (Array.isArray(e.parent)) {
+        e.parent[e.key as number] = null;
+      } else {
+        delete e.parent[e.key as string];
       }
-      return NextResponse.json(trimmed, init);
+      droppedKeys.push(e.path);
+      currentSize -= e.len;
     }
+
+    // Re-measure accurately; if still over cap, drop any remaining giant non-essential numeric/object arrays
+    if (Buffer.byteLength(JSON.stringify(trimmed), "utf8") > MAX_VERCEL_RESPONSE_BYTES) {
+      const stripHeavyArrays = (node: unknown, path: string, depth: number) => {
+        if (depth > 6 || !node || typeof node !== "object" || Array.isArray(node)) return;
+        const rec = node as Record<string, unknown>;
+        for (const k of Object.keys(rec)) {
+          const val = rec[k];
+          if (Array.isArray(val) && val.length > 500) {
+            const itemSize = Buffer.byteLength(JSON.stringify(val), "utf8");
+            if (itemSize > 150_000) {
+              delete rec[k];
+              droppedKeys.push(path ? `${path}.${k}` : k);
+            }
+          } else if (val && typeof val === "object" && !Array.isArray(val)) {
+            stripHeavyArrays(val, path ? `${path}.${k}` : k, depth + 1);
+          }
+        }
+      };
+      stripHeavyArrays(trimmed, "", 0);
+    }
+
+    if (droppedKeys.length > 0) {
+      trimmed.gradcam_omitted_for_size = true;
+      trimmed.omitted_large_fields = droppedKeys;
+    }
+    const headers = new Headers(init?.headers);
+    if (droppedKeys.length > 0) headers.set("X-Payload-Trimmed", "1");
+    return NextResponse.json(trimmed, { ...init, headers });
   } catch {
     // Fall through to standard NextResponse.json
   }

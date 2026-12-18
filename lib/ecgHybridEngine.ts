@@ -1484,13 +1484,25 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
         "DIGITALIS_EFFECT",
         "NSTEMI_ISCHEMIA",
         "ATRIAL_FIBRILLATION",
+        "ATRIAL_FIBRILLATION_RVR",
         "AFIB",
         "ATRIAL_FLUTTER",
+        "ATRIAL_TACHYCARDIA",
+        "JUNCTIONAL_RHYTHM",
         "FIRST_DEGREE_AV_BLOCK",
+        "SECOND_DEGREE_AV_BLOCK",
+        "SECOND_DEGREE_AV_BLOCK_MOBITZ_I",
+        "COMPLETE_AV_BLOCK",
         "HIGH_GRADE_AV_BLOCK",
         "VENTRICULAR_ECTOPY",
+        "PVC_VENTRICULAR_ECTOPY",
         "BIGEMINY",
+        "PVC_BIGEMINY",
         "SINUS_BRADYCARDIA",
+        "BRADYCARDIA",
+        "T_WAVE_ABNORMALITY",
+        "ST_DEPRESSION",
+        "NONSPECIFIC_ST_T",
         "LVH",
         "LVH_STRAIN"
       ))
@@ -1557,7 +1569,13 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
         "FIRST_DEGREE_AV_BLOCK",
         "LVH",
         "LVH_STRAIN",
-        "OLD_MI_WIDE"
+        "OLD_MI_WIDE",
+        "T_WAVE_ABNORMALITY",
+        "ST_DEPRESSION",
+        "NONSPECIFIC_ST_T",
+        "BRADYCARDIA",
+        "SINUS_BRADYCARDIA",
+        "SVT"
       ))
   ) {
     const severeHypoK =
