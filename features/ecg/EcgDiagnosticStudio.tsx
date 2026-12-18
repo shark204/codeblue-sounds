@@ -57,6 +57,34 @@ const unsupportedUploadMessage = (fileName: string, isAr: boolean) =>
     ? `⚠️ الملف "${fileName}" نوعه غير مدعوم. المسموح: صورة JPG أو PNG أو WebP، أو ملف PDF. صور الآيفون بصيغة HEIC لازم تتحوّل لـ JPG الأول (الإعدادات > الكاميرا > الصيغ > الأكثر توافقاً، أو شاركها كـ JPG).`
     : `⚠️ "${fileName}" is not a supported upload. Use a JPG, PNG or WebP image, or a PDF. iPhone HEIC photos must be converted to JPG first (Settings > Camera > Formats > Most Compatible, or share as JPG).`;
 
+async function compressImageForUpload(blob: Blob, maxBytes = Math.floor(3.6 * 1024 * 1024)): Promise<Blob> {
+  if (blob.size <= maxBytes || !blob.type.startsWith("image/") || typeof document === "undefined") return blob;
+  try {
+    const bmp = await createImageBitmap(blob);
+    const maxDim = 2400;
+    const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) { bmp.close(); return blob; }
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    for (const q of [0.88, 0.80, 0.72]) {
+      const out = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", q));
+      if (out && out.size <= maxBytes) return out;
+      if (out && q === 0.72) return out;
+    }
+    return blob;
+  } catch {
+    return blob;
+  }
+}
+
 const pdfNotEcgMessage = (isAr: boolean) =>
   isAr
     ? "⚠️ الملف المرفوع مستند PDF مش صورة ECG مقروءة. النظام بيحوّل أول صفحة من المستند لصورة للتحليل، فلو المستند مش تخطيط ECG ارفع صورة أو سكرين شوت للتخطيط نفسه (JPG / PNG / WebP)."
@@ -380,9 +408,11 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     queuePendingRef.current = null; setQueueRetrySec(0); if (retryAttempt === 0) setQueueAttempt(0); rawServerModalDataRef.current = null; lastRecomputeCardSigRef.current = ""; setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setLayoutMode("12_lead"); setAnalysisPhase("analyzing"); setAnalysisError(null); setAnalysisBackendState(null);
     try {
       try {
-        const blob = rawFile ?? (await dataUrlToBlob(dataUrl)); if (mySeq !== uploadSeqRef.current) return;
+        const rawBlob = rawFile ?? (await dataUrlToBlob(dataUrl)); if (mySeq !== uploadSeqRef.current) return;
+        const blob = kind === "image" ? await compressImageForUpload(rawBlob) : rawBlob; if (mySeq !== uploadSeqRef.current) return;
+        const uploadName = blob !== rawBlob ? (rawFile?.name?.replace(/\.[^.]+$/, "") || "ecg") + ".jpg" : (rawFile?.name || "ecg.png");
         const fd = new FormData();
-        const effHint = layoutOverride ?? selectedLayout; fd.append("file", blob, rawFile?.name || "ecg.png"); fd.append("layout_hint", effHint);
+        const effHint = layoutOverride ?? selectedLayout; fd.append("file", blob, uploadName); fd.append("layout_hint", effHint);
         const cf = featuresRef.current; const cardPayload: Record<string, unknown> = {};
         (["age","age_band","sex","bp_status","glucose_status","spo2_status","temp_status","symptom_onset","chest_pain_or_shock","pleuritic_or_dehydration_or_bleed","palpitations","pain_free_window","hemodynamic_unstable","dka_ckd_or_high_k","on_digoxin","hypo_k_or_diuretics","fever_or_cocaine_or_sodium_blocker","has_pacemaker","tremor_or_nebulizer_or_loose_lead","syncope_or_family_scd","post_emotional_stress","is_competitive_athlete","asymptomatic_nocturnal"] as const).forEach((k) => { const v = cf[k]; if (v != null && v !== false && v !== "unknown" && v !== "normal" && !(k === "symptom_onset" && v === "acute")) cardPayload[k] = v; });
         if (Object.keys(cardPayload).length > 0) fd.append("cards", JSON.stringify(cardPayload));
@@ -596,27 +626,27 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   age: prev.age ?? serverCanon.age ?? jDemo.age ?? null,
                   age_band: prev.age_band ?? serverCanon.age_band ?? jDemo.age_band ?? null,
                   sex: (prev.sex && prev.sex !== "unknown") ? prev.sex : (serverCanon.sex ?? jDemo.sex ?? prev.sex ?? "unknown"),
-                  bp_status: (prev.bp_status && prev.bp_status !== "normal") ? prev.bp_status : (serverCanon.bp_status ?? "normal"),
-                  glucose_status: (prev.glucose_status && prev.glucose_status !== "normal") ? prev.glucose_status : (serverCanon.glucose_status ?? "normal"),
-                  spo2_status: (prev.spo2_status && prev.spo2_status !== "normal") ? prev.spo2_status : (serverCanon.spo2_status ?? "normal"),
-                  temp_status: (prev.temp_status && prev.temp_status !== "normal") ? prev.temp_status : (serverCanon.temp_status ?? "normal"),
-                  symptom_onset: (prev.symptom_onset && prev.symptom_onset !== "acute") ? prev.symptom_onset : (serverCanon.symptom_onset ?? "acute"),
-                  chest_pain_or_shock: Boolean(prev.chest_pain_or_shock || serverCanon.chest_pain_or_shock),
-                  pleuritic_or_dehydration_or_bleed: Boolean(prev.pleuritic_or_dehydration_or_bleed || serverCanon.pleuritic_or_dehydration_or_bleed),
-                  palpitations: Boolean(prev.palpitations || serverCanon.palpitations),
-                  pain_free_window: Boolean(prev.pain_free_window || serverCanon.pain_free_window),
-                  hemodynamic_unstable: Boolean(prev.hemodynamic_unstable || serverCanon.hemodynamic_unstable),
-                  pulse_absent: Boolean(prev.pulse_absent || serverCanon.pulse_absent),
-                  dka_ckd_or_high_k: Boolean(prev.dka_ckd_or_high_k || serverCanon.dka_ckd_or_high_k),
-                  on_digoxin: Boolean(prev.on_digoxin || serverCanon.on_digoxin),
-                  hypo_k_or_diuretics: Boolean(prev.hypo_k_or_diuretics || serverCanon.hypo_k_or_diuretics),
-                  fever_or_cocaine_or_sodium_blocker: Boolean(prev.fever_or_cocaine_or_sodium_blocker || serverCanon.fever_or_cocaine_or_sodium_blocker),
-                  has_pacemaker: Boolean(prev.has_pacemaker || serverCanon.has_pacemaker),
-                  tremor_or_nebulizer_or_loose_lead: Boolean(prev.tremor_or_nebulizer_or_loose_lead || serverCanon.tremor_or_nebulizer_or_loose_lead),
-                  syncope_or_family_scd: Boolean(prev.syncope_or_family_scd || serverCanon.syncope_or_family_scd),
-                  post_emotional_stress: Boolean(prev.post_emotional_stress || serverCanon.post_emotional_stress),
-                  is_competitive_athlete: Boolean(prev.is_competitive_athlete || serverCanon.is_competitive_athlete),
-                  asymptomatic_nocturnal: Boolean(prev.asymptomatic_nocturnal || serverCanon.asymptomatic_nocturnal),
+                  bp_status: prev.bp_status ?? "normal",
+                  glucose_status: prev.glucose_status ?? "normal",
+                  spo2_status: prev.spo2_status ?? "normal",
+                  temp_status: prev.temp_status ?? "normal",
+                  symptom_onset: prev.symptom_onset ?? "acute",
+                  chest_pain_or_shock: Boolean(prev.chest_pain_or_shock),
+                  pleuritic_or_dehydration_or_bleed: Boolean(prev.pleuritic_or_dehydration_or_bleed),
+                  palpitations: Boolean(prev.palpitations),
+                  pain_free_window: Boolean(prev.pain_free_window),
+                  hemodynamic_unstable: Boolean(prev.hemodynamic_unstable),
+                  pulse_absent: Boolean(prev.pulse_absent),
+                  dka_ckd_or_high_k: Boolean(prev.dka_ckd_or_high_k),
+                  on_digoxin: Boolean(prev.on_digoxin),
+                  hypo_k_or_diuretics: Boolean(prev.hypo_k_or_diuretics),
+                  fever_or_cocaine_or_sodium_blocker: Boolean(prev.fever_or_cocaine_or_sodium_blocker),
+                  has_pacemaker: Boolean(prev.has_pacemaker),
+                  tremor_or_nebulizer_or_loose_lead: Boolean(prev.tremor_or_nebulizer_or_loose_lead),
+                  syncope_or_family_scd: Boolean(prev.syncope_or_family_scd),
+                  post_emotional_stress: Boolean(prev.post_emotional_stress),
+                  is_competitive_athlete: Boolean(prev.is_competitive_athlete),
+                  asymptomatic_nocturnal: Boolean(prev.asymptomatic_nocturnal),
                   hr_bpm: man.hr_bpm != null ? man.hr_bpm : (serverCanon.hr_bpm ?? null),
                   pr_ms: man.pr_ms != null ? man.pr_ms : (serverCanon.pr_ms ?? null),
                   qrs_ms: man.qrs_ms != null ? man.qrs_ms : (serverCanon.qrs_ms ?? null),
@@ -772,7 +802,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
       batchSeq = uploadSeqRef.current || ++uploadSeqRef.current;
     } else {
       // Fresh upload: reset prior case state and stamp monotonic request ID
-      batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; const keepPre = images.length === 0 ? featuresRef.current : null; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(keepPre ? { age: keepPre.age, age_band: keepPre.age_band, sex: keepPre.sex, bp_status: keepPre.bp_status, glucose_status: keepPre.glucose_status, spo2_status: keepPre.spo2_status, temp_status: keepPre.temp_status, symptom_onset: keepPre.symptom_onset, chest_pain_or_shock: keepPre.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: keepPre.pleuritic_or_dehydration_or_bleed, palpitations: keepPre.palpitations, pulse_absent: keepPre.pulse_absent, pain_free_window: keepPre.pain_free_window, hemodynamic_unstable: keepPre.hemodynamic_unstable, dka_ckd_or_high_k: keepPre.dka_ckd_or_high_k, on_digoxin: keepPre.on_digoxin, hypo_k_or_diuretics: keepPre.hypo_k_or_diuretics, fever_or_cocaine_or_sodium_blocker: keepPre.fever_or_cocaine_or_sodium_blocker, has_pacemaker: keepPre.has_pacemaker, tremor_or_nebulizer_or_loose_lead: keepPre.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: keepPre.syncope_or_family_scd, post_emotional_stress: keepPre.post_emotional_stress, is_competitive_athlete: keepPre.is_competitive_athlete, asymptomatic_nocturnal: keepPre.asymptomatic_nocturnal } : {}), ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setImageQualityNote(null); setGradcamUrl(null); setGradcamFocusRegion(null); userEditingInputsRef.current = false; setShowResults(false); setSmartConfirmOpen(false); if (!keepPre) setSymptomChoice(null); setStep(1); setImages([]);
+      batchSeq = ++uploadSeqRef.current; perImgRef.current = {}; const keepPre = images.length === 0 ? featuresRef.current : null; if (images.length > 0) manualIvRef.current = {}; const mInit = manualIvRef.current; setFeatures({ ...INITIAL_WIZARD_FEATURES, ...(keepPre ? { age: keepPre.age, age_band: keepPre.age_band, sex: keepPre.sex, bp_status: keepPre.bp_status, glucose_status: keepPre.glucose_status, spo2_status: keepPre.spo2_status, temp_status: keepPre.temp_status, symptom_onset: keepPre.symptom_onset, chest_pain_or_shock: keepPre.chest_pain_or_shock, pleuritic_or_dehydration_or_bleed: keepPre.pleuritic_or_dehydration_or_bleed, palpitations: keepPre.palpitations, pulse_absent: keepPre.pulse_absent, pain_free_window: keepPre.pain_free_window, hemodynamic_unstable: keepPre.hemodynamic_unstable, dka_ckd_or_high_k: keepPre.dka_ckd_or_high_k, on_digoxin: keepPre.on_digoxin, hypo_k_or_diuretics: keepPre.hypo_k_or_diuretics, fever_or_cocaine_or_sodium_blocker: keepPre.fever_or_cocaine_or_sodium_blocker, has_pacemaker: keepPre.has_pacemaker, tremor_or_nebulizer_or_loose_lead: keepPre.tremor_or_nebulizer_or_loose_lead, syncope_or_family_scd: keepPre.syncope_or_family_scd, post_emotional_stress: keepPre.post_emotional_stress, is_competitive_athlete: keepPre.is_competitive_athlete, asymptomatic_nocturnal: keepPre.asymptomatic_nocturnal } : {}), ...(mInit.hr_bpm != null ? { hr_bpm: mInit.hr_bpm } : {}), ...(mInit.pr_ms != null ? { pr_ms: mInit.pr_ms } : {}), ...(mInit.qrs_ms != null ? { qrs_ms: mInit.qrs_ms } : {}), ...(mInit.qt_ms != null ? { qt_ms: mInit.qt_ms } : {}), ...(mInit.axis_deg != null ? { axis_deg: mInit.axis_deg } : {}) }); setRemoteAnalysis(null); setImgAnalysis(null); setImageQualityNote(null); setGradcamUrl(null); setGradcamFocusRegion(null); userEditingInputsRef.current = false; setShowResults(false); setSmartConfirmOpen(false); if (!keepPre) { setSymptomChoice(null); setStep(1); setAwaitingImage(false); } setImages([]);
     }
 
     accepted.forEach((file) => {
@@ -918,11 +948,12 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   useEffect(() => {
     if (!hasAnalyzedImage || showResults) return;
     if (layoutMode !== "single_lead" && !hasRequiredClinicalContext) return;
-    if (ecgAutoDisablesCards) {
+    if (ecgAutoDisablesCards && (awaitingImage || step === 3)) {
+      setAwaitingImage(false);
       setSmartConfirmOpen(false);
       setShowResults(true);
     }
-  }, [hasAnalyzedImage, showResults, ecgAutoDisablesCards, layoutMode, hasRequiredClinicalContext]);
+  }, [hasAnalyzedImage, showResults, ecgAutoDisablesCards, layoutMode, hasRequiredClinicalContext, awaitingImage, step]);
   // v5.9 Single-Source-of-Truth: whenever clinical cards change after /api/ecg-analyze returned,
   // recompute server-side hybrid_diagnosis in ~5ms via /api/ecg-recompute (zero AI cost, zero quota)
   // so network payload (cards_received, finalUrgency, cardWarningEn) and UI badge never diverge.
@@ -2020,12 +2051,17 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                     })()}
                     <button
                       type="button"
-                      disabled={!hasAnalyzedImage}
                       onClick={requestShowResults}
-                      className="cb-btn-primary w-full min-h-[48px] py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      className="cb-btn-primary w-full min-h-[48px] py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Sparkles className="w-4 h-4" />
-                      <span>{isAr ? "اعرض التشخيص الهجين والفخاخ السريرية" : "Show Hybrid Diagnosis & Clinical Pitfalls"}</span>
+                      <span>
+                        {hasAnalyzedImage
+                          ? (isAr ? "اعرض التشخيص الهجين والفخاخ السريرية" : "Show Hybrid Diagnosis & Clinical Pitfalls")
+                          : (analyzingImg || analysisPhase === "analyzing" || analysisPhase === "queued")
+                            ? (isAr ? "احفظ الكروت واعرض النتيجة فور اكتمال التحليل" : "Save Cards & Show Result Once Ready")
+                            : (isAr ? "تم حفظ الكروت — ارفع صورة التخطيط لعرض النتيجة" : "Cards Saved — Upload ECG Image for Result")}
+                      </span>
                     </button>
                   </div>
                 )}
