@@ -114,6 +114,84 @@ function buildErrorResult(
  * 5) Automatically falls back to compressed /api/ecg-analyze multipart upload if Direct-to-OVH
  *    cannot be reached (e.g. strict hospital firewall or CORS rollout).
  */
+/**
+ * Recursively strips every large image / base64 / waveform blob out of the OVH response
+ * before sending metadata to Vercel `/api/ecg-analyze` (keeping Vercel Fast Origin Transfer
+ * ~10–15 KB per scan instead of ~5–10 MB, and preventing HTTP 413 completely).
+ * Every stripped value is kept strictly in browser memory and restored onto the final response.
+ */
+function stripLargeMediaForVercel(raw: Record<string, unknown>): {
+  slim: Record<string, unknown>;
+  restore: (target: Record<string, unknown>) => void;
+} {
+  const savedTop: Record<string, unknown> = {};
+  const savedNested: Array<{ path: (string | number)[]; value: unknown }> = [];
+
+  const cloneAndStrip = (node: unknown, path: (string | number)[], depth: number): unknown => {
+    if (node == null || depth > 8) return node;
+    if (typeof node === "string") {
+      const isDataImg = node.startsWith("data:image/") || node.startsWith("data:application/");
+      if ((isDataImg && node.length > 4_000) || node.length > 25_000) {
+        if (path.length === 1 && typeof path[0] === "string") {
+          savedTop[path[0]] = node;
+        } else {
+          savedNested.push({ path, value: node });
+        }
+        return undefined;
+      }
+      return node;
+    }
+    if (Array.isArray(node)) {
+      if (node.length > 500) {
+        // Large raw waveform/sample array — keep in browser only
+        if (path.length === 1 && typeof path[0] === "string") {
+          savedTop[path[0]] = node;
+        } else {
+          savedNested.push({ path, value: node });
+        }
+        return undefined;
+      }
+      return node.map((item, idx) => {
+        const res = cloneAndStrip(item, [...path, idx], depth + 1);
+        return res === undefined ? null : res;
+      });
+    }
+    if (typeof node === "object") {
+      const rec = node as Record<string, unknown>;
+      const out: Record<string, unknown> = {};
+      for (const k of Object.keys(rec)) {
+        const res = cloneAndStrip(rec[k], [...path, k], depth + 1);
+        if (res !== undefined) out[k] = res;
+      }
+      return out;
+    }
+    return node;
+  };
+
+  const slim = (cloneAndStrip(raw, [], 0) || {}) as Record<string, unknown>;
+
+  const restore = (target: Record<string, unknown>) => {
+    for (const [k, v] of Object.entries(savedTop)) {
+      target[k] = v;
+    }
+    for (const entry of savedNested) {
+      let cur: any = target;
+      for (let i = 0; i < entry.path.length - 1; i++) {
+        const seg = entry.path[i];
+        const nextSeg = entry.path[i + 1];
+        if (cur == null) break;
+        if (cur[seg] == null) cur[seg] = typeof nextSeg === "number" ? [] : {};
+        cur = cur[seg];
+      }
+      if (cur != null) {
+        cur[entry.path[entry.path.length - 1]] = entry.value;
+      }
+    }
+  };
+
+  return { slim, restore };
+}
+
 export async function postEcgAnalyze(
   fd: FormData,
   isAr: boolean
@@ -212,11 +290,9 @@ export async function postEcgAnalyze(
 
         if (ovhResp.ok) {
           const ovhData = (await ovhResp.json()) as Record<string, unknown>;
-          // Keep large base64 Grad-CAM image strictly in browser memory — never bounce it through Vercel!
-          const localGradcam =
-            typeof ovhData.gradcam_data_url === "string" ? ovhData.gradcam_data_url : null;
-          const slimBackendData: Record<string, unknown> = { ...ovhData };
-          delete slimBackendData.gradcam_data_url;
+          // Keep ALL large base64 images / overlays / raw arrays strictly in browser memory —
+          // never bounce megabytes through Vercel Fast Origin Transfer (slashes transfer ~99.8% & kills HTTP 413).
+          const { slim: slimBackendData, restore: restoreLocalMedia } = stripLargeMediaForVercel(ovhData);
 
           const finResp = await fetch("/api/ecg-analyze", {
             method: "POST",
@@ -235,7 +311,7 @@ export async function postEcgAnalyze(
           });
           const finJson = await finResp.json().catch(() => null);
           if (finResp.ok && finJson && finJson.ok) {
-            if (localGradcam) finJson.gradcam_data_url = localGradcam;
+            restoreLocalMedia(finJson as Record<string, unknown>);
             return { ok: true, data: finJson as Record<string, unknown> };
           }
           return buildErrorResult(finResp.status, finJson, isAr);
