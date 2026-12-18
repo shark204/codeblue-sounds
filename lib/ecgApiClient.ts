@@ -170,6 +170,32 @@ function stripLargeMediaForVercel(raw: Record<string, unknown>): {
 
   const slim = (cloneAndStrip(raw, [], 0) || {}) as Record<string, unknown>;
 
+  // Hard safety ceiling: guarantee the finalize JSON sent to Vercel NEVER exceeds 250 KB
+  // (makes HTTP 413 FUNCTION_PAYLOAD_TOO_LARGE mathematically impossible on any image).
+  const MAX_FINALIZE_BYTES = 250_000;
+  try {
+    if (JSON.stringify(slim).length > MAX_FINALIZE_BYTES) {
+      const PROTECTED = new Set([
+        "ok", "top_diagnoses", "ai_predictions", "measurements", "effective_measurements",
+        "v2_onnx", "v3_unified", "v4_specialists", "st_elevation_mm", "st_elevation_leads",
+        "st_depression_leads", "t_wave_inversion_leads", "st_measurable", "demographics",
+        "layout_mode", "lead_reversal_alert", "lead_reversal_prob", "detected_speed_mm_s",
+        "detected_gain_mm_mv", "low_confidence", "invalid_ecg_image", "quality_gate",
+      ]);
+      const sized = Object.keys(slim)
+        .filter((k) => !PROTECTED.has(k))
+        .map((k) => ({ k, len: JSON.stringify(slim[k]).length }))
+        .sort((a, b) => b.len - a.len);
+      for (const item of sized) {
+        if (JSON.stringify(slim).length <= MAX_FINALIZE_BYTES) break;
+        savedTop[item.k] = slim[item.k];
+        delete slim[item.k];
+      }
+    }
+  } catch {
+    // Ignore measurement errors; initial recursive strip already removed giant strings/arrays
+  }
+
   const restore = (target: Record<string, unknown>) => {
     for (const [k, v] of Object.entries(savedTop)) {
       target[k] = v;

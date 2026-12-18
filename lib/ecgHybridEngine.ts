@@ -1473,40 +1473,26 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     });
   }
 
-  // 8a-1. Digitalis Effect / Toxicity (gated on ECG corroboration — never invents on a normal ECG)
-  if (
-    f.on_digoxin &&
-    (f.st_depression_leads.length >= 1 ||
-      f.t_wave_inversion_leads.length >= 2 ||
-      (f.pr_ms != null && f.pr_ms > 200) ||
-      (f.hr_bpm != null && f.hr_bpm < 60) ||
-      hasAnyCode(
-        "DIGITALIS_EFFECT",
-        "NSTEMI_ISCHEMIA",
-        "ATRIAL_FIBRILLATION",
-        "ATRIAL_FIBRILLATION_RVR",
-        "AFIB",
-        "ATRIAL_FLUTTER",
-        "ATRIAL_TACHYCARDIA",
-        "JUNCTIONAL_RHYTHM",
-        "FIRST_DEGREE_AV_BLOCK",
-        "SECOND_DEGREE_AV_BLOCK",
-        "SECOND_DEGREE_AV_BLOCK_MOBITZ_I",
-        "COMPLETE_AV_BLOCK",
-        "HIGH_GRADE_AV_BLOCK",
-        "VENTRICULAR_ECTOPY",
-        "PVC_VENTRICULAR_ECTOPY",
-        "BIGEMINY",
-        "PVC_BIGEMINY",
-        "SINUS_BRADYCARDIA",
-        "BRADYCARDIA",
-        "T_WAVE_ABNORMALITY",
-        "ST_DEPRESSION",
-        "NONSPECIFIC_ST_T",
-        "LVH",
-        "LVH_STRAIN"
-      ))
-  ) {
+  // Shared non-normal ECG corroboration gate for drug/electrolyte cards (never invents on a purely normal ECG)
+  const NORMAL_ONLY_ECG_CODES = new Set([
+    "NORMAL_SINUS_RHYTHM",
+    "NSR",
+    "SINUS_RHYTHM",
+    "INSUFFICIENT_DATA",
+    "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS",
+  ]);
+  const hasNonNormalEcgSignal =
+    Array.from(ruleCodes).some((c) => !NORMAL_ONLY_ECG_CODES.has(c)) ||
+    Array.from(aiCodes).some((c) => !NORMAL_ONLY_ECG_CODES.has(c)) ||
+    aiPreds.some((p) => p && typeof p.prob === "number" && p.prob >= 0.15 && p.code && !NORMAL_ONLY_ECG_CODES.has(String(p.code))) ||
+    f.st_depression_leads.length >= 1 ||
+    f.t_wave_inversion_leads.length >= 1 ||
+    (f.pr_ms != null && f.pr_ms > 200) ||
+    (f.hr_bpm != null && (f.hr_bpm < 60 || f.hr_bpm > 100)) ||
+    (rulesResult.measurements.qtc_primary_ms != null && rulesResult.measurements.qtc_primary_ms >= 450);
+
+  // 8a-1. Digitalis Effect / Toxicity (gated on non-normal ECG corroboration — never invents on a normal ECG)
+  if (f.on_digoxin && hasNonNormalEcgSignal) {
     const digToxicSigns =
       f.hemodynamic_unstable ||
       (f.hr_bpm != null && f.hr_bpm < 50) ||
@@ -1543,40 +1529,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   // 8a-2. Hypokalemia (gated on non-normal ECG corroboration — never invents on a normal ECG)
   if (
     f.hypo_k_or_diuretics &&
-    (f.prominent_u_waves ||
-      f.prolonged_qt_visual ||
-      (rulesResult.measurements.qtc_primary_ms != null && rulesResult.measurements.qtc_primary_ms >= 460) ||
-      f.st_depression_leads.length >= 1 ||
-      f.t_wave_inversion_leads.length >= 2 ||
-      hasAnyCode(
-        "HYPOKALEMIA",
-        "LONG_QT",
-        "LONG_QT_CRITICAL",
-        "NSTEMI_ISCHEMIA",
-        "VENTRICULAR_ECTOPY",
-        "PVC_VENTRICULAR_ECTOPY",
-        "ATRIAL_ECTOPY",
-        "PAC_ATRIAL_ECTOPY",
-        "BIGEMINY",
-        "PVC_BIGEMINY",
-        "POLYMORPHIC_VT_TORSADES",
-        "TORSADES_DE_POINTES",
-        "VENTRICULAR_TACHYCARDIA",
-        "ATRIAL_FIBRILLATION",
-        "AFIB",
-        "ATRIAL_FLUTTER",
-        "SINUS_TACHYCARDIA",
-        "FIRST_DEGREE_AV_BLOCK",
-        "LVH",
-        "LVH_STRAIN",
-        "OLD_MI_WIDE",
-        "T_WAVE_ABNORMALITY",
-        "ST_DEPRESSION",
-        "NONSPECIFIC_ST_T",
-        "BRADYCARDIA",
-        "SINUS_BRADYCARDIA",
-        "SVT"
-      ))
+    (f.prominent_u_waves || f.prolonged_qt_visual || hasNonNormalEcgSignal)
   ) {
     const severeHypoK =
       f.hemodynamic_unstable ||
