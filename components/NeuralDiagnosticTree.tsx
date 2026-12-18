@@ -233,7 +233,7 @@ export function NeuralDiagnosticTree({
         {/* Tree + Apples Anchored Coordinate Box (exact aspect match to /neural-tree-burgundy.png) */}
         <div className="relative h-[345px] w-[290px] sm:h-[430px] sm:w-[360px] md:h-[505px] md:w-[425px] flex items-center justify-center">
           <img
-            src="/neural-tree-burgundy.png"
+            src="/neural-tree-burgundy.webp"
             alt="Code Blue Flowing Burgundy Neural Tree"
             draggable={false}
             className={`pointer-events-none relative h-full w-full object-contain select-none ${
@@ -292,7 +292,7 @@ export function NeuralDiagnosticTree({
                   }`}
                 >
                   <img
-                    src="/tree-apple-burgundy.png"
+                    src="/tree-apple-burgundy.webp"
                     alt={isAr ? fruit.shortAr : fruit.shortEn}
                     draggable={false}
                     className={`w-full h-full object-contain transition-[filter] duration-300 ${
@@ -359,7 +359,7 @@ export function NeuralDiagnosticTree({
                   }`}
                 >
                   <img
-                    src="/tree-apple-burgundy.png"
+                    src="/tree-apple-burgundy.webp"
                     alt=""
                     className="w-full h-full object-contain"
                   />

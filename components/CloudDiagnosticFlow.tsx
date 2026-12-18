@@ -108,7 +108,7 @@ export function CloudDiagnosticFlow({
     {
       id: "step1-capture-grid",
       visualKind: "icon",
-      artworkSrc: "/flow-step-1.png",
+      artworkSrc: "/flow-step-1.webp",
       guideTagEn: "01 · CAPTURE, GRID & HEADER OCR",
       guideTagAr: "01 · الالتقاط ومعايرة الشبكة والقياسات",
       guideHeadingEn: "Real-world ECG capture with millimeter-grade grid calibration",
@@ -125,7 +125,7 @@ export function CloudDiagnosticFlow({
     {
       id: "step2-four-models",
       visualKind: "icon",
-      artworkSrc: "/flow-step-2.png",
+      artworkSrc: "/flow-step-2.webp",
       guideTagEn: "02 · 5-MODEL SPECIALIST ENSEMBLE",
       guideTagAr: "02 · منظومة الـ 5 نماذج المتخصصة",
       guideHeadingEn: "Five coordinated neural modules mapped to 37+ diagnostic codes",
@@ -142,7 +142,7 @@ export function CloudDiagnosticFlow({
     {
       id: "step3-fusion-cards",
       visualKind: "icon",
-      artworkSrc: "/flow-step-3.png",
+      artworkSrc: "/flow-step-3.webp",
       guideTagEn: "03 · CLINICAL CARDS & HYBRID FUSION",
       guideTagAr: "03 · الكروت السريرية وقواعد الدمج الحتمية",
       guideHeadingEn: "Adaptive clinical context, deterministic rules, and active Grad-CAM",
@@ -159,7 +159,7 @@ export function CloudDiagnosticFlow({
     {
       id: "step4-ovh-certainty",
       visualKind: "icon",
-      artworkSrc: "/flow-step-4.png",
+      artworkSrc: "/flow-step-4.webp",
       guideTagEn: "04 · DEDICATED ENGINE & CERTAINTY GATE",
       guideTagAr: "04 · بنية OVH المخصصة وبوابة اليقين",
       guideHeadingEn: "Dedicated OVHcloud inference with a certainty gate that refuses to guess",
@@ -176,7 +176,7 @@ export function CloudDiagnosticFlow({
     {
       id: "diagnosis",
       visualKind: "icon",
-      artworkSrc: "/flow-step-5-ecg.png",
+      artworkSrc: "/flow-step-5-ecg.webp",
       guideTagEn: "05 · LAUNCH ECG STUDIO",
       guideTagAr: "05 · ابدأ تشخيص رسم القلب",
       guideHeadingEn: "From raw ECG tracing to confident clinical mastery",
@@ -227,7 +227,7 @@ export function CloudDiagnosticFlow({
     {
       id: "breath",
       visualKind: "icon",
-      artworkSrc: "/flow-step-8-lungs.png",
+      artworkSrc: "/flow-step-8-lungs.webp",
       badge: "free",
       actionType: "breath",
       guideTagEn: "08 · BREATH SOUNDS (FREE)",
@@ -246,7 +246,7 @@ export function CloudDiagnosticFlow({
     {
       id: "heart",
       visualKind: "icon",
-      artworkSrc: "/flow-step-9-heart.png",
+      artworkSrc: "/flow-step-9-heart.webp",
       badge: "pro",
       actionType: "heart",
       guideTagEn: "09 · HEART SOUNDS (PRO)",

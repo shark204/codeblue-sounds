@@ -1133,6 +1133,15 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
           : "cb-glass-nested hover:bg-white/10 hover:border-teal-400/50 text-slate-100"
     }`;
   const activeImage = images[activeImgIdx] || null;
+  useEffect(() => {
+    const id = activeImage?.id;
+    if (!id) return;
+    const rec = perImgRef.current[id];
+    if (rec) {
+      setGradcamUrl(rec.gradcamUrl ?? null);
+      setGradcamFocusRegion(rec.gradcamFocusRegion ?? null);
+    }
+  }, [activeImage?.id]);
   // Auto-save analyzed ECG scan into local IndexedDB history & launch Serial Compare if baseline is active
   useEffect(() => {
     if (!hybridResult || !activeImage || analysisPhase === "analyzing") return;
@@ -1484,7 +1493,13 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                         className={`relative shrink-0 rounded-lg border overflow-hidden cursor-pointer ${idx === activeImgIdx ? "border-rose-400 ring-1 ring-rose-400" : "border-slate-700"}`}
                         onClick={() => {
                           setActiveImgIdx(idx);
-                          void runImageExtraction(img.dataUrl, undefined, undefined, img.id, undefined, img.kind);
+                          const cached = perImgRef.current[img.id];
+                          if (cached) {
+                            setGradcamUrl(cached.gradcamUrl ?? null);
+                            setGradcamFocusRegion(cached.gradcamFocusRegion ?? null);
+                          } else {
+                            void runImageExtraction(img.dataUrl, undefined, undefined, img.id, undefined, img.kind);
+                          }
                         }}
                       >
                         {img.kind === "pdf" ? (
@@ -1621,6 +1636,46 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
               )}
             </div>
             {/* Grad-CAM Visual Focus Panel directly below ECG Image inside the scrollable column */}
+            {showResults && images.length > 1 && (
+              <div className={`rounded-xl border px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] ${cardCls}`}>
+                <span className="font-bold opacity-85">
+                  {isAr
+                    ? `خريطة Grad-CAM معروضة حالياً على: صورة ${activeImgIdx + 1} من ${images.length}`
+                    : `Grad-CAM currently shown for: Image ${activeImgIdx + 1} of ${images.length}`}
+                </span>
+                <div className="flex flex-wrap items-center gap-1">
+                  {images.map((im, i) => {
+                    const hasGc = Boolean(perImgRef.current[im.id]?.gradcamUrl);
+                    const isSel = i === activeImgIdx;
+                    return (
+                      <button
+                        key={im.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveImgIdx(i);
+                          const cached = perImgRef.current[im.id];
+                          if (cached) {
+                            setGradcamUrl(cached.gradcamUrl ?? null);
+                            setGradcamFocusRegion(cached.gradcamFocusRegion ?? null);
+                          } else {
+                            void runImageExtraction(im.dataUrl, undefined, undefined, im.id, undefined, im.kind);
+                          }
+                        }}
+                        className={`px-2 py-0.5 rounded-lg border font-bold transition cursor-pointer ${
+                          isSel
+                            ? "bg-cyan-500/25 border-cyan-400 text-cyan-200"
+                            : isLight
+                              ? "border-slate-300 text-slate-700 hover:border-cyan-500/50"
+                              : "border-white/15 text-slate-300 hover:border-cyan-400/50"
+                        }`}
+                      >
+                        {isAr ? `صورة ${i + 1}` : `Image ${i + 1}`}{hasGc ? " ✓" : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {showResults && gradcamUrl && (layoutMode === "single_lead" ? (
               <div className={`rounded-2xl border p-3 space-y-2 ${cardCls}`}>
                 <div className="flex items-center justify-between gap-2 text-xs font-extrabold">

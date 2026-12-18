@@ -301,7 +301,7 @@ export default function SoundsLabPage() {
                     }}
                   />
                   <img
-                    src="/hero-ecg-monitor.png"
+                    src="/hero-ecg-monitor.webp"
                     alt="Code Blue ECG Diagnostic Monitor"
                     draggable={false}
                     className="relative z-10 w-full h-auto object-contain select-none pointer-events-none transition-[filter] duration-300"
