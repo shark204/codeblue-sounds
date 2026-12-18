@@ -771,10 +771,10 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       : [];
     if (v4StEntries.length > 0 && (v4StemiFired || v4NstemiFired)) {
       v4HasSt = true;
-      if (v4StemiFired && Object.keys(stMap).length === 0) {
+      if (v4StemiFired) {
         for (const [ld, val] of v4StEntries) {
           const steFloor = (ld === "V2" || ld === "V3") ? 1.5 : 0.9;
-          if (ld !== "aVR" && val >= steFloor) {
+          if (ld !== "aVR" && val >= steFloor && !(typeof stMap[ld] === "number" && stMap[ld] >= steFloor)) {
             stMap[ld] = Number(val.toFixed(2));
             stSigned[ld] = Number(val.toFixed(2));
           }
@@ -1001,7 +1001,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     st_measurable: (v4StemiPresent && !v4StemiHasAcute && !v4StemiFiredSet.has("NSTEMI_STD_TWI") && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : (effectiveStMeasurable || v4HasSt),
     ...(hasStModel || v4HasSt || (hasWaveform && wfStAllowed)
       ? (() => {
-          const ruledOutAcuteSte = v4StemiPresent && !v4StemiHasAcute;
+          const ruledOutAcuteSte = v4StemiPresent && !v4StemiHasAcute && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"));
           const wideOrMimicUninterp = ruledOutAcuteSte && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM") || v4RhythmFiredSet.has("ATRIAL_FLUTTER"));
           const allowNstemiDep = !wideOrMimicUninterp || v4StemiFiredSet.has("NSTEMI_STD_TWI");
           return {
@@ -1350,7 +1350,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         gain_printed_raw: gainHeaderHit ? gainHeaderHit[0] : null,
       },
       v4_sync: {
-        ruledOutAcuteStemi: Boolean(v4StemiPresent && !v4StemiHasAcute),
+        ruledOutAcuteStemi: Boolean(v4StemiPresent && !v4StemiHasAcute && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))),
         suppressWaveformAvb: Boolean(v4RhythmPresent && !v4RhythmHasHighAvb && v4RhythmFiredSet.has("SINUS_BRADYCARDIA")),
         completeHeartBlockFired: Boolean(v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK")),
       },

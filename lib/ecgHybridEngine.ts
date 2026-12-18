@@ -2043,9 +2043,10 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     const isMimicSecondaryPosterior =
       x.code === "POSTERIOR_STEMI" &&
       (hasWideConductionMimic || activeCodeSet.has("RBBB") || activeCodeSet.has("ATRIAL_FLUTTER"));
+    const isPacedActive = activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM");
     const isUncorroboratedStemi =
       isStemiFamily &&
-      (!isV4CorroboratedFinding || isMimicSecondaryPosterior) &&
+      (!isV4CorroboratedFinding || isMimicSecondaryPosterior || isPacedActive) &&
       !f.chest_pain_or_shock &&
       !hasSgarbossaPositive &&
       !(x.source === "hybrid" && hasMeasuredStElev && !hasWideConductionMimic) &&

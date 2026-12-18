@@ -1824,21 +1824,27 @@ def fastapi_app():
         if not _WF_AVAILABLE:
             return {}
         try:
-            gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+            # Remove pink/red ECG grid and uneven paper lighting so shadowed phone photos produce clean ink
+            _b, _g, _r = cv2.split(img_bgr.astype(np.float32))
+            _pink = np.clip((_r - np.minimum(_g, _b)) - 12.0, 0.0, 255.0)
+            _luma = 0.55 * _r + 0.35 * _g + 0.10 * _b
+            _ng = np.clip(_luma + _pink * 0.95, 0.0, 255.0)
+            _bg = cv2.GaussianBlur(_ng, (31, 31), 0)
+            _full_ink = np.clip(_bg - _ng, 0.0, 255.0)
             patches: Dict[str, np.ndarray] = {}
             ppms: List[float] = []
             anchor_source = "ocr_anchors"
             ocr_anchors = dict(ocr_anchors or {})
             for lead, box in ocr_anchors.items():
                 x1, y1, x2, y2 = int(box[0]), int(box[1]), int(box[2]), int(box[3])
-                sub_gray = gray[max(0, y1) : max(0, y2), max(0, x1) : max(0, x2)]
+                sub_ink = _full_ink[max(0, y1) : max(0, y2), max(0, x1) : max(0, x2)]
                 sub_bgr = img_bgr[max(0, y1) : max(0, y2), max(0, x1) : max(0, x2)]
-                if sub_gray.size < 200:
+                if sub_ink.size < 200:
                     continue
                 ppm = _estimate_local_px_per_mm(sub_bgr, full_img_w=img_bgr.shape[1])
                 if ppm is not None and 2.0 <= float(ppm) <= 30.0:
                     ppms.append(float(ppm))
-                patches[str(lead)] = np.clip(255.0 - sub_gray.astype(np.float32), 0.0, 255.0)
+                patches[str(lead)] = sub_ink
             used_boxes: Dict[str, Tuple[int, int, int, int]] = {
                 str(k): (int(v[0]), int(v[1]), int(v[2]), int(v[3])) for k, v in ocr_anchors.items()
             }
@@ -1856,14 +1862,14 @@ def fastapi_app():
                     if str(lead) in patches:
                         continue
                     x1, y1, x2, y2 = int(box[0]), int(box[1]), int(box[2]), int(box[3])
-                    sub_gray = gray[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
+                    sub_ink = _full_ink[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
                     sub_bgr = img_bgr[max(0, y1):max(0, y2), max(0, x1):max(0, x2)]
-                    if sub_gray.size < 200:
+                    if sub_ink.size < 200:
                         continue
                     ppm = _estimate_local_px_per_mm(sub_bgr, full_img_w=img_bgr.shape[1])
                     if ppm is not None and 2.0 <= float(ppm) <= 30.0:
                         ppms.append(float(ppm))
-                    patches[str(lead)] = np.clip(255.0 - sub_gray.astype(np.float32), 0.0, 255.0)
+                    patches[str(lead)] = sub_ink
                     used_boxes[str(lead)] = (x1, y1, x2, y2)
                     _used_geometry = True
                 if _used_geometry:
@@ -1900,7 +1906,7 @@ def fastapi_app():
             # own checks; otherwise the grid stays the source and the block says which check the strip failed.
             strip_bottom: Dict[str, Any] = {}
             try:
-                page_ink = np.clip(255.0 - gray.astype(np.float32), 0.0, 255.0)
+                page_ink = _full_ink
                 strip_bottom = measure_bottom_strip(page_ink, ppm_med, float(speed_mm_s or 25.0),
                                                     image_width_px=img_bgr.shape[1])
             except Exception as _bse:
@@ -4650,6 +4656,7 @@ def fastapi_app():
                 ai_diagnoses,
             ),
             "v4_specialists": v4_specialists_result if isinstance(v4_specialists_result, dict) else None,
+            "backend_code_version": "2026-12-18-bg-sub-ink-v2",
             "waveform": waveform_metrics if waveform_metrics else None,
         }
 
