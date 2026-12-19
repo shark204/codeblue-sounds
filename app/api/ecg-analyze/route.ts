@@ -1142,6 +1142,27 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   const gainSource: "printed_header" | "analysis_service" | "assumed_default" =
     gainPrinted != null ? "printed_header" : gainFromService != null ? "analysis_service" : "assumed_default";
   if (gainPrinted != null && gainPrinted !== gainFromService) headerBridgeFilled.push("gain_mm_mv");
+  // Pixel-waveform ectopy guard: on phone photos with desk shadows/baseline drift, the ink digitizer can
+  // emit false wide premature-beat patterns (ectopy_pattern) even when every neural rhythm/ectopy specialist
+  // is completely silent (e.g., v4_rhythm.PVC_ECTOPY = 0.0057, v5_rare_er & v2_onnx silent).
+  // When v4_rhythm is active, require at least weak neural PVC corroboration before passing pixel-derived
+  // ventricular ectopy into the deterministic rules layer.
+  const v4RhythmPvcProb = Number(v4?.rhythm?.probs_v4_rhythm?.PVC_ECTOPY ?? 0);
+  const v5CvFiredArr = Array.isArray(v4?.chamber_voltage?.fired_v5_chamber_voltage)
+    ? (v4!.chamber_voltage!.fired_v5_chamber_voltage as string[])
+    : [];
+  const neuralCorroboratesPvc =
+    v4RhythmPvcProb >= 0.15 ||
+    v4RhythmFiredSet.has("PVC_ECTOPY") ||
+    v5RareFiredSet.has("PVC_ECTOPY") ||
+    v2FiredHeads.has("y_PVC") ||
+    v2FiredHeads.has("y_BIGU") ||
+    v5CvFiredArr.includes("VENTRICULAR_TRIGEMINY");
+  const wfIsVentricularEctopy =
+    wfRaw.premature_beats_wide === true ||
+    (wfRaw.ectopy_pattern === "bigeminy" && wfRaw.premature_beats_wide !== false);
+  const effectiveWfEctopyAllowed =
+    wfEctopyAllowed && (!v4RhythmPresent || !wfIsVentricularEctopy || neuralCorroboratesPvc);
   const features: WizardFeatures = {
     ...INITIAL_WIZARD_FEATURES,
     age: effAge,
@@ -1197,7 +1218,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     // second-degree block would be an alarming claim resting on one long interval.
     max_rr_ratio: wfPauseAllowed && wfAvAllowed ? wfNum(wfRaw.max_rr_ratio) : null,
     n_beats: wfNum(wfRaw.n_beats),
-    ectopy_pattern: wfEctopyAllowed
+    ectopy_pattern: effectiveWfEctopyAllowed
       ? ((wfRaw.ectopy_pattern as "bigeminy" | "trigeminy" | "frequent" | null | undefined) ?? null)
       : null,
     // AV conduction: only measured waveform P-waves may assert AV block ratios (ecgGuards.classifyAv).
@@ -1207,7 +1228,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     atrial_rate_bpm: wfAvAllowed ? wfAvNum("p_rate_bpm") : (v2?.pwave?.p_present === true ? wfNum(v2.pwave.p_rate) : null),
     av_dissociation: wfAvAllowed ? wfAv.av_dissociation === true : false,
     nonconducted_p_waves: (wfAvAllowed && !(v4RhythmPresent && !v4RhythmHasHighAvb && v4RhythmFiredSet.has("SINUS_BRADYCARDIA"))) ? (wfAvNum("p_qrs_ratio") ?? 0) >= 1.25 : false,
-    premature_beats_wide: wfEctopyAllowed && typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
+    premature_beats_wide: effectiveWfEctopyAllowed && typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
     measurement_provenance: {
       hr_bpm: pickProv("hr_bpm"),
       pr_ms: pickProv("pr_ms"),
