@@ -1730,11 +1730,35 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   const fieldKey = fld.key as "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg";
                   const provenance = displayHeaderNumber(fieldKey) !== "" ? headerProvenanceOf(fieldKey) : "printed";
                   return (
-                  <label key={fld.key} className="space-y-1 block">
-                    <span className={`text-[11px] font-mono font-semibold ${isLight ? "text-slate-600" : "text-slate-300"}`}>{fld.label} <span className="opacity-60">({fld.unit})</span></span>
+                  <label key={fld.key} className="space-y-1.5 block min-w-0">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={`text-[11px] font-mono font-semibold truncate ${isLight ? "text-slate-600" : "text-slate-300"}`}>{fld.label} <span className="opacity-60">({fld.unit})</span></span>
+                      {provenance === "estimate" && (
+                        <span
+                          className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[9px] font-black tracking-wide leading-none ${isLight ? "bg-amber-100 border-amber-500 text-amber-900" : "bg-amber-400/20 border-amber-400/60 text-amber-200"}`}
+                        >
+                          {isAr ? "تقدير" : "EST"}
+                        </span>
+                      )}
+                      {provenance === "model" && (
+                        <span
+                          className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-black tracking-wide leading-none ${isLight ? "bg-violet-100 border-violet-600 text-violet-900" : "bg-violet-400/20 border-violet-400/60 text-violet-200"}`}
+                        >
+                          {isAr ? "موديل" : "MODEL"}
+                        </span>
+                      )}
+                      {provenance === "unknown" && (
+                        <span
+                          className={`shrink-0 rounded-sm border border-dashed px-1.5 py-0.5 text-[9px] font-black leading-none ${isLight ? "bg-slate-200 border-slate-500 text-slate-800" : "bg-slate-400/20 border-slate-400/60 text-slate-200"}`}
+                        >
+                          {isAr ? "؟" : "?"}
+                        </span>
+                      )}
+                    </div>
                     <div className="relative flex items-center">
                       <input
                         type="number"
+                        inputMode="numeric"
                         placeholder={fld.ph}
                         value={displayHeaderNumber(fieldKey)}
                         onChange={(e) => {
@@ -1751,29 +1775,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                               },
                             }));
                           }}
-                        className={`cb-glass-input w-full min-h-[44px] ps-3 ${provenance === "estimate" || provenance === "model" || provenance === "unknown" ? "pe-[5rem]" : "pe-3"} py-2 rounded-xl text-xs font-mono ${isLight ? "text-slate-900 placeholder:text-slate-400" : "text-slate-50 placeholder:text-slate-400"}`}
+                        className={`cb-glass-input w-full min-h-[44px] px-3 py-2 rounded-xl text-sm font-mono font-bold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${isLight ? "text-slate-900 placeholder:text-slate-400" : "text-slate-50 placeholder:text-slate-400"}`}
                       />
-                      {provenance === "estimate" && (
-                        <span
-                          className={`pointer-events-none absolute end-1.5 rounded-md border px-1.5 py-0.5 text-[10px] font-black tracking-wide ${isLight ? "bg-amber-100 border-amber-500 text-amber-900" : "bg-amber-400/20 border-amber-400/60 text-amber-200"}`}
-                        >
-                          {isAr ? "تقدير" : "EST"}
-                        </span>
-                      )}
-                      {provenance === "model" && (
-                        <span
-                          className={`pointer-events-none absolute end-1.5 rounded-full border px-1.5 py-0.5 text-[10px] font-black tracking-wide ${isLight ? "bg-violet-100 border-violet-600 text-violet-900" : "bg-violet-400/20 border-violet-400/60 text-violet-200"}`}
-                        >
-                          {isAr ? "موديل" : "MODEL"}
-                        </span>
-                      )}
-                      {provenance === "unknown" && (
-                        <span
-                          className={`pointer-events-none absolute end-1.5 rounded-sm border border-dashed px-1.5 py-0.5 text-[10px] font-black ${isLight ? "bg-slate-200 border-slate-500 text-slate-800" : "bg-slate-400/20 border-slate-400/60 text-slate-200"}`}
-                        >
-                          {isAr ? "؟" : "?"}
-                        </span>
-                      )}
                     </div>
                   </label>
                   );
