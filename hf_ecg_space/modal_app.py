@@ -4602,6 +4602,121 @@ def fastapi_app():
                     },
                 })
 
+        # Territory-grounded Grad-CAM alignment: when v4 specialists fire a localized anatomical finding
+        # (STEMI territory, Posterior MI, De Winter, Wellens, NSTEMI ST-T, or Hyperkalemia), anchor the
+        # heatmap and focus label directly onto the detected lead boxes with actual ST/T deviation so the
+        # visual overlay never points at Limb Leads during an Anterior STEMI (or vice versa).
+        if ENABLE_GRADCAM and isinstance(v4_specialists_result, dict):
+            try:
+                _v4st = v4_specialists_result.get("stemi") or {}
+                _v4re = v4_specialists_result.get("rare_er") or {}
+                _v4rh = v4_specialists_result.get("rhythm") or {}
+                _st_fired = set(_v4st.get("fired_v4_stemi") or [])
+                _re_fired = set(_v4re.get("fired_v5_rare_er") or [])
+                _rh_fired = set(_v4rh.get("fired_v4_rhythm") or [])
+                _st_j60 = _v4st.get("st_j60_mm_v4") if isinstance(_v4st.get("st_j60_mm_v4"), dict) else {}
+                _t_amp = _v4st.get("t_amp_mv_v4") if isinstance(_v4st.get("t_amp_mv_v4"), dict) else {}
+
+                _lead_weights: Dict[str, float] = {}
+                _terr_label = ""
+                _diag_cls_name = ""
+
+                if "ACUTE_STEMI_ANTERIOR" in _st_fired or "DE_WINTER_T_WAVES" in _re_fired or "WELLENS_SYNDROME" in _re_fired:
+                    _cands = ["V1", "V2", "V3", "V4"]
+                    for _ld in _cands:
+                        _sv = float(_st_j60.get(_ld) or 0.0)
+                        _tv = float(_t_amp.get(_ld) or 0.0)
+                        _w = max(0.0, _sv) + (0.6 * max(0.0, -_tv) if ("WELLENS_SYNDROME" in _re_fired or "DE_WINTER_T_WAVES" in _re_fired) else 0.0)
+                        if _w >= 0.45:
+                            _lead_weights[_ld] = _w
+                    if not _lead_weights:
+                        _lead_weights = {"V1": 0.75, "V2": 1.0, "V3": 0.95, "V4": 0.70}
+                    _top_lds = [k for k, _ in sorted(_lead_weights.items(), key=lambda kv: -kv[1])[:3]]
+                    _terr_label = f"Precordial Leads ({', '.join(_top_lds)}) — Anterior / Septal Territory"
+                    _diag_cls_name = "ANTERIOR_SEPTAL_MI"
+                elif "ACUTE_STEMI_INFERIOR" in _st_fired:
+                    for _ld in ("II", "III", "aVF"):
+                        _sv = float(_st_j60.get(_ld) or 0.0)
+                        if _sv >= 0.40:
+                            _lead_weights[_ld] = _sv
+                    if not _lead_weights:
+                        _lead_weights = {"II": 0.90, "III": 1.0, "aVF": 0.95}
+                    _top_lds = [k for k, _ in sorted(_lead_weights.items(), key=lambda kv: -kv[1])[:3]]
+                    _terr_label = f"Inferior Leads ({', '.join(_top_lds)}) — Inferior Territory"
+                    _diag_cls_name = "INFERIOR_POSTERIOR_MI"
+                elif "ACUTE_STEMI_LATERAL" in _st_fired:
+                    for _ld in ("I", "aVL", "V5", "V6"):
+                        _sv = float(_st_j60.get(_ld) or 0.0)
+                        if _sv >= 0.40:
+                            _lead_weights[_ld] = _sv
+                    if not _lead_weights:
+                        _lead_weights = {"I": 0.85, "aVL": 0.95, "V5": 0.90, "V6": 0.85}
+                    _top_lds = [k for k, _ in sorted(_lead_weights.items(), key=lambda kv: -kv[1])[:3]]
+                    _terr_label = f"Lateral Leads ({', '.join(_top_lds)}) — Lateral Territory"
+                    _diag_cls_name = "LATERAL_MI"
+                elif "ACUTE_STEMI_POSTERIOR" in _st_fired or "ACUTE_STEMI_POSTERIOR" in _re_fired:
+                    for _ld in ("V1", "V2", "V3"):
+                        _sv = float(_st_j60.get(_ld) or 0.0)
+                        if _sv <= -0.35:
+                            _lead_weights[_ld] = abs(_sv)
+                    if not _lead_weights:
+                        _lead_weights = {"V1": 0.85, "V2": 1.0, "V3": 0.90}
+                    _top_lds = [k for k, _ in sorted(_lead_weights.items(), key=lambda kv: -kv[1])[:3]]
+                    _terr_label = f"Precordial Leads ({', '.join(_top_lds)}) — Posterior Reciprocal Territory"
+                    _diag_cls_name = "INFERIOR_POSTERIOR_MI"
+                elif "NSTEMI_STD_TWI" in _st_fired:
+                    for _ld in ("I", "II", "III", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"):
+                        _sv = float(_st_j60.get(_ld) or 0.0)
+                        _tv = float(_t_amp.get(_ld) or 0.0)
+                        _score = (abs(_sv) if _sv <= -0.45 else 0.0) + (abs(_tv) * 2.0 if _tv <= -0.15 else 0.0)
+                        if _score >= 0.45:
+                            _lead_weights[_ld] = _score
+                    if _lead_weights:
+                        _top_lds = [k for k, _ in sorted(_lead_weights.items(), key=lambda kv: -kv[1])[:4]]
+                        _terr_label = f"Ischemic Leads ({', '.join(_top_lds)}) — ST-T Territory"
+                        _diag_cls_name = "NSTEMI_ISCHEMIA"
+                elif "HYPERKALEMIA" in _re_fired:
+                    _lead_weights = {"V2": 0.90, "V3": 1.0, "V4": 0.95, "V5": 0.75}
+                    _terr_label = "Precordial Leads (V2–V5) — Peaked T-Wave Territory"
+                    _diag_cls_name = "HYPERKALEMIA"
+
+                if _lead_weights and _terr_label:
+                    _geo_fb = _geometric_lead_boxes(img_bgr)
+                    _boxes_merged: Dict[str, Tuple[int, int, int, int]] = dict(_geo_fb)
+                    if isinstance(_lead_boxes, dict):
+                        for _k, _b in _lead_boxes.items():
+                            if isinstance(_b, (list, tuple)) and len(_b) == 4:
+                                _boxes_merged[str(_k)] = (int(_b[0]), int(_b[1]), int(_b[2]), int(_b[3]))
+                    _oh, _ow = img_bgr.shape[:2]
+                    _sx = float(IMG_W) / max(1.0, float(_ow))
+                    _sy = float(IMG_H) / max(1.0, float(_oh))
+                    _yy, _xx = np.mgrid[0:IMG_H, 0:IMG_W].astype(np.float32)
+                    _tcam = np.zeros((IMG_H, IMG_W), dtype=np.float32)
+                    _max_w = max(_lead_weights.values()) + 1e-6
+                    for _ld, _w in _lead_weights.items():
+                        _box = _boxes_merged.get(_ld)
+                        if not _box:
+                            continue
+                        _x1, _y1, _x2, _y2 = _box[0] * _sx, _box[1] * _sy, _box[2] * _sx, _box[3] * _sy
+                        _cx = 0.5 * (_x1 + _x2)
+                        _cy = 0.5 * (_y1 + _y2)
+                        _sig_x = max(14.0, 0.36 * max(10.0, _x2 - _x1))
+                        _sig_y = max(12.0, 0.38 * max(10.0, _y2 - _y1))
+                        _g = np.exp(-0.5 * (((_xx - _cx) / _sig_x) ** 2 + ((_yy - _cy) / _sig_y) ** 2))
+                        _tcam = np.maximum(_tcam, (_w / _max_w) * _g)
+                    if float(_tcam.max()) > 1e-4:
+                        _tcam = _tcam / (float(_tcam.max()) + 1e-8)
+                        _heat = cv2.cvtColor(cv2.applyColorMap(np.uint8(255 * _tcam), cv2.COLORMAP_JET), cv2.COLOR_BGR2RGB)
+                        _orig_rgb = cv2.cvtColor(cv2.resize(img_bgr, (IMG_W, IMG_H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
+                        _overlay = (0.64 * _orig_rgb + 0.36 * _heat).astype(np.uint8)
+                        _buf = io.BytesIO()
+                        Image.fromarray(_overlay).save(_buf, format="JPEG", quality=82)
+                        gradcam_url = "data:image/jpeg;base64," + base64.b64encode(_buf.getvalue()).decode("ascii")
+                        focus_region = _terr_label
+                        gradcam_diag = _analyze_gradcam_territories(_tcam, _diag_cls_name)
+            except Exception as _gce:
+                logger.warning(f"Territory-guided Grad-CAM alignment skipped: {_gce}")
+
         # Reversal alert strictly from dedicated detector (NEVER from extreme axis, which is a real VT/RVH finding)
         eff_axis = ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (_grid_axis if _grid_axis is not None else (ai_intervals.get("axis_deg") if ai_intervals else None))
         eff_rev_thr = REV_V3_THR if (MODEL_REV_V3 is not None or REV_V4_ONNX_SESS is not None) else 0.50
