@@ -7,7 +7,7 @@ import {
 import { INITIAL_WIZARD_FEATURES, WizardFeatures, HybridDiagnosisResult, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
-import { EcgResultsPanel, EcgGradCamPanel } from "@/features/ecg/EcgDiagnosisView";
+import { EcgResultsPanel, EcgGradCamPanel, EcgClinicalPitfallsPanel } from "@/features/ecg/EcgDiagnosisView";
 import { EcgSerialCompareView } from "@/features/ecg/EcgSerialCompareView";
 import { assessEcgImageQuality, type EcgImageQualityReport } from "@/lib/ecgImageQuality";
 import {
@@ -1702,6 +1702,14 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 }}
               />
             ))}
+            {showResults && layoutMode !== "single_lead" && hybridResult && hybridResult.aggregatedPitfalls.length > 0 && (
+              <EcgClinicalPitfallsPanel
+                pitfalls={hybridResult.aggregatedPitfalls}
+                isAr={isAr}
+                isLight={isLight}
+                cardCls={cardCls}
+              />
+            )}
             {/* Auto-Filled Printed Header Numbers (hidden on Diagnosis Results & Single-Lead) */}
             {!showResults && selectedLayout !== "single_lead" && (
             <div className={`rounded-2xl border p-3 space-y-2 ${cardCls}`}>

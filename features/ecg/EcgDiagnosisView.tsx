@@ -1153,68 +1153,37 @@ export function EcgResultsPanel({
         )}
       </div>
 
-      {/* Context Checklists (AFIB / Look-Alikes) + Clinical Pitfalls */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-        {(isAfibCase || result.lookAlikeWarnings.length > 0) && (
-          <div
-            className={`rounded-2xl border p-4 space-y-3 flex flex-col relative ${
-              result.aggregatedPitfalls.length > 0 ? "lg:col-span-8" : "lg:col-span-12"
-            } ${cardCls}`}
-          >
-            {isAfibCase && (
-              <div className="rounded-xl border border-sky-400/35 bg-sky-950/25 p-3 space-y-1.5 text-[11.5px]">
-                <div className="font-black text-sky-300">
-                  {isAr ? "بروتوكول طوارئ الرجفان الأذيني (AFIB Checklist):" : "ED Atrial Fibrillation Approach (AFIB Checklist):"}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-200">
-                  <div><strong className="text-sky-300">A</strong> — {isAr ? "تأكد إنه AFib حقيقي وليس Flutter أو Artifact" : "Confirm AF vs Flutter / Artifact"}</div>
-                  <div><strong className="text-sky-300">F</strong> — {isAr ? "ابحث عن سبب ثانوي (إنتان، جفاف، PE، نزيف) وعالجه أولاً" : "Fast from secondary cause (sepsis, PE, bleed, hypovolemia)?"}</div>
-                  <div><strong className="text-sky-300">I</strong> — {isAr ? "صدمة متزامنة لغير المستقر، أو Rhythm/Rate للمستقر" : "Cardiovert if unstable; rhythm vs rate if stable"}</div>
-                  <div><strong className="text-sky-300">B</strong> — {isAr ? "مضاد تجلط (DOAC) لو في عوامل CHADS-65 بدون موانع" : "Blood thinner (DOAC) if CHADS-65 risk factors"}</div>
-                </div>
+      {/* Context Checklists (AFIB / Look-Alikes) — Clinical Pitfalls moved to left column below Grad-CAM */}
+      {(isAfibCase || result.lookAlikeWarnings.length > 0) && (
+        <div className={`rounded-2xl border p-4 space-y-3 flex flex-col relative ${cardCls}`}>
+          {isAfibCase && (
+            <div className="rounded-xl border border-sky-400/35 bg-sky-950/25 p-3 space-y-1.5 text-[11.5px]">
+              <div className="font-black text-sky-300">
+                {isAr ? "بروتوكول طوارئ الرجفان الأذيني (AFIB Checklist):" : "ED Atrial Fibrillation Approach (AFIB Checklist):"}
               </div>
-            )}
-
-            {result.lookAlikeWarnings.length > 0 && (
-              <div className="rounded-xl border border-cyan-500/30 bg-cyan-950/25 p-3 space-y-1">
-                <div className="text-xs font-extrabold text-cyan-300">
-                  {isAr ? "تشخيصات مشابهة تم استبعادها بالسياق (Look-Alikes):" : "Ruled-Down Look-Alikes:"}
-                </div>
-                {result.lookAlikeWarnings.map((w) => (
-                  <div key={w.code} className="text-xs text-slate-300">
-                    • {isAr ? w.label_ar : w.label_en}
-                  </div>
-                ))}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-200">
+                <div><strong className="text-sky-300">A</strong> — {isAr ? "تأكد إنه AFib حقيقي وليس Flutter أو Artifact" : "Confirm AF vs Flutter / Artifact"}</div>
+                <div><strong className="text-sky-300">F</strong> — {isAr ? "ابحث عن سبب ثانوي (إنتان، جفاف، PE، نزيف) وعالجه أولاً" : "Fast from secondary cause (sepsis, PE, bleed, hypovolemia)?"}</div>
+                <div><strong className="text-sky-300">I</strong> — {isAr ? "صدمة متزامنة لغير المستقر، أو Rhythm/Rate للمستقر" : "Cardiovert if unstable; rhythm vs rate if stable"}</div>
+                <div><strong className="text-sky-300">B</strong> — {isAr ? "مضاد تجلط (DOAC) لو في عوامل CHADS-65 بدون موانع" : "Blood thinner (DOAC) if CHADS-65 risk factors"}</div>
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          )}
 
-        {/* 1/3 Width: Clinical Pitfalls & Traps */}
-        {!isSingleLead && result.aggregatedPitfalls.length > 0 && (
-          <div
-            className={`${
-              isAfibCase || result.lookAlikeWarnings.length > 0 ? "lg:col-span-4" : "lg:col-span-12"
-            } rounded-2xl border border-amber-500/35 p-3.5 space-y-2.5 flex flex-col ${cardCls}`}
-          >
-            <h3 className="text-xs sm:text-sm font-black text-amber-400 flex items-center gap-1.5">
-              <ShieldAlert className="w-4 h-4 shrink-0" />
-              <span>{isAr ? "الفخاخ السريرية" : "Clinical Pitfalls & Traps"}</span>
-            </h3>
-            <div className="space-y-2 flex-1 overflow-y-auto pr-0.5">
-              {result.aggregatedPitfalls.map((p, idx) => (
-                <div key={idx} className="rounded-xl bg-amber-950/20 border border-amber-500/25 p-2.5 space-y-1 text-[11.5px]">
-                  <div className="font-extrabold text-amber-300 leading-snug">⚠ {p.trap}</div>
-                  <div className={`leading-snug ${isLight ? "text-slate-600" : "text-slate-300"}`}>
-                    {p.why_it_misleads.replace(/^Per source text,\s*/i, "").replace(/^[a-z]/, (c) => c.toUpperCase())}
-                  </div>
-                  <div className="text-emerald-400 font-semibold leading-snug">✓ {p.how_to_avoid}</div>
+          {result.lookAlikeWarnings.length > 0 && (
+            <div className="rounded-xl border border-cyan-500/30 bg-cyan-950/25 p-3 space-y-1">
+              <div className="text-xs font-extrabold text-cyan-300">
+                {isAr ? "تشخيصات مشابهة تم استبعادها بالسياق (Look-Alikes):" : "Ruled-Down Look-Alikes:"}
+              </div>
+              {result.lookAlikeWarnings.map((w) => (
+                <div key={w.code} className="text-xs text-slate-300">
+                  • {isAr ? w.label_ar : w.label_en}
                 </div>
               ))}
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       {/* Explicit Educational & Clinical Decision-Support Notice */}
       <p className={`text-[11px] px-2 text-center ${isLight ? "text-slate-600" : "text-slate-400"}`}>
@@ -1346,6 +1315,42 @@ export function EcgGradCamPanel({
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Clinical Pitfalls & Traps panel rendered in the left column directly beneath Grad-CAM.
+ */
+export function EcgClinicalPitfallsPanel({
+  pitfalls,
+  isAr,
+  isLight,
+  cardCls,
+}: {
+  pitfalls: HybridDiagnosisResult["aggregatedPitfalls"];
+  isAr: boolean;
+  isLight: boolean;
+  cardCls: string;
+}) {
+  if (!pitfalls || pitfalls.length === 0) return null;
+  return (
+    <div className={`rounded-2xl border border-amber-500/35 p-3.5 space-y-2.5 flex flex-col ${cardCls}`}>
+      <h3 className="text-xs sm:text-sm font-black text-amber-400 flex items-center gap-1.5">
+        <ShieldAlert className="w-4 h-4 shrink-0" />
+        <span>{isAr ? "الفخاخ السريرية" : "Clinical Pitfalls & Traps"}</span>
+      </h3>
+      <div className="space-y-2">
+        {pitfalls.map((p, idx) => (
+          <div key={idx} className="rounded-xl bg-amber-950/20 border border-amber-500/25 p-2.5 space-y-1 text-[11.5px]">
+            <div className="font-extrabold text-amber-300 leading-snug">⚠ {p.trap}</div>
+            <div className={`leading-snug ${isLight ? "text-slate-600" : "text-slate-300"}`}>
+              {p.why_it_misleads.replace(/^Per source text,\s*/i, "").replace(/^[a-z]/, (c) => c.toUpperCase())}
+            </div>
+            <div className="text-emerald-400 font-semibold leading-snug">✓ {p.how_to_avoid}</div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
