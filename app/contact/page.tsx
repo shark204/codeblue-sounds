@@ -112,10 +112,9 @@ export default function ContactPage() {
               12-Lead ECG Diagnostic Studio, Interactive 3D Heart Auscultation &amp; Murmurs, and
               Breath Sounds Lab. Auto-renewing Google Play subscriptions can be canceled at any time
               before the next billing date to stop future renewals (access continues until the end of
-              the paid period); Web InstaPay plans do not auto-renew. Because digital access is
-              delivered immediately, completed payments are non-refundable except for verified
-              duplicate charges or unresolved technical activation issues reported within 7 days of
-              purchase via{" "}
+              the paid period). Because digital access is delivered immediately, completed payments
+              are non-refundable except for verified duplicate charges or unresolved technical
+              activation issues reported within 7 days of purchase via{" "}
               <a href="mailto:support@codebluebank.com" className="text-rose-300 underline">
                 support@codebluebank.com
               </a>{" "}
@@ -129,10 +128,10 @@ export default function ContactPage() {
               تقدّم منصة <strong>Code Blue: ECG &amp; Sounds</strong> اشتراكات رقمية تعليمية لاستوديو
               تحليل رسم القلب (12-Lead ECG)، وأصوات القلب والـ Murmurs ثلاثية الأبعاد، ومختبر أصوات
               التنفس. يمكن إلغاء التجديد التلقائي لاشتراكات Google Play في أي وقت قبل موعد التجديد
-              القادم لإيقاف الخصم المستقبلي (مع استمرار الصلاحية حتى نهاية الفترة المدفوعة)، بينما
-              باقات InstaPay على الويب لا تتجدد تلقائيًا. ونظرًا لأن الخدمة رقمية وتُفعَّل فورًا، لا
-              تُرد المبالغ بعد التفعيل إلا في حالات الخصم المكرر أو وجود عطل تقني مؤكد منع الاستفادة
-              من الاشتراك خلال 7 أيام من الشراء عبر البريد الإلكتروني أو واتساب الدعم.
+              القادم لإيقاف الخصم المستقبلي (مع استمرار الصلاحية حتى نهاية الفترة المدفوعة). ونظرًا
+              لأن الخدمة رقمية وتُفعَّل فورًا، لا تُرد المبالغ بعد التفعيل إلا في حالات الخصم المكرر
+              أو وجود عطل تقني مؤكد منع الاستفادة من الاشتراك خلال 7 أيام من الشراء عبر البريد
+              الإلكتروني أو واتساب الدعم.
             </p>
           </div>
 
