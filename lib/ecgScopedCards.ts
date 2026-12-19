@@ -447,6 +447,12 @@ function evaluateCardRule(code: string, c: WizardFeatures, finding?: ScopedFindi
           c.qtc_source !== "manual" &&
           ["model_fallback", "ai_regressor", "pixel_estimate", "auto_waveform"].includes(String(qtProv ?? "")));
       if (hasSyncope(c)) {
+        if (isAiEstimatedQt) {
+          return {
+            warningEn: "Syncope with AI-estimated prolonged QT — verify QT manually before escalating; stop QT-prolonging medications if confirmed.",
+            warningAr: "إغماء مع تطاول QT مقدّر من الموديل — تحقّق من QT يدوياً قبل التصعيد وأوقف الأدوية المطوّلة للـ QT عند التأكيد.",
+          };
+        }
         return {
           urgencyDelta: "up_critical",
           warningEn: "Syncope with prolonged QT: stop all QT-prolonging medications immediately and replete K+/Mg2+.",

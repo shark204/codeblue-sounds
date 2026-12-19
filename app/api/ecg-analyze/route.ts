@@ -1061,14 +1061,16 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     }
     const v4StemiPureNsrP = Number(v4?.stemi?.probs_v4_stemi?.PURE_NSR ?? 0);
     const v5RarePureNsrP = Number(v4?.rare_er?.probs_v5_rare_er?.PURE_NSR ?? 0);
+    const v4RhythmNonNsrFired = Array.from(v4RhythmFiredSet).some((k) => k !== "PURE_NSR" && k !== "NORMAL_SINUS_RHYTHM");
+    const v5RareNonNsrFired = Array.from(v5RareFiredSet).some((k) => k !== "PURE_NSR" && k !== "NORMAL_SINUS_RHYTHM");
     const v4PureNsrConsensus =
       v4StemiFiredSet.has("PURE_NSR") &&
-      v4StemiPureNsrP >= 0.85 &&
-      (v5RarePureNsrP === 0 || v5RarePureNsrP >= 0.85) &&
+      v4StemiPureNsrP >= 0.75 &&
+      (v5RarePureNsrP === 0 || v5RarePureNsrP >= 0.75) &&
       !v4StemiHasAcute &&
       !v4StemiFiredSet.has("NSTEMI_STD_TWI") &&
-      v4RhythmFiredSet.size === 0 &&
-      v5RareFiredSet.size === 0 &&
+      !v4RhythmNonNsrFired &&
+      !v5RareNonNsrFired &&
       !v2FiredHeads.has("y_LVH") &&
       !wfHasLvh;
     if (v4PureNsrConsensus) {
@@ -1158,11 +1160,21 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     v2FiredHeads.has("y_PVC") ||
     v2FiredHeads.has("y_BIGU") ||
     v5CvFiredArr.includes("VENTRICULAR_TRIGEMINY");
+  const v2PacProb = Number(v2?.probs_v2?.y_PAC ?? 0);
+  const neuralCorroboratesPac =
+    v2PacProb >= 0.25 ||
+    v2FiredHeads.has("y_PAC") ||
+    v4RhythmFiredSet.has("PAC_ECTOPY") ||
+    v4RhythmFiredSet.has("PAC_ATRIAL_ECTOPY");
   const wfIsVentricularEctopy =
     wfRaw.premature_beats_wide === true ||
     (wfRaw.ectopy_pattern === "bigeminy" && wfRaw.premature_beats_wide !== false);
+  const wfIsAtrialEctopy =
+    wfRaw.premature_beats_wide === false && Boolean(wfRaw.ectopy_pattern);
   const effectiveWfEctopyAllowed =
-    wfEctopyAllowed && (!v4RhythmPresent || !wfIsVentricularEctopy || neuralCorroboratesPvc);
+    wfEctopyAllowed &&
+    (!v4RhythmPresent || !wfIsVentricularEctopy || neuralCorroboratesPvc) &&
+    (!v4RhythmPresent || !wfIsAtrialEctopy || neuralCorroboratesPac);
   const features: WizardFeatures = {
     ...INITIAL_WIZARD_FEATURES,
     age: effAge,
