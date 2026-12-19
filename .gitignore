@@ -20,3 +20,6 @@ models_v2/
 *.bak
 
 hf_ecg_space/*.zip
+.vercel
+
+.open-next
