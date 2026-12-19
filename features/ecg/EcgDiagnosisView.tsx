@@ -75,7 +75,7 @@ interface Props {
 const URGENCY_LEVELS: { key: string; en: string; ar: string }[] = [
   { key: "NORMAL", en: "Normal", ar: "طبيعي" },
   { key: "ABNORMAL", en: "Abnormal", ar: "غير طبيعي" },
-  { key: "URGENT", en: "Urgent", ar: "عاجل" },
+  { key: "URGENT", en: "Urgent", ar: "تقييم سريع" },
   { key: "CRITICAL", en: "Critical", ar: "حرج" },
 ];
 
@@ -526,7 +526,7 @@ export function EcgResultsPanel({
                     {formatDxTitle(primary.code, primary.name_en)}
                   </div>
                 )}
-                {/* Compact 4-color urgency indicator dots — active severity glows larger */}
+                {/* Compact monochromatic stepped-gradient urgency dots — single color family, active severity glows larger */}
                 {!allDemoted && (
                 <div
                   className={`inline-flex items-center gap-2 mt-2 px-2.5 py-1 rounded-full border ${
@@ -535,24 +535,25 @@ export function EcgResultsPanel({
                   role="list"
                   aria-label={isAr ? "درجة الخطورة" : "Urgency level"}
                 >
-                  {URGENCY_LEVELS.map((lv) => {
+                  {URGENCY_LEVELS.map((lv, idx) => {
                     const active = lv.key === result.finalUrgency;
-                    const dotColor =
-                      lv.key === "NORMAL"
-                        ? active
-                          ? "bg-emerald-400 shadow-[0_0_12px_3px_rgba(52,211,153,0.85)] ring-2 ring-emerald-200/80"
-                          : "bg-emerald-400/35"
-                        : lv.key === "ABNORMAL"
-                          ? active
-                            ? "bg-sky-400 shadow-[0_0_12px_3px_rgba(56,189,248,0.85)] ring-2 ring-sky-200/80"
-                            : "bg-sky-400/35"
-                          : lv.key === "URGENT"
-                            ? active
-                              ? "bg-amber-400 shadow-[0_0_12px_3px_rgba(251,191,36,0.9)] ring-2 ring-amber-200/80"
-                              : "bg-amber-400/35"
-                            : active
-                              ? "bg-rose-500 shadow-[0_0_14px_4px_rgba(244,63,94,0.95)] ring-2 ring-rose-200/90 animate-pulse"
-                              : "bg-rose-500/35";
+                    const monoSteps =
+                      result.finalUrgency === "CRITICAL"
+                        ? ["bg-rose-300/30", "bg-rose-400/50", "bg-rose-500/75", "bg-rose-500"]
+                        : result.finalUrgency === "URGENT"
+                          ? ["bg-amber-200/30", "bg-amber-300/50", "bg-amber-400/75", "bg-amber-500/90"]
+                          : result.finalUrgency === "NORMAL"
+                            ? ["bg-emerald-200/30", "bg-emerald-300/50", "bg-emerald-400/75", "bg-emerald-500/90"]
+                            : ["bg-sky-200/30", "bg-sky-300/50", "bg-sky-400/75", "bg-sky-500/90"];
+                    const activeGlow =
+                      result.finalUrgency === "CRITICAL"
+                        ? "bg-rose-500 shadow-[0_0_14px_4px_rgba(244,63,94,0.95)] ring-2 ring-rose-200/90 animate-pulse"
+                        : result.finalUrgency === "URGENT"
+                          ? "bg-amber-400 shadow-[0_0_12px_3px_rgba(251,191,36,0.9)] ring-2 ring-amber-200/80"
+                          : result.finalUrgency === "NORMAL"
+                            ? "bg-emerald-400 shadow-[0_0_12px_3px_rgba(52,211,153,0.85)] ring-2 ring-emerald-200/80"
+                            : "bg-sky-400 shadow-[0_0_12px_3px_rgba(56,189,248,0.85)] ring-2 ring-sky-200/80";
+                    const dotColor = active ? activeGlow : monoSteps[idx] ?? monoSteps[0];
                     return (
                       <span
                         key={lv.key}
