@@ -76,7 +76,13 @@ def fastapi_app():
     import timm
     import torch
     import torch.nn as nn
-    from PIL import Image
+    from PIL import Image, ImageFile
+    ImageFile.LOAD_TRUNCATED_IMAGES = True
+    try:
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+    except Exception:
+        pass
     from fastapi import FastAPI, File, Form, UploadFile
     from fastapi.middleware.cors import CORSMiddleware
 
@@ -2779,28 +2785,37 @@ def fastapi_app():
         bg = cv2.GaussianBlur(ng, (31, 31), 0)
         raw_ink = np.clip(bg - ng, 0.0, 255.0)
         ink_p99 = float(np.percentile(raw_ink, 99.0))
+        ink_p995 = float(np.percentile(raw_ink, 99.5))
         ink_ratio = float(np.mean(raw_ink > 22.0))
+        ink_ratio_soft = float(np.mean(raw_ink > 14.0))
         lap_var = float(cv2.Laplacian(ng, cv2.CV_32F).var())
-        if ink_p99 < 18.0 or ink_ratio < 0.0025:
+        if (ink_p995 < 14.0 and ink_p99 < 11.0) or (ink_ratio < 0.0012 and ink_ratio_soft < 0.0040):
             return False, "blank_or_no_waveform_ink", "12_lead"
         if ink_ratio > 0.30:
             return False, "excessive_noise_or_non_ecg", "12_lead"
-        if lap_var < 20.0:
+        if lap_var < 16.0:
             return False, "extreme_blur_unreadable", "12_lead"
         dark_ratio = float(np.mean(luma < 85.0))
-        # True green monitor trace requires green > red AND green > blue (excludes cyan/teal web UI buttons)
+        # Hospital monitors use green, cyan, amber/yellow, or bright blue traces on dark screens
         green_trace = float(np.mean((g0 - r0 > 35.0) & (g0 - b0 > 25.0) & (g0 > 120.0)))
-        if dark_ratio > 0.50 and green_trace < 0.01:
+        color_mon_trace = float(np.mean(
+            ((g0 - r0 > 30.0) & (g0 - b0 > 20.0) & (g0 > 110.0))
+            | ((g0 > 120.0) & (b0 > 120.0) & (r0 < 85.0) & ((g0 + b0) * 0.5 - r0 > 45.0))
+            | ((r0 > 160.0) & (g0 > 130.0) & (b0 < 85.0))
+            | ((b0 - r0 > 45.0) & (b0 > 130.0) & (r0 < 90.0))
+        ))
+        if dark_ratio > 0.65 and color_mon_trace < 0.005:
             return False, "non_ecg_dark_or_ui_image", "12_lead"
         gb = _detect_grid_y_bounds(small)
-        # FIX 2: Reject QR codes, blocky graphics, and colorful web/UI screenshots
-        if green_trace < 0.01:
+        # Local background-subtracted QR / blocky graphic check (tolerates hospital stickers & mild shadows)
+        if color_mon_trace < 0.005:
             inner_luma = luma[20:320, 20:492]
-            abs_dark = (inner_luma < 95.0).astype(np.uint8)
+            inner_bg = cv2.GaussianBlur(inner_luma, (41, 41), 0)
+            abs_dark = ((inner_luma < 85.0) & ((inner_bg - inner_luma) > 30.0)).astype(np.uint8)
             solid_5x5_ratio = float(np.mean(cv2.erode(abs_dark, np.ones((5, 5), np.uint8)) > 0))
             dark_px = float(np.sum(abs_dark > 0))
             solid_3x3_frac = float(np.sum(cv2.erode(abs_dark, np.ones((3, 3), np.uint8)) > 0)) / max(1.0, dark_px)
-            if solid_5x5_ratio > 0.045 or (dark_px / inner_luma.size > 0.14 and solid_3x3_frac > 0.42):
+            if solid_5x5_ratio > 0.065 or (dark_px / inner_luma.size > 0.18 and solid_3x3_frac > 0.50):
                 return False, "non_ecg_blocky_or_qr_image", "12_lead"
             # A colour-cast test used to sit here and rejected the print's own pink grid whenever the photo
             # carried a warm white balance (measured: 0/12 accepted at B x0.62, R x1.08). What it was meant to
@@ -3837,7 +3852,9 @@ def fastapi_app():
                 _green_tr = (_gf - _rf > 25.0) & (_gf - _bf > 20.0) & (_gf > 110.0)
                 _cyan_tr = (_gf > 120.0) & (_bf > 120.0) & (_rf < 80.0) & ((_gf + _bf) * 0.5 - _rf > 50.0)
                 _amber_tr = (_rf > 160.0) & (_gf > 130.0) & (_bf < 85.0)
-                _mon_trace_frac = float(np.mean(_green_tr | _cyan_tr | _amber_tr))
+                _blue_tr = (_bf - _rf > 45.0) & (_bf > 130.0) & (_rf < 90.0)
+                _white_tr = (_rf > 195.0) & (_gf > 195.0) & (_bf > 195.0) & (dark_frac > 0.72)
+                _mon_trace_frac = float(np.mean(_green_tr | _cyan_tr | _amber_tr | _blue_tr | _white_tr))
                 if not (0.002 <= _mon_trace_frac <= 0.18):
                     return pil_img, False
                 # Extract bright colored traces (green/cyan/yellow/white) cleanly
@@ -4098,17 +4115,70 @@ def fastapi_app():
         ctype = (file.content_type or "").lower()
         pdf_text = ""
 
-        # Support both PDF ECG reports and standard images
+        def _invalid_response(reason_code: str, mode: str = "12_lead"):
+            return {
+                "ok": True, "engine": ENGINE_NAME, "layout_mode": mode, "elapsed_sec": round(time.time() - t0, 2),
+                "detected_speed_mm_s": 25, "detected_gain_mm_mv": 10, "low_confidence": True,
+                "invalid_ecg_image": True, "invalid_reason": reason_code,
+                "measurements": {"hr_bpm": None, "pr_ms": None, "qrs_ms": None, "qt_ms": None, "qtc_ms": None, "axis_deg": None},
+                "ai_diagnoses": [], "ai_intervals": None, "gradcam_data_url": None, "gradcam_focus_region": None,
+                "lead_reversal_prob": 0.0, "lead_reversal_alert": False,
+            }
+
+        if not raw:
+            return _invalid_response("empty_image")
+
+        # Support both PDF ECG reports (with safe error handling & multi-page scan) and standard/HEIC images
         if fname.endswith(".pdf") or "pdf" in ctype or raw[:4] == b"%PDF":
-            doc = fitz.open(stream=raw, filetype="pdf")
-            page = doc[0]
-            pdf_text = page.get_text("text") or ""
-            pix = page.get_pixmap(dpi=160)
-            pil_img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-            doc.close()
+            try:
+                doc = fitz.open(stream=raw, filetype="pdf")
+            except Exception:
+                return _invalid_response("pdf_corrupted")
+            try:
+                if getattr(doc, "is_encrypted", False):
+                    try:
+                        if not doc.authenticate(""):
+                            return _invalid_response("pdf_encrypted")
+                    except Exception:
+                        return _invalid_response("pdf_encrypted")
+                if len(doc) == 0:
+                    return _invalid_response("pdf_empty")
+                max_pages = min(len(doc), 4)
+                first_page_text = doc[0].get_text("text") or ""
+                selected_img = None
+                selected_text = first_page_text
+                for pg_idx in range(max_pages):
+                    pg = doc[pg_idx]
+                    pg_text = pg.get_text("text") or ""
+                    pix = pg.get_pixmap(dpi=160)
+                    cand_img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                    if pg_idx == 0:
+                        selected_img = cand_img
+                        selected_text = pg_text
+                    if max_pages == 1:
+                        break
+                    cand_bgr = cv2.cvtColor(np.array(cand_img), cv2.COLOR_RGB2BGR)
+                    cand_ok, _, _ = validate_ecg_image(cand_bgr)
+                    if cand_ok:
+                        selected_img = cand_img
+                        selected_text = (first_page_text + "\n" + pg_text) if pg_idx > 0 else pg_text
+                        break
+                pil_img = selected_img
+                pdf_text = selected_text
+            except Exception:
+                return _invalid_response("pdf_corrupted")
+            finally:
+                try:
+                    doc.close()
+                except Exception:
+                    pass
         else:
             from PIL import ImageOps as _ImageOps
-            pil_img = _ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
+            try:
+                with Image.open(io.BytesIO(raw)) as _opened:
+                    pil_img = _ImageOps.exif_transpose(_opened).convert("RGB")
+            except Exception:
+                return _invalid_response("corrupted_image")
             # Orientation-aware portrait rotation: only rotate portrait ECGs 90° when waveforms actually
             # run vertically (sideways phone photo). Upright portrait A4 ECG scans (e.g. 6x2 / 12x1) have
             # strong horizontal waveform rows (h_std / v_std >> 1.5) and MUST NOT be turned sideways.

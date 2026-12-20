@@ -40,7 +40,21 @@ interface UploadedImage {
 const MAX_MULTI_IMAGES = 4;
 const MAX_TOTAL_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB total
 
-const SUPPORTED_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+const SUPPORTED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+  "image/heic-sequence",
+  "image/heif-sequence",
+  "image/bmp",
+  "image/x-ms-bmp",
+  "image/gif",
+  "image/tiff",
+  "image/avif",
+]);
 
 /** What the uploader will do with a file: analyse an image, analyse a PDF page, or refuse it. */
 const uploadKindOf = (file: File): "image" | "pdf" | "unsupported" => {
@@ -48,17 +62,20 @@ const uploadKindOf = (file: File): "image" | "pdf" | "unsupported" => {
   const name = (file.name || "").toLowerCase();
   if (type === "application/pdf" || name.endsWith(".pdf")) return "pdf";
   if (SUPPORTED_IMAGE_TYPES.has(type)) return "image";
-  if (!type && /\.(jpe?g|png|webp)$/.test(name)) return "image";
+  if (/\.(jpe?g|png|webp|heic|heif|bmp|gif|tiff?|avif)$/.test(name)) return "image";
   return "unsupported";
 };
 
 const unsupportedUploadMessage = (fileName: string, isAr: boolean) =>
   isAr
-    ? `⚠️ الملف "${fileName}" نوعه غير مدعوم. المسموح: صورة JPG أو PNG أو WebP، أو ملف PDF. صور الآيفون بصيغة HEIC لازم تتحوّل لـ JPG الأول (الإعدادات > الكاميرا > الصيغ > الأكثر توافقاً، أو شاركها كـ JPG).`
-    : `⚠️ "${fileName}" is not a supported upload. Use a JPG, PNG or WebP image, or a PDF. iPhone HEIC photos must be converted to JPG first (Settings > Camera > Formats > Most Compatible, or share as JPG).`;
+    ? `⚠️ الملف "${fileName}" نوعه غير مدعوم. ارفع صورة رسم قلب (JPG / PNG / WebP / HEIC / BMP / TIFF) أو ملف PDF.`
+    : `⚠️ "${fileName}" is not a supported upload. Please upload an ECG image (JPG, PNG, WebP, HEIC, BMP, TIFF) or a PDF.`;
 
 async function compressImageForUpload(blob: Blob, maxBytes = Math.floor(0.9 * 1024 * 1024)): Promise<Blob> {
-  if (blob.size <= maxBytes || !blob.type.startsWith("image/") || typeof document === "undefined") return blob;
+  const t = (blob.type || "").toLowerCase();
+  const forceJpegConvert =
+    t === "image/heic" || t === "image/heif" || t === "image/bmp" || t === "image/x-ms-bmp" || t === "image/gif" || t === "image/tiff" || t === "image/avif";
+  if ((!forceJpegConvert && blob.size <= maxBytes) || (!t.startsWith("image/") && !forceJpegConvert) || typeof document === "undefined") return blob;
   try {
     const bmp = await createImageBitmap(blob);
     const maxDim = 1600;
@@ -429,9 +446,10 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
             openPricingModal();
             return;
           }
-          if (apiRes.err.status === 503 && retryAttempt < 3) {
+          if ((apiRes.err.status === 503 && retryAttempt < 3) || (apiRes.err.status === 409 && retryAttempt < 1)) {
             const rawRetry = (apiRes.err as { retryAfterSec?: number; retry_after_sec?: number }).retryAfterSec ?? (apiRes.err as { retry_after_sec?: number }).retry_after_sec;
-            const waitSec = typeof rawRetry === "number" && Number.isFinite(rawRetry) ? Math.max(5, Math.min(25, Math.round(rawRetry))) : 12;
+            const defaultWait = apiRes.err.status === 409 ? 6 : 12;
+            const waitSec = typeof rawRetry === "number" && Number.isFinite(rawRetry) ? Math.max(4, Math.min(25, Math.round(rawRetry))) : defaultWait;
             const nextAttempt = retryAttempt + 1;
             queuePendingRef.current = { dataUrl, rawFile, layoutOverride, imageId, reqSeq: mySeq, kind, attempt: nextAttempt };
             setQueueAttempt(nextAttempt);
@@ -491,8 +509,49 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
             }
             const clarityFlagged = Boolean(j.invalid_ecg_image) || Boolean(j.low_confidence);
             if (!isSingleEarly && clarityFlagged && !engineReadTheFile) {
-              const retakeMsg =
-                kind === "pdf"
+              const reason = typeof j.invalid_reason === "string" ? j.invalid_reason : "";
+              const reasonMsgMap: Record<string, { ar: string; en: string }> = {
+                pdf_encrypted: {
+                  ar: "⚠️ ملف الـ PDF محمي بكلمة سر ولا يمكن فتحه تلقائيًا — افتحه وخذ لقطة شاشة (Screenshot) لتخطيط القلب وارفعها.",
+                  en: "⚠️ This PDF is password-protected and cannot be opened — please open it and upload a screenshot of the ECG tracing.",
+                },
+                pdf_empty: {
+                  ar: "⚠️ ملف الـ PDF فارغ ولا يحتوي على صفحات صالحة.",
+                  en: "⚠️ This PDF is empty and contains no readable pages.",
+                },
+                pdf_corrupted: {
+                  ar: "⚠️ ملف الـ PDF تالف أو غير مكتمل التحميل — جرّب إعادة تحميله أو رفع صورة للتخطيط.",
+                  en: "⚠️ This PDF appears corrupted or incomplete — please re-export it or upload an image of the ECG.",
+                },
+                corrupted_image: {
+                  ar: "⚠️ تعذر قراءة ملف الصورة (تالف أو غير مكتمل أو صيغة غير مدعومة بالكامل) — جرّب حفظها كـ JPG أو أخذ لقطة شاشة.",
+                  en: "⚠️ Could not decode this image file (corrupted or unsupported encoding) — please save as JPG or upload a screenshot.",
+                },
+                blank_or_no_waveform_ink: {
+                  ar: "⚠️ خطوط رسم القلب باهتة جداً أو يوجد انعكاس فلاش يطمس الموجات — أغلق الفلاش وصوّر الورقة بإضاءة متوازنة.",
+                  en: "⚠️ ECG traces are too faint or washed out by glare — turn off flash and photograph under even lighting.",
+                },
+                extreme_blur_unreadable: {
+                  ar: "⚠️ الصورة مهزوزة بشدة (Blur) وغير قابلة للقراءة — ثبّت يدك واضغط على الشاشة للتركيز (Focus) قبل التصوير.",
+                  en: "⚠️ Photo is too blurry to read — hold steady and tap to focus on the ECG grid before shooting.",
+                },
+                non_ecg_dark_or_ui_image: {
+                  ar: "⚠️ الصورة مظلمة جداً أو ليست ورقة تخطيط واضحة — صوّر ورقة رسم القلب في إضاءة جيدة أو اقترب من شاشة المونيتور.",
+                  en: "⚠️ Image is too dark or does not show clear ECG traces — photograph under brighter lighting or closer to the monitor.",
+                },
+                non_ecg_blocky_or_qr_image: {
+                  ar: "⚠️ يوجد ملصق/ختم كبير أو خلفية داكنة تغطي جزءاً كبيراً من الكادر — قصّ الصورة (Crop) على ورقة رسم القلب فقط.",
+                  en: "⚠️ Large stickers, dark borders, or QR blocks dominate the frame — crop tightly to the ECG paper and retry.",
+                },
+                resolution_too_low: {
+                  ar: "⚠️ دقة الصورة منخفضة جداً للقراءة — ارفع الصورة الأصلية بدلاً من صورة مصغّرة.",
+                  en: "⚠️ Image resolution is too low to read — please upload the original photo instead of a thumbnail.",
+                },
+              };
+              const mapped = reason ? reasonMsgMap[reason] : undefined;
+              const retakeMsg = mapped
+                ? (isAr ? mapped.ar : mapped.en)
+                : kind === "pdf"
                   ? pdfNotEcgMessage(isAr)
                   : isAr
                     ? "⚠️ الصورة لا تبدو تخطيط ECG واضحاً (ورقة فارغة أو ضوضاء أو طمس شديد) — أعد التصوير بوضوح."
@@ -1385,8 +1444,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
               <div className="text-xs sm:text-sm font-black">
                 {qualityGatePending.report.hardBlocked
                   ? isAr
-                    ? "⛔ الصورة غير صالحة للتحليل — الدقة أقل من الحد الأدنى (250px)"
-                    : "⛔ Image unreadable — resolution below minimum (250px)"
+                    ? "⛔ الصورة غير صالحة للتحليل — الدقة أقل من الحد الأدنى (160×80px)"
+                    : "⛔ Image unreadable — resolution below minimum (160×80px)"
                   : isAr
                     ? `⚠️ تنبيه جودة الصورة (التقييم: ${qualityGatePending.report.score}/100)`
                     : `⚠️ Image Quality Warning (Score: ${qualityGatePending.report.score}/100)`}

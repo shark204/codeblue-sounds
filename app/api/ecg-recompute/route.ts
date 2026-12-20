@@ -11,10 +11,19 @@ export const runtime = "nodejs";
  */
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json(
+        { ok: false, error: "Invalid JSON body", error_ar: "بيانات الطلب غير صالحة." },
+        { status: 400 }
+      );
+    }
     const modalData = body?.modalData;
     if (!modalData || typeof modalData !== "object") {
-      return NextResponse.json({ ok: false, error: "Missing modalData" }, { status: 400 });
+      return NextResponse.json(
+        { ok: false, error: "Missing modalData", error_ar: "بيانات التحليل الأولي غير موجودة لإعادة الحساب." },
+        { status: 400 }
+      );
     }
     const cardMode: CardMode =
       body?.cardMode === "legacy" || req.nextUrl.searchParams.get("cards") === "legacy"
@@ -37,7 +46,11 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : "Recompute error" },
+      {
+        ok: false,
+        error: err instanceof Error ? err.message : "Recompute error",
+        error_ar: "حدث خطأ مؤقت أثناء تحديث التشخيص بالبطاقات السريرية. حاول مرة أخرى.",
+      },
       { status: 500 }
     );
   }

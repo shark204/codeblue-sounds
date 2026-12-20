@@ -45,8 +45,8 @@ export function analyzeGrayscalePixels(
   const aspect = origH > 0 ? origW / origH : 1;
   const isSingleLeadStrip = layoutMode === "single_lead" || (origW >= 400 && origH >= 80 && aspect >= 2.6);
 
-  // 1. Resolution check (Single-lead strips are naturally wide & short; never hard-block valid strips)
-  if (isSingleLeadStrip ? (origW < 250 || origH < 60) : minDim < 250) {
+  // 1. Resolution check — align hard block with backend floor (160x80 / 160x60) so valid cropped WhatsApp strips are warned, not blocked
+  if (isSingleLeadStrip ? (origW < 160 || origH < 60) : (origW < 160 || origH < 80)) {
     warnings.push({
       code: "TOO_SMALL_HARD_BLOCK",
       severity: "block",

@@ -7,24 +7,15 @@ import { makeProvenanced, PIXEL_ESTIMATOR_P95, type MeasurementProvenanceMap, ty
 import { stLeadLists } from "@/lib/ecgWaveformMetrics";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
-// Time budget for the backend call.
-//
-// Measured on the live backend: a warm analysis reports 23-26 s of compute and 25-29 s of wall clock, and
-// the route still has to run the hybrid diagnosis pass and serialise the payload before it answers. The
-// previous fixed pair of 26 s / 22 s attempts spent 49.4 s waiting and then threw away two analyses the
-// backend had already finished, so the route returned its own 504 (and Vercel would have killed it anyway).
-//
-// Every attempt now draws from one deadline that ends before maxDuration, so a single slow analysis can
-// finish, and a retry can only run when the first attempt died early and can never take the whole budget.
-const ROUTE_BUDGET_MS = 60_000; // maxDuration: the platform ceiling this has to fit inside
-const POST_BACKEND_RESERVE_MS = 8_000; // hybrid pass, serialising a ~5.5 MB body and delivering it
-const BACKEND_DEADLINE_MS = ROUTE_BUDGET_MS - POST_BACKEND_RESERVE_MS; // 52 s for the backend phase
-const FIRST_ATTEMPT_MS = 50_000; // one slow analysis (~27 s wall) with room to spare
-// A retry gets the same cap, because anything shorter cannot return a ~25 s analysis. It is not "retrying
-// harder": it only runs when the first attempt died early, and the deadline below always leaves 12 s unspent.
-const RETRY_ATTEMPT_MS = 40_000;
+// Time budget for the backend call (hosted natively on OVH with 0ms loopback to codeblue-ecg-ai).
+// Allows 2 concurrent CPU scans (~36-45s wall for scan #2) + mobile upload without premature 504.
+const ROUTE_BUDGET_MS = 110_000;
+const POST_BACKEND_RESERVE_MS = 10_000;
+const BACKEND_DEADLINE_MS = ROUTE_BUDGET_MS - POST_BACKEND_RESERVE_MS; // 100 s for the backend phase
+const FIRST_ATTEMPT_MS = 88_000;
+const RETRY_ATTEMPT_MS = 45_000;
 const RETRY_GAP_MS = 1_400;
 const MIN_ATTEMPT_MS = 12_000; // shorter than this cannot return a ~25 s analysis
 const HEALTH_PROBE_MS = 1_500; // /health answers in ~0.1 s when the service is up
@@ -35,15 +26,15 @@ const HEALTH_PROBE_MS = 1_500; // /health answers in ~0.1 s when the service is 
 const DENSENET_BACKEND_URL = (
   process.env.ECG_BACKEND_URL ||
   process.env.NEXT_PUBLIC_ECG_BACKEND_URL ||
-  "https://codeblue-ecg-ai-540517602195.us-central1.run.app"
+  "https://api.codebluebank.com"
 ).replace(/\/+$/, "");
 
-const MAX_FILE_BYTES = Math.floor(4.2 * 1024 * 1024); // 4.2 MB (Vercel 4.5 MB ceiling)
+const MAX_FILE_BYTES = 15 * 1024 * 1024; // 15 MB (supports full multi-page hospital PDFs on OVH)
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_REQ = 6;
-const PRO_COOLDOWN_MS = 5 * 60 * 1000; // Mandatory 5-minute cooldown for Pro subscribers between scans
+const PRO_COOLDOWN_MS = 5 * 60 * 1000; // Legacy map reference (zero cooldown enforced)
 const FREE_WINDOW_MS = 24 * 60 * 60 * 1000; // 24-hour window anchored to FIRST attempt
-const FREE_LOW_CONF_RETRY_WAIT_MS = 60 * 60 * 1000; // 1-hour wait before 1 recovery retry on low-confidence
+const FREE_LOW_CONF_RETRY_WAIT_MS = 0; // Immediate 1x recovery retry when first photo is unclear/rejected
 
 interface FreeWindowState {
   firstAttemptAt: number;
@@ -80,6 +71,15 @@ const ALLOWED_MIME = new Set([
   "image/jpg",
   "image/png",
   "image/webp",
+  "image/heic",
+  "image/heif",
+  "image/heic-sequence",
+  "image/heif-sequence",
+  "image/bmp",
+  "image/x-ms-bmp",
+  "image/gif",
+  "image/tiff",
+  "image/avif",
   "application/pdf",
 ]);
 
@@ -106,9 +106,13 @@ function checkBurstLimit(key: string): { allowed: boolean; retryAfterSec: number
 
 function hasValidMagicBytes(buf: Uint8Array): boolean {
   if (buf.length < 4) return false;
+  // JPEG
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
+  // PNG
   if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true;
+  // PDF (%PDF)
   if (buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) return true;
+  // WebP (RIFF....WEBP)
   if (
     buf.length >= 12 &&
     buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
@@ -116,11 +120,29 @@ function hasValidMagicBytes(buf: Uint8Array): boolean {
   ) {
     return true;
   }
+  // BMP (BM)
+  if (buf[0] === 0x42 && buf[1] === 0x4d) return true;
+  // GIF (GIF8)
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return true;
+  // TIFF (II*\0 or MM\0*)
+  if (
+    (buf[0] === 0x49 && buf[1] === 0x49 && buf[2] === 0x2a && buf[3] === 0x00) ||
+    (buf[0] === 0x4d && buf[1] === 0x4d && buf[2] === 0x00 && buf[3] === 0x2a)
+  ) {
+    return true;
+  }
+  // HEIC / HEIF / AVIF (ISO BMFF 'ftyp' at bytes 4..7)
+  if (
+    buf.length >= 12 &&
+    buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70
+  ) {
+    return true;
+  }
   return false;
 }
 
 /** Parse optional clinical cards from FormData (`cards` JSON object, JSON array, or comma-separated tokens). */
-const MAX_VERCEL_RESPONSE_BYTES = 3_500_000; // Stay safely under Vercel's 4.5 MB serverless response limit
+const MAX_VERCEL_RESPONSE_BYTES = 10_000_000; // 10 MB ceiling on OVH native Node server
 
 function safeJsonResponse(payload: Record<string, unknown>, init?: ResponseInit): NextResponse {
   try {
@@ -1914,8 +1936,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: "File exceeds 4 MB. If uploading a large PDF, please take a screenshot or photo of the ECG and upload it as an image.",
-          error_ar: "حجم الملف أكبر من 4 ميجابايت. إذا كان ملف PDF كبيرًا، يرجى أخذ لقطة شاشة (Screenshot) أو تصوير الورقة ورفعها كصورة.",
+          error: "File exceeds 15 MB. Please compress the PDF or upload a photo/screenshot of the ECG tracing.",
+          error_ar: "حجم الملف أكبر من 15 ميجابايت. يرجى ضغط ملف الـ PDF أو رفع صورة/لقطة شاشة لتخطيط القلب.",
         },
         { status: 413 }
       );
@@ -1930,8 +1952,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Unsupported file format. Please upload a JPG, PNG, WebP image, or a PDF. iPhone HEIC photos must be converted first (Settings > Camera > Formats > Most Compatible, or share as JPG).",
-          error_ar: "صيغة الملف غير مدعومة. ارفع صورة JPG أو PNG أو WebP أو ملف PDF. صور الآيفون بصيغة HEIC لازم تتحوّل الأول (الإعدادات > الكاميرا > الصيغ > الأكثر توافقاً، أو شاركها كـ JPG).",
+          error: "Unsupported or corrupted file format. Please upload a valid ECG image (JPG, PNG, WebP, HEIC, BMP, TIFF) or PDF.",
+          error_ar: "صيغة الملف غير مدعومة أو الملف تالف. ارفع صورة رسم قلب سليمة (JPG/PNG/WebP/HEIC/BMP/TIFF) أو ملف PDF.",
         },
         { status: 415 }
       );
@@ -2233,8 +2255,8 @@ export async function POST(req: NextRequest) {
             retry_after_sec: Math.round(FREE_LOW_CONF_RETRY_WAIT_MS / 1000),
             retry_available_at: new Date(retryAt).toISOString(),
             window_reset_at: new Date(windowResetAt).toISOString(),
-            message_en: "Your photo had low clarity (Low Confidence). One replacement retry will unlock in 1 hour. Your 24-hour window remains counted from this first attempt.",
-            message_ar: "الصورة كانت غير واضحة (Low Confidence). تم فتح محاولة تعويضية واحدة لك بعد ساعة واحدة، وتُحسب فترة الـ24 ساعة من وقت هذه المحاولة الأولى.",
+            message_en: "Your photo was not clear enough — your free attempt was NOT deducted. You can retake and upload a clearer photo immediately.",
+            message_ar: "الصورة لم تكن واضحة بما يكفي — لم يتم خصم محاولتك المجانية، يمكنك إعادة التصوير بوضوح والمحاولة مرة أخرى فورًا.",
           };
         } else {
           freeWindowByUser.set(authUser.id, {

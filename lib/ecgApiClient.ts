@@ -7,6 +7,8 @@ export interface EcgApiError {
   authRequired?: boolean;
   quotaExceeded?: boolean;
   rateLimited?: boolean;
+  inFlight?: boolean;
+  retryAfterSec?: number;
   timeout?: boolean;
   /** The route's own read on the backend it could not get an answer from, when it reports one. */
   backendState?: "cold" | "warm";
@@ -23,10 +25,24 @@ const MAX_ECG_DIMENSION = 1600;
  */
 async function compressImageBlobIfNeeded(file: Blob, fileName: string): Promise<{ blob: Blob; name: string }> {
   const type = (file.type || "").toLowerCase();
-  if (type === "application/pdf" || file.size <= CLIENT_COMPRESS_THRESHOLD_BYTES) {
+  const lowerName = (fileName || "").toLowerCase();
+  if (type === "application/pdf" || lowerName.endsWith(".pdf")) {
     return { blob: file, name: fileName };
   }
-  if (!type.startsWith("image/") || typeof window === "undefined" || typeof document === "undefined") {
+  const isNonStandardImg =
+    type === "image/heic" ||
+    type === "image/heif" ||
+    type === "image/bmp" ||
+    type === "image/x-ms-bmp" ||
+    type === "image/gif" ||
+    type === "image/tiff" ||
+    type === "image/avif" ||
+    /\.(heic|heif|bmp|gif|tiff?|avif)$/i.test(lowerName);
+  if (!isNonStandardImg && file.size <= CLIENT_COMPRESS_THRESHOLD_BYTES) {
+    return { blob: file, name: fileName };
+  }
+  const looksLikeImage = type.startsWith("image/") || isNonStandardImg || /\.(jpe?g|png|webp)$/i.test(lowerName);
+  if (!looksLikeImage || typeof window === "undefined" || typeof document === "undefined") {
     return { blob: file, name: fileName };
   }
 
@@ -52,7 +68,7 @@ async function compressImageBlobIfNeeded(file: Blob, fileName: string): Promise<
       const compressed = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob((b) => resolve(b), "image/jpeg", 0.86)
       );
-      if (compressed && compressed.size > 0 && compressed.size < file.size) {
+      if (compressed && compressed.size > 0 && (isNonStandardImg || compressed.size < file.size)) {
         const nextName = fileName.replace(/\.[a-z0-9]+$/i, "") + ".jpg";
         return { blob: compressed, name: nextName };
       }
@@ -69,22 +85,35 @@ function buildErrorResult(
   status: number,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   j: any,
-  isAr: boolean
+  isAr: boolean,
+  retryAfterHeader?: string | null
 ): { ok: false; err: EcgApiError } {
+  const headerRetry = retryAfterHeader ? Number(retryAfterHeader) : NaN;
+  const bodyRetry = Number(j?.retry_after_sec);
+  const retryAfterSec = Number.isFinite(bodyRetry) && bodyRetry > 0
+    ? bodyRetry
+    : Number.isFinite(headerRetry) && headerRetry > 0
+      ? headerRetry
+      : undefined;
+
   const message =
     (isAr ? j?.error_ar || j?.error : j?.error) ||
     (status === 413
       ? isAr
-        ? "حجم الصورة كبير جدًا — يرجى تقليل حجم الملف عن 4 ميجابايت."
-        : "File is too large — please upload an image or PDF under 4 MB."
+        ? "حجم الملف كبير جدًا — يرجى تقليل حجم الملف عن 15 ميجابايت."
+        : "File is too large — please upload an image or PDF under 15 MB."
+      : status === 409
+      ? isAr
+        ? "لديك تحليل رسم قلب قيد المعالجة حاليًا. يرجى الانتظار بضع ثوانٍ."
+        : "You already have an ECG analysis in progress. Please wait a few seconds."
       : status === 503
       ? isAr
-        ? "السيرفر مشغول حاليًا بمعالجة حالتين. جرّب مرة أخرى خلال 20 ثانية — لم يتم خصم أي محاولة من رصيدك."
-        : "The ECG server is currently processing 2 scans. Please retry in 20 seconds — no quota was deducted."
+        ? `السيرفر مشغول حاليًا بمعالجة حالتين. جرّب مرة أخرى خلال ${retryAfterSec ?? 15} ثانية — لم يتم خصم أي محاولة من رصيدك.`
+        : `The ECG server is currently processing 2 scans. Please retry in ${retryAfterSec ?? 15} seconds — no quota was deducted.`
       : status === 504
       ? isAr
-        ? "النموذج المُدرَّب (Fine-Tuned Model) يجري تشغيله الآن (Cold Start) — أعد المحاولة خلال ثوانٍ."
-        : "Fine-Tuned Model is warming up (cold start) — please retry in a few seconds."
+        ? "انتهت مهلة الانتظار بسبب ضغط مؤقت على السيرفر — لم يتم خصم محاولتك، أعد المحاولة الآن."
+        : "The request timed out under temporary server load — no quota was deducted, please retry."
       : isAr
       ? "تعذر إتمام تحليل رسم القلب حاليًا. حاول مرة أخرى."
       : "Unable to complete ECG analysis right now. Please retry.");
@@ -96,6 +125,8 @@ function buildErrorResult(
       authRequired: Boolean(j?.auth_required || status === 401),
       quotaExceeded: Boolean(j?.quota_exceeded),
       rateLimited: Boolean(j?.rate_limited),
+      inFlight: Boolean(j?.in_flight || status === 409),
+      retryAfterSec,
       timeout: Boolean(j?.timeout || status === 504),
       backendState: j?.backend_state === "cold" || j?.backend_state === "warm" ? j.backend_state : undefined,
       message,
@@ -245,7 +276,7 @@ export async function postEcgAnalyze(
   let preparedBlob: Blob | null = rawFile instanceof Blob ? rawFile : null;
   let preparedName = rawFile instanceof File ? rawFile.name : "ecg.jpg";
 
-  if (preparedBlob && preparedBlob.size > CLIENT_COMPRESS_THRESHOLD_BYTES) {
+  if (preparedBlob) {
     const comp = await compressImageBlobIfNeeded(preparedBlob, preparedName);
     preparedBlob = comp.blob;
     preparedName = comp.name;
@@ -269,6 +300,20 @@ export async function postEcgAnalyze(
       quota?: unknown;
     } | null = null;
 
+    const cancelTicketById = async (jobId: string, usageDate: string, keepalive = false) => {
+      try {
+        await fetch("/api/ecg-ticket", {
+          method: "DELETE",
+          keepalive,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ job_id: jobId, usage_date: usageDate }),
+        });
+      } catch {}
+    };
+
     try {
       const tResp = await fetch("/api/ecg-ticket", {
         method: "POST",
@@ -277,30 +322,34 @@ export async function postEcgAnalyze(
       });
       const tJson = await tResp.json().catch(() => null);
       if (!tResp.ok || !tJson?.ok) {
-        // Definitive auth / quota / 503 server-busy rejection — stop immediately
+        // Definitive auth / quota / 409 in-flight / 503 server-busy rejection — stop immediately
         if (tResp.status === 401 || tResp.status === 409 || tResp.status === 429 || tResp.status === 503) {
-          return buildErrorResult(tResp.status, tJson, isAr);
+          return buildErrorResult(tResp.status, tJson, isAr, tResp.headers.get("retry-after"));
         }
       } else if (typeof tJson.backend_url === "string" && tJson.backend_url.startsWith("https://")) {
         ticketInfo = tJson;
+      } else if (tJson?.job_id) {
+        // Never leak a reserved slot/quota if backend_url was unusable
+        await cancelTicketById(String(tJson.job_id), String(tJson.usage_date || ""));
       }
     } catch {
       // Ticket endpoint unavailable -> fall through to standard compressed multipart upload
     }
 
     if (ticketInfo) {
-      const cancelTicket = async () => {
-        try {
-          await fetch("/api/ecg-ticket", {
-            method: "DELETE",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ job_id: ticketInfo!.job_id, usage_date: ticketInfo!.usage_date }),
-          });
-        } catch {}
+      let ticketActive = true;
+      const cancelTicket = async (keepalive = false) => {
+        if (!ticketActive) return;
+        ticketActive = false;
+        await cancelTicketById(ticketInfo!.job_id, ticketInfo!.usage_date, keepalive);
       };
+
+      const onPageHide = () => {
+        if (ticketActive) void cancelTicket(true);
+      };
+      if (typeof window !== "undefined") {
+        window.addEventListener("pagehide", onPageHide);
+      }
 
       try {
         const directFd = new FormData();
@@ -311,64 +360,90 @@ export async function postEcgAnalyze(
           method: "POST",
           headers: { "X-CodeBlue-Ticket": ticketInfo.ticket },
           body: directFd,
-          signal: AbortSignal.timeout(55_000),
+          signal: AbortSignal.timeout(85_000),
         });
 
         if (ovhResp.ok) {
           const ovhData = (await ovhResp.json()) as Record<string, unknown>;
-          // Keep ALL large base64 images / overlays / raw arrays strictly in browser memory —
-          // never bounce megabytes through Vercel Fast Origin Transfer (slashes transfer ~99.8% & kills HTTP 413).
           const { slim: slimBackendData, restore: restoreLocalMedia } = stripLargeMediaForVercel(ovhData);
 
-          const finResp = await fetch("/api/ecg-analyze", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              raw_backend_data: slimBackendData,
-              cards: typeof cardsRaw === "string" ? cardsRaw : undefined,
-              quota: ticketInfo.quota ?? null,
-              job_id: ticketInfo.job_id,
-              usage_date: ticketInfo.usage_date,
-            }),
-            signal: AbortSignal.timeout(20_000),
-          });
-          const finJson = await finResp.json().catch(() => null);
-          if (finResp.ok && finJson && finJson.ok) {
-            restoreLocalMedia(finJson as Record<string, unknown>);
-            return { ok: true, data: finJson as Record<string, unknown> };
+          // Retry finalize up to 2 times so a brief mobile blip never discards completed OVH inference
+          let lastFinStatus = 502;
+          let lastFinJson: Record<string, unknown> | null = null;
+          for (let finTry = 0; finTry < 2; finTry++) {
+            if (finTry > 0) await new Promise((r) => setTimeout(r, 1_500));
+            try {
+              const finResp = await fetch("/api/ecg-analyze", {
+                method: "POST",
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  raw_backend_data: slimBackendData,
+                  cards: typeof cardsRaw === "string" ? cardsRaw : undefined,
+                  quota: ticketInfo.quota ?? null,
+                  job_id: ticketInfo.job_id,
+                  usage_date: ticketInfo.usage_date,
+                }),
+                signal: AbortSignal.timeout(25_000),
+              });
+              lastFinStatus = finResp.status;
+              lastFinJson = await finResp.json().catch(() => null);
+              if (finResp.ok && lastFinJson && lastFinJson.ok) {
+                ticketActive = false; // Server released the slot
+                restoreLocalMedia(lastFinJson);
+                return { ok: true, data: lastFinJson };
+              }
+              if (finResp.status >= 400 && finResp.status < 500) break;
+            } catch {
+              lastFinStatus = 504;
+            }
           }
-          return buildErrorResult(finResp.status, finJson, isAr);
+          await cancelTicket();
+          return buildErrorResult(lastFinStatus, lastFinJson, isAr);
         }
 
         // OVH answered with HTTP error (e.g. 503 busy or 400 bad file) -> release ticket & surface error
         await cancelTicket();
         const errJson = await ovhResp.json().catch(() => null);
         if (ovhResp.status === 503 || (ovhResp.status >= 400 && ovhResp.status < 500)) {
-          return buildErrorResult(ovhResp.status, errJson, isAr);
+          return buildErrorResult(ovhResp.status, errJson, isAr, ovhResp.headers.get("retry-after"));
         }
-      } catch {
-        // Network/CORS failure reaching OVH directly -> release ticket and transparently fall back to Vercel proxy
+      } catch (err) {
         await cancelTicket();
+        const isTimeout = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+        if (isTimeout) {
+          // Do NOT double-wait another 95s on fallback when OVH already timed out after 85s
+          return buildErrorResult(504, { timeout: true }, isAr);
+        }
+        // Fast network/CORS/firewall block reaching api.codebluebank.com directly -> transparently fall back to /api/ecg-analyze
+      } finally {
+        if (typeof window !== "undefined") {
+          window.removeEventListener("pagehide", onPageHide);
+        }
       }
     }
   }
 
-  // 3) Automatic Safe Fallback: compressed (~200 KB) multipart upload through /api/ecg-analyze
-  const resp = await fetch("/api/ecg-analyze", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    body: buildUploadForm(),
-    signal: AbortSignal.timeout(56_000),
-  });
+  // 3) Automatic Safe Fallback: compressed multipart upload through /api/ecg-analyze (0ms loopback on OVH)
+  try {
+    const resp = await fetch("/api/ecg-analyze", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: buildUploadForm(),
+      signal: AbortSignal.timeout(95_000),
+    });
 
-  const j = await resp.json().catch(() => null);
-  if (resp.ok && j && j.ok) {
-    return { ok: true, data: j as Record<string, unknown> };
+    const j = await resp.json().catch(() => null);
+    if (resp.ok && j && j.ok) {
+      return { ok: true, data: j as Record<string, unknown> };
+    }
+    return buildErrorResult(resp.status, j, isAr, resp.headers.get("retry-after"));
+  } catch (err) {
+    const isTimeout = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+    return buildErrorResult(isTimeout ? 504 : 502, { timeout: isTimeout }, isAr);
   }
-  return buildErrorResult(resp.status, j, isAr);
 }
 
 export function formatUtcResetCountdown(isAr: boolean): string {

@@ -5,15 +5,18 @@ import { acquireEcgSlot, releaseEcgSlot } from "@/lib/ecgSlotGate";
 
 export const runtime = "nodejs";
 
-const DENSENET_BACKEND_URL = (
-  process.env.ECG_BACKEND_URL ||
+// Always hand the browser a public HTTPS endpoint (never an internal loopback like http://127.0.0.1:8080)
+const PUBLIC_BACKEND_URL = (
   process.env.NEXT_PUBLIC_ECG_BACKEND_URL ||
+  (process.env.ECG_BACKEND_URL && process.env.ECG_BACKEND_URL.startsWith("https://")
+    ? process.env.ECG_BACKEND_URL
+    : "") ||
   "https://api.codebluebank.com"
 ).replace(/\/+$/, "");
 
 function signTicket(userId: string): string {
   const secret = process.env.ECG_TICKET_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || "codeblue-direct";
-  const exp = Math.floor(Date.now() / 1000) + 120; // 2-minute validity
+  const exp = Math.floor(Date.now() / 1000) + 180; // 3-minute validity for slow mobile uploads
   const payload = `${userId}.${exp}`;
   const sig = crypto.createHmac("sha256", secret).update(payload).digest("base64url");
   return `${payload}.${sig}`;
@@ -130,7 +133,7 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
-    backend_url: DENSENET_BACKEND_URL,
+    backend_url: PUBLIC_BACKEND_URL,
     ticket: signTicket(authUser.id),
     job_id: slotRes.slot.jobId,
     slot_released_flag: slotRes.slot.released,
