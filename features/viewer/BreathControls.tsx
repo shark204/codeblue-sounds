@@ -145,14 +145,9 @@ const BreathPatternTree = memo(function BreathPatternTree({
 }) {
   const grouped = useMemo(
     () =>
-      BREATH_GROUPS.map((group, gIdx) => ({
+      BREATH_GROUPS.map((group) => ({
         group,
-        accentBar:
-          gIdx % 3 === 0
-            ? "border-s-[3.5px] border-s-[#c83e4d]"
-            : gIdx % 3 === 1
-              ? "border-s-[3.5px] border-s-[#2563eb]"
-              : "border-s-[3.5px] border-s-[#ca8a04]",
+        accentBar: "border-s-[2.5px] border-s-slate-500/45",
         items: BREATH_PATTERN_LIST.filter((c) => c.group === group).map((c) => ({
           candidate: c,
           formatted: formatTwoLineDiseaseLabel(c, isAr),
@@ -197,7 +192,7 @@ const BreathPatternTree = memo(function BreathPatternTree({
                     onClick={() => onSelectPattern(candidate)}
                     className={`flex w-full flex-col gap-0.5 rounded-xl border ${accentBar} px-2.5 py-1.5 text-start transition-colors ${
                       active
-                        ? "border-[#3b4d71] bg-[#1e293b] text-[#f1f5f9]"
+                        ? "border-[#38bdf8]/45 border-s-[#38bdf8] bg-[#1e293b] text-[#f1f5f9]"
                         : "border-[#26324d] bg-[#131c31]/90 text-[#f1f5f9] hover:border-[#3b4d71] hover:bg-[#1e293b]"
                     }`}
                   >
@@ -222,56 +217,95 @@ const BreathPatternTree = memo(function BreathPatternTree({
   );
 });
 
-const BREATH_CLINICAL_INFO: Record<string, { pitch: string; causes: string; mgmt: string }> = {
+interface BreathClinicalEntry {
+  soundEn: string;
+  soundAr: string;
+  causesEn: string;
+  causesAr: string;
+  mgmtEn: string;
+  mgmtAr: string;
+}
+
+const BREATH_CLINICAL_INFO: Record<string, BreathClinicalEntry> = {
   quiet: {
-    pitch: "Soft, low-pitched rustling · Inspiratory > Expiratory (no pause)",
-    causes: "Healthy normal lung parenchyma and unobstructed airways",
-    mgmt: "Normal finding — no intervention needed",
+    soundEn: "Soft, low-pitched rustling (Vesicular); Inspiration > Expiration with no pause",
+    soundAr: "Vesicular ناعم وواطي (rustling)؛ الـ Inspiration أطول من الـ Expiration ومفيش pause بينهم",
+    causesEn: "Healthy normal lung parenchyma and unobstructed airways",
+    causesAr: "رئة سليمة وairways مفتوحة طبيعي",
+    mgmtEn: "Normal finding — no intervention needed",
+    mgmtAr: "طبيعي تماماً — مش محتاج أي تدخل",
   },
   deep: {
-    pitch: "Augmented vesicular breath sounds · Increased tidal volume",
-    causes: "Post-exercise hyperpnea, physiological sighing, anxiety",
-    mgmt: "Reassurance if physiological; check SpO2 if persistent",
+    soundEn: "Augmented vesicular breath sounds with deeper tidal volume",
+    soundAr: "Vesicular أعلى وأعمق بسبب زيادة الـ tidal volume",
+    causesEn: "Post-exercise hyperpnea, physiological sighing, anxiety",
+    causesAr: "مجهود بدني، physiological sighing، أو anxiety",
+    mgmtEn: "Reassurance if physiological; check SpO2 if persistent",
+    mgmtAr: "طمأنة لو فسيولوجي؛ قيس SpO2 لو مستمر",
   },
   bronchial: {
-    pitch: "Loud, hollow, high-pitched (500–1100 Hz) · Distinct pause between I & E",
-    causes: "Lobar pneumonia consolidation, dense pulmonary fibrosis, above pleural effusion",
-    mgmt: "CXR/CT confirmation, antibiotics for pneumonia, O2 support",
+    soundEn: "Loud, hollow, high-pitched (500–1100 Hz) with a clear pause between Inspiration & Expiration",
+    soundAr: "صوت عالي ومجوّف (hollow, high-pitched) وفيه pause واضحة بين الـ Inspiration والـ Expiration",
+    causesEn: "Lobar pneumonia consolidation, dense pulmonary fibrosis, above a pleural effusion",
+    causesAr: "Consolidation (Lobar pneumonia)، dense fibrosis، أو فوق مستوى الـ pleural effusion",
+    mgmtEn: "Confirm with CXR/CT, start antibiotics for pneumonia, O2 support as needed",
+    mgmtAr: "تأكيد بـ CXR/CT، antibiotics لو pneumonia، وO2 حسب الاحتياج",
   },
   asthma_wheeze: {
-    pitch: "High-pitched musical polyphonic whistles (380–720 Hz) · Prolonged expiration",
-    causes: "Bronchial asthma exacerbation, acute bronchospasm, anaphylaxis",
-    mgmt: "Inhaled SABA (Albuterol) + Ipratropium + systemic corticosteroids + O2",
+    soundEn: "High-pitched musical polyphonic wheezes (380–720 Hz); prolonged Expiration",
+    soundAr: "Polyphonic wheezes موسيقي وحاد (high-pitched) مع prolonged Expiration",
+    causesEn: "Bronchial asthma exacerbation, acute bronchospasm, anaphylaxis",
+    causesAr: "Asthma exacerbation، acute bronchospasm، أو anaphylaxis",
+    mgmtEn: "Inhaled SABA (Salbutamol/Albuterol) + Ipratropium + systemic steroids + O2",
+    mgmtAr: "جلسات SABA + Ipratropium + systemic steroids + O2",
   },
   copd_rhonchi: {
-    pitch: "Low-pitched snoring/rattling (140–220 Hz) · Often clears with coughing",
-    causes: "Chronic bronchitis (COPD), retained thick bronchial secretions",
-    mgmt: "Bronchodilators, airway clearance/mucolytics, smoking cessation, controlled O2",
+    soundEn: "Low-pitched snoring/rattling (140–220 Hz); often clears or shifts after coughing",
+    soundAr: "Rhonchi تخين وواطي زي الشخير (snoring/rattling)؛ غالباً بيخف أو يتغير بعد الكحة",
+    causesEn: "Chronic bronchitis (COPD), retained thick bronchial secretions",
+    causesAr: "COPD (Chronic bronchitis) وتجمّع secretions تقيلة في الـ large airways",
+    mgmtEn: "Bronchodilators, airway clearance/mucolytics, smoking cessation, controlled O2 (88–92%)",
+    mgmtAr: "Bronchodilators، airway clearance، وقف التدخين، وcontrolled O2 (هدف 88–92%)",
   },
   stridor: {
-    pitch: "Loud monophonic high-pitched crowing (600–850 Hz) · Predominantly inspiratory",
-    causes: "Croup, epiglottitis, foreign body aspiration, post-thyroidectomy hematoma, anaphylaxis",
-    mgmt: "AIRWAY EMERGENCY — Nebulized epinephrine, IV dexamethasone, heliox, prepare intubation/cricothyrotomy",
+    soundEn: "Loud, monophonic, high-pitched crowing (600–850 Hz); predominantly Inspiratory",
+    soundAr: "Monophonic عالي وحاد (crowing) واضح جداً في الـ Inspiration ويتسمع أحياناً من غير سماعة",
+    causesEn: "Croup, epiglottitis, foreign body aspiration, post-thyroidectomy hematoma, anaphylaxis",
+    causesAr: "Croup، epiglottitis، foreign body، post-thyroidectomy hematoma، أو anaphylaxis",
+    mgmtEn: "AIRWAY EMERGENCY — Nebulized epinephrine, IV dexamethasone, prepare urgent airway",
+    mgmtAr: "طوارئ Airway — Nebulized epinephrine وIV dexamethasone وجهّز للـ intubation فوراً",
   },
   fine_crackles: {
-    pitch: "Dry, high-pitched late-inspiratory Velcro pops (750–1400 Hz)",
-    causes: "Idiopathic pulmonary fibrosis (IPF), interstitial lung disease, early CHF",
-    mgmt: "HRCT chest, pulmonary function tests, antifibrotics / treat underlying ILD",
+    soundEn: "Dry, high-pitched late-inspiratory Velcro pops (750–1400 Hz); do not clear with cough",
+    soundAr: "Fine crackles ناشفة زي فتح الـ Velcro في آخر الـ Inspiration ومبتروحش بالكحة",
+    causesEn: "Idiopathic pulmonary fibrosis (IPF), interstitial lung disease (ILD), early CHF",
+    causesAr: "IPF، interstitial lung disease (ILD)، أو بداية CHF",
+    mgmtEn: "HRCT chest, PFTs, antifibrotics or treat underlying ILD/CHF",
+    mgmtAr: "HRCT chest وPFTs وعلاج السبب (ILD أو CHF)",
   },
   coarse_crackles: {
-    pitch: "Low-pitched wet bubbling pops (200–450 Hz) · Early inspiration & expiration",
-    causes: "Acute pulmonary edema (CHF), bronchiectasis, severe pneumonia",
-    mgmt: "Diuretics (Furosemide) + nitrates + NIV if pulmonary edema; antibiotics if infection",
+    soundEn: "Low-pitched wet bubbling pops (200–450 Hz) in early Inspiration & Expiration",
+    soundAr: "Coarse crackles مبللة وتخينة (bubbling) في أول الـ Inspiration وبتمتد للـ Expiration",
+    causesEn: "Acute pulmonary edema (CHF), bronchiectasis, severe pneumonia",
+    causesAr: "Acute pulmonary edema (CHF)، bronchiectasis، أو pneumonia شديدة",
+    mgmtEn: "IV Furosemide + nitrates + NIV for pulmonary edema; antibiotics if infectious",
+    mgmtAr: "IV Furosemide + nitrates + NIV لو pulmonary edema؛ antibiotics لو infection",
   },
   cheyne_stokes: {
-    pitch: "Cyclical waxing-waning depth (crescendo–decrescendo) followed by central apnea",
-    causes: "Advanced congestive heart failure, brainstem stroke, raised ICP, high altitude",
-    mgmt: "Optimize heart failure GDMT / neuro status; ASV or nocturnal O2 if indicated",
+    soundEn: "Cyclical waxing–waning depth (crescendo–decrescendo) followed by central apnea",
+    soundAr: "دورات تنفس بتزيد وتقل تدريجياً (crescendo–decrescendo) وبعدها فترات central apnea",
+    causesEn: "Advanced CHF, brainstem stroke, raised ICP, high altitude",
+    causesAr: "Advanced CHF، brainstem stroke، raised ICP، أو مرتفعات عالية",
+    mgmtEn: "Optimize heart failure GDMT or neuro care; nocturnal O2 / ASV if indicated",
+    mgmtAr: "ظبط علاج الـ CHF أو الحالة العصبية؛ nocturnal O2 أو ASV حسب الحالة",
   },
   kussmaul: {
-    pitch: "Deep, rapid, labored sighing hyperpnea ('Air Hunger')",
-    causes: "Diabetic ketoacidosis (DKA), uremia, lactic acidosis, salicylate/toxic alcohol poisoning",
-    mgmt: "Check ABG, BMP, ketones/lactate — Treat DKA (IV fluids + insulin + K+) or underlying acidosis",
+    soundEn: "Deep, rapid, labored hyperpnea ('Air Hunger') without apnea pauses",
+    soundAr: "تنفس عميق وسريع ومجهد (Air Hunger) من غير فترات توقف",
+    causesEn: "Diabetic ketoacidosis (DKA), uremia, lactic acidosis, toxic alcohol/salicylate",
+    causesAr: "DKA، uremia، lactic acidosis، أو تسمم salicylate/toxic alcohol",
+    mgmtEn: "Urgent ABG, BMP, ketones/lactate — treat DKA (IV fluids + insulin + K+) or underlying acidosis",
+    mgmtAr: "ABG وBMP وketones/lactate فوراً — ابدأ بروتوكول الـ DKA أو عالج سبب الـ metabolic acidosis",
   },
 };
 
@@ -696,33 +730,45 @@ export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
       {!panelMinimized && (
         <div
           onWheel={(e) => e.stopPropagation()}
-          className="cb-ausc-panel pointer-events-auto atlas-scrollbar mt-2 w-full md:mt-0 md:fixed md:right-4 lg:right-12 xl:right-20 md:top-16 md:z-30 md:w-[300px] lg:w-[325px] md:max-h-[calc(100dvh-90px)] md:overflow-y-auto md:overscroll-contain rounded-2xl border border-[#26324d] bg-[#131c31] p-3.5 text-[11px] leading-relaxed text-[#f1f5f9] shadow-2xl"
+          className="cb-ausc-panel pointer-events-auto atlas-scrollbar mt-2 w-full md:mt-0 md:fixed md:right-4 lg:right-12 xl:right-20 md:top-16 md:z-30 md:w-[305px] lg:w-[335px] md:max-h-[calc(100dvh-90px)] md:overflow-y-auto md:overscroll-contain rounded-2xl border border-[#26324d] bg-[#131c31] p-4 text-[11px] leading-relaxed text-[#f1f5f9] shadow-2xl"
         >
-          <div className="mb-2 flex items-center justify-between border-b border-[#26324d] pb-2">
-            <span className="font-bold text-[#d98a96]">{at("بطاقة المعلومات السريرية", "Clinical Disease Card")}</span>
-            <span className="rounded-md border border-[#d98a96]/40 bg-[#d98a96]/15 px-2 py-0.5 font-mono text-[9px] font-bold text-[#d98a96]">
+          <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-[#26324d] pb-2.5">
+            <p className="text-[12.5px] font-bold tracking-tight text-[#f8fafc]">
+              {isAr ? pattern.label_ar : pattern.label}
+            </p>
+            <span className="shrink-0 rounded-md border border-slate-700/80 bg-[#0b1120] px-2 py-0.5 font-mono text-[9px] font-semibold text-slate-300">
               {pattern.rate}
             </span>
           </div>
-          <p className="text-xs font-black text-[#f1f5f9]">{isAr ? pattern.label_ar : pattern.label}</p>
-          <p className="mt-1 text-[10px] text-[#cbd5e1]">{isAr ? pattern.what_ar : pattern.what}</p>
-          <div className="mt-2.5 space-y-2 rounded-xl border border-[#26324d] bg-[#0b1120] p-2.5 text-[10px]">
-            <div>
-              <span className="font-bold text-[#d98a96]">{at("موضع السماعة:", "Auscultation Site:")} </span>
-              <span className="text-[#e2e8f0]">{pattern.auscultation_site}</span>
-            </div>
-            <div>
-              <span className="font-bold text-sky-300">{at("الخصائص الصوتية:", "Acoustic Profile:")} </span>
-              <span className="text-[#e2e8f0]">{breathInfo.pitch}</span>
-            </div>
-            <div>
-              <span className="font-bold text-amber-300">{at("الأسباب الشائعة:", "Common Causes:")} </span>
-              <span className="text-[#e2e8f0]">{breathInfo.causes}</span>
-            </div>
-            <div>
-              <span className="font-bold text-emerald-300">{at("التدبير العلاجي:", "Management:")} </span>
-              <span className="text-[#e2e8f0]">{breathInfo.mgmt}</span>
-            </div>
+
+          <div className="divide-y divide-slate-800/80">
+            {[
+              {
+                label: at("مكان السماع", "Best heard"),
+                value: pattern.auscultation_site,
+              },
+              {
+                label: at("الصوت والتوقيت", "Sound"),
+                value: isAr ? breathInfo.soundAr : breathInfo.soundEn,
+              },
+              {
+                label: at("الأسباب", "Causes"),
+                value: isAr ? breathInfo.causesAr : breathInfo.causesEn,
+              },
+              {
+                label: at("التعامل المبدئي", "Management"),
+                value: isAr ? breathInfo.mgmtAr : breathInfo.mgmtEn,
+              },
+            ].map((row) => (
+              <div key={row.label} className="py-2.5 first:pt-1 last:pb-0.5">
+                <div className="text-[9.5px] font-medium text-slate-400">
+                  {row.label}
+                </div>
+                <div className="mt-0.5 text-[11px] font-normal leading-snug text-[#f1f5f9]">
+                  {row.value}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}

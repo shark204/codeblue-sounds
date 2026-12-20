@@ -482,7 +482,7 @@ def arrhythmia_quality(leads_mm, lead_peaks, fs, av_block, ectopy_pattern, n_bea
             ect_reason = "too_few_beats"
         elif is_repeating_pattern and pairs_n < 2 and not split_ok:
             ect_reason = "pattern_not_repeating_pairs"
-        elif not is_repeating_pattern and pairs_n < 1 and prem_frac < 0.12:
+        elif not is_repeating_pattern and (pairs_n < 2 or (not split_ok and prem_frac < 0.18)):
             ect_reason = "no_confirmed_premature_pair"
     else:
         pats = [ectopy_from_rr([float(v) for v in rr])["pattern"] for rr in rr_by_lead.values() if rr.size >= 5]
@@ -1016,7 +1016,7 @@ def measure_leads_from_ink(
     # The full-width rhythm strip, when the caller could build one, is the rhythm source: it covers the whole
     # print instead of one column. The single-window values stay next to it so the difference is visible.
     if strip:
-        out["rhythm_strip"] = strip
+        out["rhythm_strip"] = {k: v for k, v in strip.items() if v is None or isinstance(v, (int, float, str, bool)) or (isinstance(v, list) and len(v) <= 64 and all(x is None or isinstance(x, (int, float, str, bool)) for x in v))}
         out["single_window"] = {k: out.get(k) for k in
                                 ("n_beats", "rr_cv", "max_rr_ratio", "rr_series", "ectopy_pattern", "premature_beats_wide", "premature_fraction")}
         for k in ("n_beats", "rr_cv", "max_rr_ratio", "rr_series", "ectopy_pattern", "premature_fraction"):

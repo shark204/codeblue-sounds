@@ -966,11 +966,18 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       SINUS_BRADYCARDIA: { code: "SINUS_BRADYCARDIA", label: "Sinus Bradycardia (v4 Specialist)" },
       SINUS_TACHYCARDIA: { code: "SINUS_TACHYCARDIA", label: "Sinus Tachycardia (v4 Specialist)" },
     };
+    const V4_RHYTHM_MIN_PROB: Partial<Record<string, number>> = {
+      PVC_ECTOPY: 0.45,
+      EARLY_REPOLARIZATION: 0.45,
+      VENTRICULAR_TACHYCARDIA: 0.45,
+    };
     for (const h of rFired) {
       const info = V4_RHYTHM_MAP[h];
       if (!info) continue;
       const pr = Number((rProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;
+      const minFloor = V4_RHYTHM_MIN_PROB[h] ?? 0;
+      if (pr < minFloor) continue;
       const effPr = (h === "COMPLETE_HEART_BLOCK" || h === "VENTRICULAR_TACHYCARDIA") ? Math.max(pr, 0.78) : pr;
       upsertV4Ai(info.code, info.label, effPr, "v4_rhythm_specialist");
     }
@@ -1161,9 +1168,14 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         : (hasAiQtHr && typeof aiIv.qrs_ms === "number" && Number.isFinite(aiIv.qrs_ms) ? aiIv.qrs_ms : null));
   const aiHrMismatch = qtcSource === "ai_intervals" && hdrHrForCheck != null && qtcHrMs != null && Math.abs(qtcHrMs - hdrHrForCheck) > 15;
   const aiWideQrsSuppressed = qtcSource === "ai_intervals" && qtcQrsMs != null && qtcQrsMs >= 120;
+  const v4QtUnreliable = qtcSource === "ai_intervals" && v4?.qt != null && v4.qt.qtc_reliable === false;
   const aiSuppressedReason = aiWideQrsSuppressed
     ? `QRS ${Math.round(qtcQrsMs!)} ms >= 120`
-    : (aiHrMismatch ? `HR diff ${Math.round(Math.abs(qtcHrMs! - hdrHrForCheck!))} bpm vs header` : null);
+    : (aiHrMismatch
+      ? `HR diff ${Math.round(Math.abs(qtcHrMs! - hdrHrForCheck!))} bpm vs header`
+      : (v4QtUnreliable
+        ? `v4_qt_specialist qtc_reliable=false (sigma ${Math.round(Number(v4?.qt?.qtc_sigma_ms ?? 0))} ms)`
+        : null));
   const safeQtMs = hasPrintedQtHr
     ? (ocr.qt_ms as number)
     : (v4Qt ? (v4Qt.qt_ms as number) : (hasAiQtHr ? (aiIv.qt_ms as number) : null));
@@ -1201,7 +1213,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     ? (v4!.chamber_voltage!.fired_v5_chamber_voltage as string[])
     : [];
   const neuralCorroboratesPvc =
-    v4RhythmPvcProb >= 0.15 ||
+    v4RhythmPvcProb >= 0.30 ||
     v4RhythmFiredSet.has("PVC_ECTOPY") ||
     v5RareFiredSet.has("PVC_ECTOPY") ||
     v2FiredHeads.has("y_PVC") ||
@@ -1237,7 +1249,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     qtc_hr_bpm: qtcHrMs,
     qtc_qrs_ms: qtcQrsMs,
     qtc_source: qtcSource,
-    qtc_ai_unreliable: aiHrMismatch || aiWideQrsSuppressed,
+    qtc_ai_unreliable: aiHrMismatch || aiWideQrsSuppressed || v4QtUnreliable,
     qtc_ai_suppressed_reason: aiSuppressedReason,
     axis_deg: pickNum("axis_deg"),
     ...(v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK") ? { av_block_type: "complete" } : {}),

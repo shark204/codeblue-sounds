@@ -521,9 +521,19 @@ const DIAGNOSIS_CLINICAL_PITFALLS: Record<string, CasePitfall[]> = {
   ],
   PACEMAKER_RHYTHM: [
     {
-      trap: "Assuming a ventricular-paced ECG cannot show acute myocardial infarction",
-      why_it_misleads: "RV pacing mimics LBBB morphology, leading clinicians to miss acute coronary occlusion.",
-      how_to_avoid: "Apply Smith-Modified Sgarbossa criteria (concordant STE/STD or |ST/S| ≥0.25) and check for failure to capture/sense.",
+      trap: "Mistaking paced wide QRS complexes for PVCs/bigeminy or LBBB ischemia without Sgarbossa",
+      why_it_misleads: "RV pacing inherently produces wide QRS (≥120 ms) and discordant ST-T changes that mimic ectopy or STEMI.",
+      how_to_avoid: "Verify preceding pacing spikes to separate paced beats from true PVCs, and apply Smith-Modified Sgarbossa criteria (concordant STE/STD or |ST/S| ≥0.25) when evaluating ischemia.",
+    },
+    {
+      trap: "Over-calling Long QT from standard Bazett QTc in a paced or wide-QRS rhythm",
+      why_it_misleads: "Ventricular depolarization delay artificially inflates raw QT and Bazett QTc even when true repolarization is normal.",
+      how_to_avoid: "Evaluate repolarization using the JT interval (QT − QRS; normal <340–360 ms) or the Bogossian paced-QT formula (QT − 0.485 × QRS).",
+    },
+    {
+      trap: "Ambiguous PR and QRS attribution (native vs paced beats)",
+      why_it_misleads: "Automated intervals may blend intrinsic AV conduction with programmed pacemaker AV delay or native vs paced QRS widths.",
+      how_to_avoid: "Confirm whether the measured PR represents native conduction or sensed/paced AV delay, and verify capture/sensing thresholds via device interrogation.",
     },
   ],
   PACEMAKER_DEMAND_INHIBITION: [
@@ -1885,40 +1895,82 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       pitfallCodeSet.has("ATHLETE_HEART")
   );
   if (topActiveForPitfalls.length > 0 && pitfallCodeSet.size > 0) {
-    // Pass 1: prioritize cases matching the #1 primary finding; Pass 2: secondary findings
-    const primaryCode = topActiveForPitfalls[0].code.toUpperCase();
-    const rankedKb = [...KB_CASES]
-      .map((c) => {
-        const codes: string[] = Array.isArray(c.diagnosis_codes)
-          ? c.diagnosis_codes.map((z: string) => String(z).toUpperCase())
-          : [];
-        const isAthleteCase = codes.includes("ATHLETE_HEART") || codes.includes("VAGAL_AV_BLOCK_BENIGN");
-        if (isAthleteCase && !allowAthleteTrap) return { c, hits: 0, primaryHit: false };
-        const hits = codes.filter((z) => pitfallCodeSet.has(z)).length;
-        const primaryHit =
-          codes.includes(primaryCode) ||
-          (primaryCode.includes("STEMI") && codes.includes("STEMI")) ||
-          (primaryCode.includes("ATRIAL_FIBRILLATION") && codes.includes("ATRIAL_FIBRILLATION")) ||
-          (primaryCode.includes("BRUGADA") && codes.includes("BRUGADA_TYPE_1"));
-        return { c, hits, primaryHit };
-      })
-      .filter((x) => x.hits > 0)
-      .sort((a, b) => Number(b.primaryHit) - Number(a.primaryHit) || b.hits - a.hits);
+    // v6.1 Clinical Pitfall Precision Fix:
+    // 1) Surface exact diagnosis-specific pitfalls from DIAGNOSIS_CLINICAL_PITFALLS FIRST (primary -> secondary)
+    //    so secondary rhythms like Sinus Bradycardia never leak unrelated Mobitz II / 2:1 AV Block traps onto Pacemaker cases.
+    const hasAvBlockActive = [...pitfallCodeSet].some((c) => /AV_BLOCK|MOBITZ|COMPLETE_HEART_BLOCK/.test(c));
+    const hasAfibActive = [...pitfallCodeSet].some((c) => /ATRIAL_FIBRILLATION|AFIB|FLUTTER/.test(c));
+    const hasWpwActive = [...pitfallCodeSet].some((c) => /WPW|PREEXCIT|PRE_EXCIT/.test(c));
+    const isUnrelatedTrap = (pf: CasePitfall): boolean => {
+      const txt = `${pf.trap || ""} ${pf.why_it_misleads || ""}`;
+      if (!allowAthleteTrap && /athlete|nocturnal/i.test(txt)) return true;
+      if (!hasAvBlockActive && /(mobitz|wenckebach|2:1\s*av\s*block|complete\s*heart\s*block|blocked\s*p\s*waves)/i.test(txt)) return true;
+      if (!hasAfibActive && /(atrial\s*fibrillation|afib|flutter)/i.test(txt)) return true;
+      if (!hasWpwActive && /(wpw|pre-?excit|delta\s*wave)/i.test(txt)) return true;
+      return false;
+    };
 
-    for (const { c } of rankedKb) {
+    for (const item of topActiveForPitfalls) {
       if (aggregatedPitfalls.length >= 3) break;
-      const casePitfalls: CasePitfall[] = Array.isArray(c.pitfalls) ? c.pitfalls : [];
-      for (const pf of casePitfalls) {
+      const codeKey = item.code.toUpperCase();
+      const normalizedKey =
+        DIAGNOSIS_CLINICAL_PITFALLS[codeKey]
+          ? codeKey
+          : codeKey.includes("PACEMAKER") || codeKey.includes("PACED")
+            ? "PACEMAKER_RHYTHM"
+            : codeKey.includes("STEMI")
+              ? "STEMI"
+              : codeKey.includes("ATRIAL_FIBRILLATION") || codeKey.includes("AFIB")
+                ? "ATRIAL_FIBRILLATION"
+                : codeKey.includes("BRUGADA")
+                  ? "BRUGADA_TYPE_1"
+                  : codeKey.includes("WPW") || codeKey.includes("PREEXCIT")
+                    ? "WPW_PATTERN"
+                    : codeKey;
+      const directPitfalls = DIAGNOSIS_CLINICAL_PITFALLS[normalizedKey] || [];
+      for (const pf of directPitfalls) {
         if (aggregatedPitfalls.length >= 3) break;
-        if (!pf?.trap || seenTraps.has(pf.trap)) continue;
-        if (!allowAthleteTrap && /athlete|nocturnal/i.test(`${pf.trap} ${pf.why_it_misleads || ""}`)) continue;
+        if (!pf?.trap || seenTraps.has(pf.trap) || isUnrelatedTrap(pf)) continue;
         seenTraps.add(pf.trap);
-        aggregatedPitfalls.push({ ...pf, from_diagnosis: c.final_diagnosis || "" });
+        aggregatedPitfalls.push({ ...pf, from_diagnosis: item.name_en || codeKey });
       }
     }
 
-    // Textbook fallback pitfalls: ensure every active confirmed primary diagnosis always surfaces
-    // high-yield, diagnosis-specific clinical pitfalls (Marriott's 13th Ed. / Goldberger's 9th Ed. / Pocket Cardiology)
+    // 2) Only fall back to KB_CASES when direct diagnosis pitfalls are < 2, and require primary-code match
+    if (aggregatedPitfalls.length < 2) {
+      const primaryCode = topActiveForPitfalls[0].code.toUpperCase();
+      const rankedKb = [...KB_CASES]
+        .map((c) => {
+          const codes: string[] = Array.isArray(c.diagnosis_codes)
+            ? c.diagnosis_codes.map((z: string) => String(z).toUpperCase())
+            : [];
+          const isAthleteCase = codes.includes("ATHLETE_HEART") || codes.includes("VAGAL_AV_BLOCK_BENIGN");
+          if (isAthleteCase && !allowAthleteTrap) return { c, hits: 0, primaryHit: false };
+          const hits = codes.filter((z) => pitfallCodeSet.has(z)).length;
+          const primaryHit =
+            codes.includes(primaryCode) ||
+            (primaryCode.includes("STEMI") && codes.includes("STEMI")) ||
+            (primaryCode.includes("ATRIAL_FIBRILLATION") && codes.includes("ATRIAL_FIBRILLATION")) ||
+            (primaryCode.includes("BRUGADA") && codes.includes("BRUGADA_TYPE_1")) ||
+            ((primaryCode.includes("PACEMAKER") || primaryCode.includes("PACED")) && codes.includes("PACEMAKER_RHYTHM"));
+          return { c, hits, primaryHit };
+        })
+        .filter((x) => x.primaryHit && x.hits > 0)
+        .sort((a, b) => b.hits - a.hits);
+
+      for (const { c } of rankedKb) {
+        if (aggregatedPitfalls.length >= 3) break;
+        const casePitfalls: CasePitfall[] = Array.isArray(c.pitfalls) ? c.pitfalls : [];
+        for (const pf of casePitfalls) {
+          if (aggregatedPitfalls.length >= 3) break;
+          if (!pf?.trap || seenTraps.has(pf.trap) || isUnrelatedTrap(pf)) continue;
+          seenTraps.add(pf.trap);
+          aggregatedPitfalls.push({ ...pf, from_diagnosis: c.final_diagnosis || "" });
+        }
+      }
+    }
+
+    // Legacy fallback guard (kept if still < 2)
     if (aggregatedPitfalls.length < 2) {
       for (const item of topActiveForPitfalls) {
         if (aggregatedPitfalls.length >= 3) break;
@@ -2089,6 +2141,84 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     if (x.code === "BRADYCARDIA" && hasRealSpecificBrady) return false;
     if ((x.code === "SINUS_BRADYCARDIA" || x.code === "MARKED_BRADYCARDIA") && hasHighGradeAvBlock) return false;
     if (x.code === "FIRST_DEGREE_AV_BLOCK" && activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN")) return false;
+    // v6.1 Guard C: AFib / Atrial Flutter has no sinus P waves — suppress contradictory 1st-degree AV block & Sinus rhythm labels
+    const hasAfibOrFlutterActive =
+      activeCodeSet.has("ATRIAL_FIBRILLATION") ||
+      activeCodeSet.has("ATRIAL_FIBRILLATION_RVR") ||
+      activeCodeSet.has("ATRIAL_FLUTTER");
+    if (
+      hasAfibOrFlutterActive &&
+      (x.code === "FIRST_DEGREE_AV_BLOCK" ||
+        x.code === "SINUS_BRADYCARDIA" ||
+        x.code === "SINUS_TACHYCARDIA" ||
+        x.code === "NORMAL_SINUS_RHYTHM")
+    ) {
+      return false;
+    }
+    // v6.1 Guard D: Complete Heart Block (AV dissociation) precludes lower-grade AV block labels
+    const hasChbActive =
+      activeCodeSet.has("COMPLETE_HEART_BLOCK") ||
+      activeCodeSet.has("THIRD_DEGREE_COMPLETE_AV_BLOCK");
+    if (
+      hasChbActive &&
+      (x.code === "FIRST_DEGREE_AV_BLOCK" ||
+        x.code === "MOBITZ_I_AV_BLOCK" ||
+        x.code === "MOBITZ_II_AV_BLOCK")
+    ) {
+      return false;
+    }
+    // v6.1 Guard A & E: Ventricular Pacemaker naturally produces wide LBBB-like QRS & discordant ST-T —
+    // suppress contradictory PVC_BIGEMINY / LBBB / IVCD mimics unless clinician explicitly confirmed bigeminy.
+    const hasPacemakerActive =
+      activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM");
+    if (
+      hasPacemakerActive &&
+      (x.code === "LBBB" ||
+        x.code === "ILBBB" ||
+        x.code === "IVCD" ||
+        ((x.code === "PVC_BIGEMINY" || x.code === "BIGEMINY" || x.code === "VENTRICULAR_TRIGEMINY") &&
+          f.ectopy_pattern !== "bigeminy"))
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Ventricular paced rhythm accounts for wide QRS complexes and discordant ST-T — not misclassified as bigeminy or native LBBB/IVCD",
+          suppressedReasonAr: "النبض المنظم بالـ Pacemaker يفسّر عرض مركب QRS وتغيرات ST-T التبعية — لا يُصنف كـ Bigeminy أو LBBB/IVCD مستقل",
+        });
+      }
+      return false;
+    }
+    // v6.1 Guard B: Standard Bazett QTc overestimates repolarization in Ventricular Pacing / LBBB / RBBB / Wide QRS (>=120 ms).
+    // Compute JT interval (QT - QRS) and Bogossian paced-QTc before allowing automated LONG_QT alarm.
+    const hasWideQrsForQtc =
+      hasPacemakerActive ||
+      activeCodeSet.has("LBBB") ||
+      activeCodeSet.has("RBBB") ||
+      (typeof f.qrs_ms === "number" && f.qrs_ms >= 120);
+    if (x.code === "LONG_QT" && hasWideQrsForQtc && f.qtc_source !== "manual") {
+      const qtVal = typeof f.qt_ms === "number" ? f.qt_ms : null;
+      const qrsVal = typeof f.qrs_ms === "number" ? f.qrs_ms : null;
+      const hrVal = typeof f.hr_bpm === "number" && f.hr_bpm > 25 ? f.hr_bpm : null;
+      const jtMs = qtVal != null && qrsVal != null ? Math.round(qtVal - qrsVal) : null;
+      const bogossianQtc =
+        qtVal != null && qrsVal != null && hrVal != null
+          ? Math.round((qtVal - 0.485 * qrsVal) / Math.sqrt(60 / hrVal))
+          : null;
+      const repolReassuring =
+        (bogossianQtc != null && bogossianQtc < 470) ||
+        (jtMs != null && jtMs < 360) ||
+        hasPacemakerActive;
+      if (repolReassuring) {
+        if (!postSuppressed.some((s) => s.code === x.code)) {
+          postSuppressed.push({
+            ...x,
+            suppressedReasonEn: `Standard Bazett QTc is unreliable in paced/wide-QRS rhythm${jtMs != null ? ` (JT ${jtMs} ms` : ""}${bogossianQtc != null ? `, Bogossian est. ~${bogossianQtc} ms)` : jtMs != null ? ")" : ""} — evaluate repolarization via JT or Bogossian formula`,
+            suppressedReasonAr: `معادلة Bazett غير دقيقة لحساب QTc في وجود Pacemaker أو Wide QRS${jtMs != null ? ` (JT ${jtMs} ms` : ""}${bogossianQtc != null ? `، تقدير Bogossian ~${bogossianQtc} ms)` : jtMs != null ? ")" : ""} — قيّم الـ repolarization بـ JT أو معادلة Bogossian`,
+          });
+        }
+        return false;
+      }
+    }
     if (x.code === "TACHYCARDIA_UNSPECIFIED" && hasSpecificTachy) return false;
     if (x.code === "LONG_QT" && activeCodeSet.has("LONG_QT_CRITICAL")) return false;
     if (x.code === "WELLENS_SYNDROME" && x.source === "rules" && (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN") || activeCodeSet.has("RVH"))) return false;
@@ -2660,7 +2790,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     }
   }
   // Batch A #1: Unmeasurable ST / missing core signal MUST NOT clear as NORMAL_SINUS_RHYTHM
-  if (f.st_measurable === false && rankedActive.length > 0 && rankedActive.every((x) => x.code === "NORMAL_SINUS_RHYTHM" || x.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS")) {
+  const hasHighConfNormal = !f.low_confidence && rankedActive.some((x) => x.code === "NORMAL_SINUS_RHYTHM" && (x.fusionConfidence ?? 0) >= 0.80);
+  if (f.st_measurable === false && !hasHighConfNormal && rankedActive.length > 0 && rankedActive.every((x) => x.code === "NORMAL_SINUS_RHYTHM" || x.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS")) {
     rankedActive = [{
       ...rankedActive[0]!,
       code: "INSUFFICIENT_DATA",

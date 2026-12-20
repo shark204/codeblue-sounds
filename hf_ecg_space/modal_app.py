@@ -4091,16 +4091,13 @@ def fastapi_app():
                 return hits, hdr_top, hdr_bot
 
             up_hits, up_top, up_bot = _ocr_stats(_small)
-            # Strong upright signal: header tokens are clearly at top and not at bottom
+            # Strong upright signal: readable upright tokens found at top or bottom (use_cls=False only reads upright text)
             if up_top >= 2 and up_bot == 0:
                 return pil_img, False
-            # Strong upside-down signal: header tokens sit at the bottom >= 2 and none at top
-            if up_bot >= 2 and up_top == 0:
-                return pil_img.transpose(Image.Transpose.ROTATE_180), True
 
-            # Otherwise compare against 180-deg rotated image with use_cls=False
+            # Compare against 180-deg rotated image with use_cls=False: only flip if 180-deg yields strictly more readable ECG tokens
             fl_hits, fl_top, fl_bot = _ocr_stats(_small.transpose(Image.Transpose.ROTATE_180))
-            if (fl_top >= 2 and up_top == 0) or (fl_hits >= up_hits + 2 and fl_hits >= 2):
+            if (fl_top >= 2 and up_top == 0 and fl_hits > up_hits) or (fl_hits >= up_hits + 2 and fl_hits >= 2):
                 return pil_img.transpose(Image.Transpose.ROTATE_180), True
         except Exception:
             pass
@@ -4174,14 +4171,22 @@ def fastapi_app():
                     pass
         else:
             from PIL import ImageOps as _ImageOps
+            _raw_exif_ori = 1
             try:
                 with Image.open(io.BytesIO(raw)) as _opened:
+                    try:
+                        _raw_exif_ori = int(_opened.getexif().get(274, 1) or 1)
+                    except Exception:
+                        _raw_exif_ori = 1
                     pil_img = _ImageOps.exif_transpose(_opened).convert("RGB")
             except Exception:
                 return _invalid_response("corrupted_image")
             # Orientation-aware portrait rotation: only rotate portrait ECGs 90° when waveforms actually
             # run vertically (sideways phone photo). Upright portrait A4 ECG scans (e.g. 6x2 / 12x1) have
             # strong horizontal waveform rows (h_std / v_std >> 1.5) and MUST NOT be turned sideways.
+            # EXIF=6 was rotated 90° CW (ROTATE_270) by exif_transpose, so undo with ROTATE_90 (CCW) to avoid 180° flip.
+            # EXIF=8 was rotated 90° CCW (ROTATE_90), so undo with ROTATE_270 (CW). Default to ROTATE_90 for stripped EXIF.
+            _portrait_undo_rot = Image.Transpose.ROTATE_270 if _raw_exif_ori == 8 else Image.Transpose.ROTATE_90
             if layout_hint != "single_lead" and pil_img.height > int(pil_img.width * 1.15):
                 try:
                     _ori_bgr = cv2.cvtColor(np.array(pil_img.resize((480, 480), Image.Resampling.BILINEAR)), cv2.COLOR_RGB2BGR)
@@ -4195,9 +4200,9 @@ def fastapi_app():
                     _oh = float(np.std(np.convolve(np.mean(_obw, axis=1), _ok, mode="same")))
                     _ov = float(np.std(np.convolve(np.mean(_obw, axis=0), _ok, mode="same")))
                     if (_oh / max(1e-6, _ov)) < 1.50:
-                        pil_img = pil_img.transpose(Image.Transpose.ROTATE_270)
+                        pil_img = pil_img.transpose(_portrait_undo_rot)
                 except Exception:
-                    pil_img = pil_img.transpose(Image.Transpose.ROTATE_270)
+                    pil_img = pil_img.transpose(_portrait_undo_rot)
 
         # Cap extreme image resolutions (>1400px) to keep Cloud Run latency safely under Vercel's 60s timeout
         _pw, _ph = pil_img.size
@@ -4792,7 +4797,7 @@ def fastapi_app():
         eff_rev_thr = REV_V3_THR if (MODEL_REV_V3 is not None or REV_V4_ONNX_SESS is not None) else 0.50
         _timings["total"] = round(time.time() - t0, 2)
         logger.info(f"ECG analyze timings_sec={_timings}")
-        lead_rev_alert = bool(lead_rev_prob >= eff_rev_thr)
+        lead_rev_alert = bool(lead_rev_prob >= eff_rev_thr and not (eff_axis is not None and -15 <= float(eff_axis) <= 80))
 
         return {
             "ok": True,
@@ -4909,6 +4914,16 @@ def fastapi_app():
                         and not re.search(r"\b(pace|paced|pacemaker|vvi|ddd|aai)\b", _ocr_txt or "", re.I)
                         and not any(d.get("raw_class") == "PACED_RHYTHM" for d in (_ai_d or []))
                         and (_qrs_eff is None or _qrs_eff < 120)
+                    ) else {})),
+                    **(({"y_IVCD": f"narrow_qrs_{int(round(_qrs_eff))}_lt_105"} if (
+                        "y_IVCD" in _v2.get("fired_v2", [])
+                        and _qrs_eff is not None and _qrs_eff < 105
+                    ) else {})),
+                    **(({"y_IRBBB": f"uncorroborated_narrow_qrs_{int(round(_qrs_eff))}_lt_90"} if (
+                        "y_IRBBB" in _v2.get("fired_v2", [])
+                        and _qrs_eff is not None and _qrs_eff < 90
+                        and any(d.get("raw_class") == "NORMAL_SINUS_RHYTHM" and float(d.get("probability", 0)) >= 0.85 for d in (_ai_d or []))
+                        and not any(h in ((v4_specialists_result or {}).get("rhythm_conduction", {}).get("fired") or []) for h in ("IRBBB", "RBBB", "CRBBB"))
                     ) else {})),
                 })
             ) if isinstance(_v2, dict) and isinstance(_v2.get("fired_v2"), list) else _v2)(

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Stethoscope, Info, Sparkles } from "lucide-react";
+import { Stethoscope } from "lucide-react";
 import { useAtlasLocale } from "@/lib/atlasI18n";
 import { useHeartStore } from "@/stores/heartStore";
 import { useBreathStore } from "@/stores/breathStore";
@@ -36,6 +36,10 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
   }, [mode, heartRhythm, breathPattern, chestView]);
 
   const isHeart = mode === "heart";
+  // Unified restrained clinical palette (no rainbow neon clutter)
+  const ACCENT_ACTIVE = isHeart ? "#e11d48" : "#38bdf8";
+  const ACCENT_GLOW = isHeart ? "rgba(225, 29, 72, 0.28)" : "rgba(56, 189, 248, 0.26)";
+  const ACCENT_MUTED = "#64748b";
   const allPoints = isHeart ? HEART_POINTS : LUNG_POINTS_BY_VIEW[chestView];
   const pulsingIds = useMemo(
     () => (isHeart ? activeHeartPulseIds(heartRhythm) : activeLungPulseIds(breathPattern, chestView)),
@@ -178,8 +182,8 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
           className="pointer-events-none absolute inset-6 rounded-full opacity-45"
           style={{
             background: isHeart
-              ? "radial-gradient(circle, rgba(244,63,94,0.38) 0%, rgba(56,189,248,0.12) 55%, transparent 78%)"
-              : "radial-gradient(circle, rgba(34,211,238,0.36) 0%, rgba(16,185,129,0.14) 55%, transparent 78%)",
+              ? "radial-gradient(circle, rgba(190,18,60,0.22) 0%, rgba(15,23,42,0.08) 58%, transparent 78%)"
+              : "radial-gradient(circle, rgba(56,189,248,0.20) 0%, rgba(15,23,42,0.08) 58%, transparent 78%)",
           }}
         />
 
@@ -225,7 +229,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
                 y1={p.y}
                 x2={endX}
                 y2={p.labelY}
-                stroke={isActive ? p.color : "rgba(148, 163, 184, 0.32)"}
+                stroke={isActive ? ACCENT_ACTIVE : "rgba(148, 163, 184, 0.28)"}
                 strokeWidth={isActive ? "0.62" : "0.32"}
                 strokeDasharray={isActive ? undefined : "1.2 1.2"}
                 
@@ -279,45 +283,44 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
                   style={{ left: `${pt.x}%`, top: `${pt.y}%` }}
                   className="group absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center cursor-pointer focus:outline-none"
                 >
-                  {/* Outer diffused misty neon fog */}
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute rounded-full transition-all duration-200"
-                    style={{
-                      inset: isSelected || isPulsing ? -11 : -7,
-                      background: `radial-gradient(circle, ${pt.color}88 0%, ${pt.color}38 46%, transparent 76%)`,
-                      
-                    }}
-                  />
-                  {/* Synchronized expanding misty neon wave when this spot matches the playing sound */}
+                  {/* Subtle clinical halo for active spot only */}
+                  {(isSelected || isPulsing) && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute rounded-full transition-all duration-200"
+                      style={{
+                        inset: -9,
+                        background: `radial-gradient(circle, ${ACCENT_GLOW} 0%, transparent 72%)`,
+                      }}
+                    />
+                  )}
                   {isPulsing && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute -inset-2.5 rounded-full"
+                      className="pointer-events-none absolute -inset-2 rounded-full"
                       style={{
-                        background: `radial-gradient(circle, transparent 32%, ${pt.color}88 55%, ${pt.color}24 74%, transparent 92%)`,
+                        border: `1.5px solid ${ACCENT_ACTIVE}88`,
                         animation: `cbSpotHalo ${pulseDur} cubic-bezier(0.2, 0.7, 0.3, 1) infinite`,
                         willChange: "transform, opacity",
                       }}
                     />
                   )}
                   <span
-                    className="relative flex items-center justify-center rounded-full font-black transition-all duration-150"
+                    className="relative flex items-center justify-center rounded-full font-bold transition-all duration-150"
                     style={{
-                      width: isSelected || isPulsing ? 29 : 23,
-                      height: isSelected || isPulsing ? 29 : 23,
-                      fontSize: isSelected || isPulsing ? 11.5 : 10,
+                      width: isSelected || isPulsing ? 26 : 21,
+                      height: isSelected || isPulsing ? 26 : 21,
+                      fontSize: isSelected || isPulsing ? 11 : 9.5,
                       background:
                         isSelected || isPulsing
-                          ? `radial-gradient(circle at 38% 35%, rgba(255,255,255,0.42) 0%, ${pt.color}cc 38%, ${pt.color}55 74%, ${pt.color}14 100%)`
-                          : `radial-gradient(circle at 38% 35%, rgba(255,255,255,0.24) 0%, ${pt.color}99 42%, ${pt.color}38 76%, ${pt.color}0d 100%)`,
-                      color: "#ffffff",
-                      border: `1.5px solid ${pt.color}${isSelected || isPulsing ? "bb" : "66"}`,
+                          ? `linear-gradient(145deg, ${ACCENT_ACTIVE}, ${isHeart ? "#9f1239" : "#0284c7"})`
+                          : "rgba(15, 23, 42, 0.88)",
+                      color: isSelected || isPulsing ? "#ffffff" : "#cbd5e1",
+                      border: `1.5px solid ${isSelected || isPulsing ? "rgba(255,255,255,0.65)" : "rgba(148,163,184,0.45)"}`,
                       boxShadow:
                         isSelected || isPulsing
-                          ? `0 0 8px rgba(255,255,255,0.55), 0 0 18px ${pt.color}, 0 0 34px ${pt.color}aa, inset 0 0 10px rgba(255,255,255,0.45)`
-                          : `0 0 12px ${pt.color}aa, 0 0 22px ${pt.glow}, inset 0 0 6px rgba(255,255,255,0.25)`,
-                      textShadow: `0 0 6px ${pt.color}, 0 1px 3px rgba(0,0,0,0.95)`,
+                          ? `0 2px 10px ${ACCENT_GLOW}, 0 0 0 1px ${ACCENT_ACTIVE}66`
+                          : "0 1px 4px rgba(0,0,0,0.65)",
                       animation: isPulsing
                         ? `cbSpotCore ${pulseDur} ease-in-out infinite`
                         : undefined,
@@ -328,7 +331,7 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
                   </span>
                 </button>
 
-                {/* Non-Overlapping Side Callout Pill */}
+                {/* Clean Minimal Side Callout Pill */}
                 <button
                   type="button"
                   onClick={() => setSelectedId(pt.id)}
@@ -336,24 +339,21 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
                     top: `${pt.labelY}%`,
                     ...(pt.labelSide === "left" ? { left: "2px" } : { right: "2px" }),
                     borderColor:
-                      isSelected || isPulsing ? pt.color : "rgba(71, 85, 105, 0.55)",
-                    boxShadow:
-                      isSelected || isPulsing
-                        ? `0 0 10px ${pt.color}99, 0 0 22px ${pt.glow}`
-                        : "none",
+                      isSelected || isPulsing ? `${ACCENT_ACTIVE}99` : "rgba(71, 85, 105, 0.45)",
                   }}
-                  className={`absolute -translate-y-1/2 px-1.5 py-0.5 sm:px-2 sm:py-0.5 rounded-md text-[9px] sm:text-[10px] font-bold whitespace-nowrap border transition-colors cursor-pointer ${
+                  className={`absolute -translate-y-1/2 px-2 py-0.5 rounded-md text-[9.5px] sm:text-[10px] font-semibold whitespace-nowrap border transition-colors cursor-pointer backdrop-blur-sm ${
                     isSelected || isPulsing
-                      ? "bg-slate-950/92 text-white"
-                      : "bg-slate-900/72 text-slate-200 hover:text-white hover:bg-slate-900/90"
+                      ? "bg-slate-950/95 text-white shadow-md"
+                      : "bg-slate-900/78 text-slate-300 hover:text-white hover:bg-slate-900/92"
                   }`}
                 >
                   <span
-                    className="inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle"
-                    style={{ backgroundColor: pt.color, boxShadow: `0 0 7px ${pt.color}` }}
+                    className="inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle"
+                    style={{
+                      backgroundColor: isSelected || isPulsing ? ACCENT_ACTIVE : ACCENT_MUTED,
+                    }}
                   />
                   {isAr ? pt.shortAr : pt.shortEn}
-                  {isRecommended ? " ★" : ""}
                 </button>
               </React.Fragment>
             );
@@ -361,90 +361,54 @@ export function SoundsSpecimenCanvas({ mode }: { mode: "heart" | "breath" }) {
         </div>
       </div>
 
-      {/* Bottom Clinical Auscultation Detail Card */}
+      {/* Bottom Clinical Auscultation Detail Card — Unified, To-The-Point */}
       <div
         dir={isAr ? "rtl" : "ltr"}
-        className="shrink-0 mt-1.5 w-full max-w-[440px] md:max-w-[410px] md:max-h-[28vh] flex flex-col rounded-2xl border border-slate-700/60 bg-slate-900/88 px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-2xl"
+        className="shrink-0 mt-1.5 w-full max-w-[440px] md:max-w-[420px] md:max-h-[26vh] flex flex-col rounded-2xl border border-slate-700/50 bg-[#0d1424]/92 px-3.5 py-2.5 shadow-2xl backdrop-blur-md"
       >
-        <div className="shrink-0 flex items-center justify-between gap-2 mb-1">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="shrink-0 flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+          <div className="flex items-center gap-2.5 min-w-0">
             <span
-              className="flex items-center justify-center w-6 h-6 rounded-full text-[11px] font-extrabold text-white shrink-0"
+              className="flex items-center justify-center w-6 h-6 rounded-full text-[11px] font-bold text-white shrink-0"
               style={{
-                background: `radial-gradient(circle at 38% 35%, rgba(255,255,255,0.35) 0%, ${activeInfo.color}cc 45%, ${activeInfo.color}44 82%, transparent 100%)`,
-                boxShadow: `0 0 10px ${activeInfo.color}, 0 0 20px ${activeInfo.glow}`,
+                background: `linear-gradient(145deg, ${ACCENT_ACTIVE}, ${isHeart ? "#9f1239" : "#0284c7"})`,
+                border: "1px solid rgba(255,255,255,0.35)",
               }}
             >
               {activeInfo.order}
             </span>
             <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-bold text-white leading-tight truncate">
-                {isAr ? activeInfo.nameAr : activeInfo.nameEn}
+              <div className="text-xs sm:text-[13px] font-bold text-slate-100 leading-tight truncate">
+                {activeInfo.nameEn}
               </div>
-              <div className="text-[10.5px] sm:text-[11px] text-slate-400 font-mono truncate">
-                {isAr ? activeInfo.landmarkAr : activeInfo.landmarkEn}
+              <div className="text-[10.5px] text-slate-400 font-mono truncate">
+                {activeInfo.landmarkEn}
               </div>
             </div>
           </div>
 
           {isBestSelected && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/35 shrink-0">
-              <Sparkles className="w-3 h-3" />
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800/90 text-slate-200 border border-slate-700/80 shrink-0">
               {isAr
                 ? pulsingIds.length > 1
-                  ? "مناطق متزامنة"
+                  ? "مناطق الفحص"
                   : "أفضل نقطة"
                 : pulsingIds.length > 1
-                  ? "Synced Spots"
+                  ? "Active Spots"
                   : "Best Spot"}
             </span>
           )}
         </div>
 
-        <div className="mt-1 space-y-1.5 text-[11px] leading-snug md:flex-1 md:min-h-0 md:overflow-y-auto md:pr-1">
+        <div className="mt-2 text-[11.5px] leading-relaxed text-slate-200 md:flex-1 md:min-h-0 md:overflow-y-auto md:pr-1">
           {conditionGuide ? (
-            <>
-              <div className="flex items-start gap-1.5 text-slate-100 bg-rose-950/35 rounded-lg px-2.5 py-1.5 border border-rose-500/30">
-                <Stethoscope className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold text-rose-300">
-                    {isAr ? "وضع السماعة: " : "Stethoscope: "}
-                  </span>
-                  <span>{isAr ? conditionGuide.stethoscopeAr : conditionGuide.stethoscopeEn}</span>
-                </div>
-              </div>
-              <div className="flex items-start gap-1.5 text-slate-200 bg-slate-800/65 rounded-lg px-2.5 py-1.5 border border-slate-700/55">
-                <Info className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold text-sky-300">
-                    {isAr ? "الوضعية والمناورة: " : "Position & Maneuver: "}
-                  </span>
-                  <span>{isAr ? conditionGuide.maneuverAr : conditionGuide.maneuverEn}</span>
-                </div>
-              </div>
-              <div className="flex items-start gap-1.5 text-slate-200 bg-amber-950/25 rounded-lg px-2.5 py-1.5 border border-amber-500/30">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold text-amber-300">
-                    {isAr ? "الانتشار والمفتاح السريري: " : "Propagation & Key Pearl: "}
-                  </span>
-                  <span>{isAr ? conditionGuide.propagationAr : conditionGuide.propagationEn}</span>
-                </div>
-              </div>
-            </>
+            <p>{isAr ? conditionGuide.bedsideAr : conditionGuide.bedsideEn}</p>
           ) : (
-            <>
-              <div className="flex items-start gap-1.5 text-slate-200">
-                <span className="font-semibold text-rose-300 shrink-0">
-                  {isAr ? "الأفضل سماعًا:" : "Best heard:"}
-                </span>
-                <span>{isAr ? activeInfo.bestHeardAr : activeInfo.bestHeardEn}</span>
-              </div>
-              <div className="flex items-start gap-1.5 text-slate-300 bg-slate-800/60 rounded-lg px-2.5 py-1.5 border border-slate-700/50">
-                <Info className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
-                <span>{isAr ? activeInfo.positionAr : activeInfo.positionEn}</span>
-              </div>
-            </>
+            <p>
+              {isAr
+                ? `${activeInfo.bestHeardAr} — ${activeInfo.positionAr}`
+                : `${activeInfo.bestHeardEn} — ${activeInfo.positionEn}`}
+            </p>
           )}
         </div>
       </div>

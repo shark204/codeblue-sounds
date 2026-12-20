@@ -31,139 +31,320 @@ import { breathNote } from "./sinusArrhythmia";
  * and the complete interactive list of all 8 cardiac rhythms and murmurs.
  */
 
-const HEART_CLINICAL_INFO: Record<string, { arTitle: string; site: string; ecg: string; causes: string; mgmt: string }> = {
+type HeartClinicalCard = {
+  timingEn: string; timingAr: string;
+  soundEn: string; soundAr: string;
+  bestHeardEn: string; bestHeardAr: string;
+  radiatesEn: string; radiatesAr: string;
+  maneuversEn: string; maneuversAr: string;
+  cluesEn: string; cluesAr: string;
+  causesEn: string; causesAr: string;
+};
+
+const HEART_CLINICAL_INFO: Record<string, HeartClinicalCard> = {
   normal: {
-    arTitle: "النظم الجيبي الطبيعي (Normal Sinus Rhythm)",
-    site: "All 4 valve areas (Aortic, Pulmonary, Tricuspid, Mitral)",
-    ecg: "Regular P before every QRS · PR 120–200 ms · Narrow QRS",
-    causes: "Normal physiological cardiac conduction",
-    mgmt: "No intervention required; routine observation",
-  },
-  sinus_tachycardia: {
-    arTitle: "تسرع القلب الجيبي (Sinus Tachycardia)",
-    site: "Apex / Left sternal border (rapid crisp S1 & S2)",
-    ecg: "HR > 100 bpm · Normal upright P waves · Regular R-R",
-    causes: "Fever, hypovolemia, pain, anxiety, anemia, thyrotoxicosis, PE",
-    mgmt: "Treat underlying cause (fluids, antipyretics, analgesia, O2)",
-  },
-  sinus_bradycardia: {
-    arTitle: "بطء القلب الجيبي (Sinus Bradycardia)",
-    site: "Apex (slow, well-spaced S1/S2)",
-    ecg: "HR < 60 bpm · Normal P-QRS relationship",
-    causes: "Athletes, beta-blockers, hypothyroidism, inferior MI, raised ICP",
-    mgmt: "Observe if asymptomatic; Atropine / pacing if unstable",
-  },
-  av_block_1: {
-    arTitle: "إحصار أذيني بطيني من الدرجة الأولى (1st Degree AV Block)",
-    site: "Apex (slightly softened S1)",
-    ecg: "Fixed prolonged PR interval > 200 ms · Every P conducted",
-    causes: "High vagal tone, AV nodal blockers, ischemic heart disease",
-    mgmt: "Usually benign; monitor and review rate-controlling meds",
-  },
-  mobitz_1: {
-    arTitle: "إحصار من الدرجة الثانية — وينكباخ (Mobitz Type I)",
-    site: "Apex (progressive S1 softening before dropped beat)",
-    ecg: "Progressive PR prolongation until a dropped QRS",
-    causes: "Inferior MI, digoxin/beta-blockers, athletes",
-    mgmt: "Usually benign; hold offending drugs, Atropine if symptomatic",
-  },
-  mobitz_2: {
-    arTitle: "إحصار من الدرجة الثانية — موبيتز ٢ (Mobitz Type II)",
-    site: "Apex (sudden unexpected missed beats)",
-    ecg: "Constant PR interval with intermittent dropped QRS (2:1 / 3:1)",
-    causes: "Anterior MI, fibrosis of His-Purkinje system",
-    mgmt: "High risk of complete heart block — prepare transcutaneous/permanent pacemaker",
-  },
-  av_block_3: {
-    arTitle: "إحصار قلب كامل — الدرجة الثالثة (Complete Heart Block)",
-    site: "Apex (variable S1 intensity + cannon A waves)",
-    ecg: "Complete AV dissociation · P waves & QRS independent (30–40 bpm)",
-    causes: "Acute MI, Lev/Lenègre degeneration, Lyme, drug toxicity",
-    mgmt: "Emergent pacing (transcutaneous -> permanent pacemaker), Atropine rarely effective",
-  },
-  atrial_fibrillation: {
-    arTitle: "الرجفان الأذيني (Atrial Fibrillation)",
-    site: "Apex (irregularly irregular rhythm, variable S1)",
-    ecg: "Absent P waves · Irregularly irregular R-R · Fibrillatory baseline",
-    causes: "HTN, CAD, mitral valve disease, thyrotoxicosis, alcohol",
-    mgmt: "Rate/rhythm control (BB/CCB/Amiodarone) + anticoagulation (CHA2DS2-VASc)",
-  },
-  atrial_flutter: {
-    arTitle: "الرفرفة الأذينية (Atrial Flutter)",
-    site: "Apex (regular or regularly irregular rapid pulse)",
-    ecg: "Sawtooth flutter waves (~300 bpm atrial) with 2:1 or 4:1 block",
-    causes: "COPD, heart failure, post-cardiac surgery, HTN",
-    mgmt: "Rate control, anticoagulation, cardioversion / cavotricuspid ablation",
-  },
-  premature_ventricular: {
-    arTitle: "انقباض بطيني مبكر (PVCs)",
-    site: "Apex (early beat followed by compensatory pause)",
-    ecg: "Premature wide bizarre QRS > 120 ms without preceding P wave",
-    causes: "Electrolyte imbalance (K/Mg), ischemia, caffeine, stress",
-    mgmt: "Correct K+/Mg2+; beta-blockers if frequent/symptomatic",
-  },
-  ventricular_tachycardia: {
-    arTitle: "تسرع القلب البطيني (Ventricular Tachycardia)",
-    site: "Apex (rapid weak beats, AV dissociation)",
-    ecg: "Wide-complex regular tachycardia > 150 bpm · AV dissociation",
-    causes: "Acute MI/scar, cardiomyopathy, electrolyte derangement",
-    mgmt: "Pulseless: Defibrillate + CPR. Stable: Amiodarone / Procainamide",
-  },
-  ventricular_fibrillation: {
-    arTitle: "الرجفان البطيني (Ventricular Fibrillation — توقف قلب)",
-    site: "No organized cardiac output or audible S1/S2",
-    ecg: "Chaotic irregular undulating baseline · Zero QRS complexes",
-    causes: "Acute myocardial ischemia/MI, severe hypoxia, electrocution",
-    mgmt: "CARDIAC ARREST — Immediate high-quality CPR + unsynchronized defibrillation + Epinephrine",
-  },
-  asystole: {
-    arTitle: "توقف القلب التام (Asystole — خط مستقيم)",
-    site: "Complete silence on auscultation (flatline arrest)",
-    ecg: "Flat isoelectric line · No P, QRS, or T waves",
-    causes: "Hs & Ts (Hypoxia, Hypovolemia, H+ acidosis, Hyper/Hypo-K, Tamponade, Tension PTX, Toxins, Thrombosis)",
-    mgmt: "Non-shockable arrest — Immediate CPR + Epinephrine IV q3–5 min + treat reversible Hs & Ts",
+    timingEn: "Regular S1 (systole onset) and S2 (end-systole); diastole longer than systole",
+    timingAr: "S1 منتظم (بداية الـ systole) وS2 (نهاية الـ systole)، والـ diastole أطول من الـ systole",
+    soundEn: "Crisp 'lub-dub', no murmurs, no extra sounds",
+    soundAr: "صوت 'lub-dub' واضح، من غير murmurs أو extra sounds",
+    bestHeardEn: "S1 loudest at Apex (5th LICS); S2 loudest at Base (2nd RICS & LICS)",
+    bestHeardAr: "S1 أوضح عند الـ Apex (5th LICS)؛ وS2 أوضح عند الـ Base (2nd RICS & LICS)",
+    radiatesEn: "None (no abnormal radiation)",
+    radiatesAr: "مفيش radiation غير طبيعي",
+    maneuversEn: "Physiological S2 splitting (A2–P2) widens on deep inspiration at Pulmonic area",
+    maneuversAr: "الـ physiological S2 splitting بيزيد مع الـ deep inspiration عند الـ Pulmonic area",
+    cluesEn: "HR 60–100 bpm, upright P before every QRS, PR 120–200 ms, narrow QRS",
+    cluesAr: "HR 60–100 bpm، موجة P قبل كل QRS، PR 120–200 ms، وnarrow QRS",
+    causesEn: "Normal physiological cardiac conduction",
+    causesAr: "توصيل كهربي طبيعي للقلب",
   },
   aortic_stenosis: {
-    arTitle: "تضيق الصمام الأورطي (Aortic Stenosis)",
-    site: "Right 2nd ICS (radiates to carotids)",
-    ecg: "Crescendo-decrescendo systolic ejection murmur + soft/absent S2",
-    causes: "Senile calcification, bicuspid aortic valve, rheumatic fever",
-    mgmt: "Avoid vasodilators; TAVR / surgical valve replacement if symptomatic",
+    timingEn: "Mid-systolic, crescendo–decrescendo (diamond). The later it peaks, the more severe",
+    timingAr: "Mid-systolic، crescendo–decrescendo (diamond). كل ما الـ peak يتأخر كل ما الحالة أشد",
+    soundEn: "Harsh, medium pitch",
+    soundAr: "Harsh، medium pitch",
+    bestHeardEn: "Aortic area, 2nd right intercostal space",
+    bestHeardAr: "Aortic area، 2nd right ICS",
+    radiatesEn: "Carotid arteries",
+    radiatesAr: "Carotid arteries (أحياناً للـ Apex في كبار السن — Gallavardin)",
+    maneuversEn: "Louder with squatting or leg raise; softer with Valsalva, standing and handgrip",
+    maneuversAr: "أعلى مع Squatting أو leg raise؛ أقل مع Valsalva والوقوف والـ handgrip",
+    cluesEn: "Ejection click (bicuspid valve), soft A2, S4, slow-rising weak pulse (pulsus parvus et tardus); angina, syncope and heart failure on exertion",
+    cluesAr: "Ejection click (في bicuspid valve)، soft A2، S4، نبض ضعيف بطيء (pulsus parvus et tardus)؛ angina وsyncope وHF مع المجهود",
+    causesEn: "Age-related calcification, bicuspid aortic valve, rheumatic heart disease",
+    causesAr: "Age-related calcification، bicuspid aortic valve، rheumatic heart disease",
   },
   mitral_regurgitation: {
-    arTitle: "ارتجاع الصمام الميترالي (Mitral Regurgitation)",
-    site: "Apex / Left 5th ICS midclavicular (radiates to axilla)",
-    ecg: "Holosystolic (pansystolic) blowing murmur · Soft S1, +/- S3",
-    causes: "Mitral valve prolapse, papillary muscle rupture, LV dilation",
-    mgmt: "Afterload reduction (ACEi), diuretics; surgical repair/replacement",
+    timingEn: "Holosystolic (pansystolic), plateau-shaped from S1 through S2",
+    timingAr: "Holosystolic (pansystolic)، ثابت الشدة من S1 لحد S2",
+    soundEn: "High-pitched, blowing",
+    soundAr: "High-pitched، blowing",
+    bestHeardEn: "Mitral area (Apex), 5th left intercostal space, midclavicular line",
+    bestHeardAr: "Mitral area (Apex)، 5th left ICS على الـ MCL",
+    radiatesEn: "Left axilla and left infrascapular area",
+    radiatesAr: "Left axilla وأسفل الـ left scapula",
+    maneuversEn: "Louder with handgrip, squatting, and left lateral decubitus; softer with standing or Valsalva",
+    maneuversAr: "أعلى مع Handgrip وSquatting وLeft lateral decubitus؛ أقل مع الوقوف أو Valsalva",
+    cluesEn: "Soft S1, laterally displaced hyperdynamic apex, S3 in severe MR; dyspnea and orthopnea",
+    cluesAr: "Soft S1، displaced hyperdynamic apex، ووجود S3 علامة Severe MR؛ dyspnea وorthopnea",
+    causesEn: "Mitral valve prolapse, ischemic papillary muscle dysfunction, LV dilation, rheumatic disease, endocarditis",
+    causesAr: "MVP، ischemic papillary muscle dysfunction، LV dilation، rheumatic heart disease، endocarditis",
   },
   aortic_regurgitation: {
-    arTitle: "ارتجاع الصمام الأورطي (Aortic Regurgitation)",
-    site: "Left 3rd ICS (Erb point — leaning forward, full expiration)",
-    ecg: "Early diastolic decrescendo high-pitched blowing murmur + wide pulse pressure",
-    causes: "Aortic root dilation/dissection, endocarditis, bicuspid valve",
-    mgmt: "Vasodilators (ACEi/CCB); urgent surgery if acute/endocarditis",
+    timingEn: "Early diastolic, decrescendo immediately after A2",
+    timingAr: "Early diastolic، decrescendo مباشرة بعد A2",
+    soundEn: "Soft, high-pitched, blowing",
+    soundAr: "Soft، high-pitched، blowing",
+    bestHeardEn: "Erb's point (3rd left ICS) and Aortic area (2nd right ICS)",
+    bestHeardAr: "Erb's point (3rd left ICS) وAortic area (2nd right ICS)",
+    radiatesEn: "Downward along the left sternal border",
+    radiatesAr: "لتحت على طول الـ left sternal border",
+    maneuversEn: "Louder sitting upright, leaning forward in full expiration, and with handgrip",
+    maneuversAr: "أوضح والمريض قاعد ومايل لقدام في نهاية الـ expiration، وبتعلى مع الـ handgrip",
+    cluesEn: "Wide pulse pressure, bounding water-hammer pulse, head bobbing (de Musset), Austin Flint rumble at apex",
+    cluesAr: "Wide pulse pressure، water-hammer pulse، de Musset sign، وAustin Flint rumble عند الـ Apex",
+    causesEn: "Aortic root dilation or dissection, bicuspid valve, infective endocarditis, rheumatic disease",
+    causesAr: "Aortic root dilation أو dissection، bicuspid valve، endocarditis، rheumatic heart disease",
   },
   mitral_stenosis: {
-    arTitle: "تضيق الصمام الميترالي (Mitral Stenosis)",
-    site: "Apex (left lateral decubitus, bell of stethoscope)",
-    ecg: "Loud S1 + Opening Snap + low-pitched diastolic rumble",
-    causes: "Rheumatic heart disease (most common)",
-    mgmt: "Diuretics, beta-blockers, anticoagulation if AF; balloon valvotomy",
+    timingEn: "Mid-diastolic, opening snap followed by a rumbling murmur with presystolic accentuation",
+    timingAr: "Mid-diastolic، Opening Snap يتبعها rumble مع presystolic accentuation",
+    soundEn: "Low-pitched, rumbling (heard with the Bell)",
+    soundAr: "Low-pitched، rumbling (بالـ Bell فقط)",
+    bestHeardEn: "Mitral area (Apex), 5th left ICS, midclavicular line",
+    bestHeardAr: "Mitral area (Apex)، 5th left ICS، MCL",
+    radiatesEn: "None (localized to a coin-sized spot at the apex)",
+    radiatesAr: "مفيش radiation (localized في نقطة صغيرة عند الـ Apex)",
+    maneuversEn: "Louder in left lateral decubitus, full expiration, and after brief exercise",
+    maneuversAr: "أعلى في Left lateral decubitus مع expiration وبعد مجهود بسيط",
+    cluesEn: "Loud snapping S1, Opening Snap (shorter S2–OS = more severe), malar flush, often AFib and hemoptysis",
+    cluesAr: "Loud S1، Opening Snap (كل ما يقرب من S2 الحالة أشد)، malar flush، وغالباً AFib وhemoptysis",
+    causesEn: "Rheumatic heart disease (most common), mitral annular calcification",
+    causesAr: "Rheumatic heart disease (الأشهر)، mitral annular calcification",
   },
   third_heart_sound: {
-    arTitle: "صوت القلب الثالث (S3 Gallop — Kentucky)",
-    site: "Apex (bell, left lateral decubitus)",
-    ecg: "Low-pitched early diastolic thud right after S2",
-    causes: "Physiologic <35y/pregnancy; Pathologic: HFrEF, volume overload",
-    mgmt: "Treat volume overload / heart failure (diuretics, GDMT)",
+    timingEn: "Early diastole, immediately after S2 ('Ken-tuc-ky' cadence)",
+    timingAr: "Early diastole، بعد S2 مباشرة (إيقاع 'Ken-tuc-ky')",
+    soundEn: "Low-pitched, dull thud (heard with the Bell)",
+    soundAr: "Low-pitched، dull thud (بالـ Bell بلمسة خفيفة)",
+    bestHeardEn: "Apex (LV S3) or lower left sternal border (RV S3)",
+    bestHeardAr: "الـ Apex (LV S3) أو 4th LICS (RV S3)",
+    radiatesEn: "None (localized; disappears with firm pressure)",
+    radiatesAr: "مفيش radiation (وبيختفي لو ضغطت جامد)",
+    maneuversEn: "Louder in left lateral decubitus + end-expiration (LV S3) or inspiration (RV S3)",
+    maneuversAr: "أوضح في Left lateral decubitus مع expiration لـ LV S3، ومع inspiration لـ RV S3",
+    cluesEn: "Raised JVP, displaced apex, bibasilar crackles, peripheral edema; physiologic in young adults <35 and pregnancy",
+    cluesAr: "Raised JVP، displaced apex، bibasilar crackles، edema؛ وممكن يكون طبيعي تحت سن 35 أو في الحمل",
+    causesEn: "HFrEF (systolic heart failure), volume overload, severe MR or AR, high-output states",
+    causesAr: "HFrEF، volume overload، Severe MR أو AR، high-output states",
   },
   fourth_heart_sound: {
-    arTitle: "صوت القلب الرابع (S4 Gallop — Tennessee)",
-    site: "Apex (bell, left lateral decubitus)",
-    ecg: "Low-pitched late diastolic sound just before S1 (atrial kick)",
-    causes: "Stiff LV (HTN, aortic stenosis, HCM, ischemic heart disease)",
-    mgmt: "Control hypertension / ischemia; absent in atrial fibrillation",
+    timingEn: "Late diastole, just before S1 ('Ten-nes-see' cadence)",
+    timingAr: "Late diastole، قبل S1 مباشرة (إيقاع 'Ten-nes-see')",
+    soundEn: "Low-pitched, soft atrial gallop (heard with the Bell)",
+    soundAr: "Low-pitched، atrial gallop (بالـ Bell بلمسة خفيفة)",
+    bestHeardEn: "Apex (LV S4) or lower left sternal border (RV S4)",
+    bestHeardAr: "الـ Apex (LV S4) أو 4th LICS (RV S4)",
+    radiatesEn: "None (localized; disappears with firm pressure)",
+    radiatesAr: "مفيش radiation (بيختفي بالضغط عكس split S1)",
+    maneuversEn: "Louder in left lateral decubitus + end-expiration; absent in AFib (needs atrial kick)",
+    maneuversAr: "أوضح في Left lateral decubitus مع expiration؛ ومستحيل يظهر في AFib",
+    cluesEn: "Sustained heaving apex, LVH on ECG, stiff non-compliant ventricle",
+    cluesAr: "Heaving apex، علامات LVH على الـ ECG، بطين متيبّس (stiff LV)",
+    causesEn: "Chronic hypertension, aortic stenosis, HCM, ischemic heart disease, HFpEF",
+    causesAr: "Hypertension، Aortic Stenosis، HCM، IHD، HFpEF",
+  },
+  atrial_fibrillation: {
+    timingEn: "Irregularly irregular rhythm with no repeating pattern",
+    timingAr: "Irregularly irregular من غير أي نمط ثابت",
+    soundEn: "Variable S1 loudness from beat to beat; absent S4",
+    soundAr: "تفاوت شدة S1 من ضربة للتانية، مع غياب S4",
+    bestHeardEn: "Apex (count for a full 60 seconds)",
+    bestHeardAr: "الـ Apex (تتعد دقيقة كاملة)",
+    radiatesEn: "None (generalized rhythm finding)",
+    radiatesAr: "مفيش radiation (علامة rhythm عامة)",
+    maneuversEn: "Compare apical rate vs radial pulse simultaneously to detect Apical–Radial Pulse Deficit",
+    maneuversAr: "قارن الـ apical rate مع الـ radial pulse في نفس اللحظة عشان تلقط الـ Pulse Deficit",
+    cluesEn: "Absent P waves and irregular R-R on ECG; always check Apex with Bell for underlying MS",
+    cluesAr: "غياب الـ P waves وirregular R-R على الـ ECG؛ وافحص الـ Apex بالـ Bell لاستبعاد MS",
+    causesEn: "Hypertension, CAD, mitral valve disease, thyrotoxicosis, alcohol, heart failure",
+    causesAr: "HTN، CAD، mitral valve disease، thyrotoxicosis، alcohol، HF",
+  },
+  atrial_flutter: {
+    timingEn: "Regular rapid ventricular rhythm (typically ~150 bpm in 2:1 conduction)",
+    timingAr: "Regular rapid rhythm (غالباً ~150 bpm في 2:1 conduction)",
+    soundEn: "Rapid crisp S1/S2; steady cadence",
+    soundAr: "S1/S2 سريعة وواضحة بإيقاع ثابت",
+    bestHeardEn: "Apex and Erb's point (3rd left ICS)",
+    bestHeardAr: "الـ Apex وErb's point (3rd left ICS)",
+    radiatesEn: "None",
+    radiatesAr: "مفيش radiation",
+    maneuversEn: "Vagal maneuvers or Adenosine transiently increase AV block and unmask sawtooth flutter waves on ECG",
+    maneuversAr: "الـ Vagal maneuvers أو Adenosine بيزودوا الـ AV block مؤقتاً ويظهروا الـ sawtooth waves على الـ ECG",
+    cluesEn: "Sawtooth baseline (~300 bpm atrial rate) on inferior leads; rapid regular flutter waves in JVP",
+    cluesAr: "Sawtooth flutter waves (~300 bpm) في الـ inferior leads مع موجات سريعة منتظمة في الـ JVP",
+    causesEn: "COPD, heart failure, HTN, post-cardiac surgery, ischemic heart disease",
+    causesAr: "COPD، HF، HTN، post-cardiac surgery، IHD",
+  },
+  sinus_tachycardia: {
+    timingEn: "Regular fast rhythm (>100 bpm); shortened diastole ('tic-tac' cadence)",
+    timingAr: "Regular fast rhythm (> 100 bpm)؛ الـ diastole قصير (إيقاع 'tic-tac')",
+    soundEn: "Rapid crisp S1 and S2",
+    soundAr: "S1 وS2 سريعين وواضحين",
+    bestHeardEn: "Apex and Erb's point",
+    bestHeardAr: "الـ Apex وErb's point",
+    radiatesEn: "None",
+    radiatesAr: "مفيش radiation",
+    maneuversEn: "Rate slows gradually with rest, fluids, or analgesia (unlike abrupt-onset SVT)",
+    maneuversAr: "النبض بيهدى تدريجياً مع الراحة أو السوائل (عكس SVT اللي بيبدأ ويقف فجأة)",
+    cluesEn: "Upright P before every QRS on ECG; always check temperature, BP, SpO2, and Hb",
+    cluesAr: "P wave طبيعية قبل كل QRS؛ راجع الحرارة والضغط والـ SpO2 والـ Hb",
+    causesEn: "Fever, hypovolemia, pain, anxiety, anemia, thyrotoxicosis, PE, sepsis",
+    causesAr: "Fever، hypovolemia، pain، anxiety، anemia، thyrotoxicosis، PE، sepsis",
+  },
+  sinus_bradycardia: {
+    timingEn: "Regular slow rhythm (<60 bpm) with long quiet diastolic pauses",
+    timingAr: "Regular slow rhythm (< 60 bpm) مع diastole طويل وهادي",
+    soundEn: "Clear, well-spaced S1 and S2",
+    soundAr: "S1 وS2 واضحين ومتباعدين",
+    bestHeardEn: "Apex and Erb's point",
+    bestHeardAr: "الـ Apex وErb's point",
+    radiatesEn: "None",
+    radiatesAr: "مفيش radiation",
+    maneuversEn: "Rate rises appropriately with mild exertion or deep inspiration",
+    maneuversAr: "النبض بيزيد طبيعي مع الحركة البسيطة أو الـ deep inspiration",
+    cluesEn: "Normal P–QRS relationship on ECG; assess perfusion, dizziness, or hypotension",
+    cluesAr: "علاقة P–QRS طبيعية؛ قيّم الـ perfusion أو لو فيه دوخة أو hypotension",
+    causesEn: "Athletes, beta-blockers/CCBs, hypothyroidism, inferior MI, raised ICP",
+    causesAr: "Athletes، beta-blockers/CCBs، hypothyroidism، inferior MI، raised ICP",
+  },
+  av_block_1: {
+    timingEn: "Regular rhythm; every atrial beat conducted with a fixed delay",
+    timingAr: "Regular rhythm؛ كل P wave بتوصل لكن بتأخير ثابت",
+    soundEn: "Characteristically soft S1",
+    soundAr: "S1 ضعيف شوية بشكل مميز",
+    bestHeardEn: "Apex (5th left ICS)",
+    bestHeardAr: "الـ Apex (5th left ICS)",
+    radiatesEn: "None",
+    radiatesAr: "مفيش radiation",
+    maneuversEn: "No dropped beats; confirm PR >200 ms on 12-lead ECG",
+    maneuversAr: "مفيش dropped beats؛ التأكيد بـ PR > 200 ms على الـ ECG",
+    cluesEn: "Usually asymptomatic; review rate-controlling medications",
+    cluesAr: "غالباً من غير أعراض؛ راجع أدوية الـ AV nodal blockers",
+    causesEn: "High vagal tone, beta-blockers/CCBs/digoxin, ischemic heart disease",
+    causesAr: "High vagal tone، beta-blockers/CCBs/digoxin، IHD",
+  },
+  mobitz_1: {
+    timingEn: "Grouped beating: progressive delay followed by a dropped beat",
+    timingAr: "Grouped beating: تأخير تدريجي يتبعه dropped beat",
+    soundEn: "S1 progressively softens before each silent dropped beat",
+    soundAr: "S1 بيضعف تدريجياً قبل كل dropped beat",
+    bestHeardEn: "Apex and Erb's point",
+    bestHeardAr: "الـ Apex وErb's point",
+    radiatesEn: "None",
+    radiatesAr: "مفيش radiation",
+    maneuversEn: "Pause is shorter than twice the preceding R-R interval; improves with Atropine if symptomatic",
+    maneuversAr: "الـ pause أقصر من ضعف الـ R-R اللي قبلها؛ بتستجيب لـ Atropine لو فيه أعراض",
+    cluesEn: "Progressive PR prolongation on ECG until QRS drops (Wenckebach)",
+    cluesAr: "PR بيطول تدريجياً على الـ ECG لحد ما QRS تقع (Wenckebach)",
+    causesEn: "Inferior MI, beta-blockers/CCBs/digoxin, high vagal tone",
+    causesAr: "Inferior MI، beta-blockers/CCBs/digoxin، high vagal tone",
+  },
+  mobitz_2: {
+    timingEn: "Regularly or irregularly dropped beats with no preceding warning",
+    timingAr: "Dropped beats مفاجئة من غير أي تمهيد",
+    soundEn: "Constant S1 intensity on conducted beats, then sudden silent gap",
+    soundAr: "شدة S1 ثابتة في الضربات العادية وبعدها فجوة صامتة فجأة",
+    bestHeardEn: "Apex and Erb's point",
+    bestHeardAr: "الـ Apex وErb's point",
+    radiatesEn: "None",
+    radiatesAr: "مفيش radiation",
+    maneuversEn: "Palpate radial pulse to confirm sudden missed beats; do not rely on Atropine (infranodal)",
+    maneuversAr: "جس الـ radial pulse للتأكيد؛ الـ Atropine غالباً غير فعال لأنه infranodal",
+    cluesEn: "Constant PR interval with abrupt dropped QRS (2:1 / 3:1); high risk of Complete Heart Block — prepare pacing",
+    cluesAr: "PR ثابت مع سقوط مفاجئ لـ QRS؛ خطر عالي يدخل في Complete Heart Block — جهّز pacing",
+    causesEn: "Anterior MI, His-Purkinje fibrosis/degeneration",
+    causesAr: "Anterior MI، His-Purkinje fibrosis/degeneration",
+  },
+  av_block_3: {
+    timingEn: "Very slow regular ventricular escape rhythm (30–45 bpm), independent of atria",
+    timingAr: "Escape rhythm بطيء جداً ومنتظم (30–45 bpm) منفصل عن الأذين",
+    soundEn: "Dramatic beat-to-beat S1 variation (intermittent booming 'bruit de canon')",
+    soundAr: "تفاوت حاد في شدة S1 (ضربات عالية متقطعة 'bruit de canon')",
+    bestHeardEn: "Apex and Erb's point",
+    bestHeardAr: "الـ Apex وErb's point",
+    radiatesEn: "None",
+    radiatesAr: "مفيش radiation",
+    maneuversEn: "Inspect neck veins for irregular Cannon A waves — pathognomonic for AV dissociation",
+    maneuversAr: "بص على الرقبة هتلاقي Cannon A waves غير منتظمة — علامة قاطعة للـ AV dissociation",
+    cluesEn: "Complete AV dissociation on ECG; syncope/fatigue — needs urgent transcutaneous → permanent pacing",
+    cluesAr: "Complete AV dissociation على الـ ECG؛ دوخة أو syncope — محتاج pacing فوراً",
+    causesEn: "Acute MI, Lev/Lenègre degeneration, drug toxicity, Lyme carditis",
+    causesAr: "Acute MI، Lev/Lenègre degeneration، drug toxicity، Lyme carditis",
+  },
+  premature_ventricular: {
+    timingEn: "Early beat interrupting a regular rhythm, followed by a full compensatory pause",
+    timingAr: "ضربة بدري تقطع الإيقاع المنتظم وبعدها compensatory pause كاملة",
+    soundEn: "Early softer beat, pause, then a louder post-ectopic S1",
+    soundAr: "ضربة بدري أضعف، بعدها pause، ثم S1 أعلى في الضربة التالية",
+    bestHeardEn: "Apex",
+    bestHeardAr: "الـ Apex",
+    radiatesEn: "None",
+    radiatesAr: "مفيش radiation",
+    maneuversEn: "Palpate radial pulse while listening — the early beat is often weak/absent at the wrist ('skipped beat')",
+    maneuversAr: "جس الـ radial pulse وإنت بتسمع — الضربة البدري غالباً مبتوصلش كويس للرسغ",
+    cluesEn: "Wide bizarre QRS >120 ms without preceding P wave; check K+ and Mg2+",
+    cluesAr: "Wide bizarre QRS > 120 ms من غير P قبلها؛ افحص K+ وMg2+",
+    causesEn: "Hypokalemia/hypomagnesemia, ischemia, caffeine, stress, structural heart disease",
+    causesAr: "Hypokalemia/hypomagnesemia، ischemia، caffeine، stress، structural heart disease",
+  },
+  ventricular_tachycardia: {
+    timingEn: "Very rapid regular wide-complex tachycardia (150–220 bpm)",
+    timingAr: "Regular wide-complex tachycardia سريع جداً (150–220 bpm)",
+    soundEn: "Rapid pounding heart sounds with subtle S1 loudness variation",
+    soundAr: "ضربات سريعة وقوية مع تفاوت بسيط في S1",
+    bestHeardEn: "Apex and Erb's point",
+    bestHeardAr: "الـ Apex وErb's point",
+    radiatesEn: "None",
+    radiatesAr: "مفيش radiation",
+    maneuversEn: "EMERGENCY: Assess pulse and BP immediately — never delay cardioversion/defibrillation",
+    maneuversAr: "طوارئ: قيّم النبض والضغط فوراً ومتأخّرش الـ cardioversion أو الـ defibrillation",
+    cluesEn: "AV dissociation, capture/fusion beats; pulseless → Defib + CPR; stable → Amiodarone / Procainamide",
+    cluesAr: "AV dissociation وcapture/fusion beats؛ لو pulseless ← Defib + CPR؛ لو stable ← Amiodarone",
+    causesEn: "Acute MI / ischemic scar, cardiomyopathy, electrolyte derangement, long QT",
+    causesAr: "Acute MI / scar، cardiomyopathy، electrolyte imbalance، Long QT",
+  },
+  ventricular_fibrillation: {
+    timingEn: "Chaotic, completely disorganized — no effective beats",
+    timingAr: "عشوائي تماماً من غير أي نبض فعّال",
+    soundEn: "No audible organized S1/S2",
+    soundAr: "غياب تام لـ S1/S2",
+    bestHeardEn: "None — cardiac arrest",
+    bestHeardAr: "مفيش — Cardiac Arrest",
+    radiatesEn: "None",
+    radiatesAr: "مفيش",
+    maneuversEn: "Immediate high-quality CPR + unsynchronized defibrillation + IV Epinephrine",
+    maneuversAr: "CPR فوري + unsynchronized defibrillation + IV Epinephrine",
+    cluesEn: "No central pulse, unresponsive, chaotic undulating baseline on ECG",
+    cluesAr: "مفيش central pulse، المريض فاقد الوعي، وخط عشوائي على الـ ECG",
+    causesEn: "Acute myocardial ischemia/MI, severe hypoxia, electrolyte derangement, electrocution",
+    causesAr: "Acute MI/ischemia، severe hypoxia، electrolyte imbalance، electrocution",
+  },
+  asystole: {
+    timingEn: "Complete electrical and mechanical standstill",
+    timingAr: "توقف كهربي وميكانيكي كامل",
+    soundEn: "Complete silence on auscultation",
+    soundAr: "صمت كامل بالسماعة",
+    bestHeardEn: "None — flatline arrest",
+    bestHeardAr: "مفيش — Flatline Arrest",
+    radiatesEn: "None",
+    radiatesAr: "مفيش",
+    maneuversEn: "Non-shockable: verify in ≥2 leads, immediate CPR + IV Epinephrine q3–5 min",
+    maneuversAr: "Non-shockable: أكّد في 2 leads، ابدأ CPR + IV Epinephrine كل 3–5 دقايق",
+    cluesEn: "Flat isoelectric line, no carotid pulse",
+    cluesAr: "Flat line على الـ ECG وغياب الـ carotid pulse",
+    causesEn: "Reversible H's & T's (Hypoxia, Hypovolemia, H+ acidosis, Hyper/Hypo-K, Tamponade, Tension PTX, Toxins, Thrombosis)",
+    causesAr: "الـ H's & T's (Hypoxia، Hypovolemia، Acidosis، K+، Tamponade، Tension PTX، Toxins، Thrombosis)",
   },
 };
 
@@ -398,13 +579,8 @@ export function HeartControls({ onClose }: { onClose?: () => void } = {}) {
               aria-label="Heart rhythm"
               className="space-y-1.5 rounded-xl border border-[#26324d] bg-[#0b1120] p-2"
             >
-              {RHYTHM_GROUPS.map((group, gIdx) => {
-                const accentBar =
-                  gIdx % 3 === 0
-                    ? "border-s-[3.5px] border-s-[#c83e4d]"
-                    : gIdx % 3 === 1
-                      ? "border-s-[3.5px] border-s-[#2563eb]"
-                      : "border-s-[3.5px] border-s-[#ca8a04]";
+              {RHYTHM_GROUPS.map((group) => {
+                const accentBar = "border-s-[2.5px] border-s-[#be123c]/70";
                 return (
                   <div key={group} className="space-y-1">
                     <p className="px-1 font-mono text-[8.5px] font-medium uppercase tracking-[0.15em] text-[#d98a96]">
@@ -482,25 +658,24 @@ export function HeartControls({ onClose }: { onClose?: () => void } = {}) {
               {current.rate}
             </span>
           </div>
-          <p className="text-xs font-black text-[#f1f5f9]">{isAr ? info.arTitle : current.label}</p>
-          <p className="mt-1 text-[10px] text-[#cbd5e1]">{current.what}</p>
-          <div className="mt-2.5 space-y-2 rounded-xl border border-[#26324d] bg-[#0b1120] p-2.5 text-[10px]">
-            <div>
-              <span className="font-bold text-[#d98a96]">{at("موضع السماعة:", "Auscultation Site:")} </span>
-              <span className="text-[#e2e8f0]">{info.site}</span>
-            </div>
-            <div>
-              <span className="font-bold text-sky-300">{at("خصائص التخطيط والصوت:", "ECG & Acoustic Key:")} </span>
-              <span className="text-[#e2e8f0]">{info.ecg}</span>
-            </div>
-            <div>
-              <span className="font-bold text-amber-300">{at("الأسباب الشائعة:", "Common Causes:")} </span>
-              <span className="text-[#e2e8f0]">{info.causes}</span>
-            </div>
-            <div>
-              <span className="font-bold text-emerald-300">{at("التدبير العلاجي:", "Management:")} </span>
-              <span className="text-[#e2e8f0]">{info.mgmt}</span>
-            </div>
+          <p className="text-[13px] font-bold text-slate-100 tracking-tight">{current.label}</p>
+          <div className="mt-2.5 divide-y divide-slate-800/80 rounded-xl border border-slate-800/90 bg-[#0b1120]/90 px-3 py-1">
+            {(
+              [
+                { label: isAr ? "Timing · التوقيت" : "Timing", val: isAr ? info.timingAr : info.timingEn },
+                { label: isAr ? "Sound · الصوت" : "Sound", val: isAr ? info.soundAr : info.soundEn },
+                { label: isAr ? "Best heard · أفضل مكان" : "Best heard", val: isAr ? info.bestHeardAr : info.bestHeardEn },
+                { label: isAr ? "Radiates to · الانتشار" : "Radiates to", val: isAr ? info.radiatesAr : info.radiatesEn },
+                { label: isAr ? "Maneuvers · المناورات" : "Maneuvers", val: isAr ? info.maneuversAr : info.maneuversEn },
+                { label: isAr ? "Other clues · علامات مساعدة" : "Other clues", val: isAr ? info.cluesAr : info.cluesEn },
+                { label: isAr ? "Causes · الأسباب" : "Causes", val: isAr ? info.causesAr : info.causesEn },
+              ] as const
+            ).map((row) => (
+              <div key={row.label} className="py-2 first:pt-1.5 last:pb-1.5">
+                <div className="text-[9.5px] font-medium text-slate-400">{row.label}</div>
+                <div className="mt-0.5 text-[11px] font-medium leading-snug text-slate-100">{row.val}</div>
+              </div>
+            ))}
           </div>
         </div>
       )}

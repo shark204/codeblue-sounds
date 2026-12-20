@@ -26,7 +26,8 @@ import {
 import { HybridDiagnosisResult, WizardFeatures } from "@/lib/ecgHybridEngine";
 import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
 import { getClinicalInvTtt } from "@/lib/ecgClinicalLibrary";
-import { buildClinicalSynthesis, explainExtractedIntervals, ExtractedMeasurementsInput, getEducationalPearlsForFindings } from "@/lib/ecgEducationalPearls";
+import { buildClinicalSynthesis, ExtractedMeasurementsInput, getEducationalPearlsForFindings } from "@/lib/ecgEducationalPearls";
+import { EcgKeyLeadsAnimator } from "./EcgKeyLeadsAnimator";
 import { downloadEcgReportSlide, buildClinicalHandoffText } from "@/lib/ecgReportSlide";
 import { getHeartRhythmForEcgCode } from "@/lib/ecgSoundMap";
 import type { RhythmId } from "@/features/viewer/rhythms";
@@ -445,7 +446,7 @@ export function EcgResultsPanel({
   const sourceLabel = (src: string) => {
     if (src === "printed_interpretation") return isAr ? "قراءة الجهاز (مطبوع على الورق)" : "Device Reading (printed on the record)";
     if (src === "context_override") return isAr ? "سياق المريض والفايتلز" : "Vitals & Context";
-    if (src === "ai_model") return isAr ? "النموذج المُدرَّب" : "Fine-Tuned Model";
+    if (src === "ai_model") return isAr ? "قياسات مساعدة بالـ AI (بانتظار مراجعة الطبيب)" : "AI-Assisted Measurements (Pending Sign-off)";
     if (src === "case_kb") return isAr ? "حالة مرجعية" : "Reference Case";
     return isAr ? "محرك القواعد" : "Rules Engine";
   };
@@ -802,47 +803,50 @@ export function EcgResultsPanel({
             {isAr ? primary.explanation_ar : primary.explanation_en}
           </p>
 
-          {/* Full Inline Inv & TTT Panels directly beneath Primary Diagnosis (hidden on INSUFFICIENT_DATA) */}
-          {!isInsufficient && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-            <div className="rounded-xl bg-black/25 border border-cyan-300/35 px-3.5 py-2.5 space-y-1">
-              <div className="text-[11px] font-black text-cyan-200 flex items-center gap-1.5">
-                <FlaskConical className="w-3.5 h-3.5 shrink-0" />
-                <span>{isAr ? "الفحوصات المطلوبة" : "Investigations (Inv)"}</span>
-              </div>
-              <p className="text-[12px] leading-relaxed opacity-95">
-                {isAr ? (primaryInvTtt?.inv_ar ?? primary.explanation_ar ?? "") : (primaryInvTtt?.inv_en ?? primary.explanation_en ?? "")}
-              </p>
-            </div>
-
-            <div className="rounded-xl bg-black/25 border border-emerald-300/35 px-3.5 py-2.5 space-y-1.5">
-              <div className="text-[11px] font-black text-emerald-200 flex items-center gap-1.5">
-                <Pill className="w-3.5 h-3.5 shrink-0" />
-                <span>{isAr ? "دعم القرار السريري والعلاج (للتعليم)" : "Clinical Decision Support & Management (Educational)"}</span>
-              </div>
-              <p className="text-[12px] leading-relaxed opacity-95">
-                {isAr ? (primaryInvTtt?.ttt_ar ?? primary.immediate_action_ar ?? "") : (primaryInvTtt?.ttt_en ?? primary.immediate_action_en ?? "")}
-              </p>
-              <div className="rounded-lg bg-amber-500/15 border border-amber-400/35 px-2.5 py-1.5 text-[10.5px] font-bold text-amber-200">
-                {isAr
-                  ? "⚖️ للتعليم ودعم القرار السريري فقط — أي إجراء حساس (النيترات، السوائل الوريدية، V4R، حاصرات العقدة الأذينية) يتطلب مراجعة وتوقيع الطبيب المعالج قبل التنفيذ."
-                  : "⚖️ For education & clinical decision support only — high-risk actions (nitrates, IV fluids, V4R, AV-nodal blockers) require treating physician review & sign-off before execution."}
-              </div>
-            </div>
-          </div>
-          )}
-
-          {/* Official AHA/ACC/ESC Clinical Guideline Reference */}
+          {/* Unified Investigations & Management (Guideline-Backed) — clean premium layout */}
           {!isInsufficient && (() => {
             const ref = getGuidelineCitation(primary.code);
-            if (!ref) return null;
             return (
-              <div className={`rounded-xl border px-3 py-2 text-[11px] leading-relaxed flex items-start gap-2 ${isLight ? "bg-indigo-50/85 border-indigo-200/90 text-indigo-950" : "bg-indigo-500/10 border-indigo-400/30 text-indigo-100/95"}`}>
-                <BookOpen className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${isLight ? "text-indigo-600" : "text-indigo-300"}`} />
-                <div>
-                  <span className="font-extrabold">{isAr ? "المرجع السريري: " : "Guideline Reference: "}</span>
-                  <span className="opacity-95">{isAr ? ref.ar : ref.en}</span>
+              <div className={`rounded-2xl border p-3.5 space-y-3 mt-1 ${isLight ? "bg-slate-50/95 border-slate-200 text-slate-900" : "bg-[#0d1424]/90 border-[#1f2b44] text-slate-100"}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/70">
+                  <div className="text-xs sm:text-[13px] font-bold tracking-tight">
+                    {isAr ? "الفحوصات وخطة التعامل (Guideline-Backed)" : "Management & Guideline-Backed Actions"}
+                  </div>
+                  {ref && (
+                    <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium ${isLight ? "bg-white border-slate-300 text-slate-700" : "bg-slate-900 border-slate-700 text-slate-300"}`}>
+                      <BookOpen className="w-3 h-3 shrink-0 text-slate-400" />
+                      <span className="truncate max-w-[260px]">{isAr ? ref.ar : ref.en}</span>
+                    </span>
+                  )}
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className={`rounded-xl border p-3 space-y-1.5 ${isLight ? "bg-white border-slate-200" : "bg-[#111827] border-slate-800/90"}`}>
+                    <div className="text-[11px] font-semibold text-rose-300 flex items-center gap-1.5">
+                      <Pill className="w-3.5 h-3.5 shrink-0" />
+                      <span>{isAr ? "التعامل الفوري والأمان (Immediate / Safety)" : "Immediate / Safety Actions"}</span>
+                    </div>
+                    <p className={`text-[12px] leading-relaxed ${isLight ? "text-slate-700" : "text-slate-200"}`}>
+                      {isAr ? (primaryInvTtt?.ttt_ar ?? primary.immediate_action_ar ?? "") : (primaryInvTtt?.ttt_en ?? primary.immediate_action_en ?? "")}
+                    </p>
+                  </div>
+
+                  <div className={`rounded-xl border p-3 space-y-1.5 ${isLight ? "bg-white border-slate-200" : "bg-[#111827] border-slate-800/90"}`}>
+                    <div className="text-[11px] font-semibold text-slate-200 flex items-center gap-1.5">
+                      <FlaskConical className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                      <span>{isAr ? "الفحوصات المطلوبة (Workup & Investigations)" : "Recommended Investigations"}</span>
+                    </div>
+                    <p className={`text-[12px] leading-relaxed ${isLight ? "text-slate-700" : "text-slate-300"}`}>
+                      {isAr ? (primaryInvTtt?.inv_ar ?? primary.explanation_ar ?? "") : (primaryInvTtt?.inv_en ?? primary.explanation_en ?? "")}
+                    </p>
+                  </div>
+                </div>
+
+                <p className={`text-[10.5px] leading-snug ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                  {isAr
+                    ? "للدعم السريري والتعليم فقط — أي إجراء علاجي حساس يتطلب مراجعة وتوقيع الطبيب المعالج."
+                    : "Clinical decision support only — high-risk interventions require treating physician review & sign-off."}
+                </p>
               </div>
             );
           })()}
@@ -953,13 +957,7 @@ export function EcgResultsPanel({
         </div>
       )}
 
-      {/* FIX 1: Neutral prompt when image pixel extractor saw ST deviations without AI/clinician corroboration */}
-      {result.stEstimatePrompt && (
-        <div className={`rounded-xl border px-3.5 py-2 text-xs font-semibold flex items-center gap-2 ${isLight ? "border-sky-300 bg-sky-50 text-sky-900" : "border-sky-400/35 bg-sky-500/10 text-sky-100"}`}>
-          <Activity className="w-4 h-4 text-sky-400 shrink-0" />
-          <span>{isAr ? result.stEstimatePrompt.ar : result.stEstimatePrompt.en}</span>
-        </div>
-      )}
+
 
       {/* FIX 5: Collapsed disclosure for any computed findings set aside by specificity/context */}
       {result.suppressedFindings && result.suppressedFindings.length > 0 && (
@@ -1027,117 +1025,273 @@ export function EcgResultsPanel({
         </div>
       )}
 
-      {/* Computed Measurements Strip with explicit Device/Auto source disclaimer */}
-      <div className={`rounded-2xl border p-2.5 space-y-2 ${cardCls}`}>
-        {(measurementSourceBadge || result.stEstimatePrompt) && (
-          <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px] px-1">
-            {measurementSourceBadge && (
+      {/* Unified ECG Measurements Grid (with range bars, Native vs Paced context, & JT/Bogossian QTc guard) */}
+      {(() => {
+        const isPacedCase = result.primaryFindings.some((f) => /PACEMAKER|PACED/i.test(f.code));
+        const isWideQrsCase = isPacedCase || result.primaryFindings.some((f) => f.code === "LBBB" || f.code === "RBBB") || (typeof m.qrs_ms === "number" && m.qrs_ms >= 120);
+        const qtcDisp = getPrimaryQtcDisplay(m);
+        const rawQtcNum =
+          typeof m.qtc_bazett_ms === "number"
+            ? Math.round(m.qtc_bazett_ms)
+            : typeof m.qtc_fridericia_ms === "number"
+              ? Math.round(m.qtc_fridericia_ms)
+              : null;
+        const jtMs = typeof m.qt_ms === "number" && typeof m.qrs_ms === "number" ? Math.round(m.qt_ms - m.qrs_ms) : null;
+        const bogossianEst =
+          isWideQrsCase && typeof m.qt_ms === "number" && typeof m.qrs_ms === "number" && typeof m.hr_bpm === "number" && m.hr_bpm > 25
+            ? Math.round((m.qt_ms - 0.485 * m.qrs_ms) / Math.sqrt(60 / m.hr_bpm))
+            : null;
+
+        type TileTone = "normal" | "caution" | "abnormal" | "raw";
+        const toneBadge = (tone: TileTone) =>
+          tone === "normal"
+            ? "bg-emerald-500/15 text-emerald-300"
+            : tone === "caution"
+              ? "bg-amber-500/15 text-amber-300"
+              : tone === "abnormal"
+                ? "bg-rose-500/15 text-rose-300"
+                : "bg-slate-700/60 text-slate-300";
+        const toneBar = (tone: TileTone) =>
+          tone === "normal"
+            ? "bg-emerald-400"
+            : tone === "caution"
+              ? "bg-amber-400"
+              : tone === "abnormal"
+                ? "bg-rose-400"
+                : "bg-slate-400";
+
+        const hrNum = typeof m.hr_bpm === "number" ? m.hr_bpm : null;
+        const hrTone: TileTone = hrNum == null ? "raw" : hrNum < 60 || hrNum > 100 ? (hrNum < 45 || hrNum > 130 ? "abnormal" : "caution") : "normal";
+        const hrTag = hrNum == null ? "—" : hrNum < 60 ? "Brady" : hrNum > 100 ? "Tachy" : "Normal";
+        const hrPct = hrNum == null ? 0 : Math.max(12, Math.min(96, Math.round((hrNum / 150) * 100)));
+
+        const prNum = typeof m.pr_ms === "number" ? m.pr_ms : null;
+        const prTone: TileTone = prNum == null ? "raw" : prNum < 120 || prNum > 200 ? "caution" : "normal";
+        const prTag = prNum == null ? "—" : prNum < 120 ? "Short" : prNum > 200 ? "Prolonged" : "Normal";
+        const prPct = prNum == null ? 0 : Math.max(15, Math.min(95, Math.round((prNum / 280) * 100)));
+
+        const qrsNum = typeof m.qrs_ms === "number" ? m.qrs_ms : null;
+        const qrsTone: TileTone = qrsNum == null ? "raw" : qrsNum >= 120 ? "caution" : "normal";
+        const qrsTag = qrsNum == null ? "—" : qrsNum >= 120 ? "Wide" : "Normal";
+        const qrsPct = qrsNum == null ? 0 : Math.max(18, Math.min(95, Math.round((qrsNum / 170) * 100)));
+
+        const qtNum = typeof m.qt_ms === "number" ? m.qt_ms : null;
+        const qtPct = qtNum == null ? 0 : Math.max(18, Math.min(95, Math.round((qtNum / 600) * 100)));
+
+        const qtcTone: TileTone =
+          rawQtcNum == null
+            ? "raw"
+            : isWideQrsCase
+              ? "caution"
+              : rawQtcNum >= 500
+                ? "abnormal"
+                : rawQtcNum >= 460
+                  ? "caution"
+                  : "normal";
+        const qtcTag =
+          rawQtcNum == null
+            ? "—"
+            : isWideQrsCase
+              ? "⚠ Unreliable"
+              : rawQtcNum >= 500
+                ? "Critical"
+                : rawQtcNum >= 460
+                  ? "Borderline"
+                  : "Normal";
+        const qtcPct = rawQtcNum == null ? 0 : Math.max(18, Math.min(96, Math.round((rawQtcNum / 560) * 100)));
+
+        const axisNum = typeof m.axis_deg === "number" ? m.axis_deg : null;
+        const axisTone: TileTone = axisNum == null ? "raw" : axisNum < -30 || axisNum > 90 ? "caution" : "normal";
+        const axisTag = axisNum == null ? "—" : axisNum < -30 ? "LAD" : axisNum > 90 ? "RAD" : "Normal";
+        const axisPct = axisNum == null ? 0 : Math.max(12, Math.min(94, Math.round(((axisNum + 90) / 270) * 100)));
+
+        const tiles = [
+          {
+            key: "hr_bpm" as const,
+            title: isAr ? "معدل النبض (HR)" : "Heart Rate",
+            value: hrNum != null ? (displaySources.hr_bpm === "auto_waveform" ? `~${Math.round(hrNum)}` : `${Math.round(hrNum)}`) : "—",
+            unit: hrNum != null ? "bpm" : "",
+            tag: hrTag,
+            tone: hrTone,
+            pct: hrPct,
+            sub: isAr ? "الطبيعي: 60–100 bpm" : "Ref: 60–100 bpm",
+            highlight: false,
+          },
+          {
+            key: "pr_ms" as const,
+            title: isPacedCase ? "PR / AV Delay*" : "PR Interval",
+            value: prNum != null ? `${Math.round(prNum)}` : "—",
+            unit: prNum != null ? "ms" : "",
+            tag: prTag,
+            tone: prTone,
+            pct: prPct,
+            sub: isPacedCase
+              ? isAr ? "تحقق: Native vs Paced AV" : "Verify native vs paced"
+              : isAr ? "الطبيعي: 120–200 ms" : "Ref: 120–200 ms",
+            highlight: false,
+          },
+          {
+            key: "qrs_ms" as const,
+            title: isPacedCase ? "QRS Duration*" : "QRS Duration",
+            value: qrsNum != null ? `${Math.round(qrsNum)}` : "—",
+            unit: qrsNum != null ? "ms" : "",
+            tag: qrsTag,
+            tone: qrsTone,
+            pct: qrsPct,
+            sub: isPacedCase
+              ? isAr ? "متوقع عريض مع V-pacing" : "Expected in V-pacing"
+              : isAr ? "الطبيعي: <120 ms" : "Ref: <120 ms",
+            highlight: false,
+          },
+          {
+            key: "qt_ms" as const,
+            title: "QT Interval",
+            value: qtNum != null ? `${Math.round(qtNum)}` : "—",
+            unit: qtNum != null ? "ms" : "",
+            tag: "Raw",
+            tone: "raw" as TileTone,
+            pct: qtPct,
+            sub: jtMs != null ? `JT = ${jtMs} ms (${jtMs < 360 ? "Normal" : "Prolonged"})` : "Raw QT",
+            highlight: false,
+          },
+          {
+            key: "qtc" as const,
+            title: qtcDisp.label || "QTc (Bazett)",
+            value: rawQtcNum != null ? `${rawQtcNum}` : qtcDisp.formatted,
+            unit: rawQtcNum != null ? "ms" : "",
+            tag: qtcTag,
+            tone: qtcTone,
+            pct: qtcPct,
+            sub:
+              bogossianEst != null
+                ? `Bogossian est: ~${bogossianEst} ms`
+                : isWideQrsCase
+                  ? isAr ? "قيّم بـ JT / Bogossian" : "Use JT / Bogossian"
+                  : isAr ? "الطبيعي: <450–460 ms" : "Ref: <450–460 ms",
+            highlight: isWideQrsCase && rawQtcNum != null,
+          },
+          {
+            key: "axis_deg" as const,
+            title: "QRS Axis",
+            value: axisNum != null ? `${axisNum > 0 ? "+" : ""}${Math.round(axisNum)}°` : "—",
+            unit: "",
+            tag: axisTag,
+            tone: axisTone,
+            pct: axisPct,
+            sub: isAr ? "الطبيعي: −30° إلى +90°" : "Ref: −30° to +90°",
+            highlight: false,
+          },
+        ];
+
+        const cleanSourceBadge = measurementSourceBadge
+          ? measurementSourceBadge.replace(/Fine-Tuned Model Estimate/i, isAr ? "قياسات مساعدة بالـ AI" : "AI-Assisted Measurements")
+          : null;
+        return (
+          <div className={`rounded-2xl border p-2.5 space-y-2 ${cardCls}`}>
+            {/* Top Status & Legend Row */}
+            <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-bold text-slate-400 whitespace-nowrap shrink-0">{isAr ? "مصدر القياسات:" : "Measurement Source:"}</span>
-                <span className="px-2 py-0.5 rounded-md font-mono font-bold bg-amber-500/15 text-amber-200 border border-amber-400/30">
-                  {measurementSourceBadge}
-                </span>
-              </div>
-            )}
-            {result.stEstimatePrompt && (
-              <span className="px-2 py-0.5 rounded-md font-mono font-bold bg-sky-500/15 text-sky-200 border border-sky-400/30">
-                {isAr ? "سعة ST لكل ليد: غير مقاسة آلياً — راجعها يدوياً" : "Per-lead ST: Not automatically measurable — verify manually"}
-              </span>
-            )}
-          </div>
-        )}
-        {allDemoted && (
-          <p className={`text-[11px] px-2 py-1.5 rounded-lg border ${isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-400/30 text-amber-200"}`}>
-            {isAr
-              ? `ℹ️ محبوس: ${withheldFindings.map((f) => f.code).join(", ")} — ${String((withheldFindings[0] as { demotionReason?: string }).demotionReason ?? "")}`
-              : `ℹ️ Withheld: ${withheldFindings.map((f) => f.code).join(", ")} - ${String((withheldFindings[0] as { demotionReason?: string }).demotionReason ?? "")}`}
-          </p>
-        )}
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
-          {[
-            {
-              key: "hr_bpm" as const,
-              label: "HR",
-              val: m.hr_bpm
-                ? displaySources.hr_bpm === "auto_waveform"
-                  ? `~${Math.round(m.hr_bpm)} bpm`
-                  : `${m.hr_bpm} bpm`
-                : "—",
-            },
-            { key: "pr_ms" as const, label: "PR", val: m.pr_ms ? `${m.pr_ms} ms` : "—" },
-            { key: "qrs_ms" as const, label: "QRS", val: m.qrs_ms ? `${m.qrs_ms} ms` : "—" },
-            { key: "qt_ms" as const, label: "QT", val: m.qt_ms ? `${m.qt_ms} ms` : "—" },
-            (() => {
-              const qtcDisp = getPrimaryQtcDisplay(m);
-              return { key: "qtc" as const, label: qtcDisp.label, val: qtcDisp.formatted };
-            })(),
-            { key: "axis_deg" as const, label: "Axis", val: m.axis_deg != null ? `${m.axis_deg}°` : "—" },
-          ].map((item) => {
-            const st = headerPrintState?.[item.key];
-            const sourceTag =
-              st === "printed_but_unreadable" && item.val === "—"
-                ? isAr
-                  ? "مطبوع ولم يُقرأ"
-                  : "Printed, not read"
-                : measurementSourceTag(displaySources[item.key], isAr);
-            return (
-              <div key={item.label} className={`rounded-xl border px-2 py-1.5 ${subCardCls}`}>
-                <div className="text-[10px] font-mono text-slate-400">{item.label}</div>
-                <div className="text-xs font-extrabold font-mono text-teal-400 mt-0.5">{item.val}</div>
-                {sourceTag && (
-                  <div
-                    className={`text-[9px] font-bold mt-0.5 leading-tight ${isLight ? "text-slate-500" : "text-slate-400"}`}
-                    title={isAr ? "مصدر هذه القيمة" : "Source of this value"}
-                  >
-                    {sourceTag}
-                  </div>
+                {cleanSourceBadge && (
+                  <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border font-medium ${isLight ? "bg-slate-100 border-slate-300 text-slate-700" : "bg-[#0d1424] border-slate-700/80 text-slate-300"}`}>
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                    {cleanSourceBadge}
+                  </span>
+                )}
+                {paperScale && typeof paperScale.gain_mm_mv === "number" && (
+                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg border font-medium ${paperScale.gain_source === "printed_header" ? (isLight ? "bg-slate-100 border-slate-300 text-slate-700" : "bg-[#0d1424] border-slate-700/80 text-slate-300") : (isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-500/30 text-amber-200")}`}>
+                    {isAr
+                      ? `Calibration: ${paperScale.gain_mm_mv} mm/mV (${paperScale.gain_source === "printed_header" ? "مطبوع" : "Assumed — Verify"})`
+                      : `Calibration: ${paperScale.gain_mm_mv} mm/mV (${paperScale.gain_source === "printed_header" ? "Printed" : "Assumed — Verify"})`}
+                  </span>
+                )}
+                {result.stEstimatePrompt && (
+                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg border font-medium ${isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-500/30 text-amber-200"}`}>
+                    {isAr ? "ST: يتطلب مراجعة يدوية لكل Lead" : "ST: Manual Per-Lead Review Required"}
+                  </span>
                 )}
               </div>
-            );
-          })}
-        </div>
-        {qtcSource === "ai_intervals" && measurementSource !== "manual" && (
-          <p className="text-[11px] px-2 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-400/30 text-cyan-200 font-semibold">
-            {isAr
-              ? headerPrintState?.qt_ms === "printed_but_unreadable"
-                ? "ℹ️ قيمة QT مطبوعة على هذا السجل ولم يتم قراءتها — الـQTc المعروض تقدير من الموديل، راجع الـQTc المطبوع بعينك"
-                : headerPrintState?.qt_ms === "not_printed"
-                  ? "ℹ️ قيمة QTc مقدّرة من الموديل المُدرَّب — لم يُقرأ QT من الترويسة (قد يكون غير مطبوع أو خارج القص)"
-                  : "ℹ️ قيمة QTc محسوبة من QT المطبوع"
-              : headerPrintState?.qt_ms === "printed_but_unreadable"
-                ? "ℹ️ QT is printed on this record but could not be read — the QTc shown is a model estimate, check the printed QTc by eye"
-                : headerPrintState?.qt_ms === "not_printed"
-                  ? "ℹ️ QTc from the Fine-Tuned Model estimate — QT was not read from the printed header (may be unprinted or cropped)"
-                  : "ℹ️ QTc computed from the printed QT"}
-          </p>
-        )}
-        {m.qtc_near_threshold && (
-          <p className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
-            {isAr ? (m.qtc_near_threshold_note_ar ?? "QTc على الحد — النبض مقدّر.") : (m.qtc_near_threshold_note_en ?? "QTc near the threshold - the rate is estimated.")}
-          </p>
-        )}
-        {m.qtc_withheld_reason && (
-          <p className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
-            {isAr ? `ℹ️ ${m.qtc_withheld_reason_ar ?? m.qtc_withheld_reason}` : `ℹ️ ${m.qtc_withheld_reason}`}
-          </p>
-        )}
-        {result.standaloneWarnings?.filter((w) => w.code.startsWith("HR_NEAR_")).map((w) => (
-          <p key={w.code} className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
-            {isAr ? w.text_ar : w.text_en}
-          </p>
-        ))}
-        {result.standaloneWarnings?.filter((w) => w.code === "AI_QTC_ALERT_SUPPRESSED").map((w) => (
-          <p key={w.code} className="text-[11px] px-2 py-1.5 rounded-lg bg-sky-500/10 border border-sky-400/30 text-sky-200 font-semibold">
-            ℹ️ {isAr ? w.text_ar : w.text_en}
-          </p>
-        ))}
-        {paperScale && typeof paperScale.gain_mm_mv === "number" && (
-          <p className={`text-[11px] px-2 py-1.5 rounded-lg border ${paperScale.gain_source !== "printed_header" ? (isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-400/30 text-amber-200") : (isLight ? "bg-slate-50 border-slate-300 text-slate-700" : "bg-white/5 border-white/10 text-slate-300")}`}>
-            {isAr
-              ? `ℹ️ الكسب: ${paperScale.gain_mm_mv} mm/mV — ${paperScale.gain_source === "printed_header" ? "مطبوع على الورق" : paperScale.gain_source === "assumed_default" ? "افتراضي: الورق مش مطبوع عليه كسب، فكل الـmV على الصفحة مبنية على الافتراضي" : "من خدمة التحليل، وهي مش بتقول إذا كانت قرأته من الورق ولا افترضته"}`
-              : `ℹ️ Gain: ${paperScale.gain_mm_mv} mm/mV — ${paperScale.gain_source === "printed_header" ? "printed on the record" : paperScale.gain_source === "assumed_default" ? "assumed default: the record does not print one, so every millivolt on this page rests on that default" : "from the analysis service, which does not say whether it read this off the paper or assumed it"}`}
-          </p>
-        )}
+
+              <div className={`inline-flex items-center gap-2 rounded-lg border px-2 py-0.5 text-[10px] ${isLight ? "bg-slate-50 border-slate-200 text-slate-600" : "bg-[#0d1424] border-slate-800 text-slate-400"}`}>
+                <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />Normal</span>
+                <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-amber-400" />Caution / Paced</span>
+                <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-rose-400" />Abnormal</span>
+              </div>
+            </div>
+
+            {allDemoted && (
+              <p className={`text-[11px] px-2.5 py-1.5 rounded-lg border ${isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-400/30 text-amber-200"}`}>
+                {isAr
+                  ? `ℹ️ محبوس: ${withheldFindings.map((f) => f.code).join(", ")} — ${String((withheldFindings[0] as { demotionReason?: string }).demotionReason ?? "")}`
+                  : `ℹ️ Withheld: ${withheldFindings.map((f) => f.code).join(", ")} - ${String((withheldFindings[0] as { demotionReason?: string }).demotionReason ?? "")}`}
+              </p>
+            )}
+
+            {/* 6 Compact Metric Cards with Visual Range Bars */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
+              {tiles.map((t) => (
+                <div
+                  key={t.key}
+                  className={`rounded-xl border px-2.5 py-2 transition ${
+                    t.highlight
+                      ? isLight
+                        ? "bg-amber-50/70 border-amber-400/70"
+                        : "bg-[#0d1424] border-amber-500/45"
+                      : isLight
+                        ? "bg-slate-50 border-slate-200"
+                        : "bg-[#0d1424] border-slate-800/90"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className={`text-[9.5px] font-medium truncate ${isLight ? "text-slate-600" : "text-slate-400"}`}>
+                      {t.title}
+                    </span>
+                    <span className={`rounded px-1 py-0.5 text-[8.5px] font-semibold shrink-0 leading-none ${toneBadge(t.tone)}`}>
+                      {t.tag}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 flex items-baseline gap-0.5">
+                    <span className={`text-sm font-bold tracking-tight ${t.highlight ? "text-amber-300" : isLight ? "text-slate-900" : "text-white"}`}>
+                      {t.value}
+                    </span>
+                    {t.unit && <span className="text-[9.5px] text-slate-400">{t.unit}</span>}
+                  </div>
+                  <div className={`mt-1.5 h-1 w-full rounded-full overflow-hidden ${isLight ? "bg-slate-200" : "bg-slate-800"}`}>
+                    <div className={`h-full rounded-full ${toneBar(t.tone)}`} style={{ width: `${t.pct}%` }} />
+                  </div>
+                  <div className={`mt-1 text-[9px] truncate ${t.highlight ? "text-amber-300/90 font-medium" : isLight ? "text-slate-500" : "text-slate-400"}`}>
+                    {t.sub}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {isWideQrsCase && rawQtcNum != null && (
+              <p className={`text-[11px] px-2.5 py-1.5 rounded-lg border ${isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-500/30 text-amber-200"}`}>
+                {isAr
+                  ? `⚠️ QTc غير دقيق في وجود Pacemaker أو Wide QRS — قيّم الـ repolarization بـ JT interval${jtMs != null ? ` (${jtMs} ms)` : ""} أو معادلة Bogossian${bogossianEst != null ? ` (~${bogossianEst} ms)` : ""}.`
+                  : `⚠️ QTc is unreliable in paced/wide-QRS rhythm — evaluate repolarization using JT interval${jtMs != null ? ` (${jtMs} ms)` : ""} or Bogossian formula${bogossianEst != null ? ` (~${bogossianEst} ms)` : ""}.`}
+              </p>
+            )}
+            {m.qtc_near_threshold && !isWideQrsCase && (
+              <p className="text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-medium">
+                {isAr ? (m.qtc_near_threshold_note_ar ?? "QTc قريب من الحد — راجع القياس.") : (m.qtc_near_threshold_note_en ?? "QTc near threshold — verify measurement.")}
+              </p>
+            )}
+            {m.qtc_withheld_reason && (
+              <p className="text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-medium">
+                {isAr ? `ℹ️ ${m.qtc_withheld_reason_ar ?? m.qtc_withheld_reason}` : `ℹ️ ${m.qtc_withheld_reason}`}
+              </p>
+            )}
+            {result.standaloneWarnings?.filter((w) => w.code.startsWith("HR_NEAR_")).map((w) => (
+              <p key={w.code} className="text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-medium">
+                {isAr ? w.text_ar : w.text_en}
+              </p>
+            ))}
+            {result.standaloneWarnings?.filter((w) => w.code === "AI_QTC_ALERT_SUPPRESSED").map((w) => (
+              <p key={w.code} className="text-[11px] px-2.5 py-1.5 rounded-lg bg-sky-500/10 border border-sky-400/30 text-sky-200 font-medium">
+                ℹ️ {isAr ? w.text_ar : w.text_en}
+              </p>
+            ))}
         {["pr_ms", "qrs_ms", "qt_ms"].some((k) => displaySources[k as MeasurementValueKey] === "device_ocr") && (
           <p className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
             {isAr
@@ -1146,13 +1300,15 @@ export function EcgResultsPanel({
           </p>
         )}
         {m.pr_ms == null && m.qrs_ms == null && m.qt_ms == null && (
-          <p className={`text-[11px] px-2 py-1.5 rounded-lg border ${isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-400/30 text-amber-200"}`}>
+          <p className={`text-[11px] px-2.5 py-1.5 rounded-lg border ${isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-400/30 text-amber-200"}`}>
             {isAr
-              ? "ℹ️ لا يوجد هيدر قياسات مطبوع على الصورة (شائع في صور الكتب والموبايل) — القواعد المعتمدة على الهيدر (PR > 200، QRS ≥ 120، QT < 340، إحصار الدرجة الأولى، قصر QT، الإحصار ثلاثي الحزم) لم تعمل تلقائياً. أدخل القياسات يدوياً عند الحاجة."
-              : "ℹ️ No printed machine header detected (common in textbook/phone photos) — header-dependent rules (PR > 200 ms, QRS ≥ 120 ms, QT < 340 ms, 1st-degree AVB, Short QT, suspected trifascicular) did NOT run automatically. Enter intervals manually if needed."}
+              ? "ℹ️ لا يوجد هيدر قياسات مطبوع على الصورة — أدخل القياسات يدوياً عند الحاجة."
+              : "ℹ️ No printed machine header detected — enter intervals manually if needed."}
           </p>
         )}
-      </div>
+          </div>
+        );
+      })()}
 
       {/* Context Checklists (AFIB / Look-Alikes) — Clinical Pitfalls moved to left column below Grad-CAM */}
       {(isAfibCase || result.lookAlikeWarnings.length > 0) && (
@@ -1223,7 +1379,7 @@ export function EcgGradCamPanel({
   isSingleLead?: boolean;
 }) {
   const [openPearls, setOpenPearls] = useState<Record<string, boolean>>({});
-  const intervalNotes = explainExtractedIntervals(measurements);
+
   const narrowQrs = measurements?.qrs_ms != null && measurements.qrs_ms < 110;
   // Cap educational pearls to max 2 total (Primary + at most 1 secondary)
   const pearls = getEducationalPearlsForFindings(
@@ -1267,23 +1423,11 @@ export function EcgGradCamPanel({
         </p>
       )}
 
-      {(pearls.length > 0 || intervalNotes.length > 0) && (
+      {/* 3 Interactive Key-Lead Diagnostic Panels (Static Annotated by Default + Play/Pause Live Sweep) */}
+      <EcgKeyLeadsAnimator primaryCode={primaryCode} isAr={isAr} isLight={isLight} />
+
+      {pearls.length > 0 && (
         <div className="space-y-2">
-          {intervalNotes.length > 0 && (
-            <div className={`rounded-xl border p-3 space-y-1.5 ${isLight ? "bg-slate-50/90 border-slate-200 text-slate-800" : "bg-slate-900/55 border-white/10 text-slate-100"}`}>
-              <div className="text-[11px] font-black text-cyan-400">
-                {isAr ? "شرح القياسات المستخرجة من الصورة" : "Extracted ECG Measurements Explained"}
-              </div>
-              <ul className="space-y-1 text-[11px] leading-snug">
-                {intervalNotes.map((n) => (
-                  <li key={n.label}>
-                    <strong className="font-mono text-cyan-300">{n.label} ({n.value}): </strong>
-                    <span className="opacity-90">{isAr ? n.note_ar : n.note_en}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
           {pearls.map((pearl) => {
             const isOpen = Boolean(openPearls[pearl.code]);
             return (
@@ -1334,24 +1478,50 @@ export function EcgClinicalPitfallsPanel({
   isLight: boolean;
   cardCls: string;
 }) {
+  const [open, setOpen] = useState(true);
   if (!pitfalls || pitfalls.length === 0) return null;
+  const primaryTag = pitfalls[0]?.from_diagnosis;
   return (
-    <div className={`rounded-2xl border border-amber-500/35 p-3.5 space-y-2.5 flex flex-col ${cardCls}`}>
-      <h3 className="text-xs sm:text-sm font-black text-amber-400 flex items-center gap-1.5">
-        <ShieldAlert className="w-4 h-4 shrink-0" />
-        <span>{isAr ? "الفخاخ السريرية" : "Clinical Pitfalls & Traps"}</span>
-      </h3>
-      <div className="space-y-2">
-        {pitfalls.map((p, idx) => (
-          <div key={idx} className="rounded-xl bg-amber-950/20 border border-amber-500/25 p-2.5 space-y-1 text-[11.5px]">
-            <div className="font-extrabold text-amber-300 leading-snug">⚠ {p.trap}</div>
-            <div className={`leading-snug ${isLight ? "text-slate-600" : "text-slate-300"}`}>
-              {p.why_it_misleads.replace(/^Per source text,\s*/i, "").replace(/^[a-z]/, (c) => c.toUpperCase())}
+    <div className={`rounded-2xl border overflow-hidden flex flex-col ${isLight ? "bg-white border-slate-200 text-slate-900" : "bg-[#111827] border-[#1f2b44] text-slate-100"} ${cardCls}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full px-4 py-3 flex items-center justify-between gap-2 text-start hover:bg-white/[0.02] transition"
+      >
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+          <span className="text-xs sm:text-sm font-bold tracking-tight">
+            {isAr ? "أخطاء شائعة خاصة بهذه الحالة" : "Case-Specific Clinical Pitfalls"}
+          </span>
+          {primaryTag && (
+            <span className={`rounded-md px-2 py-0.5 text-[10px] font-medium truncate max-w-[180px] ${isLight ? "bg-slate-100 text-slate-600" : "bg-slate-800/90 text-slate-400"}`}>
+              {isAr ? `مخصص لـ ${primaryTag}` : `Tailored to ${primaryTag}`}
+            </span>
+          )}
+        </div>
+        {open ? <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}
+      </button>
+
+      {open && (
+        <div className="border-t border-slate-800/80 px-4 py-3 space-y-2.5">
+          {pitfalls.map((p, idx) => (
+            <div key={idx} className="flex items-start gap-2 text-xs leading-relaxed">
+              <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0" />
+              <div className="space-y-0.5 min-w-0">
+                <div>
+                  <strong className={isLight ? "text-slate-900" : "text-slate-100"}>{p.trap}: </strong>
+                  <span className={isLight ? "text-slate-600" : "text-slate-300"}>
+                    {p.why_it_misleads.replace(/^Per source text,\s*/i, "").replace(/^[a-z]/, (c) => c.toUpperCase())}
+                  </span>
+                </div>
+                <div className={`text-[11px] font-medium ${isLight ? "text-emerald-700" : "text-emerald-300/90"}`}>
+                  → {p.how_to_avoid}
+                </div>
+              </div>
             </div>
-            <div className="text-emerald-400 font-semibold leading-snug">✓ {p.how_to_avoid}</div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
