@@ -878,6 +878,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     for (const h of stFired) {
       const info = V4_STEMI_MAP[h];
       if (!info) continue;
+      // Keep OLD_Q_WAVE_MI out of primary aiList (mirrors y_OLD_MI_WIDE rule) so unconfirmed Q-wave signals never hijack #1 on normal/LVH/IRBBB photos
+      if (h === "OLD_Q_WAVE_MI") continue;
       if (h === "ACUTE_STEMI_POSTERIOR" && posteriorUncorroboratedLow) continue;
       const pr = Number((stProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;
@@ -986,11 +988,19 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       SINUS_BRADYCARDIA: { code: "SINUS_BRADYCARDIA", label: "Sinus Bradycardia (v5 Rare-ER Specialist)" },
       PVC_ECTOPY: { code: "VENTRICULAR_ECTOPY", label: "Premature Ventricular Contractions (PVCs, v5 Rare-ER Specialist)" },
     };
+    const V5_RARE_ER_MIN_PROB: Partial<Record<string, number>> = {
+      WELLENS_SYNDROME: 0.60,
+      DE_WINTER_T_WAVES: 0.55,
+      HYPERKALEMIA: 0.55,
+      ACUTE_PERICARDITIS: 0.55,
+    };
     for (const h of rareFired) {
       const info = V5_RARE_ER_MAP[h];
       if (!info) continue;
       const pr = Number((rareProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;
+      const minFloor = V5_RARE_ER_MIN_PROB[h] ?? 0;
+      if (pr < minFloor) continue;
       upsertV4Ai(info.code, info.label, pr, "v5_rare_er_specialist");
     }
   }
@@ -1005,12 +1015,20 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       VENTRICULAR_TRIGEMINY: { code: "VENTRICULAR_TRIGEMINY", label: "Ventricular Trigeminy (v5.3 Specialist)" },
       LONG_QT: { code: "LONG_QT", label: "Prolonged QTc / Long QT (v5.3 Specialist)" },
     };
+    const measuredQtcForV5 = pickNum("qtc_ms");
     for (const h of cvFired) {
       if (h === "LONG_QT" && v4QtReliableNoLongQt) continue;
       const info = V5_CV_MAP[h];
       if (!info) continue;
       const pr = Number((cvProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;
+      if (h === "LONG_QT") {
+        // v5_chamber_voltage LONG_QT sits at 0.20 search floor: require strong confidence (>=0.65)
+        // AND either reliable v4 QT corroboration or measured QTc >= 470 ms so noisy photos never crowd Top-3
+        const hasQtcSupport = v4?.qt?.qtc_reliable === true || (measuredQtcForV5 != null && measuredQtcForV5 >= 470);
+        if (pr < 0.65 || !hasQtcSupport) continue;
+      }
+      if (h === "LOW_VOLTAGE" && pr < 0.55) continue;
       upsertV4Ai(info.code, info.label, pr, "v5_chamber_voltage_specialist");
     }
   }
