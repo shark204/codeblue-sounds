@@ -929,10 +929,17 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   if (v4?.qt && typeof v4.qt === "object") {
     const qt4 = v4.qt;
     if (qt4.qtc_reliable === true) {
-      if (qt4.long_qt_500_fired) {
-        upsertV4Ai("LONG_QT", `Prolonged QTc >= 500 ms (v4 QT Specialist, QTcF ${qt4.qtc_fridericia_ms ?? "?"} ms)`, Math.max(qt4.p_long_qt_500 ?? 0.5, 0.70), "v4_qt_specialist");
-      } else if (qt4.long_qt_480_fired) {
-        upsertV4Ai("LONG_QT", `Prolonged QTc >= 480 ms (v4 QT Specialist, QTcF ${qt4.qtc_fridericia_ms ?? "?"} ms)`, Math.max(qt4.p_long_qt_480 ?? 0.5, 0.65), "v4_qt_specialist");
+      const qtcF = typeof qt4.qtc_fridericia_ms === "number" && Number.isFinite(qt4.qtc_fridericia_ms) ? qt4.qtc_fridericia_ms : null;
+      const p500 = typeof qt4.p_long_qt_500 === "number" && Number.isFinite(qt4.p_long_qt_500) ? qt4.p_long_qt_500 : 0;
+      const p480 = typeof qt4.p_long_qt_480 === "number" && Number.isFinite(qt4.p_long_qt_480) ? qt4.p_long_qt_480 : 0;
+      // v4_qt_specialist_report.json thresholds sit at 0.20 search floor; require either genuine probability (>=0.55)
+      // or corroborated Fridericia QTc >= 480/500 ms so normal QTc hearts are never inflated to 0.65 LONG_QT.
+      const strong500 = qt4.long_qt_500_fired && (p500 >= 0.55 || (qtcF != null && qtcF >= 500 && p500 >= 0.35));
+      const strong480 = qt4.long_qt_480_fired && ((p480 >= 0.55 && (qtcF == null || qtcF >= 465)) || (qtcF != null && qtcF >= 480 && p480 >= 0.35));
+      if (strong500) {
+        upsertV4Ai("LONG_QT", `Prolonged QTc >= 500 ms (v4 QT Specialist, QTcF ${qtcF ?? "?"} ms)`, Math.max(p500, 0.70), "v4_qt_specialist");
+      } else if (strong480) {
+        upsertV4Ai("LONG_QT", `Prolonged QTc >= 480 ms (v4 QT Specialist, QTcF ${qtcF ?? "?"} ms)`, Math.max(p480, 0.65), "v4_qt_specialist");
       }
     }
   }
