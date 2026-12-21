@@ -1591,9 +1591,39 @@ function applyCardiologyCourseAndVitalsRules(
   return { findings: updated, warnings: outWarnings };
 }
 
-export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: CardMode; emergencyMode?: boolean }): HybridDiagnosisResult {
+export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode?: CardMode; emergencyMode?: boolean }): HybridDiagnosisResult {
   const cardMode: CardMode = options?.cardMode === "legacy" ? "legacy" : "scoped";
   const emergencyMode: boolean = Boolean(options?.emergencyMode);
+  // Strict isolation: Emergency Mode is 100% card-free — strip any prior 12-Lead clinical card selections
+  const f: WizardFeatures = emergencyMode
+    ? {
+        ...rawF,
+        age: null,
+        age_band: null,
+        sex: null,
+        bp_status: "normal",
+        glucose_status: "normal",
+        spo2_status: "normal",
+        temp_status: "normal",
+        symptom_onset: undefined,
+        chest_pain_or_shock: false,
+        pleuritic_or_dehydration_or_bleed: false,
+        palpitations: false,
+        pain_free_window: false,
+        hemodynamic_unstable: false,
+        pulse_absent: false,
+        dka_ckd_or_high_k: false,
+        on_digoxin: false,
+        hypo_k_or_diuretics: false,
+        fever_or_cocaine_or_sodium_blocker: false,
+        has_pacemaker: false,
+        tremor_or_nebulizer_or_loose_lead: false,
+        syncope_or_family_scd: false,
+        post_emotional_stress: false,
+        is_competitive_athlete: false,
+        asymptomatic_nocturnal: false,
+      }
+    : rawF;
   const ecgInput = buildEcgInputFromWizard(f);
   const rulesResult = interpretECG(ecgInput);
   const matchedCases = matchCases(f, 3);

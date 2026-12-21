@@ -438,7 +438,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
         fd.append("file", blob, uploadName); fd.append("layout_hint", ecgModeRef.current === "emergency" ? "emergency_12_lead" : "12_lead");
         const cf = featuresRef.current; const cardPayload: Record<string, unknown> = {};
         (["age","age_band","sex","bp_status","glucose_status","spo2_status","temp_status","symptom_onset","chest_pain_or_shock","pleuritic_or_dehydration_or_bleed","palpitations","pain_free_window","hemodynamic_unstable","dka_ckd_or_high_k","on_digoxin","hypo_k_or_diuretics","fever_or_cocaine_or_sodium_blocker","has_pacemaker","tremor_or_nebulizer_or_loose_lead","syncope_or_family_scd","post_emotional_stress","is_competitive_athlete","asymptomatic_nocturnal"] as const).forEach((k) => { const v = cf[k]; if (v != null && v !== false && v !== "unknown" && v !== "normal" && !(k === "symptom_onset" && v === "acute")) cardPayload[k] = v; });
-        if (Object.keys(cardPayload).length > 0) fd.append("cards", JSON.stringify(cardPayload));
+        if (ecgModeRef.current !== "emergency" && Object.keys(cardPayload).length > 0) fd.append("cards", JSON.stringify(cardPayload));
         const apiRes = await postEcgAnalyze(fd, isAr); if (mySeq !== uploadSeqRef.current) return;
         if (!apiRes.ok) {
           // Every non-2xx answer is a failure, including the route's own 504 after both backend attempts
@@ -1066,7 +1066,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     features.post_emotional_stress, features.is_competitive_athlete, features.asymptomatic_nocturnal,
   ]);
   useEffect(() => {
-    if (analysisPhase !== "ready" || !rawServerModalDataRef.current) return;
+    if (ecgMode === "emergency" || analysisPhase !== "ready" || !rawServerModalDataRef.current) return;
     if (activeCardPayloadJson === lastRecomputeCardSigRef.current) return;
     lastRecomputeCardSigRef.current = activeCardPayloadJson;
     const myRecomputeSeq = ++recomputeSeqRef.current;
@@ -2346,7 +2346,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 onSkip={() => { setSmartConfirmOpen(false); setShowResults(true); }}
               />
             ) : (
-              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => { userEditingInputsRef.current = true; setShowResults(false); }} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} v2FiredSignals={remoteAnalysis?.v2_fired_signals ?? null} onListenRhythm={onOpenHeartRhythm} emergencyMode={ecgMode === "emergency"} showCalibratedPercent={ecgMode === "emergency"} />
+              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => { if (ecgMode === "emergency") { resetAll(); return; } userEditingInputsRef.current = true; setShowResults(false); }} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} v2FiredSignals={remoteAnalysis?.v2_fired_signals ?? null} onListenRhythm={onOpenHeartRhythm} emergencyMode={ecgMode === "emergency"} showCalibratedPercent={ecgMode === "emergency"} />
             )}
           </div>
           )}

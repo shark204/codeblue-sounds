@@ -1117,7 +1117,7 @@ export function EcgResultsPanel({
                 onClick={onEditInputs}
                 className={`inline-flex items-center justify-center min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 py-2 rounded-full border text-[11px] sm:text-xs font-bold cursor-pointer sm:shrink-0 cb-hover-lift ${isLight ? "bg-white/75 border-slate-300 text-slate-900 hover:bg-white" : "bg-black/30 hover:bg-black/45 border-white/20 text-white"}`}
               >
-                {isAr ? "تعديل الاختيارات" : "Edit Inputs"}
+                {emergencyMode ? (isAr ? "تخطيط جديد" : "New ECG") : (isAr ? "تعديل الاختيارات" : "Edit Inputs")}
               </button>
             </div>
           </div>
@@ -1147,7 +1147,7 @@ export function EcgResultsPanel({
             )
           )}
 
-          {(result.cardsAutoDisabled || result.standaloneWarnings?.some((sw) => sw.code === "CLINICAL_CARDS_AUTO_DISABLED")) && (
+          {!emergencyMode && (result.cardsAutoDisabled || result.standaloneWarnings?.some((sw) => sw.code === "CLINICAL_CARDS_AUTO_DISABLED")) && (
             <div
               data-testid="cards-auto-disabled-banner"
               className={`rounded-xl border px-3.5 py-2.5 text-xs font-bold flex items-start gap-2 ${isLight ? "bg-sky-50 border-sky-300 text-sky-950" : "bg-sky-950/50 border-sky-400/50 text-sky-100"}`}
