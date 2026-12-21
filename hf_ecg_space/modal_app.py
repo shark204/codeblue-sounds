@@ -4743,10 +4743,13 @@ def fastapi_app():
         arrest_crosscheck: Optional[Dict[str, Any]] = None
         _wf_coh = (waveform_metrics or {}).get("rhythm_coherence") if isinstance(waveform_metrics, dict) else None
         _vf_suspect = bool(isinstance(_wf_coh, dict) and _wf_coh.get("vf_suspect"))
+        _fine_vf_suspect = bool(isinstance(_wf_coh, dict) and _wf_coh.get("fine_vf_suspect"))
         _vf_onset_suspect = bool(isinstance(_wf_coh, dict) and _wf_coh.get("vf_onset_suspect"))
         _vf_onset_col = (_wf_coh.get("vf_onset_column") if isinstance(_wf_coh, dict) else None)
         _vf_strip_win = (_wf_coh.get("vf_strip_window") if isinstance(_wf_coh, dict) else None)
         _asy_suspect = bool(isinstance(_wf_coh, dict) and _wf_coh.get("asystole_suspect"))
+        _asy_onset_suspect = bool(isinstance(_wf_coh, dict) and _wf_coh.get("asystole_onset_suspect"))
+        _asy_onset_col = (_wf_coh.get("asystole_onset_column") if isinstance(_wf_coh, dict) else None)
         _v3_raw_set = {str(d.get("raw_class") or d.get("code") or "") for d in ai_diagnoses}
         _v3_strong_nsr = any(
             (d.get("raw_class") == "NORMAL_SINUS_RHYTHM" or d.get("code") == "NORMAL_SINUS_RHYTHM")
@@ -4755,8 +4758,10 @@ def fastapi_app():
         )
         _arrest_trigger = (
             _vf_suspect
+            or _fine_vf_suspect
             or _vf_onset_suspect
             or _asy_suspect
+            or _asy_onset_suspect
             or len(ai_diagnoses) == 0
             or ("ATRIAL_FLUTTER" in _v3_raw_set)
             or bool(_v4_rhy_fired & {"ATRIAL_FLUTTER", "ATRIAL_FIBRILLATION", "SVT_NARROW", "VENTRICULAR_TACHYCARDIA"})
@@ -4812,61 +4817,119 @@ def fastapi_app():
 
                 # High-specificity full-page arrest promotion (V4.1 Real-PhysioNet achieved 100% specificity on AFlutter/AFib
                 # and 99% on NSR/BBB; Asystole is strictly dual-gated with waveform flatline coherence).
+                _any_vf_sig = _vf_suspect or _fine_vf_suspect
                 _promote_vf_full = (
                     (_v4a_ran and _v4a_vf >= 0.72 and _v4a_shock >= 0.80)
-                    or (_v4a_ran and _v4a_shock >= 0.65 and (_vf_suspect or _p_vf >= 0.50))
+                    or (_v4a_ran and _v4a_shock >= 0.65 and (_any_vf_sig or _p_vf >= 0.50))
                     or (_p_vf >= 0.72)
                     or (_p_vf >= 0.45 and _vf_suspect)
                 )
+                _promote_vt_full = (
+                    (not _promote_vf_full)
+                    and (not _vf_suspect)
+                    and (
+                        (_v4a_ran and _v4a_shock >= 0.80 and _v4a_vt > _v4a_vf)
+                        or (_v4a_ran and _v4a_shock >= 0.65 and ((eff_qrs is not None and eff_qrs >= 120) or _p_vt >= 0.55))
+                        or (_p_vt >= 0.75 and ((eff_qrs is not None and eff_qrs >= 120) or (eff_hr is not None and eff_hr >= 125)) and _p_vf < 0.45)
+                    )
+                )
+                _promote_asy_full = (
+                    (not _promote_vf_full)
+                    and (not _promote_vt_full)
+                    and _asy_suspect
+                    and ((_v4a_ran and _v4a_asy >= 0.80) or _p_asy >= 0.75)
+                )
 
-                # --- ONSET / PAROXYSMAL VF SCALE-PRESERVING WINDOW CHECK ---
-                # On sequential 4x3 12-lead ECGs where VF begins mid-recording (e.g. organized left half +
-                # chaotic VF in V4-V6 & right half of rhythm strip), full-page scores are diluted by the
-                # organized first half. Horizontally tiling the right half (2x) and right Col-4 zone (3x)
-                # preserves exact native 25 mm/s horizontal scale (no 2x stretching distortion).
-                _v4a_win_vf, _v4a_win_shock, _sl_win_vf = 0.0, 0.0, 0.0
+                # --- GENERALIZED SCALE-PRESERVING PAROXYSMAL / ONSET ARREST SCAN ---
+                # Covers ALL transient/onset arrest rhythms anywhere in a 10s ECG:
+                #   * Onset VF / Fine VF (left, middle, right, or Col-4 V4-V6)
+                #   * Mid-strip Torsades de Pointes / Polymorphic VT bursts (25%-75%)
+                #   * Paroxysmal / Onset Monomorphic VT (NSVT / VT onset)
+                #   * Paroxysmal Asystole / Ventricular Standstill (>= 3s flatline pause)
+                # Horizontal tiling (2x for 50% windows, 3x for 34% Col-4) preserves exact native 25 mm/s
+                # horizontal speed (zero stretching distortion) and adds 0ms overhead on normal NSR.
+                _v4a_win_vf, _v4a_win_vt, _v4a_win_asy, _v4a_win_shock = 0.0, 0.0, 0.0, 0.0
+                _sl_win_vf, _sl_win_vt, _sl_win_asy = 0.0, 0.0, 0.0
                 _onset_checked = False
                 _promote_vf_onset = False
-                if not _promote_vf_full and (V4_ARREST_ONNX_SESS is not None or (_strip_bgr is not None and _strip_bgr.size > 0)):
+                _promote_vt_onset = False
+                _promote_asy_onset = False
+                if (
+                    not _promote_vf_full
+                    and not _promote_vt_full
+                    and not _promote_asy_full
+                    and (V4_ARREST_ONNX_SESS is not None or (_strip_bgr is not None and _strip_bgr.size > 0))
+                ):
                     _onset_checked = True
                     _ih, _iw = img_bgr.shape[:2]
                     if V4_ARREST_ONNX_SESS is not None and _iw >= 120:
-                        _win_slices = [
-                            (img_bgr[:, int(_iw * 0.50):], 2),   # Right 50% (V1-V6 + right half rhythm strip)
-                            (img_bgr[:, int(_iw * 0.66):], 3),   # Right 34% (Col 4 V4-V6 + tail of rhythm strip)
-                        ]
-                        if _vf_onset_col in ("col1_I_III", "col2_aVR_aVF") or _vf_strip_win == "left":
-                            _win_slices.append((img_bgr[:, :int(_iw * 0.50)], 2))
+                        _win_slices = (
+                            (img_bgr[:, int(_iw * 0.50):], 2),                # Right 50% (V1-V6)
+                            (img_bgr[:, int(_iw * 0.66):], 3),                # Right 34% (Col 4: V4-V6)
+                            (img_bgr[:, int(_iw * 0.25):int(_iw * 0.75)], 2), # Middle 50% (aVR-V3 / mid-strip TdP)
+                            (img_bgr[:, :int(_iw * 0.50)], 2),                # Left 50% (I-aVF / early VF)
+                        )
                         for _sl_img, _rep in _win_slices:
                             if _sl_img.size > 0 and _sl_img.shape[1] >= 40:
                                 _tiled = np.concatenate([_sl_img] * _rep, axis=1)
-                                _wvf, _wvt, _, _ = _run_v4a_probs(_tiled)
+                                _wvf, _wvt, _wasy, _ = _run_v4a_probs(_tiled)
                                 if _wvf > _v4a_win_vf:
                                     _v4a_win_vf = _wvf
+                                if _wvt > _v4a_win_vt:
+                                    _v4a_win_vt = _wvt
+                                if _wasy > _v4a_win_asy:
+                                    _v4a_win_asy = _wasy
+                                if (_wvf + _wvt) > _v4a_win_shock:
                                     _v4a_win_shock = _wvf + _wvt
                     if MODEL_SL is not None and SL_CLASSES and _strip_bgr is not None and _strip_bgr.shape[1] >= 120:
                         _sw = _strip_bgr.shape[1]
-                        for _sub in (_strip_bgr[:, int(_sw * 0.52):], _strip_bgr[:, :int(_sw * 0.48)]):
+                        for _sub in (
+                            _strip_bgr[:, int(_sw * 0.52):],
+                            _strip_bgr[:, int(_sw * 0.26):int(_sw * 0.74)],
+                            _strip_bgr[:, :int(_sw * 0.48)],
+                        ):
                             if _sub.size > 0 and _sub.shape[1] >= 40:
                                 _sub_tiled = np.concatenate([_sub, _sub], axis=1)
-                                _svf, _, _ = _run_sl_probs(_sub_tiled)
+                                _svf, _svt, _sasy = _run_sl_probs(_sub_tiled)
                                 if _svf > _sl_win_vf:
                                     _sl_win_vf = _svf
+                                if _svt > _sl_win_vt:
+                                    _sl_win_vt = _svt
+                                if _sasy > _sl_win_asy:
+                                    _sl_win_asy = _sasy
 
+                    _any_vf_onset_sig = _vf_onset_suspect or _vf_suspect or _fine_vf_suspect
                     _promote_vf_onset = (
                         (_v4a_ran and _v4a_win_vf >= 0.82 and _v4a_win_shock >= 0.88)
-                        or (_v4a_ran and _v4a_win_vf >= 0.65 and (_sl_win_vf >= 0.50 or _vf_onset_suspect or _vf_suspect))
-                        or (_sl_win_vf >= 0.78 and (_vf_onset_suspect or _vf_suspect))
+                        or (_v4a_ran and _v4a_win_vf >= 0.65 and (_sl_win_vf >= 0.50 or _any_vf_onset_sig))
+                        or (_sl_win_vf >= 0.78 and _any_vf_onset_sig)
+                    )
+                    _promote_vt_onset = (
+                        (not _promote_vf_onset)
+                        and (not _vf_suspect)
+                        and (
+                            (_v4a_ran and _v4a_win_vt >= 0.85 and _v4a_win_shock >= 0.90 and _v4a_win_vt > _v4a_win_vf)
+                            or (_v4a_ran and _v4a_win_vt >= 0.72 and _sl_win_vt >= 0.60 and _v4a_win_vt > _v4a_win_vf)
+                        )
+                    )
+                    _promote_asy_onset = (
+                        (not _promote_vf_onset)
+                        and (not _promote_vt_onset)
+                        and (_asy_onset_suspect or _asy_suspect)
+                        and ((_v4a_ran and _v4a_win_asy >= 0.80) or _sl_win_asy >= 0.75)
                     )
 
                 arrest_crosscheck = {
                     "triggered": True,
                     "v4_arrest_ran": _v4a_ran,
                     "vf_suspect_signal": _vf_suspect,
+                    "fine_vf_suspect_signal": _fine_vf_suspect,
                     "vf_onset_suspect_signal": _vf_onset_suspect,
                     "vf_onset_column": _vf_onset_col,
                     "vf_strip_window": _vf_strip_win,
                     "asystole_suspect_signal": _asy_suspect,
+                    "asystole_onset_suspect_signal": _asy_onset_suspect,
+                    "asystole_onset_column": _asy_onset_col,
                     "v4_p_vf": round(_v4a_vf, 4),
                     "v4_p_vt": round(_v4a_vt, 4),
                     "v4_p_shockable": round(_v4a_shock, 4),
@@ -4877,27 +4940,20 @@ def fastapi_app():
                     "sl_p_asystole": round(_p_asy, 4),
                     "onset_window_checked": _onset_checked,
                     "v4_win_p_vf": round(_v4a_win_vf, 4),
+                    "v4_win_p_vt": round(_v4a_win_vt, 4),
+                    "v4_win_p_asystole": round(_v4a_win_asy, 4),
                     "sl_win_p_vf": round(_sl_win_vf, 4),
+                    "sl_win_p_vt": round(_sl_win_vt, 4),
+                    "sl_win_p_asystole": round(_sl_win_asy, 4),
                     "onset_vf_promoted": _promote_vf_onset,
+                    "onset_vt_promoted": _promote_vt_onset,
+                    "onset_asy_promoted": _promote_asy_onset,
                     "promoted": None,
                 }
 
                 _promote_vf = _promote_vf_full or _promote_vf_onset
-                _promote_vt = (
-                    (not _promote_vf)
-                    and (not _vf_suspect)
-                    and (
-                        (_v4a_ran and _v4a_shock >= 0.80 and _v4a_vt > _v4a_vf)
-                        or (_v4a_ran and _v4a_shock >= 0.65 and ((eff_qrs is not None and eff_qrs >= 120) or _p_vt >= 0.55))
-                        or (_p_vt >= 0.75 and ((eff_qrs is not None and eff_qrs >= 120) or (eff_hr is not None and eff_hr >= 125)) and _p_vf < 0.45)
-                    )
-                )
-                _promote_asy = (
-                    (not _promote_vf)
-                    and (not _promote_vt)
-                    and _asy_suspect
-                    and ((_v4a_ran and _v4a_asy >= 0.80) or _p_asy >= 0.75)
-                )
+                _promote_vt = (not _promote_vf) and (_promote_vt_full or _promote_vt_onset)
+                _promote_asy = (not _promote_vf) and (not _promote_vt) and (_promote_asy_full or _promote_asy_onset)
 
                 if _promote_vf:
                     arrest_crosscheck["promoted"] = "VF_OR_POLYMORPHIC_VT"
@@ -4913,18 +4969,22 @@ def fastapi_app():
                         "code": "VF_OR_POLYMORPHIC_VT",
                         "prob": round(max(_best_vf, 0.85 if _vf_suspect else _best_vf), 4),
                         "raw_prob": round(_best_vf, 4),
-                        "threshold_used": 0.65 if _vf_suspect else 0.72,
+                        "threshold_used": 0.65 if (_vf_suspect or _vf_onset_suspect) else 0.72,
                         "uncertainty_std": 0.03,
                         "uncertainty": 0.06,
                         "source": "v4_1_arrest_specialist" if _v4a_ran else "12lead_sl_arrest_crosscheck",
                     })
+                    # Lead reversal & axis/QTc cannot be assessed during VF/Cardiac Arrest
+                    lead_rev_alert = False
+                    lead_rev_prob = 0.0
                     if isinstance(ai_intervals, dict):
                         ai_intervals["pr_ms"] = None
                         ai_intervals["qt_ms"] = None
                         ai_intervals["qtc_ms"] = None
+                        ai_intervals["axis_deg"] = None
                 elif _promote_vt:
                     arrest_crosscheck["promoted"] = "VT_MONOMORPHIC"
-                    _best_vt = max(_v4a_vt, _v4a_shock * 0.9 if _v4a_ran else 0.0, _p_vt)
+                    _best_vt = max(_v4a_vt, _v4a_shock * 0.9 if _v4a_ran else 0.0, _p_vt, _v4a_win_vt, _sl_win_vt)
                     ai_diagnoses = [
                         d for d in ai_diagnoses
                         if d.get("raw_class") not in ("ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "NORMAL_SINUS_RHYTHM")
@@ -4943,7 +5003,7 @@ def fastapi_app():
                     })
                 elif _promote_asy:
                     arrest_crosscheck["promoted"] = "ASYSTOLE_OR_SINUS_ARREST"
-                    _best_asy = max(_v4a_asy, _p_asy)
+                    _best_asy = max(_v4a_asy, _p_asy, _v4a_win_asy, _sl_win_asy)
                     ai_diagnoses = [{
                         "label": "Asystole / Sinus Arrest",
                         "raw_class": "ASYSTOLE_OR_SINUS_ARREST",
@@ -4955,12 +5015,15 @@ def fastapi_app():
                         "uncertainty": 0.06,
                         "source": "v4_1_arrest_specialist" if _v4a_ran else "12lead_sl_arrest_crosscheck",
                     }]
+                    lead_rev_alert = False
+                    lead_rev_prob = 0.0
                     if isinstance(ai_intervals, dict):
                         ai_intervals["hr_bpm"] = 0
                         ai_intervals["pr_ms"] = None
                         ai_intervals["qrs_ms"] = None
                         ai_intervals["qt_ms"] = None
                         ai_intervals["qtc_ms"] = None
+                        ai_intervals["axis_deg"] = None
                 logger.info(f"V4.1 Arrest crosscheck: {arrest_crosscheck}")
             except Exception as _ae:
                 logger.warning(f"12-lead arrest crosscheck skipped: {_ae}")

@@ -1061,23 +1061,47 @@ def _segment_coherence_stats(arr: np.ndarray, fs: float) -> Optional[Dict[str, f
     return {"rms": rms, "p98": p98, "crest": crest, "quiet": quiet, "zc": zc_hz}
 
 
+def _is_coarse_vf_seg(s: Dict[str, float], strict: bool = False) -> bool:
+    if strict:
+        return (
+            s["crest"] <= 2.38
+            and s["quiet"] <= 0.42
+            and s["zc"] >= 3.0
+            and s["rms"] >= 1.0
+            and s["p98"] >= 2.4
+        )
+    return (
+        s["crest"] <= 2.45
+        and s["quiet"] <= 0.42
+        and s["zc"] >= 2.8
+        and s["rms"] >= 0.9
+        and s["p98"] >= 2.2
+    )
+
+
+def _is_fine_vf_seg(s: Dict[str, float]) -> bool:
+    """Fine VF: low-amplitude chaotic undulations (0.35 < p98 < 2.2 mm) without discrete QRS spikes."""
+    return (
+        0.15 <= s["rms"] < 0.9
+        and 0.35 < s["p98"] < 2.2
+        and s["crest"] <= 2.40
+        and s["quiet"] <= 0.42
+        and s["zc"] >= 3.0
+    )
+
+
+def _is_flatline_seg(s: Dict[str, float]) -> bool:
+    return s["p98"] <= 0.35 and s["rms"] <= 0.12
+
+
 def assess_rhythm_coherence(
     leads: Dict[str, Sequence[float]],
     fs: float,
     rhythm_sig: Optional[Sequence[float]] = None,
 ) -> Dict[str, object]:
     """Deterministic signal-coherence gate distinguishing discrete QRS rhythms (NSR/AFib/AFlutter)
-    from continuous undulating arrest rhythms (Coarse VF / Ventricular Flutter) or flatline (Asystole).
-
-    Key physics:
-    - Discrete QRS rhythms have sharp R-spikes above a quiet isoelectric baseline -> high crest factor (>= 3.2)
-      and high quiet-baseline fraction (>= 0.55).
-    - Coarse VF / Ventricular Flutter oscillates continuously without discrete R-spikes -> low crest factor
-      (<= 2.45), low quiet-baseline fraction (<= 0.42), substantial RMS (>= 0.9 mm), and rapid zero-crossings (>= 2.8 Hz).
-    - Paroxysmal / Onset VF on a sequential 4x3 12-lead ECG degenerates mid-recording, affecting a single
-      simultaneous 3-lead time column (typically Col 4: V4-V6, or Col 3: V1-V3) and/or a 40% segment of the
-      bottom rhythm strip while earlier columns still show organized QRS complexes.
-    - Asystole has near-zero excursion across multiple leads (p98 <= 0.35 mm, rms <= 0.12 mm).
+    from continuous undulating arrest rhythms (Coarse/Fine VF, Polymorphic VT/Torsades) or flatline
+    (Asystole / Ventricular Standstill), both full-page and paroxysmal/onset across sequential time columns.
     """
     crests: List[float] = []
     quiet_fracs: List[float] = []
@@ -1112,10 +1136,13 @@ def assess_rhythm_coherence(
             "zero_cross_hz": None,
             "rms_mm": None,
             "vf_suspect": False,
+            "fine_vf_suspect": False,
             "vf_onset_suspect": False,
             "vf_onset_column": None,
             "vf_strip_window": None,
             "asystole_suspect": False,
+            "asystole_onset_suspect": False,
+            "asystole_onset_column": None,
         }
 
     med_rms = float(np.median(rms_vals))
@@ -1133,11 +1160,20 @@ def assess_rhythm_coherence(
         and med_rms >= 0.9
         and med_p98 >= 2.2
     )
+    fine_vf_global = bool(
+        len(crests) >= 3
+        and med_crest is not None and med_crest <= 2.40
+        and med_quiet is not None and med_quiet <= 0.42
+        and med_zc is not None and med_zc >= 3.0
+        and 0.15 <= med_rms < 0.9
+        and 0.35 < med_p98 < 2.2
+    )
 
-    # Segmental Onset-VF check A: simultaneous 3-lead time columns on standard 4x3 12-lead ECGs.
-    # Requires >= 2 leads in the same simultaneous time column to pass strict VF coherence
-    # (prevents single-lead loose electrode / artifact from triggering).
+    # Segmental check A: simultaneous 3-lead time columns on standard 4x3 12-lead ECGs.
+    # Catches onset/paroxysmal VF, Fine VF, Torsades bursts, and Ventricular Standstill / Asystole pauses.
     vf_onset_column: Optional[str] = None
+    fine_vf_col: Optional[str] = None
+    asystole_onset_column: Optional[str] = None
     _time_columns = (
         ("col4_V4_V6", ("V4", "V5", "V6")),
         ("col3_V1_V3", ("V1", "V2", "V3")),
@@ -1145,22 +1181,27 @@ def assess_rhythm_coherence(
         ("col1_I_III", ("I", "II", "III")),
     )
     for col_label, col_leads in _time_columns:
-        col_stats = [per_lead_stats[ld] for ld in col_leads if ld in per_lead_stats and per_lead_stats[ld]["rms"] > 1e-4]
+        col_all = [per_lead_stats[ld] for ld in col_leads if ld in per_lead_stats]
+        if len(col_all) >= 3 and all(_is_flatline_seg(s) for s in col_all):
+            if asystole_onset_column is None:
+                asystole_onset_column = col_label
+        col_stats = [s for s in col_all if s["rms"] > 1e-4]
         if len(col_stats) < 2:
             continue
-        hits = sum(
-            1 for s in col_stats
-            if s["crest"] <= 2.38 and s["quiet"] <= 0.42 and s["zc"] >= 3.0 and s["rms"] >= 1.0 and s["p98"] >= 2.4
-        )
+        coarse_hits = sum(1 for s in col_stats if _is_coarse_vf_seg(s, strict=True))
+        fine_hits = sum(1 for s in col_stats if _is_fine_vf_seg(s))
         col_med_crest = float(np.median([s["crest"] for s in col_stats]))
         col_med_quiet = float(np.median([s["quiet"] for s in col_stats]))
         col_med_zc = float(np.median([s["zc"] for s in col_stats]))
-        if hits >= 2 and col_med_crest <= 2.42 and col_med_quiet <= 0.43 and col_med_zc >= 2.9:
+        if vf_onset_column is None and coarse_hits >= 2 and col_med_crest <= 2.42 and col_med_quiet <= 0.43 and col_med_zc >= 2.9:
             vf_onset_column = col_label
-            break
+        if fine_vf_col is None and fine_hits >= 2 and col_med_crest <= 2.40 and col_med_quiet <= 0.42 and col_med_zc >= 3.0:
+            fine_vf_col = col_label
 
-    # Segmental Onset-VF check B: 40% rolling windows along the full-width rhythm strip.
+    # Segmental check B: 40% rolling windows (right / mid / left) along the full-width rhythm strip.
     vf_strip_window: Optional[str] = None
+    fine_vf_strip = False
+    asystole_strip_window: Optional[str] = None
     if rhythm_sig is not None and len(rhythm_sig) >= 120:
         r_arr = np.asarray(rhythm_sig, dtype=np.float64)
         r_arr = r_arr[np.isfinite(r_arr)]
@@ -1172,18 +1213,18 @@ def assess_rhythm_coherence(
                 ("left", 0, int(n_r * 0.40)),
             ):
                 ws = _segment_coherence_stats(r_arr[s0:s1], fs)
-                if (
-                    ws is not None
-                    and ws["crest"] <= 2.35
-                    and ws["quiet"] <= 0.40
-                    and ws["zc"] >= 3.0
-                    and ws["rms"] >= 1.0
-                    and ws["p98"] >= 2.5
-                ):
+                if ws is None:
+                    continue
+                if vf_strip_window is None and ws["crest"] <= 2.35 and ws["quiet"] <= 0.40 and ws["zc"] >= 3.0 and ws["rms"] >= 1.0 and ws["p98"] >= 2.5:
                     vf_strip_window = win_label
-                    break
+                if _is_fine_vf_seg(ws):
+                    fine_vf_strip = True
+                if asystole_strip_window is None and _is_flatline_seg(ws):
+                    asystole_strip_window = win_label
 
     vf_onset_suspect = bool(vf_onset_column is not None or vf_strip_window is not None)
+    fine_vf_suspect = bool(fine_vf_global or fine_vf_col is not None or fine_vf_strip)
+    asystole_onset_suspect = bool(asystole_onset_column is not None or asystole_strip_window is not None)
     return {
         "leads_checked": len(rms_vals),
         "crest_factor": round(med_crest, 2) if med_crest is not None else None,
@@ -1191,10 +1232,13 @@ def assess_rhythm_coherence(
         "zero_cross_hz": round(med_zc, 2) if med_zc is not None else None,
         "rms_mm": round(med_rms, 2),
         "vf_suspect": vf_suspect,
+        "fine_vf_suspect": fine_vf_suspect,
         "vf_onset_suspect": vf_onset_suspect,
         "vf_onset_column": vf_onset_column,
         "vf_strip_window": vf_strip_window,
         "asystole_suspect": asystole_suspect,
+        "asystole_onset_suspect": asystole_onset_suspect,
+        "asystole_onset_column": asystole_onset_column or asystole_strip_window,
     }
 
 
