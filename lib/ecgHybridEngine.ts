@@ -3081,6 +3081,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     if (pacedOutranks(b.code, a.code, hasAcsClinicalCardPre)) return 1;
     const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
     if (uDiff !== 0) return uDiff;
+    if (isHighGradeAvbCode(a.code) && isGenericBradyCode(b.code)) return -1;
+    if (isHighGradeAvbCode(b.code) && isGenericBradyCode(a.code)) return 1;
     // Root-cause fix #2 & #5: Blind NSTEMI_ISCHEMIA yields to primary rhythm/conduction disorders, LVH strain, Long QT, and Digitalis effect
     if (isSecondaryBlindNstemi) {
       const yieldsTo = (c: string) =>
@@ -3199,6 +3201,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
         if (isStemiRankCode(b.code) && a.code === "WELLENS_SYNDROME") return 1;
         if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
         if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
+        if (pacedOutranks(a.code, b.code, hasAcsClinicalCardPre)) return -1;
+        if (pacedOutranks(b.code, a.code, hasAcsClinicalCardPre)) return 1;
         const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
         if (uDiff !== 0) return uDiff;
         if (isHighGradeAvbCode(a.code) && isGenericBradyCode(b.code)) return -1;

@@ -300,7 +300,7 @@ def fastapi_app():
         if os.path.exists(fz_path):
             fz_thr = json.load(open(fz_path, encoding="utf-8")).get("thresholds", {})
             FROZEN_THRESHOLDS = {
-                k: (max(0.25, float(v)) if k in LOW_N_CLASSES else float(v))
+                k: (max(0.35, float(v)) if k in ("BRUGADA_TYPE_1", "SINUS_BRADYCARDIA") else max(0.25, float(v)) if k in LOW_N_CLASSES else float(v))
                 for k, v in fz_thr.items()
             }
     MODEL_CNX = None
@@ -491,7 +491,7 @@ def fastapi_app():
 
     # --- CODE BLUE v3 UNIFIED MULTI-TASK INT8 ONNX ENGINE (4.3s CPU, 25 cls + HR/QRS + LeadRev + Subset) ---
     V3_ONNX_SESS = None
-    V3_CAL = {"temperature_T": 0.8, "abn_score_threshold": 0.67, "class_thresholds": {}}
+    V3_CAL = {"temperature_T": 1.0, "abn_score_threshold": 0.67, "class_thresholds": {}}
     V3_CLASSES = [
         "NORMAL_SINUS_RHYTHM",
         "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "NSTEMI_ISCHEMIA",
@@ -3124,8 +3124,8 @@ def fastapi_app():
         if m_spd_any:
             try:
                 out["speed_ocr_mm_s"] = float(m_spd_any.group(1).replace(",", "."))
-            except ValueError:
-                pass
+            except ValueError as _dbg_exc:
+                logger.debug("Non-fatal aux exception at L3127: %s", _dbg_exc)
         if re.search(r"\b50\s*mm\s*/\s*s", joined, re.I):
             out["speed_mm_s"] = 50
             out["speed_ocr_mm_s"] = 50.0
@@ -3600,6 +3600,7 @@ def fastapi_app():
             "resolution": f"{IMG_H}x{IMG_W}",
             "v2_onnx_ready": V2_ENGINE is not None,
             "v4_specialists_ready": V4_ENGINE.status() if V4_ENGINE is not None else None,
+            "arrest_12lead_v41": bool(V4_ARREST_SESS is not None),
         }
 
     def analyze_single_lead_deep(img_bgr: np.ndarray, t0: float, ocr_info: Dict[str, Any]) -> Dict[str, Any]:
@@ -3869,8 +3870,8 @@ def fastapi_app():
                 inv_eq = clahe.apply(inv)
                 out_rgb = cv2.cvtColor(inv_eq, cv2.COLOR_GRAY2RGB)
                 return Image.fromarray(out_rgb), True
-        except Exception:
-            pass
+        except Exception as _dbg_exc:
+            logger.debug("Non-fatal aux exception at L3873: %s", _dbg_exc)
         return pil_img, False
 
     def _auto_dewarp_ecg_paper(pil_img):
@@ -3921,8 +3922,8 @@ def fastapi_app():
             M = cv2.getPerspectiveTransform(rect, dst)
             warped = cv2.warpPerspective(rgb, M, (dst_w, dst_h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
             return Image.fromarray(warped), True
-        except Exception:
-            pass
+        except Exception as _dbg_exc:
+            logger.debug("Non-fatal aux exception at L3925: %s", _dbg_exc)
         return pil_img, False
 
     def _detect_lead_subset(ocr_info, ocr_lead_anchors):
@@ -4142,8 +4143,8 @@ def fastapi_app():
             fl_hits, fl_top, fl_bot = _ocr_stats(_small.transpose(Image.Transpose.ROTATE_180))
             if (fl_top >= 2 and up_top == 0 and fl_hits > up_hits) or (fl_hits >= up_hits + 2 and fl_hits >= 2):
                 return pil_img.transpose(Image.Transpose.ROTATE_180), True
-        except Exception:
-            pass
+        except Exception as _dbg_exc:
+            logger.debug("Non-fatal aux exception at L4146: %s", _dbg_exc)
         return pil_img, False
 
     import asyncio as _asyncio
@@ -4165,8 +4166,8 @@ def fastapi_app():
             _gc.collect()
             if _LIBC is not None and hasattr(_LIBC, "malloc_trim"):
                 _LIBC.malloc_trim(0)
-        except Exception:
-            pass
+        except Exception as _dbg_exc:
+            logger.debug("Non-fatal aux exception at L4169: %s", _dbg_exc)
 
     @api.post("/analyze-ecg")
     async def analyze_ecg(file: UploadFile = File(...), layout_hint: str = Form("auto"),
@@ -4261,8 +4262,8 @@ def fastapi_app():
             finally:
                 try:
                     doc.close()
-                except Exception:
-                    pass
+                except Exception as _dbg_exc:
+                    logger.debug("Non-fatal aux exception at L4265: %s", _dbg_exc)
         else:
             from PIL import ImageOps as _ImageOps
             _raw_exif_ori = 1
