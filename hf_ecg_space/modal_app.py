@@ -4855,23 +4855,30 @@ def fastapi_app():
                 _promote_vf_onset = False
                 _promote_vt_onset = False
                 _promote_asy_onset = False
+                _any_vf_onset_sig = _vf_onset_suspect or _vf_suspect or _fine_vf_suspect
+                _need_onset_scan = (
+                    _any_vf_onset_sig
+                    or _asy_onset_suspect
+                    or _asy_suspect
+                    or (_v4a_ran and (_v4a_shock >= 0.25 or _v4a_asy >= 0.35 or _v4a_non <= 0.55))
+                )
                 if (
                     not _promote_vf_full
                     and not _promote_vt_full
                     and not _promote_asy_full
+                    and _need_onset_scan
                     and (V4_ARREST_ONNX_SESS is not None or (_strip_bgr is not None and _strip_bgr.size > 0))
                 ):
                     _onset_checked = True
                     _ih, _iw = img_bgr.shape[:2]
                     if V4_ARREST_ONNX_SESS is not None and _iw >= 120:
-                        _win_slices = (
-                            (img_bgr[:, int(_iw * 0.50):], 2),                # Right 50% (V1-V6)
-                            (img_bgr[:, int(_iw * 0.66):], 3),                # Right 34% (Col 4 + transition)
+                        _win_slices = [
                             (img_bgr[:, int(_iw * 0.73):int(_iw * 0.99)], 4), # Pure Col 4 tail (V4-V6, last 26%)
-                            (img_bgr[:, int(_iw * 0.25):int(_iw * 0.75)], 2), # Middle 50% (aVR-V3 / mid-strip TdP)
-                            (img_bgr[:, :int(_iw * 0.50)], 2),                # Left 50% (I-aVF / early VF)
-                            (img_bgr[:, int(_iw * 0.02):int(_iw * 0.28)], 4), # Pure Col 1 head (I-III, first 26%)
-                        )
+                            (img_bgr[:, int(_iw * 0.50):], 2),                # Right 50% (V1-V6 / right-half onset)
+                            (img_bgr[:, :int(_iw * 0.50)], 2),                # Left 50% (I-aVF / early onset)
+                        ]
+                        if _vf_strip_win == "mid" or _vf_onset_col in ("col2", "col3"):
+                            _win_slices.append((img_bgr[:, int(_iw * 0.25):int(_iw * 0.75)], 2))
                         for _sl_img, _rep in _win_slices:
                             if _sl_img.size > 0 and _sl_img.shape[1] >= 40:
                                 _tiled = np.concatenate([_sl_img] * _rep, axis=1)
@@ -4884,6 +4891,14 @@ def fastapi_app():
                                     _v4a_win_asy = _wasy
                                 if (_wvf + _wvt) > _v4a_win_shock:
                                     _v4a_win_shock = _wvf + _wvt
+                                # Early exit once arrest promotion threshold is already met
+                                if (
+                                    (_v4a_win_vf >= 0.82 and _v4a_win_shock >= 0.88)
+                                    or (_any_vf_onset_sig and _v4a_win_shock >= 0.55 and _v4a_non <= 0.35)
+                                    or (_v4a_win_vt >= 0.85 and _v4a_win_shock >= 0.90 and _v4a_win_vt > _v4a_win_vf)
+                                    or ((_asy_onset_suspect or _asy_suspect) and _v4a_win_asy >= 0.80)
+                                ):
+                                    break
                     if MODEL_SL is not None and SL_CLASSES and _strip_bgr is not None and _strip_bgr.shape[1] >= 120:
                         _sw = _strip_bgr.shape[1]
                         for _sub, _srep in (
@@ -4903,7 +4918,6 @@ def fastapi_app():
                                 if _sasy > _sl_win_asy:
                                     _sl_win_asy = _sasy
 
-                    _any_vf_onset_sig = _vf_onset_suspect or _vf_suspect or _fine_vf_suspect
                     _dual_vf_sig = bool(_vf_onset_col is not None and _vf_strip_win is not None)
                     _promote_vf_onset = (
                         (_v4a_ran and _v4a_win_vf >= 0.82 and _v4a_win_shock >= 0.88)

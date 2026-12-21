@@ -96,27 +96,41 @@ function buildErrorResult(
       ? headerRetry
       : undefined;
 
+  const rawServerMsg = typeof (isAr ? j?.error_ar || j?.error : j?.error) === "string"
+    ? String(isAr ? j?.error_ar || j?.error : j?.error).trim()
+    : "";
+  const isInfraOrGatewayError =
+    status === 0 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    /timeout|timed out|502|503|504|bad gateway|econn|fetch failed|network|socket|aborted|upstream|backend/i.test(rawServerMsg);
+
+  const friendlyInfraMsg =
+    status === 503
+      ? isAr
+        ? `محرك Code Blue يشهد إقبالاً مرتفعاً الآن — دورك محفوظ ويمكنك المحاولة خلال ${retryAfterSec ?? 15} ثانية (لم يتم خصم أي محاولة من رصيدك).`
+        : `Code Blue ECG Engine is experiencing high demand right now — please retry in ${retryAfterSec ?? 15}s (no quota deducted).`
+      : status === 504
+      ? isAr
+        ? "استغرق التحليل وقتاً أطول من المعتاد بسبب ضغط الاستخدام الحالي — رصيدك محفوظ بالكامل، أعد المحاولة الآن."
+        : "Analysis took longer than usual during peak demand — your quota is fully preserved. Please tap Retry."
+      : isAr
+      ? "حدث انقطاع لحظي في الاتصال مع محرك Code Blue — رصيدك محفوظ بالكامل، يرجى إعادة المحاولة خلال لحظات."
+      : "A brief connection interruption occurred with Code Blue Engine — your quota is preserved. Please try again in a moment.";
+
   const message =
-    (isAr ? j?.error_ar || j?.error : j?.error) ||
+    (!isInfraOrGatewayError && rawServerMsg) ||
     (status === 413
       ? isAr
         ? "حجم الملف كبير جدًا — يرجى تقليل حجم الملف عن 15 ميجابايت."
         : "File is too large — please upload an image or PDF under 15 MB."
       : status === 409
       ? isAr
-        ? "لديك تحليل رسم قلب قيد المعالجة حاليًا. يرجى الانتظار بضع ثوانٍ."
-        : "You already have an ECG analysis in progress. Please wait a few seconds."
-      : status === 503
-      ? isAr
-        ? `السيرفر مشغول حاليًا بمعالجة حالتين. جرّب مرة أخرى خلال ${retryAfterSec ?? 15} ثانية — لم يتم خصم أي محاولة من رصيدك.`
-        : `The ECG server is currently processing 2 scans. Please retry in ${retryAfterSec ?? 15} seconds — no quota was deducted.`
-      : status === 504
-      ? isAr
-        ? "انتهت مهلة الانتظار بسبب ضغط مؤقت على السيرفر — لم يتم خصم محاولتك، أعد المحاولة الآن."
-        : "The request timed out under temporary server load — no quota was deducted, please retry."
-      : isAr
-      ? "تعذر إتمام تحليل رسم القلب حاليًا. حاول مرة أخرى."
-      : "Unable to complete ECG analysis right now. Please retry.");
+        ? "يوجد تحليل رسم قلب قيد المعالجة لحسابك حالياً — يرجى الانتظار بضع ثوانٍ."
+        : "An ECG analysis is already in progress for your account — please wait a few seconds."
+      : friendlyInfraMsg);
 
   return {
     ok: false,
