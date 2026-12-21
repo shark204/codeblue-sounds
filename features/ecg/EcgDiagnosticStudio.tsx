@@ -1300,43 +1300,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
             </h1>
           </div>
           <div className="w-full sm:w-auto flex flex-wrap items-center justify-between sm:justify-end gap-2">
-            {/* 12-Lead Clinical vs Emergency Rapid-ER Mode Toggle */}
-            <div className={`inline-flex items-center p-0.5 rounded-full border ${isLight ? "bg-slate-100 border-slate-300" : "bg-slate-900/80 border-white/15"}`}>
-              <button
-                type="button"
-                onClick={() => {
-                  setEcgMode("standard_12lead");
-                  if (hasAnalyzedImage && !hasRequiredClinicalContext) setShowResults(false);
-                }}
-                className={`min-h-[30px] px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-black cursor-pointer transition ${
-                  ecgMode === "standard_12lead"
-                    ? isLight ? "bg-white text-slate-900 shadow-sm" : "bg-white/15 text-white shadow-sm"
-                    : isLight ? "text-slate-600 hover:text-slate-900" : "text-slate-400 hover:text-white"
-                }`}
-              >
-                12-Lead
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEcgMode("emergency");
-                  setValidationAttempted(false);
-                  if (hasAnalyzedImage) {
-                    setAwaitingImage(false);
-                    setSmartConfirmOpen(false);
-                    setShowResults(true);
-                  }
-                }}
-                className={`min-h-[30px] px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-black cursor-pointer transition flex items-center gap-1 ${
-                  ecgMode === "emergency"
-                    ? "bg-gradient-to-r from-rose-600 to-red-600 text-white shadow-[0_0_14px_rgba(225,29,72,0.55)]"
-                    : isLight ? "text-rose-700 hover:bg-rose-50" : "text-rose-300 hover:bg-rose-500/15"
-                }`}
-              >
-                <span>🚨</span>
-                <span>{isAr ? "طوارئ" : "Emergency"}</span>
-              </button>
-            </div>
             <div className={`inline-flex items-center gap-1.5 min-h-[34px] sm:min-h-[38px] px-3 py-1 rounded-full text-[11px] font-extrabold border truncate ${analysisPhase === "failed" ? (isLight ? "bg-rose-100 border-rose-400 text-rose-900" : "bg-rose-500/15 border-rose-400/45 text-rose-200") : analysisPhase === "analyzing" ? (isLight ? "bg-amber-100 border-amber-400 text-amber-900" : "bg-amber-500/15 border-amber-400/40 text-amber-200") : showResults ? (isLight ? "bg-emerald-100 border-emerald-400 text-emerald-900" : "bg-emerald-500/15 border-emerald-400/40 text-emerald-300") : analysisPhase === "ready" && hasAnalyzedImage ? (isLight ? "bg-teal-100 border-teal-400 text-teal-900" : "bg-teal-500/15 border-teal-400/40 text-teal-200") : (isLight ? "bg-slate-100 border-slate-300 text-slate-700" : "bg-white/5 border-white/10 text-slate-300")}`}>
               {analysisPhase === "analyzing" ? <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" /> : analysisPhase === "failed" ? <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> : <Activity className="w-3.5 h-3.5 shrink-0" />}
               <span className="truncate">{analysisPhase === "analyzing" ? (isAr ? "جاري التحليل..." : "Analyzing ECG...") : analysisPhase === "failed" ? (isAr ? "إعادة المحاولة مطلوبة" : "Retry Needed") : showResults ? (isAr ? "تم التشخيص" : "Diagnosis Ready") : hasAnalyzedImage ? (isAr ? "تمت القراءة — أكمل البطاقات" : "ECG Read — Complete Cards") : (isAr ? "بانتظار صورة الـ ECG" : "Awaiting ECG Image")}</span>
@@ -1603,6 +1566,43 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                     <button type="button" onClick={() => setCompareOpen(true)} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 text-[10px] font-bold cursor-pointer" title={isAr ? "مقارنة بتخطيط قديم" : "Compare Prior ECG"}><Columns2 className="w-3 h-3" /><span>{isAr ? "مقارنة" : "Compare"}</span></button>
                   </div>
                 )}
+              </div>
+              {/* 12-Lead vs Emergency Mode Switcher (in the original Single-Lead slot) */}
+              <div className={`grid grid-cols-2 gap-1 p-0.5 rounded-xl border text-[11px] font-bold ${isLight ? "bg-slate-100 border-slate-200" : "bg-black/30 border-white/10"}`}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEcgMode("standard_12lead");
+                    if (hasAnalyzedImage && !hasRequiredClinicalContext) setShowResults(false);
+                  }}
+                  className={`py-1.5 px-2 rounded-lg transition cursor-pointer ${
+                    ecgMode === "standard_12lead"
+                      ? isLight ? "bg-white text-slate-900 shadow-sm border border-slate-200" : "bg-white/12 text-white border border-white/15"
+                      : isLight ? "text-slate-600 hover:text-slate-900" : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {isAr ? "12-Lead" : "12-Lead"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEcgMode("emergency");
+                    setValidationAttempted(false);
+                    if (hasAnalyzedImage) {
+                      setAwaitingImage(false);
+                      setSmartConfirmOpen(false);
+                      setShowResults(true);
+                    }
+                  }}
+                  className={`py-1.5 px-2 rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                    ecgMode === "emergency"
+                      ? isLight ? "bg-rose-50 text-rose-700 border border-rose-300 shadow-sm" : "bg-rose-500/20 text-rose-200 border border-rose-400/40"
+                      : isLight ? "text-slate-600 hover:text-rose-700" : "text-slate-400 hover:text-rose-200"
+                  }`}
+                >
+                  <span>🚨</span>
+                  <span>{isAr ? "طوارئ" : "Emergency"}</span>
+                </button>
               </div>
               {activeImage ? (
                 <div className="space-y-2">
