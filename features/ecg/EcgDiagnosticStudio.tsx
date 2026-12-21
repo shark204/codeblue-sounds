@@ -1613,8 +1613,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   }}
                   className={`py-1.5 px-2 rounded-lg transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
                     ecgMode === "standard_12lead"
-                      ? isLight ? "bg-white text-slate-900 shadow-sm border border-slate-200" : "bg-white/12 text-white border border-white/15"
-                      : isLight ? "text-slate-600 hover:text-slate-900" : "text-slate-400 hover:text-slate-200"
+                      ? isLight ? "bg-white text-slate-900 shadow-sm border-2 border-teal-500/70" : "bg-white/12 text-white border border-teal-400/60 shadow-sm"
+                      : isLight ? "bg-white/60 text-slate-600 border border-slate-300/80 hover:border-slate-400 hover:text-slate-900" : "bg-white/[0.03] text-slate-300 border border-white/15 hover:border-white/30 hover:text-white"
                   }`}
                 >
                   <span className={`text-[9px] font-extrabold leading-tight tracking-wide ${isLight ? "text-teal-700" : "text-teal-300"}`}>
@@ -1635,8 +1635,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   }}
                   className={`py-1.5 px-2 rounded-lg transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
                     ecgMode === "emergency"
-                      ? isLight ? "bg-rose-50 text-rose-700 border border-rose-300 shadow-sm" : "bg-rose-500/20 text-rose-200 border border-rose-400/40"
-                      : isLight ? "text-slate-600 hover:text-rose-700" : "text-slate-400 hover:text-rose-200"
+                      ? isLight ? "bg-rose-50 text-rose-800 border-2 border-rose-400 shadow-sm" : "bg-rose-500/20 text-rose-100 border border-rose-400/70 shadow-sm"
+                      : isLight ? "bg-white/60 text-slate-600 border border-rose-200/90 hover:border-rose-300 hover:text-rose-700" : "bg-white/[0.03] text-slate-300 border border-rose-400/25 hover:border-rose-400/50 hover:text-rose-200"
                   }`}
                 >
                   <span className={`text-[9px] font-extrabold leading-tight text-center ${isLight ? "text-rose-600" : "text-rose-300"}`}>
