@@ -1271,6 +1271,326 @@ function buildConditionalChecks(f: WizardFeatures, activePrimaryCodes: Set<strin
  * Full Hybrid Diagnostic Fusion:
  * Combines deterministic ecgRules.ts + ecg_cases_kb_v2.json Case-Based Reasoning + Context Overrides.
  */
+/**
+ * Evidence-Based Cardiology Vitals x Clinical Course x Hemodynamics Engine (v6.1)
+ * Strictly ECG-corroborated (0% false positives on Normal Sinus Rhythm).
+ * Enhances urgency, ranking, immediate actions, and standalone safety warnings using:
+ *   1) symptom_onset (acute <48h | subacute 2d-2w | chronic >2w)
+ *   2) hemodynamic_unstable (ACLS unstable tachy/brady protocols)
+ *   3) bp_status (high -> HTN LVH strain / dissection-fibrinolysis guard; low -> RVMI / Tamponade / Massive PE / ACLS shock)
+ *   4) spo2_status (low <92% -> Hypoxemic PE/RV strain, COPD/MAT, Killip III/IV pulmonary edema, hypoxic bradycardia)
+ */
+function applyCardiologyCourseAndVitalsRules(
+  findings: FusedECGFinding[],
+  f: WizardFeatures,
+  warnings: StandaloneCardWarning[]
+): { findings: FusedECGFinding[]; warnings: StandaloneCardWarning[] } {
+  if (!findings || findings.length === 0) return { findings, warnings };
+
+  const outWarnings = [...warnings];
+  const pushWarn = (code: string, text_en: string, text_ar: string) => {
+    if (!outWarnings.some((w) => w.code === code)) {
+      outWarnings.push({ code, text_en, text_ar });
+    }
+  };
+
+  const onset = f.symptom_onset ?? "acute";
+  const isUnstable = Boolean(f.hemodynamic_unstable || f.bp_status === "low");
+  const isLowBp = f.bp_status === "low";
+  const isHighBp = f.bp_status === "high";
+  const isLowSpo2 = f.spo2_status === "low";
+
+  const upgradeUrgency = (item: FusedECGFinding, target: UrgencyLevel): FusedECGFinding => {
+    const order: Record<UrgencyLevel, number> = { CRITICAL: 4, URGENT: 3, ABNORMAL: 2, NORMAL: 1 };
+    if ((order[target] ?? 0) <= (order[item.urgency] ?? 0)) return item;
+    return {
+      ...item,
+      urgency: target,
+      priority: URGENCY_PRIORITY[target],
+      urgency_label_en: URGENCY_LABELS[target].en,
+      urgency_label_ar: URGENCY_LABELS[target].ar,
+    };
+  };
+
+  const prependAction = (item: FusedECGFinding, en: string, ar: string): FusedECGFinding => {
+    const curEn = item.immediate_action_en || "";
+    const curAr = item.immediate_action_ar || "";
+    if (curEn.includes(en.slice(0, 28))) return item;
+    return {
+      ...item,
+      immediate_action_en: curEn ? `${en} ${curEn}` : en,
+      immediate_action_ar: curAr ? `${ar} ${curAr}` : ar,
+    };
+  };
+
+  const appendExpl = (item: FusedECGFinding, en: string, ar: string): FusedECGFinding => {
+    const curEn = item.explanation_en || "";
+    const curAr = item.explanation_ar || "";
+    if (curEn.includes(en.slice(0, 28))) return item;
+    return {
+      ...item,
+      explanation_en: curEn ? `${curEn} ${en}` : en,
+      explanation_ar: curAr ? `${curAr} ${ar}` : ar,
+    };
+  };
+
+  const STEMI_CODES = new Set(["STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_MI", "DE_WINTER_T_WAVES", "WELLENS_SYNDROME"]);
+  const AFIB_FLUTTER_CODES = new Set(["AFIB", "ATRIAL_FIBRILLATION", "AFIB_RVR", "ATRIAL_FLUTTER"]);
+  const UNSTABLE_TACHY_CODES = new Set(["SVT", "AVNRT", "AFIB", "ATRIAL_FIBRILLATION", "AFIB_RVR", "ATRIAL_FLUTTER", "VENTRICULAR_TACHYCARDIA", "PRE_EXCITED_AFIB", "AT_ECTOPIC"]);
+  const BRADY_BLOCK_CODES = new Set(["SINUS_BRADYCARDIA", "BRADYCARDIA", "JUNCTIONAL_RHYTHM", "HIGH_GRADE_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "COMPLETE_HEART_BLOCK", "SECOND_DEGREE_AV_BLOCK_MOBITZ_II"]);
+  const PE_STRAIN_CODES = new Set(["PULMONARY_EMBOLISM", "S1Q3T3", "RV_STRAIN", "ACUTE_COR_PULMONALE"]);
+  const COPD_CODES = new Set(["MULTIFOCAL_ATRIAL_TACHYCARDIA", "MAT", "P_PULMONALE", "RIGHT_AXIS_DEVIATION", "COPD_PATTERN"]);
+  const NORMAL_CODES = new Set(["NORMAL_SINUS_RHYTHM", "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS", "AI_NORMAL_SINUS_RHYTHM"]);
+
+  const activeCodes = new Set(findings.map((x) => x.code));
+  const hasStemi = findings.some((x) => STEMI_CODES.has(x.code));
+  const isOnlyNormal = findings.every((x) => NORMAL_CODES.has(x.code));
+
+  // Safety Guard: Normal ECG + Shock / Hypotension / Hypoxia -> NEVER invent a fake arrhythmia; emit vital instability warning
+  if (isOnlyNormal) {
+    if (isUnstable || isLowSpo2) {
+      pushWarn(
+        "NORMAL_ECG_WITH_VITAL_INSTABILITY",
+        "ECG tracing appears normal, but the patient is hemodynamically unstable or hypoxic — do NOT reassure; evaluate for non-cardiac shock, sepsis, hemorrhage, early PE, tamponade, and repeat serial ECG in 10–15 min.",
+        "تخطيط القلب يبدو طبيعياً، لكن المريض يعاني من عدم استقرار حيوي أو نقص أكسجين — لا تطمئن؛ قيّم فوراً أسباب الصدمة غير القلبية أو الجلطة الرئوية المبكرة أو الانصباب التاموري وأعد التخطيط خلال 10–15 دقيقة."
+      );
+    }
+    return { findings, warnings: outWarnings };
+  }
+
+  let updated = findings.map((raw) => {
+    let item = raw;
+    const code = item.code;
+
+    // === 1. CLINICAL COURSE (symptom_onset) ===
+    // 1a. AFib / AFlutter <48h vs >48h (ESC/AHA Stroke & Cardioversion Safety Guard)
+    if (AFIB_FLUTTER_CODES.has(code)) {
+      if (onset === "subacute" || onset === "chronic") {
+        item = prependAction(
+          item,
+          "DURATION >48h STROKE GUARD: Do NOT perform elective cardioversion without ≥3 weeks therapeutic anticoagulation or TEE excluding LA thrombus (unless hemodynamically unstable). Prioritize rate control & anticoagulation.",
+          "تحذير جلطة دماغية (مدة >48 ساعة): يُمنع تقويم النظم الاختياري قبل 3 أسابيع من مضادات التجلط أو إيكو بالمنظار (TEE) لنفي جلطة الأذين الأيسر (إلا في عدم الاستقرار الحيوي). ركّز على ضبط السرعة والسيولة."
+        );
+        pushWarn(
+          "AFIB_OVER_48H_ANTICOAG_GUARD",
+          "AFib/Flutter >48h duration: TEE or ≥3 weeks anticoagulation required before cardioversion (unless unstable).",
+          "رجفان/رفرفة أذينية لأكثر من 48 ساعة: يلزم TEE أو سيولة 3 أسابيع قبل تقويم النظم (إلا إذا كان المريض غير مستقر)."
+        );
+      } else if (onset === "acute" && !isUnstable) {
+        item = appendExpl(
+          item,
+          "Acute onset (<48h) keeps the early rhythm-control / cardioversion window open alongside CHA₂DS₂-VASc anticoagulation assessment.",
+          "البداية الحادة (<48 ساعة) تُبقي نافذة تقويم النظم المبكر متاحة مع تقييم السيولة حسب CHA₂DS₂-VASc."
+        );
+      }
+    }
+
+    // 1b. STEMI / Q-waves x Clinical Course (Chronic LV Aneurysm Guard vs Subacute Late Presenter vs Acute Reperfusion)
+    if (STEMI_CODES.has(code)) {
+      if (onset === "chronic" && !f.chest_pain_or_shock && !isUnstable) {
+        item = appendExpl(
+          item,
+          "Chronic course (>2 weeks) without acute chest pain or shock raises suspicion for persistent ST elevation from Left Ventricular Aneurysm / Prior MI rather than hyperacute occlusion — compare with prior ECG and perform bedside Echo before fibrinolysis.",
+          "المسار المزمن (>أسبوعين) بدون ألم صدري حاد أو صدمة يرجّح ارتفاع ST المستمر الناتج عن تمدد البطين الأيسر (LV Aneurysm) أو جلطة قديمة — قارن بتخطيط سابق واعمل إيكو بجانب السرير قبل أي مذيب للجلطة."
+        );
+        pushWarn(
+          "CHRONIC_STE_LV_ANEURYSM_GUARD",
+          "Persistent ST elevation with chronic (>2w) asymptomatic course: rule out LV aneurysm / prior MI via prior ECG & bedside Echo before fibrinolysis.",
+          "ارتفاع ST مع مسار مزمن (>أسبوعين) بدون ألم حاد: استبعد تمدد البطين الأيسر / جلطة قديمة بمقارنة تخطيط سابق وإيكو قبل إعطاء مذيب للجلطة."
+        );
+      } else if (onset === "subacute") {
+        item = appendExpl(
+          item,
+          "Subacute course (2d–2w) suggests a late-presenting / evolving MI — evaluate for ongoing ischemia, heart failure, or mechanical complications (papillary rupture, VSD, Dressler pericarditis).",
+          "المسار تحت الحاد (يومين–أسبوعين) يشير لجلطة متأخرة/متطورة — قيّم وجود إقفار مستمر أو فشل قلب أو مضاعفات ميكانيكية."
+        );
+      } else if (onset === "acute") {
+        item = { ...item, rankScore: Math.min(1, (item.rankScore ?? 0.85) + 0.04) };
+      }
+    }
+
+    // 1c. Acute LBBB + Ischemic Symptoms -> Modified Sgarbossa & CRITICAL Escalation
+    if (code === "LBBB" && onset === "acute" && (f.chest_pain_or_shock || isUnstable)) {
+      item = upgradeUrgency(item, "CRITICAL");
+      item = prependAction(
+        item,
+        "ACUTE / PRESUMED-NEW LBBB WITH ISCHEMIC SYMPTOMS: Apply Modified Sgarbossa Criteria immediately, check serial ECGs/troponin, and evaluate for emergent Cath Lab activation.",
+        "إحصار غصن أيسر حاد مع أعراض إقفار: طبّق معايير Sgarbossa المعدّلة فوراً وتابع التخطيط والتروبونين مع تقييم القسطرة العاجلة."
+      );
+    }
+
+    // 1d. Acute High-Grade / Complete Heart Block -> Reversible Causes First
+    if ((code === "COMPLETE_HEART_BLOCK" || code === "HIGH_GRADE_AV_BLOCK" || code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK") && onset === "acute") {
+      item = appendExpl(
+        item,
+        "Acute onset (<48h) mandates immediate screening for reversible causes (Inferior STEMI / RCA occlusion, Hyperkalemia, Digoxin/Beta-blocker/CCB toxicity) before permanent pacing.",
+        "البداية الحادة (<48 ساعة) تستلزم استبعاد الأسباب القابلة للعكس فوراً (جلطة سفلية، فرط بوتاسيوم، تسمم دوائي) قبل منظم الضربات الدائم."
+      );
+    }
+
+    // 1e. Chronic Pericarditis / Low Voltage -> Effusion / Constrictive Workup
+    if ((code === "ACUTE_PERICARDITIS" || code === "LOW_QRS_VOLTAGE") && onset === "chronic") {
+      item = appendExpl(
+        item,
+        "Chronic course (>2w) warrants transthoracic Echo to evaluate for chronic pericardial effusion or constrictive pericarditis.",
+        "المسار المزمن (>أسبوعين) يستدعي عمل إيكو لتقييم الانصباب التاموري المزمن أو التهاب التامور العاصر."
+      );
+    }
+
+    // === 2. BLOOD PRESSURE (bp_status: high | low) ===
+    // 2a. Severe Hypertension + STEMI / NSTEMI + Chest Pain -> Fibrinolysis Contraindication & Aortic Dissection Guard
+    if (isHighBp && (STEMI_CODES.has(code) || code === "NSTEMI_ISCHEMIA") && f.chest_pain_or_shock) {
+      item = prependAction(
+        item,
+        "HIGH BP SAFETY GUARD: Screen for Acute Aortic Dissection (bilateral arm BP, tearing back pain) and confirm BP <180/110 before any fibrinolysis.",
+        "تحذير ضغط مرتفع: استبعد تسلخ الأورطى الحاد (قِس الضغط بالذراعين) وتأكد من خفض الضغط تحت 180/110 قبل أي مذيب للجلطة."
+      );
+      pushWarn(
+        "HTN_DISSECTION_FIBRINOLYSIS_GUARD",
+        "High BP with acute ischemic chest pain: rule out Acute Aortic Dissection and verify BP <180/110 before thrombolysis.",
+        "ضغط مرتفع مع ألم صدري إقفاري حاد: استبعد تسلخ الأورطى الحاد وتأكد أن الضغط أقل من 180/110 قبل إذابة الجلطة."
+      );
+    }
+
+    // 2b. High BP + LVH / LVH_STRAIN (without STEMI) -> Hypertensive Strain / Demand Ischemia (Type 2 MI)
+    if (isHighBp && !hasStemi && (code === "LVH" || code === "LVH_STRAIN")) {
+      item = upgradeUrgency(item, "URGENT");
+      item = { ...item, rankScore: Math.min(1, (item.rankScore ?? 0.65) + 0.08) };
+      item = appendExpl(
+        item,
+        "Elevated blood pressure strongly correlates with Hypertensive LVH Strain / Type 2 demand ischemia — evaluate for hypertensive emergency and end-organ damage.",
+        "ارتفاع ضغط الدم يرتبط بقوة بإجهاد تضخم البطين الأيسر (LVH Strain) ونقص التروية الثانوي — قيّم وجود طوارئ ضغط وتأثر الأعضاء المستهدفة."
+      );
+    }
+
+    // 2c. Low BP + Inferior STEMI -> RV Infarction Guard (NO Nitrates/Morphine + Get V4R!)
+    if (isLowBp && (code === "INFERIOR_POSTERIOR_MI" || code === "STEMI")) {
+      item = upgradeUrgency(item, "CRITICAL");
+      item = prependAction(
+        item,
+        "HYPOTENSION + STEMI (RV INFARCTION GUARD): Obtain right-sided V4R immediately; AVOID nitrates & morphine until RV infarction is excluded; give cautious IV fluid bolus if lungs clear.",
+        "هبوط ضغط مع جلطة (تحذير جلطة البطين الأيمن): اطلب وصلة V4R فوراً، وامنع النيترات والمورفين حتى استبعاد جلطة البطين الأيمن، مع سوائل وريدية بحذر."
+      );
+      pushWarn(
+        "LOW_BP_RV_INFARCTION_GUARD",
+        "Hypotension in STEMI: Suspect Right Ventricular Infarction — obtain V4R and AVOID nitrates/morphine.",
+        "هبوط الضغط مع جلطة STEMI: اشتبه في جلطة البطين الأيمن — اعمل V4R وتجنب النيترات والمورفين."
+      );
+    }
+
+    // 2d. Low BP + Pericarditis / Low Voltage / Electrical Alternans -> Obstructive Shock / Cardiac Tamponade!
+    if (isLowBp && (code === "ACUTE_PERICARDITIS" || code === "LOW_QRS_VOLTAGE" || code === "ELECTRICAL_ALTERNANS")) {
+      item = upgradeUrgency(item, "CRITICAL");
+      item = { ...item, rankScore: Math.min(1, (item.rankScore ?? 0.75) + 0.14) };
+      item = prependAction(
+        item,
+        "CRITICAL — SUSPECTED CARDIAC TAMPONADE: Hypotension with pericarditis/low voltage indicates obstructive shock — perform immediate bedside Echo and prepare urgent pericardiocentesis.",
+        "حرج — اشتباه اندحاس قلبي (Cardiac Tamponade): هبوط الضغط مع التهاب التامور أو انخفاض الجهد يشير لصدمة انسدادية — اعمل إيكو فوري وجهّز لبزل التامور العاجل."
+      );
+      pushWarn(
+        "CARDIAC_TAMPONADE_CRITICAL",
+        "Hypotension + Pericarditis / Low QRS Voltage: Suspect Cardiac Tamponade — emergent bedside Echo required.",
+        "هبوط الضغط مع التهاب التامور أو انخفاض الجهد: اشتبه فوراً في الاندحاس القلبي (Cardiac Tamponade) واطلب إيكو طارئ."
+      );
+    }
+
+    // 2e. Low BP + PE / S1Q3T3 / RV Strain -> Massive (High-Risk) Pulmonary Embolism!
+    if (isLowBp && PE_STRAIN_CODES.has(code)) {
+      item = upgradeUrgency(item, "CRITICAL");
+      item = { ...item, rankScore: Math.min(1, (item.rankScore ?? 0.78) + 0.14) };
+      item = prependAction(
+        item,
+        "CRITICAL — MASSIVE (HIGH-RISK) PULMONARY EMBOLISM: Hypotension + RV strain requires immediate PERT activation, bedside Echo, and consideration of systemic thrombolysis.",
+        "حرج — جلطة رئوية جسيمة (Massive PE): هبوط الضغط مع إجهاد البطين الأيمن يستلزم تقييم مذيب الجلطة الجهازي وإيكو فوري."
+      );
+    }
+
+    // === 3. OXYGEN (spo2_status === "low", <92%) ===
+    // 3a. Low SpO2 + PE / S1Q3T3 / RV Strain / Sinus Tach with Pleuritic or Low BP
+    if (isLowSpo2 && (PE_STRAIN_CODES.has(code) || (code === "SINUS_TACHYCARDIA" && (f.pleuritic_or_dehydration_or_bleed || isLowBp)))) {
+      item = upgradeUrgency(item, isUnstable ? "CRITICAL" : "URGENT");
+      item = { ...item, rankScore: Math.min(1, (item.rankScore ?? 0.72) + (isUnstable ? 0.14 : 0.08)) };
+      item = prependAction(
+        item,
+        "HYPOXEMIA (SpO₂ <92%) + RIGHT HEART STRAIN / TACHYCARDIA: High suspicion for Acute Pulmonary Embolism — start O₂, calculate Wells score, and arrange urgent CTPA / bedside Echo.",
+        "نقص أكسجين (<92%) مع تسارع/إجهاد البطين الأيمن: اشتباه قوي بجلطة رئوية حادة (PE) — ابدأ أكسجين واطلب CTPA أو إيكو عاجل."
+      );
+      pushWarn(
+        "HYPOXIA_PE_ESCALATION",
+        "SpO₂ <92% with tachycardia/RV strain: strongly evaluate for Acute Pulmonary Embolism (CTPA / bedside Echo).",
+        "نقص الأكسجين (<92%) مع تسارع القلب أو إجهاد البطين الأيمن: اشتباه قوي بجلطة رئوية حادة — قيّم فوراً بـ CTPA/إيكو."
+      );
+    }
+
+    // 3b. Low SpO2 + MAT / P-Pulmonale / RAD -> Acute COPD Exacerbation / Hypoxemic Cor Pulmonale
+    if (isLowSpo2 && COPD_CODES.has(code)) {
+      item = upgradeUrgency(item, "URGENT");
+      item = prependAction(
+        item,
+        "HYPOXEMIC COPD / COR PULMONALE: Correct hypoxemia, bronchodilate, and check ABG/K+/Mg2+ FIRST — avoid routine cardioversion or non-selective beta-blockers in MAT.",
+        "تفاقم COPD مع نقص أكسجين: عالج نقص الأكسجين والشعب الهوائية وتابع ABG والبوتاسيوم أولاً — تجنب تقويم النظم أو حاصرات بيتا غير الانتقائية في MAT."
+      );
+    }
+
+    // 3c. Low SpO2 + STEMI / NSTEMI -> Acute Cardiogenic Pulmonary Edema (Killip III/IV)
+    if (isLowSpo2 && (STEMI_CODES.has(code) || code === "NSTEMI_ISCHEMIA")) {
+      item = upgradeUrgency(item, "CRITICAL");
+      item = prependAction(
+        item,
+        "HYPOXEMIA IN ACS (SUSPECTED ACUTE PULMONARY EDEMA / KILLIP III-IV): Administer supplemental O₂ (target SpO₂ 92–96%), consider NIV/CPAP, and expedite emergent reperfusion.",
+        "نقص أكسجين مع جلطة قلبية (اشتباه ارتشاح رئوي حاد): أعطِ أكسجين فوراً (الهدف 92–96%) وفكّر في CPAP/NIV مع تسريع القسطرة العاجلة."
+      );
+    }
+
+    // 3d. Low SpO2 + Bradycardia / AV Block -> Hypoxia-Driven Bradycardia (Reversible H's & T's)
+    if (isLowSpo2 && BRADY_BLOCK_CODES.has(code)) {
+      item = upgradeUrgency(item, "CRITICAL");
+      item = prependAction(
+        item,
+        "HYPOXIA-DRIVEN BRADYCARDIA (REVERSIBLE CAUSE): Secure airway and restore oxygenation IMMEDIATELY alongside ACLS bradycardia protocol.",
+        "بطء قلب مصاحب لنقص الأكسجين (سبب قابل للعكس): أمّن مجرى الهواء والأكسجين فوراً بالتوازي مع بروتوكول بطء القلب."
+      );
+    }
+
+    // === 4. HEMODYNAMIC INSTABILITY (ACLS Unstable Tachy/Brady Protocols) ===
+    if (isUnstable && UNSTABLE_TACHY_CODES.has(code)) {
+      item = upgradeUrgency(item, "CRITICAL");
+      item = { ...item, rankScore: Math.min(1, (item.rankScore ?? 0.80) + 0.10) };
+      item = prependAction(
+        item,
+        "ACLS UNSTABLE TACHYARRHYTHMIA: Immediate Synchronized Cardioversion indicated (prepare sedation if conscious; do NOT delay for rate-control drugs).",
+        "بروتوكول ACLS (تسارع غير مستقر): تقويم نظم كهربائي متزامن فوري (Synchronized Cardioversion) — لا تؤخره بأدوية ضبط السرعة."
+      );
+    }
+    if (isUnstable && BRADY_BLOCK_CODES.has(code)) {
+      item = upgradeUrgency(item, "CRITICAL");
+      item = { ...item, rankScore: Math.min(1, (item.rankScore ?? 0.78) + 0.10) };
+      item = prependAction(
+        item,
+        "ACLS UNSTABLE BRADYCARDIA: Give Atropine 1 mg IV (may repeat q3–5 min up to 3 mg); if ineffective or Mobitz II / 3rd-degree block, initiate Transcutaneous Pacing or Dopamine/Epinephrine infusion immediately.",
+        "بروتوكول ACLS (بطء قلب غير مستقر): أتروبين 1 مجم وريدياً (وإذا لم يستجب أو في إحصار من الدرجة الثانية/الثالثة ابدأ التنظيم الكهربائي الخارجي Transcutaneous Pacing أو دوبامين/أدرينالين فوراً)."
+      );
+    }
+
+    return item;
+  });
+
+  // Also ensure that if Acute Pericarditis is present alongside acute/subacute course & pleuritic/fever, it stays >= URGENT
+  if (
+    (onset === "acute" || onset === "subacute") &&
+    (f.pleuritic_or_dehydration_or_bleed || f.temp_status === "fever") &&
+    activeCodes.has("ACUTE_PERICARDITIS")
+  ) {
+    updated = updated.map((x) =>
+      x.code === "ACUTE_PERICARDITIS"
+        ? upgradeUrgency({ ...x, rankScore: Math.min(1, (x.rankScore ?? 0.75) + 0.08) }, isLowBp ? "CRITICAL" : "URGENT")
+        : x
+    );
+  }
+
+  return { findings: updated, warnings: outWarnings };
+}
+
 export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: CardMode }): HybridDiagnosisResult {
   const cardMode: CardMode = options?.cardMode === "legacy" ? "legacy" : "scoped";
   const ecgInput = buildEcgInputFromWizard(f);
@@ -2864,6 +3184,27 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
         f,
         rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code)
       );
+    }
+    // v6.1: Always apply Evidence-Based Cardiology Vitals x Clinical Course x Hemodynamics Rules
+    // (runs even when cardsAutoDisabled is true so AFib >48h, STEMI + Low/High BP, Hypoxemic PE, and Unstable ACLS always fire)
+    {
+      const vitalsPass = applyCardiologyCourseAndVitalsRules(rankedActive, f, scopedStandaloneWarnings);
+      rankedActive = vitalsPass.findings;
+      scopedStandaloneWarnings = vitalsPass.warnings;
+      // Re-sort after urgency upgrades while strictly preserving ACLS Tier-0 Arrest precedence
+      rankedActive = [...rankedActive].sort((a, b) => {
+        if (isConfirmedCardiacArrestTier0(a) && !isConfirmedCardiacArrestTier0(b)) return -1;
+        if (isConfirmedCardiacArrestTier0(b) && !isConfirmedCardiacArrestTier0(a)) return 1;
+        if (isStemiRankCode(a.code) && b.code === "WELLENS_SYNDROME") return -1;
+        if (isStemiRankCode(b.code) && a.code === "WELLENS_SYNDROME") return 1;
+        if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
+        if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
+        const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
+        if (uDiff !== 0) return uDiff;
+        if (isHighGradeAvbCode(a.code) && isGenericBradyCode(b.code)) return -1;
+        if (isHighGradeAvbCode(b.code) && isGenericBradyCode(a.code)) return 1;
+        return (b.rankScore ?? 0) - (a.rankScore ?? 0);
+      });
     }
     if (f.qtc_ai_unreliable && rulesResult.measurements.qtc_primary_ms != null) {
       const qVal = rulesResult.measurements.qtc_primary_ms;

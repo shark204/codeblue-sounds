@@ -342,6 +342,12 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   const lastRecomputeCardSigRef = useRef<string>("");
   const recomputeSeqRef = useRef<number>(0);
   const [symptomChoice, setSymptomChoice] = useState<"chest_pain" | "pain_free" | "syncope" | "palpitations" | "secondary_trigger" | "asymptomatic" | null>(null);
+  const [bpPicked, setBpPicked] = useState(false);
+  const [spo2Picked, setSpo2Picked] = useState(false);
+  const [coursePicked, setCoursePicked] = useState(false);
+  const [hemoPicked, setHemoPicked] = useState(false);
+  const [medicalPicked, setMedicalPicked] = useState(false);
+  const [validationAttempted, setValidationAttempted] = useState(false);
   /** Drops an upload whose analysis failed, so no broken or stale preview is left behind. */
   const dropImage = (id: string | null | undefined) => {
     if (!id) return;
@@ -920,10 +926,15 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   const manualMeasurementKeys = (Object.entries(features.measurement_provenance ?? {}) as [MeasurementValueKey, { source?: string } | undefined][])
     .filter(([, p]) => p?.source === "manual")
     .map(([k]) => k);
-  const visibleSteps = useMemo(() => [1, 2, 3], []);
+  const visibleSteps = useMemo(() => [1, 2], []);
   const stepIdx = Math.max(0, visibleSteps.indexOf(step));
   const hasAnyClinicalCardInput =
     symptomChoice !== null ||
+    bpPicked ||
+    spo2Picked ||
+    coursePicked ||
+    hemoPicked ||
+    medicalPicked ||
     features.bp_status !== "normal" ||
     features.glucose_status !== "normal" ||
     features.spo2_status !== "normal" ||
@@ -939,8 +950,20 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     Boolean(features.hypo_k_or_diuretics) ||
     Boolean(features.fever_or_cocaine_or_sodium_blocker) ||
     Boolean(features.is_competitive_athlete);
-  const hasRequiredClinicalContext = hasAnyClinicalCardInput;
+  const agePicked = Boolean(features.age_band);
+  const sexPicked = features.sex === "male" || features.sex === "female";
+  const missingStep1 = !agePicked || !sexPicked || !coursePicked || !hemoPicked || !bpPicked || !spo2Picked;
+  const missingStep2 = symptomChoice === null || !medicalPicked;
+  const hasRequiredClinicalContext = !missingStep1 && !missingStep2;
   const requestShowResults = () => {
+    if (missingStep1 || missingStep2) {
+      setValidationAttempted(true);
+      if (missingStep1 && step !== 1) setStep(1);
+      else if (!missingStep1 && missingStep2 && step !== 2) setStep(2);
+      cardsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      return;
+    }
+    setValidationAttempted(false);
     if (!hasAnalyzedImage) {
       setAwaitingImage(true);
       return;
@@ -967,6 +990,12 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     perImgRef.current = {};
     setFeatures(INITIAL_WIZARD_FEATURES);
     setSymptomChoice(null);
+    setBpPicked(false);
+    setSpo2Picked(false);
+    setCoursePicked(false);
+    setHemoPicked(false);
+    setMedicalPicked(false);
+    setValidationAttempted(false);
     setStep(1);
     userEditingInputsRef.current = false;
     setShowResults(false);
@@ -1862,12 +1891,30 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   </div>
                 </div>
                 {/* CARD 1: Compact Vitals & Hemodynamic Stability Mini-Panels */}
-                {step === 1 && (
+                {step === 1 && (() => {
+                  const errAge = validationAttempted && !agePicked;
+                  const errSex = validationAttempted && !sexPicked;
+                  const errCourse = validationAttempted && !coursePicked;
+                  const errHemo = validationAttempted && !hemoPicked;
+                  const reqBadge = (show: boolean) =>
+                    show ? (
+                      <span className="text-[11px] font-bold text-rose-500">
+                        {isAr ? "اختيار واحد إجباري" : "Required — select one"}
+                      </span>
+                    ) : null;
+                  const errPanelCls = "border border-rose-500/80 ring-1 ring-rose-500/40";
+                  return (
                   <div className="space-y-2.5">
                     <h2 className="text-base font-black flex items-center gap-2"><HeartPulse className="w-5 h-5 text-cyan-400" /><span>{isAr ? "1. السن والنوع والعلامات الحيوية" : "1. Age, Sex & Hemodynamic Stability"}</span></h2>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div className="cb-glass-nested rounded-2xl p-3 space-y-2">
-                        <div className={`text-xs font-bold flex items-center gap-1.5 ${isLight ? "text-slate-700" : "text-slate-200"}`}><span>{isAr ? "الفئة العمرية (Age)" : "Age Group"}</span></div>
+                      <div className={`cb-glass-nested rounded-2xl p-3 space-y-2 transition ${errAge ? errPanelCls : ""}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-xs font-bold flex items-center gap-1 ${errAge ? "text-rose-500" : isLight ? "text-slate-700" : "text-slate-200"}`}>
+                            <span>{isAr ? "الفئة العمرية (Age)" : "Age Group"}</span>
+                            <span className="text-rose-500" aria-hidden="true">*</span>
+                          </span>
+                          {reqBadge(errAge)}
+                        </div>
                         <div className="grid grid-cols-5 gap-1">
                           {([{ b: "age_paed", a: 8, l: "<13" }, { b: "age_adolescent", a: 15, l: "13–17" }, { b: "age_18_39", a: 28, l: "18–39" }, { b: "age_40_64", a: 50, l: "40–64" }, { b: "age_65_plus", a: 72, l: "65+" }] as const).map((o) => {
                             const act = features.age_band === o.b;
@@ -1875,8 +1922,14 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                           })}
                         </div>
                       </div>
-                      <div className="cb-glass-nested rounded-2xl p-3 space-y-2">
-                        <div className={`text-xs font-bold flex items-center gap-1.5 ${isLight ? "text-slate-700" : "text-slate-200"}`}><span>{isAr ? "النوع (Sex)" : "Sex"}</span></div>
+                      <div className={`cb-glass-nested rounded-2xl p-3 space-y-2 transition ${errSex ? errPanelCls : ""}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-xs font-bold flex items-center gap-1 ${errSex ? "text-rose-500" : isLight ? "text-slate-700" : "text-slate-200"}`}>
+                            <span>{isAr ? "النوع (Sex)" : "Sex"}</span>
+                            <span className="text-rose-500" aria-hidden="true">*</span>
+                          </span>
+                          {reqBadge(errSex)}
+                        </div>
                         <div className="grid grid-cols-2 gap-1.5">
                           {([{ v: "male", ar: "ذكر", en: "Male" }, { v: "female", ar: "أنثى", en: "Female" }] as const).map((o) => {
                             const act = features.sex === o.v;
@@ -1885,20 +1938,59 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                         </div>
                       </div>
                     </div>
+
+                    {/* Clinical Course & Hemodynamic Status — side-by-side right under Age & Sex, mandatory */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className={`cb-glass-nested rounded-2xl p-3 space-y-2 transition ${errCourse ? errPanelCls : ""}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-xs font-bold flex items-center gap-1 ${errCourse ? "text-rose-500" : isLight ? "text-slate-700" : "text-slate-200"}`}>
+                            <span>{isAr ? "مدة الأعراض / الحالة" : "Clinical Course"}</span>
+                            <span className="text-rose-500" aria-hidden="true">*</span>
+                          </span>
+                          {reqBadge(errCourse)}
+                        </div>
+                        <div className="grid grid-cols-3 gap-1">
+                          {([{ v: "acute", ar: "حاد (<48س)", en: "Acute (<48h)" }, { v: "subacute", ar: "تحت حاد", en: "Subacute" }, { v: "chronic", ar: "مزمن (>2أ)", en: "Chronic" }] as const).map((o) => {
+                            const act = coursePicked && features.symptom_onset === o.v;
+                            return (
+                              <button key={o.v} type="button" onClick={() => { setFeatures((p) => ({ ...p, symptom_onset: o.v })); setCoursePicked(true); }} className={`min-h-[38px] px-1.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer transition ${act ? (isLight ? "bg-rose-100 border-rose-500 text-[#881337]" : "bg-rose-600/30 border-rose-400 text-rose-100") : isLight ? "bg-white/85 border-slate-300 text-slate-700" : "bg-slate-800/70 border-slate-700 text-slate-300"}`}>{isAr ? o.ar : o.en}</button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className={`cb-glass-nested rounded-2xl p-3 space-y-2 transition ${errHemo ? errPanelCls : ""}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`text-xs font-bold flex items-center gap-1 ${errHemo ? "text-rose-500" : isLight ? "text-slate-700" : "text-slate-200"}`}>
+                            <span>{isAr ? "الحالة العامة والوعي" : "Hemodynamic Status"}</span>
+                            <span className="text-rose-500" aria-hidden="true">*</span>
+                          </span>
+                          {reqBadge(errHemo)}
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button type="button" onClick={() => { setFeatures((p) => ({ ...p, hemodynamic_unstable: false, pulse_absent: false })); setHemoPicked(true); }} className={`min-h-[38px] px-2 py-1.5 rounded-xl text-[11.5px] font-bold border cursor-pointer transition ${hemoPicked && !features.hemodynamic_unstable ? (isLight ? "bg-teal-100 border-teal-500 text-teal-900" : "bg-teal-500/25 border-teal-400 text-teal-100") : isLight ? "bg-white/85 border-slate-300 text-slate-700" : "bg-slate-800/70 border-slate-700 text-slate-300"}`}>{isAr ? "مستقر وواعٍ" : "Stable / Alert"}</button>
+                          <button type="button" onClick={() => { setFeatures((p) => ({ ...p, hemodynamic_unstable: true, pulse_absent: false })); setHemoPicked(true); }} className={`min-h-[38px] px-2 py-1.5 rounded-xl text-[11.5px] font-bold border cursor-pointer transition ${hemoPicked && features.hemodynamic_unstable ? (isLight ? "bg-rose-100 border-rose-500 text-[#881337]" : "bg-rose-500/30 border-rose-400 text-rose-100") : isLight ? "bg-white/85 border-slate-300 text-slate-700" : "bg-slate-800/70 border-slate-700 text-slate-300"}`}>{isAr ? "غير مستقر (صدمة)" : "Unstable (Shock)"}</button>
+                        </div>
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       {([
                         {
                           label: isAr ? "ضغط الدم (BP)" : "Blood Pressure",
+                          required: true,
+                          picked: bpPicked,
                           current: features.bp_status,
                           opts: [
                             { v: "normal", ar: "طبيعي", en: "Normal" },
                             { v: "high", ar: "مرتفع", en: "High" },
                             { v: "low", ar: "منخفض", en: "Low" },
                           ],
-                          onSelect: (v: string) => setFeatures((p) => ({ ...p, bp_status: v as "normal" | "high" | "low" })),
+                          onSelect: (v: string) => { setFeatures((p) => ({ ...p, bp_status: v as "normal" | "high" | "low" })); setBpPicked(true); },
                         },
                         {
                           label: isAr ? "سكر الدم (Glucose)" : "Blood Glucose",
+                          required: false,
+                          picked: true,
                           current: features.glucose_status,
                           opts: [
                             { v: "normal", ar: "طبيعي", en: "Normal" },
@@ -1909,15 +2001,19 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                         },
                         {
                           label: isAr ? "الأكسجين (SpO₂)" : "Oxygen (SpO₂)",
+                          required: true,
+                          picked: spo2Picked,
                           current: features.spo2_status,
                           opts: [
                             { v: "normal", ar: "طبيعي (≥95%)", en: "Normal (≥95%)" },
                             { v: "low", ar: "ناقص (<92%)", en: "Low (<92%)" },
                           ],
-                          onSelect: (v: string) => setFeatures((p) => ({ ...p, spo2_status: v as "normal" | "low" })),
+                          onSelect: (v: string) => { setFeatures((p) => ({ ...p, spo2_status: v as "normal" | "low" })); setSpo2Picked(true); },
                         },
                         {
                           label: isAr ? "الحرارة (Temp)" : "Temperature",
+                          required: false,
+                          picked: true,
                           current: features.temp_status,
                           opts: [
                             { v: "normal", ar: "طبيعية", en: "Normal" },
@@ -1927,25 +2023,34 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                           onSelect: (v: string) => setFeatures((p) => ({ ...p, temp_status: v as "normal" | "fever" | "hypothermia" })),
                         },
                       ]).map((group) => {
-                        const activeIdx = Math.max(0, group.opts.findIndex((o) => o.v === group.current));
+                        const isErr = group.required && validationAttempted && !group.picked;
+                        const activeIdx = group.picked ? Math.max(0, group.opts.findIndex((o) => o.v === group.current)) : -1;
                         const pctW = 100 / group.opts.length;
                         return (
-                          <div key={group.label} className="cb-glass-nested rounded-2xl p-3 space-y-2">
-                            <div className={`text-xs font-bold ${isLight ? "text-slate-700" : "text-slate-200"}`}>{group.label}</div>
+                          <div key={group.label} className={`cb-glass-nested rounded-2xl p-3 space-y-2 transition ${isErr ? errPanelCls : ""}`}>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className={`text-xs font-bold flex items-center gap-1 ${isErr ? "text-rose-500" : isLight ? "text-slate-700" : "text-slate-200"}`}>
+                                <span>{group.label}</span>
+                                {group.required && <span className="text-rose-500" aria-hidden="true">*</span>}
+                              </span>
+                              {reqBadge(isErr)}
+                            </div>
                             <div
                               className="cb-segmented"
                               style={{ gridTemplateColumns: `repeat(${group.opts.length}, minmax(0, 1fr))` }}
                             >
-                              <div
-                                aria-hidden="true"
-                                className="cb-segmented-thumb"
-                                style={{
-                                  width: `calc(${pctW}% - 6px)`,
-                                  insetInlineStart: `calc(${activeIdx * pctW}% + 3px)`,
-                                }}
-                              />
+                              {activeIdx >= 0 && (
+                                <div
+                                  aria-hidden="true"
+                                  className="cb-segmented-thumb"
+                                  style={{
+                                    width: `calc(${pctW}% - 6px)`,
+                                    insetInlineStart: `calc(${activeIdx * pctW}% + 3px)`,
+                                  }}
+                                />
+                              )}
                               {group.opts.map((o) => {
-                                const isSel = group.current === o.v;
+                                const isSel = group.picked && group.current === o.v;
                                 return (
                                   <button
                                     key={o.v}
@@ -1971,120 +2076,137 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                         );
                       })}
                     </div>
-                    <div className="cb-glass-nested rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
-                      <span className={`text-xs font-bold ${isLight ? "text-slate-700" : "text-slate-200"}`}>{isAr ? "مدة الأعراض / الحالة:" : "Clinical Course:"}</span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {([{ v: "acute", ar: "حاد (<48س)", en: "Acute (<48h)" }, { v: "subacute", ar: "تحت حاد", en: "Subacute (2d–2w)" }, { v: "chronic", ar: "مزمن (>2أسبوع)", en: "Chronic (>2w)" }] as const).map((o) => (
-                          <button key={o.v} type="button" onClick={() => setFeatures((p) => ({ ...p, symptom_onset: o.v }))} className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${(features.symptom_onset ?? "acute") === o.v ? (isLight ? "bg-rose-100 border-rose-500 text-[#881337]" : "bg-rose-600/30 border-rose-400 text-rose-100") : isLight ? "bg-white/85 border-slate-300 text-slate-700" : "bg-slate-800/70 border-slate-700 text-slate-300"}`}>{isAr ? o.ar : o.en}</button>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="cb-glass-nested rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
-                      <span className={`text-xs font-bold ${isLight ? "text-slate-700" : "text-slate-200"}`}>{isAr ? "الحالة العامة والوعي:" : "Hemodynamic Status:"}</span>
-                      <div className="flex flex-wrap gap-1.5">
-                        <button type="button" onClick={() => setFeatures((p) => ({ ...p, hemodynamic_unstable: false, pulse_absent: false }))} className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${!features.hemodynamic_unstable ? (isLight ? "bg-teal-100 border-teal-500 text-teal-900" : "bg-teal-500/25 border-teal-400 text-teal-100") : isLight ? "bg-white/85 border-slate-300 text-slate-700" : "bg-slate-800/70 border-slate-700 text-slate-400"}`}>{isAr ? "مستقر وواعٍ" : "Stable / Alert"}</button>
-                        <button type="button" onClick={() => setFeatures((p) => ({ ...p, hemodynamic_unstable: true, pulse_absent: false }))} className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${features.hemodynamic_unstable ? (isLight ? "bg-rose-100 border-rose-500 text-[#881337]" : "bg-rose-500/30 border-rose-400 text-rose-100") : isLight ? "bg-white/85 border-slate-300 text-slate-700" : "bg-slate-800/70 border-slate-700 text-slate-400"}`}>{isAr ? "غير مستقر (صدمة / اضطراب وعي)" : "Unstable (Shock / Altered)"}</button>
-                      </div>
-                    </div>
                   </div>
-                )}
-                {/* CARD 2: Symptoms (2-column grid, Asymptomatic FIRST, zero diagnosis leaks) */}
-                {step === 2 && (
-                  <div className="space-y-2.5">
-                    <h2 className="text-base font-black flex flex-wrap items-center gap-2"><HeartPulse className="w-5 h-5 text-teal-400" /><span>{isAr ? "2. هل المريض يعاني من أعراض حالياً؟" : "2. Does the patient have current symptoms?"}</span></h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {([
-                        { id: "asymptomatic", ar: "بدون أعراض (فحص روتيني أو أثناء النوم)", en: "Asymptomatic (Routine Check or Nocturnal)", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: true } },
-                        { id: "chest_pain", ar: "ألم صدري حاد / ضيق نفس شديد / صدمة دورانية", en: "Acute Chest Pain / Severe Dyspnea / Shock", patch: { chest_pain_or_shock: true, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
-                        { id: "pain_free", ar: "ألم صدري حديث واختفى الآن (فترة راحة)", en: "Recent Chest Pain — Now Pain-Free", patch: { chest_pain_or_shock: true, pain_free_window: true, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
-                        { id: "syncope", ar: "دوخة شديدة / إغماء (Syncope)", en: "Severe Dizziness / Syncope", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: true, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
-                        { id: "palpitations", ar: "خفقان / تسارع ضربات القلب (Palpitations)", en: "Palpitations / Racing Heartbeat", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: true, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
-                        { id: "secondary_trigger", ar: "ألم جنبي مع النفس / جفاف شديد / نزيف / عدوى", en: "Pleuritic Pain / Dehydration / Bleeding / Infection", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: true, asymptomatic_nocturnal: false } },
-                      ] as const).map((opt) => {
-                        const isAsymDefault = opt.id === "asymptomatic" && (symptomChoice === null || symptomChoice === "asymptomatic");
-                        const cls = isAsymDefault
-                          ? `w-full min-h-[44px] text-start px-4 py-3.5 rounded-2xl border cb-hover-lift cursor-pointer flex items-center justify-between gap-3 ${
-                              isLight
+                  );
+                })()}
+
+                {/* STEP 2: Compact Card 2 (Current Symptoms) + Card 3 (Medical Background & Medications) stacked, both mandatory */}
+                {step === 2 && (() => {
+                  const errSymptoms = validationAttempted && symptomChoice === null;
+                  const errMedical = validationAttempted && !medicalPicked;
+                  const anyMedicalActive = MEDICAL_CONTEXT_CHIPS.some((c) => Boolean(features[c.key]));
+                  const clearAllMedical = () => {
+                    setFeatures((p) => ({
+                      ...p,
+                      on_digoxin: false,
+                      hypo_k_or_diuretics: false,
+                      dka_ckd_or_high_k: false,
+                      has_pacemaker: false,
+                      fever_or_cocaine_or_sodium_blocker: false,
+                      tremor_or_nebulizer_or_loose_lead: false,
+                      syncope_or_family_scd: symptomChoice === "syncope",
+                      post_emotional_stress: false,
+                      is_competitive_athlete: false,
+                    }));
+                    setMedicalPicked(true);
+                  };
+                  const handleToggleMedicalChip = (key: keyof WizardFeatures) => {
+                    const willBeActive = !Boolean(features[key]);
+                    const otherActive = MEDICAL_CONTEXT_CHIPS.some((c) => c.key !== key && Boolean(features[c.key]));
+                    toggleFlag(key);
+                    setMedicalPicked(willBeActive || otherActive);
+                  };
+                  return (
+                  <div className="space-y-3">
+                    {/* Compact Card 2: Current Symptoms */}
+                    <div className={`cb-glass-nested rounded-2xl p-3 space-y-2 transition ${errSymptoms ? "border border-rose-500/80 ring-1 ring-rose-500/40" : ""}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className={`text-sm font-black flex items-center gap-1.5 ${errSymptoms ? "text-rose-500" : ""}`}>
+                          <HeartPulse className="w-4 h-4 text-teal-400" />
+                          <span>{isAr ? "2. الأعراض الحالية" : "2. Current Symptoms"}</span>
+                          <span className="text-rose-500" aria-hidden="true">*</span>
+                        </h2>
+                        {errSymptoms && (
+                          <span className="text-[11px] font-bold text-rose-500">
+                            {isAr ? "اختيار واحد إجباري" : "Required — select one"}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        {([
+                          { id: "asymptomatic", ar: "بدون أعراض (فحص روتيني / نوم)", en: "Asymptomatic (Routine / Nocturnal)", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: true } },
+                          { id: "chest_pain", ar: "ألم صدري حاد / ضيق نفس / صدمة", en: "Acute Chest Pain / Dyspnea / Shock", patch: { chest_pain_or_shock: true, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
+                          { id: "pain_free", ar: "ألم صدري حديث واختفى الآن", en: "Recent Chest Pain — Now Pain-Free", patch: { chest_pain_or_shock: true, pain_free_window: true, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
+                          { id: "syncope", ar: "دوخة شديدة / إغماء (Syncope)", en: "Severe Dizziness / Syncope", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: true, palpitations: false, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
+                          { id: "palpitations", ar: "خفقان / تسارع ضربات القلب", en: "Palpitations / Racing Heartbeat", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: true, pleuritic_or_dehydration_or_bleed: false, asymptomatic_nocturnal: false } },
+                          { id: "secondary_trigger", ar: "ألم جنبي مع النفس / جفاف / نزيف / عدوى", en: "Pleuritic Pain / Dehydration / Bleed / Infection", patch: { chest_pain_or_shock: false, pain_free_window: false, syncope_or_family_scd: false, palpitations: false, pleuritic_or_dehydration_or_bleed: true, asymptomatic_nocturnal: false } },
+                        ] as const).map((opt) => {
+                          const isSel = symptomChoice === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => { setSymptomChoice(opt.id); setFeatures((p) => ({ ...p, ...opt.patch })); }}
+                              className={`w-full min-h-[36px] text-start px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition flex items-center justify-between gap-2 ${
+                                isSel
+                                  ? opt.id === "asymptomatic"
+                                    ? isLight ? "bg-teal-500/20 border-teal-600 text-teal-900 shadow-sm" : "bg-teal-500/22 border-teal-400 text-teal-100 shadow-sm"
+                                    : isLight ? "bg-rose-100 border-rose-500 text-[#881337] shadow-sm" : "bg-rose-600/30 border-rose-400 text-rose-50 shadow-sm"
+                                  : isLight ? "bg-white/85 border-slate-300 text-slate-700 hover:border-teal-500/50" : "bg-slate-800/70 border-slate-700 text-slate-200 hover:border-teal-400/50"
+                              }`}
+                            >
+                              <span>{isSel ? "✓ " : ""}{isAr ? opt.ar : opt.en}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Card 3: Medical Background & Medications directly below Card 2 */}
+                    <div className={`cb-glass-nested rounded-2xl p-3 space-y-2 transition ${errMedical ? "border border-rose-500/80 ring-1 ring-rose-500/40" : ""}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className={`text-sm font-black flex items-center gap-1.5 ${errMedical ? "text-rose-500" : ""}`}>
+                          <span>{isAr ? "3. الخلفية الطبية والأدوية" : "3. Medical Background & Medications"}</span>
+                          <span className="text-rose-500" aria-hidden="true">*</span>
+                        </h2>
+                        {errMedical && (
+                          <span className="text-[11px] font-bold text-rose-500">
+                            {isAr ? "اختيار واحد إجباري" : "Required — select one"}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={clearAllMedical}
+                          className={`min-h-[38px] px-3 py-2 rounded-xl text-xs font-bold border text-start cursor-pointer transition ${
+                            medicalPicked && !anyMedicalActive
+                              ? isLight
                                 ? "bg-teal-500/20 border-teal-600 text-teal-900 shadow-sm"
                                 : "bg-teal-500/22 border-teal-400 text-teal-100 shadow-sm"
-                            }`
-                          : btnOptionCls(symptomChoice === opt.id);
-                        return (
-                          <button key={opt.id} type="button" onClick={() => { setSymptomChoice(opt.id); setFeatures((p) => ({ ...p, ...opt.patch })); advanceFrom(2); }} className={cls}>
-                            <span className="font-bold text-sm">{isAsymDefault ? "✓ " : ""}{isAr ? opt.ar : opt.en}</span>
-                          </button>
-                        );
-                      })}
+                              : isLight
+                                ? "bg-white/85 border-slate-300 text-slate-700 hover:border-teal-500/50"
+                                : "bg-slate-800/70 border-slate-700 text-slate-200 hover:border-teal-400/50"
+                          }`}
+                        >
+                          {medicalPicked && !anyMedicalActive ? "✓ " : ""}
+                          {isAr ? "خالي — لا يوجد أي مما سبق (Free)" : "Free — None of the below"}
+                        </button>
+                        {MEDICAL_CONTEXT_CHIPS.map((chip) => {
+                          const active = Boolean(features[chip.key]);
+                          return (
+                            <button
+                              key={chip.key}
+                              type="button"
+                              onClick={() => handleToggleMedicalChip(chip.key)}
+                              className={`min-h-[38px] px-3 py-2 rounded-xl text-xs font-bold border text-start cursor-pointer transition ${
+                                active
+                                  ? isLight
+                                    ? "bg-teal-500/20 border-teal-600 text-[#881337] shadow-sm"
+                                    : "bg-teal-500/22 border-teal-400 text-rose-50 shadow-sm"
+                                  : isLight
+                                    ? "bg-white/85 border-slate-300 text-slate-700 hover:border-teal-500/50"
+                                    : "bg-slate-800/70 border-slate-700 text-slate-200 hover:border-teal-400/50"
+                              }`}
+                            >
+                              {active ? "✓ " : "+ "}
+                              {isAr ? chip.labelAr : chip.labelEn}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                )}
 
-                {/* CARD 3: Fixed Medical Background & Medications (2-column grid, Free FIRST) */}
-                {step === 3 && (
-                  <div className="space-y-3">
-                    <h2 className="text-base font-black">
-                      {isAr ? "3. الخلفية الطبية والأدوية (اختر ما ينطبق):" : "3. Medical Background & Medications (select all that apply):"}
-                    </h2>
-                    {(() => {
-                      const anyMedicalActive = MEDICAL_CONTEXT_CHIPS.some((c) => Boolean(features[c.key]));
-                      const clearAllMedical = () => {
-                        setFeatures((p) => ({
-                          ...p,
-                          on_digoxin: false,
-                          hypo_k_or_diuretics: false,
-                          dka_ckd_or_high_k: false,
-                          has_pacemaker: false,
-                          fever_or_cocaine_or_sodium_blocker: false,
-                          tremor_or_nebulizer_or_loose_lead: false,
-                          syncope_or_family_scd: symptomChoice === "syncope",
-                          post_emotional_stress: false,
-                          is_competitive_athlete: false,
-                        }));
-                        requestShowResults();
-                      };
-                      return (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={clearAllMedical}
-                            className={`min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-bold border text-start cb-hover-lift cursor-pointer ${
-                              !anyMedicalActive
-                                ? isLight
-                                  ? "bg-teal-500/20 border-teal-600 text-teal-900 shadow-sm"
-                                  : "bg-teal-500/22 border-teal-400 text-teal-100 shadow-sm"
-                                : isLight
-                                  ? "cb-glass-nested text-slate-700 hover:border-teal-500/50"
-                                  : "cb-glass-nested text-slate-200 hover:border-teal-400/50"
-                            }`}
-                          >
-                            {!anyMedicalActive ? "✓ " : ""}
-                            {isAr ? "خالي — لا يوجد أي مما سبق (Free)" : "Free — None of the below"}
-                          </button>
-                          {MEDICAL_CONTEXT_CHIPS.map((chip) => {
-                            const active = Boolean(features[chip.key]);
-                            return (
-                              <button
-                                key={chip.key}
-                                type="button"
-                                onClick={() => toggleFlag(chip.key)}
-                                className={`min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-bold border text-start cb-hover-lift cursor-pointer ${
-                                  active
-                                    ? isLight
-                                      ? "bg-teal-500/20 border-teal-600 text-[#881337] shadow-sm"
-                                      : "bg-teal-500/22 border-teal-400 text-rose-50 shadow-sm"
-                                    : isLight
-                                      ? "cb-glass-nested text-slate-700 hover:border-teal-500/50"
-                                      : "cb-glass-nested text-slate-200 hover:border-teal-400/50"
-                                }`}
-                              >
-                                {active ? "✓ " : "+ "}
-                                {isAr ? chip.labelAr : chip.labelEn}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      );
-                    })()}
                     <button
                       type="button"
                       onClick={requestShowResults}
@@ -2100,7 +2222,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                       </span>
                     </button>
                   </div>
-                )}
+                  );
+                })()}
 
                 {(visibleSteps.length > 1 || hasAnalyzedImage) && (
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/70">
