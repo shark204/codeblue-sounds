@@ -7,7 +7,7 @@ import {
 import { INITIAL_WIZARD_FEATURES, WizardFeatures, HybridDiagnosisResult, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
-import { EcgResultsPanel, EcgGradCamPanel, EcgMeasurementsPanel, EcgClinicalPitfallsPanel } from "@/features/ecg/EcgDiagnosisView";
+import { EcgResultsPanel, EcgGradCamPanel, EcgMeasurementsPanel } from "@/features/ecg/EcgDiagnosisView";
 import { EcgSerialCompareView } from "@/features/ecg/EcgSerialCompareView";
 import { assessEcgImageQuality, type EcgImageQualityReport } from "@/lib/ecgImageQuality";
 import {
@@ -1754,14 +1754,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 leadReversalProb={features.lead_reversal_prob ?? 0}
                 qtcSource={remoteAnalysis?.qtc_source ?? null}
                 paperScale={remoteAnalysis?.paper_scale ?? null}
-              />
-            )}
-            {showResults && hybridResult && hybridResult.aggregatedPitfalls.length > 0 && (
-              <EcgClinicalPitfallsPanel
-                pitfalls={hybridResult.aggregatedPitfalls}
-                isAr={isAr}
-                isLight={isLight}
-                cardCls={cardCls}
               />
             )}
           </div>

@@ -1468,7 +1468,18 @@ export function EcgResultsPanel({
         </div>
       )}
 
-      {/* Context Checklists (AFIB / Look-Alikes) — Clinical Pitfalls moved to left column below Grad-CAM */}
+      {/* Case-Specific Clinical Pitfalls — directly beneath Pitfall Check cards */}
+      {result.aggregatedPitfalls.length > 0 && (
+        <EcgClinicalPitfallsPanel
+          pitfalls={result.aggregatedPitfalls}
+          isAr={isAr}
+          isLight={isLight}
+          cardCls={cardCls}
+          urgency={primary?.urgency ?? null}
+        />
+      )}
+
+      {/* Context Checklists (AFIB / Look-Alikes) */}
       {(isAfibCase || result.lookAlikeWarnings.length > 0) && (
         <div className={`rounded-2xl border p-4 space-y-3 flex flex-col relative ${cardCls}`}>
           {isAfibCase && (
