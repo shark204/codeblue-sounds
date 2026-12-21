@@ -2479,7 +2479,7 @@ def fastapi_app():
                 _w0, _h0 = float(_c0["width_mm"]), float(_c0["height_mm"])
                 _in_w = (8.8 <= _w0 <= 11.4) or (4.1 <= _w0 <= 5.9) or (2.0 <= _w0 <= 3.1)
                 _in_h = (8.8 <= _h0 <= 11.4) or (4.1 <= _h0 <= 5.9) or (18.0 <= _h0 <= 22.0)
-                if _in_w and _in_h and float(_c0.get("top_std_mm", 9.0)) <= max(0.40, 1.15 / ppm) and float(_c0.get("rise_slope", 0.0)) >= 3.2 and float(_c0.get("fall_slope", 0.0)) >= 3.2:
+                if _in_w and _in_h and float(_c0.get("top_std_mm", 9.0)) <= max(0.30, 0.90 / ppm) and float(_c0.get("rise_slope", 0.0)) >= 5.0 and float(_c0.get("fall_slope", 0.0)) >= 5.0:
                     agree = [_c0]
                     out["n_agreeing"] = 1
                 else:
@@ -2513,6 +2513,9 @@ def fastapi_app():
                     out["gain_mm_mv"] = gm
                     break
             if out["speed_mm_s"] is None or out["gain_mm_mv"] is None:
+                out["found"] = False
+                out["speed_mm_s"] = None
+                out["gain_mm_mv"] = None
                 out["reason"] = "outside_every_bin"
             return out
         except Exception as _ce:
