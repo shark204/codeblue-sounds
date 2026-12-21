@@ -1717,8 +1717,8 @@ export function EcgMeasurementsPanel({
   const cardSources = orderMeasurementSources(displaySources);
   const measurementSourceBadge = measurementSourceBadgeLabel(cardSources, isAr);
 
+  // Unified ECG Measurements Grid — Clinician Reading Order (Rate → Rhythm → P/PR → QRS → QT/QTc → Axis → ST-T)
   return (
-      {/* Unified ECG Measurements Grid — Clinician Reading Order (Rate → Rhythm → P/PR → QRS → QT/QTc → Axis → ST-T) */}
       <div className={`rounded-2xl border p-3 space-y-2.5 ${cardCls}`}>
         {(() => {
           const hrNum = typeof m.hr_bpm === "number" && Number.isFinite(m.hr_bpm) ? Math.round(m.hr_bpm) : null;
