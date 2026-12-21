@@ -2666,7 +2666,40 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
         : x
     );
   }
+  // ACLS Tier-0 Immediate Cardiac Arrest Precedence (strictly safety-gated):
+  // Confirmed CRITICAL VF / Polymorphic VT (Torsades) and Asystole / Ventricular Standstill
+  // (plus Monomorphic VT ONLY when pulse_absent or hemodynamic_unstable is explicitly flagged)
+  // MUST rank #1 above STEMI and all other diagnoses so immediate Defibrillation/CPR precedes
+  // Aspirin/Cath Lab — while keeping co-existing STEMI visible right underneath as #2 for post-ROSC care.
+  // Safety guards:
+  //   1) Never fires for demoted, unconfirmed, or non-CRITICAL arrest candidates.
+  //   2) Yields if clinician explicitly flagged Tremor / Nebulizer / Loose-Lead artifact WITHOUT pulse_absent/unstable.
+  const arrestArtifactOverrideBlocked =
+    Boolean(f.tremor_or_nebulizer_or_loose_lead) && !Boolean(f.pulse_absent) && !Boolean(f.hemodynamic_unstable);
+  const isConfirmedCardiacArrestTier0 = (item: (typeof rankedActive)[number]) => {
+    if (arrestArtifactOverrideBlocked) return false;
+    if (item.urgency !== "CRITICAL") return false;
+    if ("isDemoted" in item && item.isDemoted) return false;
+    if ("isConfirmed" in item && item.isConfirmed === false) return false;
+    const c = item.code;
+    if (
+      c === "VF_OR_POLYMORPHIC_VT" ||
+      c === "ASYSTOLE_OR_SINUS_ARREST" ||
+      c === "VENTRICULAR_FIBRILLATION" ||
+      c === "TORSADES_DE_POINTES" ||
+      c === "TORSADES_OR_VF" ||
+      c === "ASYSTOLE"
+    ) {
+      return true;
+    }
+    if ((c === "VENTRICULAR_TACHYCARDIA" || c === "VT_MONOMORPHIC") && (Boolean(f.pulse_absent) || Boolean(f.hemodynamic_unstable))) {
+      return true;
+    }
+    return false;
+  };
   rankedActive = [...rankedActive].sort((a, b) => {
+    if (isConfirmedCardiacArrestTier0(a) && !isConfirmedCardiacArrestTier0(b)) return -1;
+    if (isConfirmedCardiacArrestTier0(b) && !isConfirmedCardiacArrestTier0(a)) return 1;
     if (isStemiRankCode(a.code) && b.code === "WELLENS_SYNDROME") return -1;
     if (isStemiRankCode(b.code) && a.code === "WELLENS_SYNDROME") return 1;
     // Root-cause fix #1: Confirmed STEMI ALWAYS outranks NSTEMI_ISCHEMIA regardless of urgency tie-break
@@ -2757,6 +2790,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       const isGenericBradyCode = (c: string) =>
         c === "BRADYCARDIA" || c === "SINUS_BRADYCARDIA" || c === "MARKED_BRADYCARDIA";
       rankedActive = [...rankedActive].sort((a, b) => {
+        if (isConfirmedCardiacArrestTier0(a) && !isConfirmedCardiacArrestTier0(b)) return -1;
+        if (isConfirmedCardiacArrestTier0(b) && !isConfirmedCardiacArrestTier0(a)) return 1;
         if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
         if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
         if (pacedOutranks(a.code, b.code, hasAcsClinicalCardPre)) return -1;
@@ -3009,6 +3044,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     }
     // Re-sort rankedActive cleanly after precedence adjustment
     rankedActive.sort((a, b) => {
+      if (isConfirmedCardiacArrestTier0(a) && !isConfirmedCardiacArrestTier0(b)) return -1;
+      if (isConfirmedCardiacArrestTier0(b) && !isConfirmedCardiacArrestTier0(a)) return 1;
       if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
       if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
       if (pacedOutranks(a.code, b.code, hasAcsClinicalCard)) return -1;
