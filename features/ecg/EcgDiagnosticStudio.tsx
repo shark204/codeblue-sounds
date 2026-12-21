@@ -1604,20 +1604,23 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 )}
               </div>
               {/* 12-Lead vs Emergency Mode Switcher (in the original Single-Lead slot) */}
-              <div className={`grid grid-cols-2 gap-1 p-0.5 rounded-xl border text-[11px] font-bold ${isLight ? "bg-slate-100 border-slate-200" : "bg-black/30 border-white/10"}`}>
+              <div className={`grid grid-cols-2 gap-1 p-1 rounded-xl border text-[11px] font-bold ${isLight ? "bg-slate-100 border-slate-200" : "bg-black/30 border-white/10"}`}>
                 <button
                   type="button"
                   onClick={() => {
                     setEcgMode("standard_12lead");
                     if (hasAnalyzedImage && !hasRequiredClinicalContext) setShowResults(false);
                   }}
-                  className={`py-1.5 px-2 rounded-lg transition cursor-pointer ${
+                  className={`py-1.5 px-2 rounded-lg transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
                     ecgMode === "standard_12lead"
                       ? isLight ? "bg-white text-slate-900 shadow-sm border border-slate-200" : "bg-white/12 text-white border border-white/15"
                       : isLight ? "text-slate-600 hover:text-slate-900" : "text-slate-400 hover:text-slate-200"
                   }`}
                 >
-                  {isAr ? "12-Lead" : "12-Lead"}
+                  <span className={`text-[9px] font-extrabold leading-tight tracking-wide ${isLight ? "text-teal-700" : "text-teal-300"}`}>
+                    {isAr ? "الأعلى دقة" : "Most Accurate"}
+                  </span>
+                  <span className="font-black">{isAr ? "12-Lead" : "12-Lead"}</span>
                 </button>
                 <button
                   type="button"
@@ -1630,14 +1633,19 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                       setShowResults(true);
                     }
                   }}
-                  className={`py-1.5 px-2 rounded-lg transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                  className={`py-1.5 px-2 rounded-lg transition cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
                     ecgMode === "emergency"
                       ? isLight ? "bg-rose-50 text-rose-700 border border-rose-300 shadow-sm" : "bg-rose-500/20 text-rose-200 border border-rose-400/40"
                       : isLight ? "text-slate-600 hover:text-rose-700" : "text-slate-400 hover:text-rose-200"
                   }`}
                 >
-                  <span>🚨</span>
-                  <span>{isAr ? "طوارئ" : "Emergency"}</span>
+                  <span className={`text-[9px] font-extrabold leading-tight text-center ${isLight ? "text-rose-600" : "text-rose-300"}`}>
+                    {isAr ? "أسرع وأدق لقرار عاجل" : "Most Rapid & Accurate · Urgent"}
+                  </span>
+                  <span className="inline-flex items-center justify-center gap-1 font-black">
+                    <span>🚨</span>
+                    <span>{isAr ? "طوارئ" : "Emergency"}</span>
+                  </span>
                 </button>
               </div>
               {activeImage ? (
