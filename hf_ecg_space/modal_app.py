@@ -3117,9 +3117,36 @@ def fastapi_app():
                     if sorted_all:
                         lines.append(" ".join(str(it[1]) for it in sorted_all if len(it) >= 2 and it[1]))
                     _cur_txt = " ".join(lines)
-                    # At most ONE lightweight extra crop (bottom 16% footer for 25mm/s 10mm/mV) to keep RAM & latency tight
+                    # Single stitched composite pass (top 18% header + 16px white gap + bottom 16% footer)
+                    # so BOTH top-header and bottom-footer machines are read in ONE lightweight OCR call.
                     if not (re.search(r"mm\s*[/|]\s*[sS5]", _cur_txt, re.I) and re.search(r"mm\s*[/|]\s*m[vVwW]", _cur_txt, re.I)):
-                        _scan_crop(0, max(0, int(h * 0.84)), w, h)
+                        _top_strip = np.array(pil_img.crop((0, 0, w, max(48, int(h * 0.18)))))
+                        _bot_strip = np.array(pil_img.crop((0, max(0, int(h * 0.84)), w, h)))
+                        _gap = np.full((16, _top_strip.shape[1], _top_strip.shape[2]) if _top_strip.ndim == 3 else (16, _top_strip.shape[1]), 255, dtype=np.uint8)
+                        _stitched = np.vstack([_top_strip, _gap, _bot_strip])
+                        if _stitched.shape[1] > 900:
+                            _sc_s = 900.0 / float(_stitched.shape[1])
+                            _stitched = cv2.resize(_stitched, None, fx=_sc_s, fy=_sc_s, interpolation=cv2.INTER_AREA)
+                        elif _stitched.shape[1] < 700:
+                            _sc_s = min(1.6, 900.0 / max(1.0, float(_stitched.shape[1])))
+                            _stitched = cv2.resize(_stitched, None, fx=_sc_s, fy=_sc_s, interpolation=cv2.INTER_CUBIC)
+                        if _stitched.ndim == 3:
+                            _rs, _gs, _bs = _stitched[:, :, 0].astype(np.float32), _stitched[:, :, 1].astype(np.float32), _stitched[:, :, 2].astype(np.float32)
+                            _pks = np.clip((_rs - np.minimum(_gs, _bs)) - 12.0, 0.0, 255.0)
+                            _ngs = np.clip(0.55 * _rs + 0.35 * _gs + 0.10 * _bs + _pks * 0.95, 0.0, 255.0).astype(np.uint8)
+                        else:
+                            _ngs = _stitched
+                        _clahe_s = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(8, 8)).apply(_ngs)
+                        _res_s, _ = OCR_ENGINE(_clahe_s)
+                        if _res_s:
+                            _sorted_s = sorted(
+                                _res_s,
+                                key=lambda it: (
+                                    int((it[0][0][1] + it[0][2][1]) / 24) if it and len(it) >= 2 and it[0] else 0,
+                                    float(it[0][0][0]) if it and len(it) >= 2 and it[0] else 0.0,
+                                ),
+                            )
+                            lines.append(" ".join(str(it[1]) for it in _sorted_s if len(it) >= 2 and it[1]))
                 else:
                     for spec in primary_crops:
                         _scan_crop(*spec)
