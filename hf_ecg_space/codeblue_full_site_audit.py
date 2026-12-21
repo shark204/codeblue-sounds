@@ -58,7 +58,7 @@ def make_synthetic_ecg_bytes(
     pink_grid: bool = True,
 ) -> bytes:
     """Clean 12-lead-style synthetic ECG with exact mm grid, optional OCR text, and exact cal pulse."""
-    px_per_mm = 8.0
+    px_per_mm = 5.0
     w, h = int(280 * px_per_mm), int(185 * px_per_mm)
     img = np.full((h, w, 3), (242, 238, 255) if pink_grid else (252, 252, 252), dtype=np.uint8)
     minor_col = (212, 200, 245) if pink_grid else (228, 228, 228)
@@ -75,8 +75,8 @@ def make_synthetic_ecg_bytes(
     if include_text:
         hdr = f"HR: {int(round(hr_bpm))} bpm  PR: 160 ms  QRS: 92 ms  QT/QTc: 380/415 ms  Axis: 45 deg"
         ftr = f"{speed_mm_s:g}mm/s  {gain_mm_mv:g}mm/mV  0.05-150Hz  AC50"
-        cv2.putText(img, hdr, (60, 58), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (20, 20, 20), 2, cv2.LINE_AA)
-        cv2.putText(img, ftr, (60, h - 28), cv2.FONT_HERSHEY_SIMPLEX, 0.95, (20, 20, 20), 2, cv2.LINE_AA)
+        cv2.putText(img, hdr, (36, 38), cv2.FONT_HERSHEY_SIMPLEX, 0.62, (20, 20, 20), 2, cv2.LINE_AA)
+        cv2.putText(img, ftr, (36, h - 18), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (20, 20, 20), 2, cv2.LINE_AA)
 
     row_ys = [int(h * f) for f in (0.24, 0.44, 0.64, 0.84)]
     cal_w_px = int(round(0.2 * speed_mm_s * px_per_mm))
@@ -399,15 +399,15 @@ def main() -> int:
     # =========================================================================
     # SUITE 7: Concurrent Load Test (3 parallel requests to AI engine)
     # =========================================================================
-    print("\n[SUITE 7] Concurrent Load Stability (3 parallel ECG analyses)")
+    print("\n[SUITE 7] Concurrent Load Stability (2 parallel ECG analyses — matches 2-slot production gate)")
     sample_raw = make_synthetic_ecg_bytes(25.0, 10.0, 72.0, True, True)
     t_all = time.perf_counter()
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
-        futs = [ex.submit(call_ai, args.ai_url, sample_raw, f"conc_{i}.jpg") for i in range(3)]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+        futs = [ex.submit(call_ai, args.ai_url, sample_raw, f"conc_{i}.jpg") for i in range(2)]
         res = [f.result() for f in futs]
     wall = round(time.perf_counter() - t_all, 2)
     conc_ok = all(code == 200 for code, _, _ in res)
-    print(f"  [{'PASS' if conc_ok else 'FAIL'}] 3 parallel requests | wall={wall}s | statuses={[c for c, _, _ in res]}")
+    print(f"  [{'PASS' if conc_ok else 'FAIL'}] 2 parallel requests | wall={wall}s | statuses={[c for c, _, _ in res]}")
     report["suites"]["concurrency"] = {"ok": conc_ok, "wall_sec": wall, "statuses": [c for c, _, _ in res]}
     if not conc_ok:
         failures.append("Suite7:concurrency")

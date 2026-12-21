@@ -2844,6 +2844,14 @@ def fastapi_app():
             return False, "blank_or_no_waveform_ink", "12_lead"
         if ink_ratio > 0.30:
             return False, "excessive_noise_or_non_ecg", "12_lead"
+        # Random static / TV-noise guard: real ECGs (even noisy phone photos) have strong adjacent-pixel
+        # spatial correlation (>0.70); uniform random static has <0.35 and high soft-ink density.
+        if ink_ratio_soft > 0.22:
+            _nx0 = ng[:, :-1] - float(np.mean(ng[:, :-1]))
+            _nx1 = ng[:, 1:] - float(np.mean(ng[:, 1:]))
+            _hcorr = float(np.sum(_nx0 * _nx1) / max(1e-6, np.sqrt(float(np.sum(_nx0 * _nx0) * np.sum(_nx1 * _nx1)))))
+            if _hcorr < 0.35:
+                return False, "excessive_noise_or_non_ecg", "12_lead"
         if lap_var < 16.0:
             return False, "extreme_blur_unreadable", "12_lead"
         dark_ratio = float(np.mean(luma < 85.0))
