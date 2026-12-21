@@ -3143,7 +3143,7 @@ def fastapi_app():
                     _cur_txt = " ".join(lines)
                     # Single stitched composite pass (top 18% header + 16px white gap + bottom 16% footer)
                     # so BOTH top-header and bottom-footer machines are read in ONE lightweight OCR call.
-                    if not (re.search(r"mm\s*[/|]\s*[sS5]", _cur_txt, re.I) and re.search(r"mm\s*[/|]\s*m[vVwW]", _cur_txt, re.I)):
+                    if not (re.search(r"(?<!\d)(?:12[.,]5|25|5[0oO])(?:[.,]0)?\s*(?:mm|rn[mn]|nm)\s*[/|lIi1]?\s*[sS5](?:ec)?(?![a-zA-Z])", _cur_txt, re.I) and re.search(r"(?<!\d)(?:5|1[0oO]|2[0oO])(?:[.,]0)?\s*(?:mm|rn[mn]|nm)\s*[/|lIi1]?\s*(?:(?:m|rn)[vVwWyYnN]|[vV])(?![a-zA-Z])", _cur_txt)):
                         _top_strip = np.array(pil_img.crop((0, 0, w, max(48, int(h * 0.18)))))
                         _bot_strip = np.array(pil_img.crop((0, max(0, int(h * 0.84)), w, h)))
                         _gap = np.full((16, _top_strip.shape[1], _top_strip.shape[2]) if _top_strip.ndim == 3 else (16, _top_strip.shape[1]), 255, dtype=np.uint8)
@@ -3188,7 +3188,7 @@ def fastapi_app():
         _sep = r"\s*[/|lIi1]?\s*"
         _mm = r"(?:mm|rn[mn]|nm)"
         _mv = r"(?:(?:m|rn)[vVwWyYnN]|[vV])"
-        m_spd_any = re.search(rf"(?<!\d)(\d{{1,2}}(?:[.,]\d)?)\s*{_mm}{_sep}[sS5](?:ec)?\b", joined, re.I)
+        m_spd_any = re.search(rf"(?<!\d)(\d{{1,2}}(?:[.,]\d)?)\s*{_mm}{_sep}[sS5](?:ec)?(?![a-zA-Z])", joined, re.I)
         out["speed_printed"] = bool(m_spd_any)
         if m_spd_any:
             try:
@@ -3197,27 +3197,27 @@ def fastapi_app():
                     out["speed_ocr_mm_s"] = _v_sp
             except ValueError as _dbg_exc:
                 logger.debug("Non-fatal aux exception at L3127: %s", _dbg_exc)
-        if re.search(rf"(?<!\d)5[0oO](?:[.,]0)?\s*{_mm}{_sep}[sS5](?:ec)?\b", joined, re.I) or re.search(r"\bspeed\s*[:=]?\s*5[0oO]\b", joined, re.I):
+        if re.search(rf"(?<!\d)5[0oO](?:[.,]0)?\s*{_mm}{_sep}[sS5](?:ec)?(?![a-zA-Z])", joined, re.I) or re.search(r"\bspeed\s*[:=]?\s*5[0oO](?!\d)", joined, re.I):
             out["speed_mm_s"] = 50
             out["speed_ocr_mm_s"] = 50.0
             out["rhythm_speed_mm_s"] = 50.0
             out["speed_printed"] = True
-        elif re.search(rf"(?<!\d)12[.,]5\s*{_mm}{_sep}[sS5](?:ec)?\b", joined, re.I) or re.search(r"\bspeed\s*[:=]?\s*12[.,]5\b", joined, re.I):
+        elif re.search(rf"(?<!\d)12[.,]5\s*{_mm}{_sep}[sS5](?:ec)?(?![a-zA-Z])", joined, re.I) or re.search(r"\bspeed\s*[:=]?\s*12[.,]5(?!\d)", joined, re.I):
             out["rhythm_speed_mm_s"] = 12.5
             out["speed_ocr_mm_s"] = 12.5
             out["speed_printed"] = True
-        elif re.search(rf"(?<!\d)25(?:[.,]0)?\s*{_mm}{_sep}[sS5](?:ec)?\b", joined, re.I) or re.search(r"\bspeed\s*[:=]?\s*25\b", joined, re.I):
+        elif re.search(rf"(?<!\d)25(?:[.,]0)?\s*{_mm}{_sep}[sS5](?:ec)?(?![a-zA-Z])", joined, re.I) or re.search(r"\bspeed\s*[:=]?\s*25(?!\d)", joined, re.I):
             out["speed_mm_s"] = 25
             out["speed_ocr_mm_s"] = 25.0
             out["rhythm_speed_mm_s"] = 25.0
             out["speed_printed"] = True
-        if re.search(rf"(?<!\d)5(?:[.,]0)?\s*{_mm}{_sep}{_mv}\b", joined) or re.search(r"\b(?:gain|limb|chest)\s*[:=]?\s*5(?:[.,]0)?\s*(?:mm)?\b", joined, re.I):
+        if re.search(rf"(?<!\d)5(?:[.,]0)?\s*{_mm}{_sep}{_mv}(?![a-zA-Z])", joined) or re.search(r"\b(?:gain|limb|chest)\s*[:=]?\s*5(?:[.,]0)?\s*(?:mm)?(?![a-zA-Z0-9])", joined, re.I):
             out["gain_mm_mv"] = 5
             out["gain_ocr_mm_mv"] = 5.0
-        elif re.search(rf"(?<!\d)2[0oO](?:[.,]0)?\s*{_mm}{_sep}{_mv}\b", joined) or re.search(r"\b(?:gain|limb|chest)\s*[:=]?\s*2[0oO](?:[.,]0)?\s*(?:mm)?\b", joined, re.I):
+        elif re.search(rf"(?<!\d)2[0oO](?:[.,]0)?\s*{_mm}{_sep}{_mv}(?![a-zA-Z])", joined) or re.search(r"\b(?:gain|limb|chest)\s*[:=]?\s*2[0oO](?:[.,]0)?\s*(?:mm)?(?![a-zA-Z0-9])", joined, re.I):
             out["gain_mm_mv"] = 20
             out["gain_ocr_mm_mv"] = 20.0
-        elif re.search(rf"(?<!\d)1[0oO](?:[.,]0)?\s*{_mm}{_sep}{_mv}\b", joined) or re.search(r"\b(?:gain|limb|chest)\s*[:=]?\s*1[0oO](?:[.,]0)?\s*(?:mm)?\b", joined, re.I):
+        elif re.search(rf"(?<!\d)1[0oO](?:[.,]0)?\s*{_mm}{_sep}{_mv}(?![a-zA-Z])", joined) or re.search(r"\b(?:gain|limb|chest)\s*[:=]?\s*1[0oO](?:[.,]0)?\s*(?:mm)?(?![a-zA-Z0-9])", joined, re.I):
             out["gain_mm_mv"] = 10
             out["gain_ocr_mm_mv"] = 10.0
 
