@@ -942,7 +942,8 @@ def fastapi_app():
             pink = np.clip((r - np.minimum(g, b)) - 12.0, 0.0, 255.0)
             luma = 0.55 * r + 0.35 * g + 0.10 * b
             ng = np.clip(luma + pink * 0.95, 0.0, 255.0)
-            bg = cv2.GaussianBlur(ng, (31, 31), 0)
+            _bk = min(61, max(11, int(round(4.0 * ppm)) | 1))
+            bg = cv2.GaussianBlur(ng, (_bk, _bk), 0)
             ink_full = np.clip(bg - ng, 0.0, 255.0)
             if float(np.percentile(ink_full, 99.0)) < 12.0:
                 return None
@@ -2252,7 +2253,7 @@ def fastapi_app():
         img_bgr: np.ndarray,
         px_per_mm: Optional[float],
         lead_boxes: Optional[Dict[str, Tuple[int, int, int, int]]] = None,
-        window_mm: float = 25.0,
+        window_mm: float = 30.0,
     ) -> Dict[str, Any]:
         """Paper speed and gain from the 1 mV x 0.20 s calibration pulse printed at the start of each row.
 
@@ -2300,7 +2301,8 @@ def fastapi_app():
             pink = np.clip((r - np.minimum(g, b)) - 12.0, 0.0, 255.0)
             luma = 0.55 * r + 0.35 * g + 0.10 * b
             ng = np.clip(luma + pink * 0.95, 0.0, 255.0)
-            bg = cv2.GaussianBlur(ng, (31, 31), 0)
+            _bk = min(61, max(11, int(round(4.0 * ppm)) | 1))
+            bg = cv2.GaussianBlur(ng, (_bk, _bk), 0)
             ink = np.clip(bg - ng, 0.0, 255.0)
             rows = _cal_pulse_rows(lead_boxes or {}, paper=_paper_bbox, img_h=H, img_w=W)
             if not rows:
@@ -2317,8 +2319,19 @@ def fastapi_app():
                 patch = ink[y1:y2, x1:x2]
                 thr = max(18.0, float(np.percentile(patch, 98.5)) * 0.38)
                 n_rows, n_cols = patch.shape
-                cap = max(20, int(n_rows * 0.30))
-                mask = patch > thr
+                mask_full = patch > thr
+                _row_ink = np.sum(mask_full, axis=1)
+                # Find this row's own baseline (excluding extreme bottom 8% edge where next row may intrude)
+                _edge_m = max(0, int(n_rows * 0.08))
+                _search_ink = _row_ink[: max(1, n_rows - _edge_m)] if n_rows > 24 else _row_ink
+                guess = float(int(np.argmax(_search_ink))) if _search_ink.size else float(yc) - float(y1)
+                # Isolate vertical band [guess - 23 mm, guess + 4.5 mm] so adjacent rows/labels never pollute centroid
+                _vy0 = max(0, int(round(guess - 23.0 * ppm)))
+                _vy1 = min(n_rows, int(round(guess + 4.5 * ppm)))
+                mask = np.zeros_like(mask_full)
+                mask[_vy0:_vy1, :] = mask_full[_vy0:_vy1, :]
+                _eff_h = max(24, _vy1 - _vy0)
+                cap = max(20, int(_eff_h * 0.45))
                 counts = np.sum(mask, axis=0)
                 ok = (counts > 0) & (counts <= cap)
                 if int(np.sum(ok)) < max(10, n_cols // 4):
@@ -2329,18 +2342,6 @@ def fastapi_app():
                 xs = np.where(np.isfinite(sig))[0]
                 if xs.size < 12:
                     return None
-                # No interpolation across the columns that carried no ink: filling them would smear a
-                # near-vertical edge into a ramp and make a rectangular top look sloped. Unknown columns stay
-                # unknown, and a single-column hole inside an otherwise flat top is bridged below.
-                # The baseline is the trace's own level, which the row's lead boxes are centred on. It is refined
-                # from the columns that sit near that centre, so a pulse occupying two thirds of the window
-                # cannot drag the baseline up to its own plateau (which is what a plain median does).
-                # The baseline is the row the trace spends its time on: the row carrying the most ink in this
-                # window. The box centre is only the fallback, because a strip's trace need not sit in the
-                # middle of the band it was assigned, and on a rhythm strip it does not: anchoring on the
-                # centre put the baseline on the calibration plateau itself, which then read as zero height.
-                _row_ink = np.sum(mask, axis=1)
-                guess = float(int(np.argmax(_row_ink))) if _row_ink.size else float(yc) - float(y1)
                 _finite = np.isfinite(sig)
                 near = (np.abs(sig - guess) <= max(2.0 * ppm, 0.08 * float(y2 - y1))) & _finite
                 if bool(np.any(near)):
@@ -2385,9 +2386,21 @@ def fastapi_app():
                         if _pl.size < max(3, int(0.6 * int(np.sum(_seen)))):
                             i = j
                             continue
-                        sd = float(np.std(_pl))
-                        hgt = float(np.median(_pl))
-                        if sd <= 0.55 and hgt >= 3.0:
+                        # Trim 1-3 corner transition pixels (tilted vertical-wall blend) and detrend tilt up to ~6 deg
+                        _tr = max(1, min(3, int(round(0.14 * _pl.size)))) if _pl.size >= 8 else 0
+                        _pl_core = _pl[_tr : _pl.size - _tr] if _tr > 0 else _pl
+                        if _pl_core.size >= 4:
+                            _tx = np.arange(_pl_core.size, dtype=np.float64)
+                            _slope_p = float(np.polyfit(_tx, _pl_core, 1)[0])
+                            if abs(_slope_p) * ppm <= 0.14:
+                                sd = float(np.std(_pl_core - (_slope_p * _tx + float(np.mean(_pl_core) - _slope_p * np.mean(_tx)))))
+                            else:
+                                sd = float(np.std(_pl_core))
+                        else:
+                            sd = float(np.std(_pl_core))
+                        hgt = float(np.median(_pl_core))
+                        _sd_lim = max(0.55, 1.3 / ppm)
+                        if sd <= _sd_lim and hgt >= 3.0:
                             # The neighbouring columns of the plateau may be unknown (no ink there), so the edge
                             # slope is measured to the nearest known column on each side, over its real distance.
                             kb = i - 1
@@ -2399,18 +2412,29 @@ def fastapi_app():
                             if kb < 0 or kf >= n_cols:
                                 i = j
                                 continue
+                            # Local baseline right around the pulse corrects residual tilt drift
+                            _loc_b = []
+                            for _lbk in range(max(0, kb - int(round(2.0 * ppm))), kb + 1):
+                                if np.isfinite(sig_mm[_lbk]) and abs(float(sig_mm[_lbk])) < 2.2:
+                                    _loc_b.append(float(sig_mm[_lbk]))
+                            for _lfk in range(kf, min(n_cols, kf + int(round(2.5 * ppm)) + 1)):
+                                if np.isfinite(sig_mm[_lfk]) and abs(float(sig_mm[_lfk])) < 2.2:
+                                    _loc_b.append(float(sig_mm[_lfk]))
+                            _loc_base = float(np.median(_loc_b)) if _loc_b else 0.0
+                            _hgt_corr = hgt - _loc_base
                             rise = abs(hgt - float(sig_mm[kb])) / (dx_mm * float(i - kb))
                             fall = abs(float(sig_mm[kf]) - hgt) / (dx_mm * float(kf - j + 1))
                             ret_mm = None
-                            for k in range(kf, min(n_cols, kf + int(round(1.0 * ppm)) + 2)):
+                            for k in range(kf, min(n_cols, kf + int(round(1.6 * ppm)) + 2)):
                                 # Unknown columns are skipped, not treated as off-baseline: a blank column
                                 # between the falling edge and the trace is missing data, not a deviation.
                                 if not np.isfinite(sig_mm[k]):
                                     continue
-                                if abs(float(sig_mm[k])) < 0.8:
+                                if abs(float(sig_mm[k]) - _loc_base) < 1.2:
                                     ret_mm = float(k - kf) / ppm
                                     break
-                            if rise > 3.0 and fall > 3.0 and ret_mm is not None and ret_mm <= 1.0 + dx_mm:
+                            hgt = _hgt_corr
+                            if hgt >= 3.0 and rise > 2.5 and fall > 2.5 and ret_mm is not None and ret_mm <= 1.5 + dx_mm:
                                 cand = {
                                     "width_mm": round(w_mm, 2),
                                     "height_mm": round(hgt, 2),
@@ -2455,7 +2479,7 @@ def fastapi_app():
                 _w0, _h0 = float(_c0["width_mm"]), float(_c0["height_mm"])
                 _in_w = (8.8 <= _w0 <= 11.4) or (4.1 <= _w0 <= 5.9) or (2.0 <= _w0 <= 3.1)
                 _in_h = (8.8 <= _h0 <= 11.4) or (4.1 <= _h0 <= 5.9) or (18.0 <= _h0 <= 22.0)
-                if _in_w and _in_h and float(_c0.get("top_std_mm", 9.0)) <= 0.30 and float(_c0.get("rise_slope", 0.0)) >= 5.0 and float(_c0.get("fall_slope", 0.0)) >= 5.0:
+                if _in_w and _in_h and float(_c0.get("top_std_mm", 9.0)) <= max(0.40, 1.15 / ppm) and float(_c0.get("rise_slope", 0.0)) >= 3.2 and float(_c0.get("fall_slope", 0.0)) >= 3.2:
                     agree = [_c0]
                     out["n_agreeing"] = 1
                 else:
@@ -3124,11 +3148,11 @@ def fastapi_app():
                         _bot_strip = np.array(pil_img.crop((0, max(0, int(h * 0.84)), w, h)))
                         _gap = np.full((16, _top_strip.shape[1], _top_strip.shape[2]) if _top_strip.ndim == 3 else (16, _top_strip.shape[1]), 255, dtype=np.uint8)
                         _stitched = np.vstack([_top_strip, _gap, _bot_strip])
-                        if _stitched.shape[1] > 900:
-                            _sc_s = 900.0 / float(_stitched.shape[1])
+                        if _stitched.shape[1] > 1280:
+                            _sc_s = 1280.0 / float(_stitched.shape[1])
                             _stitched = cv2.resize(_stitched, None, fx=_sc_s, fy=_sc_s, interpolation=cv2.INTER_AREA)
-                        elif _stitched.shape[1] < 700:
-                            _sc_s = min(1.6, 900.0 / max(1.0, float(_stitched.shape[1])))
+                        elif _stitched.shape[1] < 1000:
+                            _sc_s = min(2.0, 1280.0 / max(1.0, float(_stitched.shape[1])))
                             _stitched = cv2.resize(_stitched, None, fx=_sc_s, fy=_sc_s, interpolation=cv2.INTER_CUBIC)
                         if _stitched.ndim == 3:
                             _rs, _gs, _bs = _stitched[:, :, 0].astype(np.float32), _stitched[:, :, 1].astype(np.float32), _stitched[:, :, 2].astype(np.float32)
@@ -3161,34 +3185,39 @@ def fastapi_app():
         out["rhythm_speed_mm_s"] = 25.0
         # Whether the paper states its own speed at all, including the 25 mm/s default. The strip measurer
         # needs this: a printed speed rules out its 12.5 mm/s half-speed guess.
-        m_spd_any = re.search(r"(?<!\d)(\d{1,2}(?:[.,]\d)?)\s*mm\s*[/|]\s*[sS5](?:ec)?", joined, re.I)
+        _sep = r"\s*[/|lIi1]?\s*"
+        _mm = r"(?:mm|rn[mn]|nm)"
+        _mv = r"(?:(?:m|rn)[vVwWyYnN]|[vV])"
+        m_spd_any = re.search(rf"(?<!\d)(\d{{1,2}}(?:[.,]\d)?)\s*{_mm}{_sep}[sS5](?:ec)?\b", joined, re.I)
         out["speed_printed"] = bool(m_spd_any)
         if m_spd_any:
             try:
-                out["speed_ocr_mm_s"] = float(m_spd_any.group(1).replace(",", "."))
+                _v_sp = float(m_spd_any.group(1).replace(",", "."))
+                if _v_sp in (12.5, 25.0, 50.0):
+                    out["speed_ocr_mm_s"] = _v_sp
             except ValueError as _dbg_exc:
                 logger.debug("Non-fatal aux exception at L3127: %s", _dbg_exc)
-        if re.search(r"(?<!\d)5[0oO](?:[.,]0)?\s*mm\s*[/|]\s*[sS5](?:ec)?", joined, re.I):
+        if re.search(rf"(?<!\d)5[0oO](?:[.,]0)?\s*{_mm}{_sep}[sS5](?:ec)?\b", joined, re.I) or re.search(r"\bspeed\s*[:=]?\s*5[0oO]\b", joined, re.I):
             out["speed_mm_s"] = 50
             out["speed_ocr_mm_s"] = 50.0
             out["rhythm_speed_mm_s"] = 50.0
             out["speed_printed"] = True
-        elif re.search(r"(?<!\d)12[.,]5\s*mm\s*[/|]\s*[sS5](?:ec)?", joined, re.I):
+        elif re.search(rf"(?<!\d)12[.,]5\s*{_mm}{_sep}[sS5](?:ec)?\b", joined, re.I) or re.search(r"\bspeed\s*[:=]?\s*12[.,]5\b", joined, re.I):
             out["rhythm_speed_mm_s"] = 12.5
             out["speed_ocr_mm_s"] = 12.5
             out["speed_printed"] = True
-        elif re.search(r"(?<!\d)25(?:[.,]0)?\s*mm\s*[/|]\s*[sS5](?:ec)?", joined, re.I):
+        elif re.search(rf"(?<!\d)25(?:[.,]0)?\s*{_mm}{_sep}[sS5](?:ec)?\b", joined, re.I) or re.search(r"\bspeed\s*[:=]?\s*25\b", joined, re.I):
             out["speed_mm_s"] = 25
             out["speed_ocr_mm_s"] = 25.0
             out["rhythm_speed_mm_s"] = 25.0
             out["speed_printed"] = True
-        if re.search(r"(?<!\d)5(?:[.,]0)?\s*mm\s*[/|]\s*m[vVwW]", joined):
+        if re.search(rf"(?<!\d)5(?:[.,]0)?\s*{_mm}{_sep}{_mv}\b", joined) or re.search(r"\b(?:gain|limb|chest)\s*[:=]?\s*5(?:[.,]0)?\s*(?:mm)?\b", joined, re.I):
             out["gain_mm_mv"] = 5
             out["gain_ocr_mm_mv"] = 5.0
-        elif re.search(r"(?<!\d)2[0oO](?:[.,]0)?\s*mm\s*[/|]\s*m[vVwW]", joined):
+        elif re.search(rf"(?<!\d)2[0oO](?:[.,]0)?\s*{_mm}{_sep}{_mv}\b", joined) or re.search(r"\b(?:gain|limb|chest)\s*[:=]?\s*2[0oO](?:[.,]0)?\s*(?:mm)?\b", joined, re.I):
             out["gain_mm_mv"] = 20
             out["gain_ocr_mm_mv"] = 20.0
-        elif re.search(r"(?<!\d)1[0oO](?:[.,]0)?\s*mm\s*[/|]\s*m[vVwW]", joined):
+        elif re.search(rf"(?<!\d)1[0oO](?:[.,]0)?\s*{_mm}{_sep}{_mv}\b", joined) or re.search(r"\b(?:gain|limb|chest)\s*[:=]?\s*1[0oO](?:[.,]0)?\s*(?:mm)?\b", joined, re.I):
             out["gain_mm_mv"] = 10
             out["gain_ocr_mm_mv"] = 10.0
 
