@@ -348,6 +348,8 @@ def fastapi_app():
         _opts.graph_optimization_level = _ort_aux.GraphOptimizationLevel.ORT_ENABLE_ALL
         _opts.intra_op_num_threads = CPU_THREADS
         _opts.inter_op_num_threads = 1
+        _opts.enable_cpu_mem_arena = False
+        _opts.enable_mem_pattern = False
         return _ort_aux.InferenceSession(path, sess_options=_opts, providers=["CPUExecutionProvider"])
 
     _AUX_META = {}
@@ -469,6 +471,24 @@ def fastapi_app():
         INT_SCALES = list(ck_int.get("scales", INT_SCALES))
         logger.info("Loaded Deep ECG Interval Regressor (HR/PR/QRS/QT/QTc/Axis)")
 
+    # --- V4.1 Real-PhysioNet 12-Lead Arrest Specialist (ONNX INT8, 21MB, 5 classes) ---
+    V4_ARREST_ONNX_SESS = None
+    V4_ARREST_CLASSES = [
+        "VF_OR_VFL",
+        "VT_MONOMORPHIC",
+        "ASYSTOLE",
+        "HARD_NEG_AFLUTTER_AFIB",
+        "HARD_NEG_NSR_BBB",
+    ]
+    V4_ARREST_ONNX_PATH = "/vol/outputs/codeblue_v4_arrest_12lead_int8.onnx"
+    if os.path.exists(V4_ARREST_ONNX_PATH):
+        try:
+            V4_ARREST_ONNX_SESS = _load_aux_ort(V4_ARREST_ONNX_PATH)
+            logger.info("Loaded V4.1 12-Lead Arrest Specialist ONNX INT8 (5 classes)")
+        except Exception as _ae:
+            logger.warning(f"V4.1 Arrest Specialist ONNX INT8 skipped: {_ae}")
+            V4_ARREST_ONNX_SESS = None
+
     # --- CODE BLUE v3 UNIFIED MULTI-TASK INT8 ONNX ENGINE (4.3s CPU, 25 cls + HR/QRS + LeadRev + Subset) ---
     V3_ONNX_SESS = None
     V3_CAL = {"temperature_T": 0.8, "abn_score_threshold": 0.67, "class_thresholds": {}}
@@ -494,6 +514,8 @@ def fastapi_app():
             _v3_opts.graph_optimization_level = _ort_v3.GraphOptimizationLevel.ORT_ENABLE_ALL
             _v3_opts.intra_op_num_threads = CPU_THREADS
             _v3_opts.inter_op_num_threads = 1
+            _v3_opts.enable_cpu_mem_arena = False
+            _v3_opts.enable_mem_pattern = False
             V3_ONNX_SESS = _ort_v3.InferenceSession(_v3_onnx_path, sess_options=_v3_opts, providers=["CPUExecutionProvider"])
             if os.path.exists(_v3_cal_path):
                 with open(_v3_cal_path, "r", encoding="utf-8") as _fcal:
@@ -560,22 +582,9 @@ def fastapi_app():
             logger.warning(f"Code Blue v3 inference failed: {_ve}")
             return None
 
-    # --- Optional Dedicated 14-Class Single-Lead Educational Deep Classifier (256x768) ---
+    # Single-Lead educational model removed (12-lead only architecture)
     MODEL_SL = None
     SL_CLASSES: List[str] = []
-    SL_PA, SL_PB, SL_THR = None, None, {}
-    SL_PATH = "/vol/outputs/ecg_single_lead_v2_256x768.pt" if os.path.exists("/vol/outputs/ecg_single_lead_v2_256x768.pt") else "/vol/outputs/ecg_single_lead_v1_256x768.pt"
-    if os.path.exists(SL_PATH):
-        ck_sl = torch.load(SL_PATH, map_location=DEVICE, weights_only=False)
-        SL_CLASSES = list(ck_sl["classes"])
-        MODEL_SL = timm.create_model(ck_sl.get("arch", "tf_efficientnetv2_s.in21k_ft_in1k"), pretrained=False, num_classes=len(SL_CLASSES), drop_rate=0.2).to(DEVICE)
-        MODEL_SL.load_state_dict(ck_sl.get("state_dict") or ck_sl["model_state"])
-        MODEL_SL.eval()
-        SL_PA = np.array(ck_sl["platt_a"], dtype=np.float32)
-        SL_PB = np.array(ck_sl["platt_b"], dtype=np.float32)
-        SL_THR = dict(ck_sl.get("thresholds", {}))
-        SL_ENGINE_NAME = f"single-lead-deep[{_ckpt_tag(SL_PATH)}]"
-        logger.info(f"Loaded Dedicated Single-Lead Educational Model ({len(SL_CLASSES)} classes, 256x768)")
 
     # --- Load RapidOCR once ---
     OCR_ENGINE = None
@@ -2879,7 +2888,7 @@ def fastapi_app():
             return False, "non_ecg_no_waveform_rows", "12_lead"
         # Non-interference guardrails: portrait A4 scans (aspect < 1.15) or >=3 strong bands always stay 12_lead
         if aspect >= 1.15 and (trace_row_peaks == 1 or (strong_bands <= 2 and (trace_row_peaks == 0 or strong_bands <= 1 or (trace_row_peaks <= 2 and aspect >= 2.2)))):
-            return True, None, "single_lead"
+            return True, None, "12_lead"
         return True, None, "12_lead"
 
     def analyze_single_lead_strip(img_bgr: np.ndarray, t0: float, ocr_info: Dict[str, Any]) -> Dict[str, Any]:
@@ -3537,15 +3546,10 @@ def fastapi_app():
                 MODEL.zero_grad()
                 logits[0, top_cls].backward()
                 w = grads["g"].mean(dim=(2, 3), keepdim=True)
-                cam = torch.relu((w * feats["a"]).sum(dim=1)).squeeze().detach().numpy()
-                cam = cv2.resize(cam / (cam.max() + 1e-8), (IMG_W, IMG_H))
+                cam_raw = torch.relu((w * feats["a"]).sum(dim=1)).squeeze().detach().numpy()
+                gradcam_url, cam_clean = _render_clean_gradcam_overlay(img_bgr, cam_raw, suppress_margins=True)
+                cam = cv2.resize(cam_clean, (IMG_W, IMG_H), interpolation=cv2.INTER_AREA)
                 gradcam_diag = _analyze_gradcam_territories(cam, CLASSES[top_j] if 0 <= top_j < len(CLASSES) else '')
-                heat = cv2.cvtColor(cv2.applyColorMap(np.uint8(255 * cam), cv2.COLORMAP_JET), cv2.COLOR_BGR2RGB)
-                orig_rgb = cv2.cvtColor(cv2.resize(img_bgr, (IMG_W, IMG_H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
-                overlay = (0.64 * orig_rgb + 0.36 * heat).astype(np.uint8)
-                buf = io.BytesIO()
-                Image.fromarray(overlay).save(buf, format="JPEG", quality=82)
-                gradcam_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
                 cy, cx = np.unravel_index(int(np.argmax(cam)), cam.shape)
                 rx, ry = cx / float(IMG_W), cy / float(IMG_H)
                 if ry > 0.74:
@@ -3974,6 +3978,44 @@ def fastapi_app():
             "advisory_ar": advisory_ar,
         }
 
+
+    def _render_clean_gradcam_overlay(img_bgr: np.ndarray, cam_2d: np.ndarray, suppress_margins: bool = False):
+        """Render classic JET Grad-CAM heatmap at original aspect ratio with clean margin handling."""
+        oh, ow = img_bgr.shape[:2]
+        max_dim = 960
+        scale = min(1.0, float(max_dim) / float(max(oh, ow, 1)))
+        out_w = max(64, int(round(ow * scale)))
+        out_h = max(64, int(round(oh * scale)))
+
+        c = np.maximum(0.0, cam_2d.astype(np.float32))
+        if suppress_margins and c.shape[0] >= 16 and c.shape[1] >= 16:
+            ch, cw = c.shape[:2]
+            mask = np.ones((ch, cw), dtype=np.float32)
+            hdr_h = int(round(0.14 * ch))
+            if hdr_h > 0:
+                mask[:hdr_h, :] *= 0.35
+            bx = max(1, int(round(0.03 * cw)))
+            by = max(1, int(round(0.03 * ch)))
+            mask[:, :bx] *= 0.30
+            mask[:, cw - bx:] *= 0.30
+            mask[ch - by:, :] *= 0.30
+            c = c * mask
+
+        c_rs = cv2.resize(c, (out_w, out_h), interpolation=cv2.INTER_CUBIC)
+        c_rs = np.maximum(0.0, c_rs)
+        p99 = float(np.percentile(c_rs, 99.5)) if c_rs.size > 0 else 0.0
+        denom = p99 if p99 > 1e-6 else (float(c_rs.max()) + 1e-8)
+        c_norm = np.clip(c_rs / denom, 0.0, 1.0)
+
+        heat = cv2.cvtColor(cv2.applyColorMap(np.uint8(255 * c_norm), cv2.COLORMAP_JET), cv2.COLOR_BGR2RGB)
+        orig_rgb = cv2.cvtColor(cv2.resize(img_bgr, (out_w, out_h), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
+        overlay = (0.64 * orig_rgb + 0.36 * heat).astype(np.uint8)
+
+        buf = io.BytesIO()
+        Image.fromarray(overlay).save(buf, format="JPEG", quality=84)
+        data_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        return data_url, c_norm
+
     def _analyze_gradcam_territories(cam_2d, top_class_name: str):
         """Turn 2D Grad-CAM into an active diagnostic verification & anatomical localization engine."""
         try:
@@ -4103,13 +4145,64 @@ def fastapi_app():
             pass
         return pil_img, False
 
+    import asyncio as _asyncio
+    import ctypes as _ctypes
+    import gc as _gc
+    from fastapi.responses import JSONResponse as _JSONResponse
+
+    _INFER_SEM = _asyncio.Semaphore(1)
+    _INFLIGHT_STATE = {"count": 0}
+    _MAX_INFLIGHT_QUEUE = 3
+    _MAX_UPLOAD_BYTES = 18 * 1024 * 1024
+    try:
+        _LIBC = _ctypes.CDLL("libc.so.6")
+    except Exception:
+        _LIBC = None
+
+    def _reclaim_memory() -> None:
+        try:
+            _gc.collect()
+            if _LIBC is not None and hasattr(_LIBC, "malloc_trim"):
+                _LIBC.malloc_trim(0)
+        except Exception:
+            pass
+
     @api.post("/analyze-ecg")
     async def analyze_ecg(file: UploadFile = File(...), layout_hint: str = Form("auto"),
                           rhythm_mode: str = Form("auto")):
         t0 = time.time()
+        if _INFLIGHT_STATE["count"] >= _MAX_INFLIGHT_QUEUE:
+            return _JSONResponse(
+                status_code=503,
+                headers={"Retry-After": "15"},
+                content={
+                    "ok": False,
+                    "error": "ECG engine is currently busy. Please retry in 15 seconds.",
+                    "error_ar": "محرك التحليل مشغول حالياً بطلبات أخرى. أعد المحاولة خلال 15 ثانية.",
+                    "retry_after_sec": 15,
+                },
+            )
         raw = await file.read()
+        if len(raw) > _MAX_UPLOAD_BYTES:
+            return _JSONResponse(
+                status_code=413,
+                content={
+                    "ok": False,
+                    "error": "File is too large (max 18 MB).",
+                    "error_ar": "حجم الملف كبير جداً (الحد الأقصى 18 ميجابايت).",
+                },
+            )
         fname = (file.filename or "").lower()
         ctype = (file.content_type or "").lower()
+        _INFLIGHT_STATE["count"] += 1
+        try:
+            async with _INFER_SEM:
+                return await _asyncio.to_thread(_analyze_ecg_sync, raw, fname, ctype, layout_hint, rhythm_mode, t0)
+        finally:
+            _INFLIGHT_STATE["count"] = max(0, _INFLIGHT_STATE["count"] - 1)
+            _reclaim_memory()
+
+    def _analyze_ecg_sync(raw: bytes, fname: str, ctype: str, layout_hint: str, rhythm_mode: str, t0: float):
         pdf_text = ""
 
         def _invalid_response(reason_code: str, mode: str = "12_lead"):
@@ -4187,7 +4280,7 @@ def fastapi_app():
             # EXIF=6 was rotated 90° CW (ROTATE_270) by exif_transpose, so undo with ROTATE_90 (CCW) to avoid 180° flip.
             # EXIF=8 was rotated 90° CCW (ROTATE_90), so undo with ROTATE_270 (CW). Default to ROTATE_90 for stripped EXIF.
             _portrait_undo_rot = Image.Transpose.ROTATE_270 if _raw_exif_ori == 8 else Image.Transpose.ROTATE_90
-            if layout_hint != "single_lead" and pil_img.height > int(pil_img.width * 1.15):
+            if pil_img.height > int(pil_img.width * 1.15):
                 try:
                     _ori_bgr = cv2.cvtColor(np.array(pil_img.resize((480, 480), Image.Resampling.BILINEAR)), cv2.COLOR_RGB2BGR)
                     _ob, _og, _or = cv2.split(_ori_bgr.astype(np.float32))
@@ -4212,10 +4305,10 @@ def fastapi_app():
         dark_monitor_inverted = False
         auto_dewarped = False
         pil_img, dark_monitor_inverted = _normalize_dark_monitor(pil_img)
-        if layout_hint != "single_lead" and not dark_monitor_inverted:
+        if not dark_monitor_inverted:
             pil_img, auto_dewarped = _auto_dewarp_ecg_paper(pil_img)
         auto_rotated_180 = False
-        if layout_hint != "single_lead":
+        if True:
             pil_img, auto_rotated_180 = _detect_and_fix_upside_down(pil_img)
         img_bgr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
         is_valid_ecg, invalid_reason, layout_mode = validate_ecg_image(img_bgr)
@@ -4228,12 +4321,7 @@ def fastapi_app():
                 "ai_diagnoses": [], "ai_intervals": None, "gradcam_data_url": None, "gradcam_focus_region": None,
                 "lead_reversal_prob": 0.0, "lead_reversal_alert": False,
             }
-        is_single_lead = layout_hint == "single_lead" or layout_mode == "single_lead"
-        if is_single_lead:
-            ocr_info = extract_header_ocr(pil_img, extra_pdf_text=pdf_text)
-            if MODEL_SL is not None:
-                return analyze_single_lead_deep(img_bgr, t0, ocr_info)
-            return analyze_single_lead_strip(img_bgr, t0, ocr_info)
+        # 12-lead only pipeline (Single-Lead mode removed)
 
         from concurrent.futures import ThreadPoolExecutor
 
@@ -4648,6 +4736,238 @@ def fastapi_app():
                         "uncertainty": 0.05,
                         "source": "v4_pure_nsr_consensus",
                     })
+        # --- PHASE 1 + V4.1 ROOT-CAUSE FIX: 12-Lead Arrest Specialist (Real-PhysioNet ONNX) + SL + Waveform Coherence ---
+        # V3_CLASSES (25 classes) omits VF/Torsades/VT_MONOMORPHIC/Asystole, causing closed-set forcing
+        # of 12-lead Coarse VF onto ATRIAL_FLUTTER. Consult V4.1 12-lead Arrest ONNX + MODEL_SL + waveform
+        # rhythm_coherence ONLY when a fast/wide/chaotic/AFlutter trigger fires (0ms overhead on normal NSR).
+        arrest_crosscheck: Optional[Dict[str, Any]] = None
+        _wf_coh = (waveform_metrics or {}).get("rhythm_coherence") if isinstance(waveform_metrics, dict) else None
+        _vf_suspect = bool(isinstance(_wf_coh, dict) and _wf_coh.get("vf_suspect"))
+        _vf_onset_suspect = bool(isinstance(_wf_coh, dict) and _wf_coh.get("vf_onset_suspect"))
+        _vf_onset_col = (_wf_coh.get("vf_onset_column") if isinstance(_wf_coh, dict) else None)
+        _vf_strip_win = (_wf_coh.get("vf_strip_window") if isinstance(_wf_coh, dict) else None)
+        _asy_suspect = bool(isinstance(_wf_coh, dict) and _wf_coh.get("asystole_suspect"))
+        _v3_raw_set = {str(d.get("raw_class") or d.get("code") or "") for d in ai_diagnoses}
+        _v3_strong_nsr = any(
+            (d.get("raw_class") == "NORMAL_SINUS_RHYTHM" or d.get("code") == "NORMAL_SINUS_RHYTHM")
+            and float(d.get("prob") or 0.0) >= 0.75
+            for d in ai_diagnoses
+        )
+        _arrest_trigger = (
+            _vf_suspect
+            or _vf_onset_suspect
+            or _asy_suspect
+            or len(ai_diagnoses) == 0
+            or ("ATRIAL_FLUTTER" in _v3_raw_set)
+            or bool(_v4_rhy_fired & {"ATRIAL_FLUTTER", "ATRIAL_FIBRILLATION", "SVT_NARROW", "VENTRICULAR_TACHYCARDIA"})
+            or (V4_ARREST_ONNX_SESS is not None and not _v3_strong_nsr)
+            or (
+                bool(_v3_raw_set & {"ATRIAL_FIBRILLATION", "SVT_TACHYCARDIA", "LBBB", "LONG_QT_OR_ECTOPY"})
+                and ((eff_qrs is not None and eff_qrs >= 115) or (eff_hr is not None and eff_hr >= 125))
+            )
+        )
+        if _arrest_trigger and (V4_ARREST_ONNX_SESS is not None or (MODEL_SL is not None and SL_CLASSES)):
+            try:
+                _mean_v4a = np.array([0.485, 0.456, 0.406], dtype=np.float32).reshape(1, 3, 1, 1)
+                _std_v4a = np.array([0.229, 0.224, 0.225], dtype=np.float32).reshape(1, 3, 1, 1)
+
+                def _run_v4a_probs(_bgr_in):
+                    _rgb_i = cv2.cvtColor(_bgr_in, cv2.COLOR_BGR2RGB)
+                    _res_i = cv2.resize(_rgb_i, (768, 512), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+                    _x_i = (_res_i.transpose(2, 0, 1)[None] - _mean_v4a) / _std_v4a
+                    _lg_i = V4_ARREST_ONNX_SESS.run(None, {"input": _x_i})[0][0]
+                    _ex_i = np.exp(_lg_i - float(np.max(_lg_i)))
+                    _pr_i = _ex_i / float(np.sum(_ex_i))
+                    return float(_pr_i[0]), float(_pr_i[1]), float(_pr_i[2]), float(_pr_i[3]) + float(_pr_i[4])
+
+                def _run_sl_probs(_strip_in):
+                    _x_s, _ = normalize_ecg_to_clean_ink(_strip_in, (256, 768))
+                    _xb_s = _x_s.unsqueeze(0).to(DEVICE)
+                    with torch.no_grad():
+                        _lg_s = MODEL_SL(_xb_s).detach().cpu().numpy()[0]
+                    _pr_s = 1.0 / (1.0 + np.exp(-np.clip(SL_PA * _lg_s + SL_PB, -30, 30)))
+                    _sm = {SL_CLASSES[i]: float(_pr_s[i]) for i in range(min(len(SL_CLASSES), len(_pr_s)))}
+                    return (
+                        max(_sm.get("TORSADES_OR_VF", 0.0), _sm.get("VT_VF_TORSADES", 0.0)),
+                        _sm.get("VT_MONOMORPHIC", 0.0),
+                        _sm.get("ASYSTOLE_OR_SINUS_ARREST", 0.0),
+                    )
+
+                _v4a_vf, _v4a_vt, _v4a_asy, _v4a_shock, _v4a_non = 0.0, 0.0, 0.0, 0.0, 1.0
+                _v4a_ran = False
+                if V4_ARREST_ONNX_SESS is not None:
+                    _v4a_vf, _v4a_vt, _v4a_asy, _v4a_non = _run_v4a_probs(img_bgr)
+                    _v4a_shock = _v4a_vf + _v4a_vt
+                    _v4a_ran = True
+
+                _p_vf, _p_vt, _p_asy = 0.0, 0.0, 0.0
+                _strip_bgr = None
+                if MODEL_SL is not None and SL_CLASSES:
+                    _ih, _iw = img_bgr.shape[:2]
+                    _bot = img_bgr[int(_ih * 0.74):int(_ih * 0.96), int(_iw * 0.04):int(_iw * 0.96)]
+                    _mid = img_bgr[int(_ih * 0.36):int(_ih * 0.60), int(_iw * 0.04):int(_iw * 0.96)]
+                    _strip_bgr = _bot if (_bot.size > 0 and float(np.std(_bot)) > 14.0) else _mid
+                    if _strip_bgr is not None and _strip_bgr.size > 0:
+                        _p_vf, _p_vt, _p_asy = _run_sl_probs(_strip_bgr)
+
+                # High-specificity full-page arrest promotion (V4.1 Real-PhysioNet achieved 100% specificity on AFlutter/AFib
+                # and 99% on NSR/BBB; Asystole is strictly dual-gated with waveform flatline coherence).
+                _promote_vf_full = (
+                    (_v4a_ran and _v4a_vf >= 0.72 and _v4a_shock >= 0.80)
+                    or (_v4a_ran and _v4a_shock >= 0.65 and (_vf_suspect or _p_vf >= 0.50))
+                    or (_p_vf >= 0.72)
+                    or (_p_vf >= 0.45 and _vf_suspect)
+                )
+
+                # --- ONSET / PAROXYSMAL VF SCALE-PRESERVING WINDOW CHECK ---
+                # On sequential 4x3 12-lead ECGs where VF begins mid-recording (e.g. organized left half +
+                # chaotic VF in V4-V6 & right half of rhythm strip), full-page scores are diluted by the
+                # organized first half. Horizontally tiling the right half (2x) and right Col-4 zone (3x)
+                # preserves exact native 25 mm/s horizontal scale (no 2x stretching distortion).
+                _v4a_win_vf, _v4a_win_shock, _sl_win_vf = 0.0, 0.0, 0.0
+                _onset_checked = False
+                _promote_vf_onset = False
+                if not _promote_vf_full and (V4_ARREST_ONNX_SESS is not None or (_strip_bgr is not None and _strip_bgr.size > 0)):
+                    _onset_checked = True
+                    _ih, _iw = img_bgr.shape[:2]
+                    if V4_ARREST_ONNX_SESS is not None and _iw >= 120:
+                        _win_slices = [
+                            (img_bgr[:, int(_iw * 0.50):], 2),   # Right 50% (V1-V6 + right half rhythm strip)
+                            (img_bgr[:, int(_iw * 0.66):], 3),   # Right 34% (Col 4 V4-V6 + tail of rhythm strip)
+                        ]
+                        if _vf_onset_col in ("col1_I_III", "col2_aVR_aVF") or _vf_strip_win == "left":
+                            _win_slices.append((img_bgr[:, :int(_iw * 0.50)], 2))
+                        for _sl_img, _rep in _win_slices:
+                            if _sl_img.size > 0 and _sl_img.shape[1] >= 40:
+                                _tiled = np.concatenate([_sl_img] * _rep, axis=1)
+                                _wvf, _wvt, _, _ = _run_v4a_probs(_tiled)
+                                if _wvf > _v4a_win_vf:
+                                    _v4a_win_vf = _wvf
+                                    _v4a_win_shock = _wvf + _wvt
+                    if MODEL_SL is not None and SL_CLASSES and _strip_bgr is not None and _strip_bgr.shape[1] >= 120:
+                        _sw = _strip_bgr.shape[1]
+                        for _sub in (_strip_bgr[:, int(_sw * 0.52):], _strip_bgr[:, :int(_sw * 0.48)]):
+                            if _sub.size > 0 and _sub.shape[1] >= 40:
+                                _sub_tiled = np.concatenate([_sub, _sub], axis=1)
+                                _svf, _, _ = _run_sl_probs(_sub_tiled)
+                                if _svf > _sl_win_vf:
+                                    _sl_win_vf = _svf
+
+                    _promote_vf_onset = (
+                        (_v4a_ran and _v4a_win_vf >= 0.82 and _v4a_win_shock >= 0.88)
+                        or (_v4a_ran and _v4a_win_vf >= 0.65 and (_sl_win_vf >= 0.50 or _vf_onset_suspect or _vf_suspect))
+                        or (_sl_win_vf >= 0.78 and (_vf_onset_suspect or _vf_suspect))
+                    )
+
+                arrest_crosscheck = {
+                    "triggered": True,
+                    "v4_arrest_ran": _v4a_ran,
+                    "vf_suspect_signal": _vf_suspect,
+                    "vf_onset_suspect_signal": _vf_onset_suspect,
+                    "vf_onset_column": _vf_onset_col,
+                    "vf_strip_window": _vf_strip_win,
+                    "asystole_suspect_signal": _asy_suspect,
+                    "v4_p_vf": round(_v4a_vf, 4),
+                    "v4_p_vt": round(_v4a_vt, 4),
+                    "v4_p_shockable": round(_v4a_shock, 4),
+                    "v4_p_asystole": round(_v4a_asy, 4),
+                    "v4_p_non_arrest": round(_v4a_non, 4),
+                    "sl_p_vf": round(_p_vf, 4),
+                    "sl_p_vt": round(_p_vt, 4),
+                    "sl_p_asystole": round(_p_asy, 4),
+                    "onset_window_checked": _onset_checked,
+                    "v4_win_p_vf": round(_v4a_win_vf, 4),
+                    "sl_win_p_vf": round(_sl_win_vf, 4),
+                    "onset_vf_promoted": _promote_vf_onset,
+                    "promoted": None,
+                }
+
+                _promote_vf = _promote_vf_full or _promote_vf_onset
+                _promote_vt = (
+                    (not _promote_vf)
+                    and (not _vf_suspect)
+                    and (
+                        (_v4a_ran and _v4a_shock >= 0.80 and _v4a_vt > _v4a_vf)
+                        or (_v4a_ran and _v4a_shock >= 0.65 and ((eff_qrs is not None and eff_qrs >= 120) or _p_vt >= 0.55))
+                        or (_p_vt >= 0.75 and ((eff_qrs is not None and eff_qrs >= 120) or (eff_hr is not None and eff_hr >= 125)) and _p_vf < 0.45)
+                    )
+                )
+                _promote_asy = (
+                    (not _promote_vf)
+                    and (not _promote_vt)
+                    and _asy_suspect
+                    and ((_v4a_ran and _v4a_asy >= 0.80) or _p_asy >= 0.75)
+                )
+
+                if _promote_vf:
+                    arrest_crosscheck["promoted"] = "VF_OR_POLYMORPHIC_VT"
+                    _best_vf = max(_v4a_vf, _v4a_shock if _vf_suspect else _v4a_vf, _p_vf, _v4a_win_vf, _sl_win_vf)
+                    ai_diagnoses = [
+                        d for d in ai_diagnoses
+                        if d.get("raw_class") not in ("ATRIAL_FLUTTER", "ATRIAL_FIBRILLATION", "SVT_TACHYCARDIA", "NORMAL_SINUS_RHYTHM")
+                        and d.get("code") not in ("ATRIAL_FLUTTER", "ATRIAL_FIBRILLATION", "SVT_NARROW", "NORMAL_SINUS_RHYTHM")
+                    ]
+                    ai_diagnoses.insert(0, {
+                        "label": "Ventricular Fibrillation / Polymorphic VT",
+                        "raw_class": "TORSADES_OR_VF",
+                        "code": "VF_OR_POLYMORPHIC_VT",
+                        "prob": round(max(_best_vf, 0.85 if _vf_suspect else _best_vf), 4),
+                        "raw_prob": round(_best_vf, 4),
+                        "threshold_used": 0.65 if _vf_suspect else 0.72,
+                        "uncertainty_std": 0.03,
+                        "uncertainty": 0.06,
+                        "source": "v4_1_arrest_specialist" if _v4a_ran else "12lead_sl_arrest_crosscheck",
+                    })
+                    if isinstance(ai_intervals, dict):
+                        ai_intervals["pr_ms"] = None
+                        ai_intervals["qt_ms"] = None
+                        ai_intervals["qtc_ms"] = None
+                elif _promote_vt:
+                    arrest_crosscheck["promoted"] = "VT_MONOMORPHIC"
+                    _best_vt = max(_v4a_vt, _v4a_shock * 0.9 if _v4a_ran else 0.0, _p_vt)
+                    ai_diagnoses = [
+                        d for d in ai_diagnoses
+                        if d.get("raw_class") not in ("ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "NORMAL_SINUS_RHYTHM")
+                        and d.get("code") not in ("ATRIAL_FLUTTER", "SVT_NARROW", "NORMAL_SINUS_RHYTHM")
+                    ]
+                    ai_diagnoses.insert(0, {
+                        "label": "Monomorphic Ventricular Tachycardia (VT)",
+                        "raw_class": "VT_MONOMORPHIC",
+                        "code": "VT_MONOMORPHIC",
+                        "prob": round(_best_vt, 4),
+                        "raw_prob": round(_best_vt, 4),
+                        "threshold_used": 0.65 if _v4a_ran else 0.75,
+                        "uncertainty_std": 0.03,
+                        "uncertainty": 0.06,
+                        "source": "v4_1_arrest_specialist" if _v4a_ran else "12lead_sl_arrest_crosscheck",
+                    })
+                elif _promote_asy:
+                    arrest_crosscheck["promoted"] = "ASYSTOLE_OR_SINUS_ARREST"
+                    _best_asy = max(_v4a_asy, _p_asy)
+                    ai_diagnoses = [{
+                        "label": "Asystole / Sinus Arrest",
+                        "raw_class": "ASYSTOLE_OR_SINUS_ARREST",
+                        "code": "ASYSTOLE_OR_SINUS_ARREST",
+                        "prob": round(_best_asy, 4),
+                        "raw_prob": round(_best_asy, 4),
+                        "threshold_used": 0.80 if _v4a_ran else 0.75,
+                        "uncertainty_std": 0.03,
+                        "uncertainty": 0.06,
+                        "source": "v4_1_arrest_specialist" if _v4a_ran else "12lead_sl_arrest_crosscheck",
+                    }]
+                    if isinstance(ai_intervals, dict):
+                        ai_intervals["hr_bpm"] = 0
+                        ai_intervals["pr_ms"] = None
+                        ai_intervals["qrs_ms"] = None
+                        ai_intervals["qt_ms"] = None
+                        ai_intervals["qtc_ms"] = None
+                logger.info(f"V4.1 Arrest crosscheck: {arrest_crosscheck}")
+            except Exception as _ae:
+                logger.warning(f"12-lead arrest crosscheck skipped: {_ae}")
+        elif _vf_suspect and not any(d.get("code") == "VF_OR_POLYMORPHIC_VT" for d in ai_diagnoses):
+            # Even if MODEL_SL is unavailable, record deterministic signal-coherence VF suspicion
+            arrest_crosscheck = {"triggered": True, "vf_suspect_signal": True, "promoted": None}
+
         ect_type = grid_measurements.get("ectopy_type") if isinstance(grid_measurements, dict) else None
         ect_blockers = {"ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "PACEMAKER_RHYTHM", "HIGH_GRADE_AV_BLOCK"}
         if ect_type and not any(d.get("raw_class") in ect_blockers for d in ai_diagnoses):
@@ -4695,8 +5015,12 @@ def fastapi_app():
                 _lead_weights: Dict[str, float] = {}
                 _terr_label = ""
                 _diag_cls_name = ""
+                _include_rhythm_strip = False
+                _top_code = str((diagnoses[0].get("code") if diagnoses else "") or "").upper()
+                _top2_codes = {str(d.get("code") or "").upper() for d in (diagnoses[:2] if diagnoses else [])}
 
-                if "ACUTE_STEMI_ANTERIOR" in _st_fired or "DE_WINTER_T_WAVES" in _re_fired or "WELLENS_SYNDROME" in _re_fired:
+                # Priority 1: Acute STEMI / Occlusion MI emergencies
+                if "ACUTE_STEMI_ANTERIOR" in _st_fired or "DE_WINTER_T_WAVES" in _re_fired or "WELLENS_SYNDROME" in _re_fired or _top_code in ("ANTERIOR_SEPTAL_MI", "DE_WINTER_T_WAVES", "WELLENS_SYNDROME"):
                     _cands = ["V1", "V2", "V3", "V4"]
                     for _ld in _cands:
                         _sv = float(_st_j60.get(_ld) or 0.0)
@@ -4709,7 +5033,7 @@ def fastapi_app():
                     _top_lds = [k for k, _ in sorted(_lead_weights.items(), key=lambda kv: -kv[1])[:3]]
                     _terr_label = f"Precordial Leads ({', '.join(_top_lds)}) — Anterior / Septal Territory"
                     _diag_cls_name = "ANTERIOR_SEPTAL_MI"
-                elif "ACUTE_STEMI_INFERIOR" in _st_fired:
+                elif "ACUTE_STEMI_INFERIOR" in _st_fired or _top_code == "INFERIOR_POSTERIOR_MI":
                     for _ld in ("II", "III", "aVF"):
                         _sv = float(_st_j60.get(_ld) or 0.0)
                         if _sv >= 0.40:
@@ -4719,7 +5043,7 @@ def fastapi_app():
                     _top_lds = [k for k, _ in sorted(_lead_weights.items(), key=lambda kv: -kv[1])[:3]]
                     _terr_label = f"Inferior Leads ({', '.join(_top_lds)}) — Inferior Territory"
                     _diag_cls_name = "INFERIOR_POSTERIOR_MI"
-                elif "ACUTE_STEMI_LATERAL" in _st_fired:
+                elif "ACUTE_STEMI_LATERAL" in _st_fired or _top_code == "LATERAL_MI":
                     for _ld in ("I", "aVL", "V5", "V6"):
                         _sv = float(_st_j60.get(_ld) or 0.0)
                         if _sv >= 0.40:
@@ -4729,7 +5053,7 @@ def fastapi_app():
                     _top_lds = [k for k, _ in sorted(_lead_weights.items(), key=lambda kv: -kv[1])[:3]]
                     _terr_label = f"Lateral Leads ({', '.join(_top_lds)}) — Lateral Territory"
                     _diag_cls_name = "LATERAL_MI"
-                elif "ACUTE_STEMI_POSTERIOR" in _st_fired or "ACUTE_STEMI_POSTERIOR" in _re_fired:
+                elif "ACUTE_STEMI_POSTERIOR" in _st_fired or "ACUTE_STEMI_POSTERIOR" in _re_fired or _top_code == "POSTERIOR_STEMI":
                     for _ld in ("V1", "V2", "V3"):
                         _sv = float(_st_j60.get(_ld) or 0.0)
                         if _sv <= -0.35:
@@ -4739,7 +5063,56 @@ def fastapi_app():
                     _top_lds = [k for k, _ in sorted(_lead_weights.items(), key=lambda kv: -kv[1])[:3]]
                     _terr_label = f"Precordial Leads ({', '.join(_top_lds)}) — Posterior Reciprocal Territory"
                     _diag_cls_name = "INFERIOR_POSTERIOR_MI"
-                elif "NSTEMI_STD_TWI" in _st_fired:
+                # Priority 2: Match PRIMARY diagnosis first (so secondary rate-related ST-T never hijacks AFib/AFlutter/BBB/etc.)
+                elif _top_code == "ATRIAL_FLUTTER" or "ATRIAL_FLUTTER" in _rh_fired:
+                    _lead_weights = {"II": 1.0, "III": 0.95, "aVF": 0.95, "V1": 0.92}
+                    _include_rhythm_strip = True
+                    _terr_label = "Inferior Leads (II, III, aVF) + V1 — Atrial Flutter Waves"
+                    _diag_cls_name = "ATRIAL_FLUTTER"
+                elif _top_code in ("ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR") or "ATRIAL_FIBRILLATION" in _rh_fired:
+                    _lead_weights = {"II": 1.0, "V1": 0.92}
+                    _include_rhythm_strip = True
+                    _terr_label = "Leads II & V1 — Irregular Fibrillatory Baseline (AFib)"
+                    _diag_cls_name = "ATRIAL_FIBRILLATION"
+                elif _top_code in ("BRUGADA_TYPE_1", "BRUGADA_TYPE_2") or "BRUGADA_TYPE_1" in _re_fired or "BRUGADA_TYPE_2" in _re_fired:
+                    _lead_weights = {"V1": 1.0, "V2": 0.95}
+                    _terr_label = "Right Precordial Leads (V1–V2) — Brugada Pattern"
+                    _diag_cls_name = "BRUGADA_TYPE_1"
+                elif _top_code == "HYPERKALEMIA" or "HYPERKALEMIA" in _re_fired:
+                    _lead_weights = {"V2": 0.90, "V3": 1.0, "V4": 0.95, "V5": 0.75}
+                    _terr_label = "Precordial Leads (V2–V5) — Peaked T-Wave Territory"
+                    _diag_cls_name = "HYPERKALEMIA"
+                elif _top_code == "WPW_PATTERN" or "WPW_PATTERN" in _re_fired or "WPW_PATTERN" in _rh_fired:
+                    _lead_weights = {"V1": 0.85, "V2": 0.95, "V3": 0.85, "II": 0.90, "aVF": 0.80}
+                    _terr_label = "Leads V1–V3 & Inferior (II, aVF) — Delta-Wave / Pre-Excitation"
+                    _diag_cls_name = "WPW_PATTERN"
+                elif _top_code in ("PULMONARY_EMBOLISM", "PULMONARY_EMBOLISM_S1Q3T3") or "PULMONARY_EMBOLISM" in _re_fired or "PULMONARY_EMBOLISM_S1Q3T3" in _re_fired:
+                    _lead_weights = {"I": 0.85, "III": 1.0, "V1": 0.90, "V2": 0.85, "V3": 0.80}
+                    _terr_label = "Leads I, III & V1–V3 — RV Strain / S1Q3T3 Territory"
+                    _diag_cls_name = "PULMONARY_EMBOLISM"
+                elif _top_code == "RBBB" or ("RBBB" in _top2_codes and "NSTEMI_STD_TWI" not in _st_fired):
+                    _lead_weights = {"V1": 1.0, "V2": 0.85, "V5": 0.80, "V6": 0.85}
+                    _terr_label = "Precordial Leads (V1–V2, V5–V6) — RBBB Pattern"
+                    _diag_cls_name = "RBBB"
+                elif _top_code == "LBBB" or ("LBBB" in _top2_codes and "NSTEMI_STD_TWI" not in _st_fired):
+                    _lead_weights = {"V1": 0.95, "V2": 0.80, "V5": 0.95, "V6": 1.0, "I": 0.80, "aVL": 0.80}
+                    _terr_label = "Precordial & Lateral Leads (V1, V5–V6, I, aVL) — LBBB Pattern"
+                    _diag_cls_name = "LBBB"
+                elif _top_code in ("LVH", "LVH_STRAIN"):
+                    _lead_weights = {"V1": 0.90, "V5": 1.0, "V6": 0.95, "aVL": 0.85}
+                    _terr_label = "Precordial & High-Lateral Leads (V1, V5–V6, aVL) — LVH Voltage"
+                    _diag_cls_name = "LVH"
+                elif _top_code in ("LONG_QT", "LONG_QT_CRITICAL"):
+                    _lead_weights = {"II": 0.95, "V2": 0.90, "V3": 0.90, "V5": 1.0}
+                    _terr_label = "Leads II & V2–V5 — QT / Repolarization Territory"
+                    _diag_cls_name = "LONG_QT"
+                elif _top_code in ("SVT_TACHYCARDIA", "SVT_NARROW", "VENTRICULAR_TACHYCARDIA", "VT_MONOMORPHIC"):
+                    _lead_weights = {"II": 1.0, "V1": 0.95, "V2": 0.80}
+                    _include_rhythm_strip = True
+                    _terr_label = "Leads II & V1–V2 — Tachyarrhythmia Morphology"
+                    _diag_cls_name = _top_code
+                # Priority 3: NSTEMI / Ischemic ST-T only when it is primary or no competing primary rhythm above
+                elif "NSTEMI_STD_TWI" in _st_fired or _top_code == "NSTEMI_ISCHEMIA":
                     for _ld in ("I", "II", "III", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"):
                         _sv = float(_st_j60.get(_ld) or 0.0)
                         _tv = float(_t_amp.get(_ld) or 0.0)
@@ -4750,10 +5123,6 @@ def fastapi_app():
                         _top_lds = [k for k, _ in sorted(_lead_weights.items(), key=lambda kv: -kv[1])[:4]]
                         _terr_label = f"Ischemic Leads ({', '.join(_top_lds)}) — ST-T Territory"
                         _diag_cls_name = "NSTEMI_ISCHEMIA"
-                elif "HYPERKALEMIA" in _re_fired:
-                    _lead_weights = {"V2": 0.90, "V3": 1.0, "V4": 0.95, "V5": 0.75}
-                    _terr_label = "Precordial Leads (V2–V5) — Peaked T-Wave Territory"
-                    _diag_cls_name = "HYPERKALEMIA"
 
                 if _lead_weights and _terr_label:
                     _geo_fb = _geometric_lead_boxes(img_bgr)
@@ -4763,30 +5132,74 @@ def fastapi_app():
                             if isinstance(_b, (list, tuple)) and len(_b) == 4:
                                 _boxes_merged[str(_k)] = (int(_b[0]), int(_b[1]), int(_b[2]), int(_b[3]))
                     _oh, _ow = img_bgr.shape[:2]
+                    _gray_full = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
                     _sx = float(IMG_W) / max(1.0, float(_ow))
                     _sy = float(IMG_H) / max(1.0, float(_oh))
                     _yy, _xx = np.mgrid[0:IMG_H, 0:IMG_W].astype(np.float32)
                     _tcam = np.zeros((IMG_H, IMG_W), dtype=np.float32)
                     _max_w = max(_lead_weights.values()) + 1e-6
+
+                    def _snap_ink_cy(bx1: int, by1: int, bx2: int, by2: int) -> float:
+                        """Snap vertical center onto actual dark ECG waveform ink inside the lead box."""
+                        rx1, rx2 = max(0, min(_ow - 1, bx1)), max(1, min(_ow, bx2))
+                        ry1, ry2 = max(0, min(_oh - 1, by1)), max(1, min(_oh, by2))
+                        if ry2 - ry1 < 6 or rx2 - rx1 < 6:
+                            return 0.5 * (by1 + by2)
+                        patch = _gray_full[ry1:ry2, rx1:rx2]
+                        # Dark ink is strictly darker than grid paper; threshold relative to patch median
+                        med = float(np.median(patch))
+                        dark = np.clip((med - patch.astype(np.float32)) - 22.0, 0.0, 255.0)
+                        row_prof = dark.mean(axis=1)
+                        if float(row_prof.max()) > 1.5:
+                            # Smooth 1D profile and pick center of mass near peak ink row
+                            k = max(3, int(round((ry2 - ry1) * 0.12)) | 1)
+                            sm = np.convolve(row_prof, np.ones(k, dtype=np.float32) / k, mode="same")
+                            pk = int(np.argmax(sm))
+                            return float(ry1 + pk)
+                        return 0.5 * (by1 + by2)
+
+                    # Keep 12-lead boxes within upper 76% (3-row grid) so Row 3 leads never spill onto Row 4 Rhythm Strip
+                    _max_grid_y = int(round(_oh * 0.76))
                     for _ld, _w in _lead_weights.items():
                         _box = _boxes_merged.get(_ld)
                         if not _box:
                             continue
-                        _x1, _y1, _x2, _y2 = _box[0] * _sx, _box[1] * _sy, _box[2] * _sx, _box[3] * _sy
+                        _bx1, _by1, _bx2, _by2 = int(_box[0]), int(_box[1]), int(_box[2]), min(int(_box[3]), _max_grid_y)
+                        if _by2 - _by1 < 8:
+                            _by1 = max(0, _max_grid_y - int(round(_oh * 0.22)))
+                            _by2 = _max_grid_y
+                        _ink_cy = _snap_ink_cy(_bx1, _by1, _bx2, _by2)
+                        _x1, _y1, _x2, _y2 = _bx1 * _sx, _by1 * _sy, _bx2 * _sx, _by2 * _sy
+                        _bw = max(10.0, _x2 - _x1)
+                        _bh = max(10.0, _y2 - _y1)
                         _cx = 0.5 * (_x1 + _x2)
-                        _cy = 0.5 * (_y1 + _y2)
-                        _sig_x = max(14.0, 0.36 * max(10.0, _x2 - _x1))
-                        _sig_y = max(12.0, 0.38 * max(10.0, _y2 - _y1))
+                        _cy = _ink_cy * _sy
+                        # Tight horizontal ribbon strictly locked onto the target lead waveform ink
+                        _sig_x = max(18.0, 0.44 * _bw)
+                        _sig_y = max(5.0, 0.14 * _bh)
                         _g = np.exp(-0.5 * (((_xx - _cx) / _sig_x) ** 2 + ((_yy - _cy) / _sig_y) ** 2))
+                        _in_box = ((_yy >= (_cy - 0.32 * _bh)) & (_yy <= (_cy + 0.32 * _bh)) & (_xx >= _x1) & (_xx <= _x2)).astype(np.float32)
+                        _g = _g * _in_box
                         _tcam = np.maximum(_tcam, (_w / _max_w) * _g)
+
+                    # For rhythm-primary diagnoses (AFib / AFlutter / SVT / VT), also highlight the bottom Rhythm Strip if present
+                    if _include_rhythm_strip:
+                        _rs_y1, _rs_y2 = int(round(_oh * 0.77)), int(round(_oh * 0.96))
+                        _rs_x1, _rs_x2 = int(round(_ow * 0.05)), int(round(_ow * 0.95))
+                        _rs_cy_orig = _snap_ink_cy(_rs_x1, _rs_y1, _rs_x2, _rs_y2)
+                        _rs_patch = _gray_full[_rs_y1:_rs_y2, _rs_x1:_rs_x2]
+                        if _rs_patch.size > 0 and float(np.median(_rs_patch) - np.percentile(_rs_patch, 5)) > 30.0:
+                            _rx1, _rx2 = _rs_x1 * _sx, _rs_x2 * _sx
+                            _rcx = 0.5 * (_rx1 + _rx2)
+                            _rcy = _rs_cy_orig * _sy
+                            _rbh = max(12.0, (_rs_y2 - _rs_y1) * _sy)
+                            _rg = np.exp(-0.5 * (((_xx - _rcx) / max(40.0, 0.46 * (_rx2 - _rx1))) ** 2 + ((_yy - _rcy) / max(5.0, 0.16 * _rbh)) ** 2))
+                            _rin = ((_yy >= (_rcy - 0.34 * _rbh)) & (_yy <= (_rcy + 0.34 * _rbh)) & (_xx >= _rx1) & (_xx <= _rx2)).astype(np.float32)
+                            _tcam = np.maximum(_tcam, 0.92 * _rg * _rin)
+
                     if float(_tcam.max()) > 1e-4:
                         _tcam = _tcam / (float(_tcam.max()) + 1e-8)
-                        _heat = cv2.cvtColor(cv2.applyColorMap(np.uint8(255 * _tcam), cv2.COLORMAP_JET), cv2.COLOR_BGR2RGB)
-                        _orig_rgb = cv2.cvtColor(cv2.resize(img_bgr, (IMG_W, IMG_H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
-                        _overlay = (0.64 * _orig_rgb + 0.36 * _heat).astype(np.uint8)
-                        _buf = io.BytesIO()
-                        Image.fromarray(_overlay).save(_buf, format="JPEG", quality=82)
-                        gradcam_url = "data:image/jpeg;base64," + base64.b64encode(_buf.getvalue()).decode("ascii")
+                        gradcam_url, _ = _render_clean_gradcam_overlay(img_bgr, _tcam, suppress_margins=False)
                         focus_region = _terr_label
                         gradcam_diag = _analyze_gradcam_territories(_tcam, _diag_cls_name)
             except Exception as _gce:

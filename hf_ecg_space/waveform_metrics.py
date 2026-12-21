@@ -980,7 +980,8 @@ def measure_leads_from_ink(
     # assignment inside the try raised UnboundLocalError, the handler swallowed it, and every AV-block
     # field (p_qrs_ratio, av_dissociation, grade) was silently absent from every response. That is what
     # kept the second- and third-degree AV block rules from ever firing.
-    out = measure_waveform(leads_mm, lead_peaks[best_lead], fs, qrs_ms, lead_peaks=lead_peaks)
+    _rhythm_sig = strip.get("_strip_mm") if isinstance(strip, dict) and isinstance(strip.get("_strip_mm"), (list, tuple, np.ndarray)) else None
+    out = measure_waveform(leads_mm, lead_peaks[best_lead], fs, qrs_ms, lead_peaks=lead_peaks, rhythm_sig=_rhythm_sig)
     # AV conduction: P waves, PR interval, P:QRS ratio and AV dissociation, measured across every lead
     # that was digitised. Second- and third-degree block are decided by the P-to-QRS relationship, which
     # the printed PR cannot separate. Guarded, so a detector failure never costs the other measurements.
@@ -1040,6 +1041,163 @@ def measure_leads_from_ink(
     return out
 
 
+
+
+def _segment_coherence_stats(arr: np.ndarray, fs: float) -> Optional[Dict[str, float]]:
+    if arr.size < 40:
+        return None
+    centered = arr - float(np.median(arr))
+    rms = float(np.sqrt(np.mean(centered * centered)))
+    p98 = float(np.percentile(np.abs(centered), 98))
+    if rms <= 1e-4 or p98 <= 1e-4:
+        return {"rms": rms, "p98": p98, "crest": 0.0, "quiet": 1.0, "zc": 0.0}
+    crest = p98 / rms
+    quiet = float(np.mean(np.abs(centered) < 0.25 * p98))
+    signs = np.sign(centered)
+    signs[signs == 0] = 1
+    zc = float(np.sum(signs[1:] != signs[:-1]))
+    dur_s = max(0.5, float(arr.size) / max(float(fs), 1.0))
+    zc_hz = (zc / 2.0) / dur_s
+    return {"rms": rms, "p98": p98, "crest": crest, "quiet": quiet, "zc": zc_hz}
+
+
+def assess_rhythm_coherence(
+    leads: Dict[str, Sequence[float]],
+    fs: float,
+    rhythm_sig: Optional[Sequence[float]] = None,
+) -> Dict[str, object]:
+    """Deterministic signal-coherence gate distinguishing discrete QRS rhythms (NSR/AFib/AFlutter)
+    from continuous undulating arrest rhythms (Coarse VF / Ventricular Flutter) or flatline (Asystole).
+
+    Key physics:
+    - Discrete QRS rhythms have sharp R-spikes above a quiet isoelectric baseline -> high crest factor (>= 3.2)
+      and high quiet-baseline fraction (>= 0.55).
+    - Coarse VF / Ventricular Flutter oscillates continuously without discrete R-spikes -> low crest factor
+      (<= 2.45), low quiet-baseline fraction (<= 0.42), substantial RMS (>= 0.9 mm), and rapid zero-crossings (>= 2.8 Hz).
+    - Paroxysmal / Onset VF on a sequential 4x3 12-lead ECG degenerates mid-recording, affecting a single
+      simultaneous 3-lead time column (typically Col 4: V4-V6, or Col 3: V1-V3) and/or a 40% segment of the
+      bottom rhythm strip while earlier columns still show organized QRS complexes.
+    - Asystole has near-zero excursion across multiple leads (p98 <= 0.35 mm, rms <= 0.12 mm).
+    """
+    crests: List[float] = []
+    quiet_fracs: List[float] = []
+    zc_rates: List[float] = []
+    rms_vals: List[float] = []
+    p98_vals: List[float] = []
+    per_lead_stats: Dict[str, Dict[str, float]] = {}
+
+    for name, sig in (leads or {}).items():
+        if not name or sig is None or len(sig) < 60:
+            continue
+        arr = np.asarray(sig, dtype=np.float64)
+        arr = arr[np.isfinite(arr)]
+        if arr.size < 60:
+            continue
+        st = _segment_coherence_stats(arr, fs)
+        if st is None:
+            continue
+        per_lead_stats[str(name)] = st
+        rms_vals.append(st["rms"])
+        p98_vals.append(st["p98"])
+        if st["rms"] > 1e-4 and st["p98"] > 1e-4:
+            crests.append(st["crest"])
+            quiet_fracs.append(st["quiet"])
+            zc_rates.append(st["zc"])
+
+    if not rms_vals:
+        return {
+            "leads_checked": 0,
+            "crest_factor": None,
+            "quiet_baseline_frac": None,
+            "zero_cross_hz": None,
+            "rms_mm": None,
+            "vf_suspect": False,
+            "vf_onset_suspect": False,
+            "vf_onset_column": None,
+            "vf_strip_window": None,
+            "asystole_suspect": False,
+        }
+
+    med_rms = float(np.median(rms_vals))
+    med_p98 = float(np.median(p98_vals))
+    med_crest = float(np.median(crests)) if crests else None
+    med_quiet = float(np.median(quiet_fracs)) if quiet_fracs else None
+    med_zc = float(np.median(zc_rates)) if zc_rates else None
+
+    asystole_suspect = bool(len(rms_vals) >= 3 and med_p98 <= 0.35 and med_rms <= 0.12)
+    vf_suspect = bool(
+        len(crests) >= 2
+        and med_crest is not None and med_crest <= 2.45
+        and med_quiet is not None and med_quiet <= 0.42
+        and med_zc is not None and med_zc >= 2.8
+        and med_rms >= 0.9
+        and med_p98 >= 2.2
+    )
+
+    # Segmental Onset-VF check A: simultaneous 3-lead time columns on standard 4x3 12-lead ECGs.
+    # Requires >= 2 leads in the same simultaneous time column to pass strict VF coherence
+    # (prevents single-lead loose electrode / artifact from triggering).
+    vf_onset_column: Optional[str] = None
+    _time_columns = (
+        ("col4_V4_V6", ("V4", "V5", "V6")),
+        ("col3_V1_V3", ("V1", "V2", "V3")),
+        ("col2_aVR_aVF", ("aVR", "aVL", "aVF")),
+        ("col1_I_III", ("I", "II", "III")),
+    )
+    for col_label, col_leads in _time_columns:
+        col_stats = [per_lead_stats[ld] for ld in col_leads if ld in per_lead_stats and per_lead_stats[ld]["rms"] > 1e-4]
+        if len(col_stats) < 2:
+            continue
+        hits = sum(
+            1 for s in col_stats
+            if s["crest"] <= 2.38 and s["quiet"] <= 0.42 and s["zc"] >= 3.0 and s["rms"] >= 1.0 and s["p98"] >= 2.4
+        )
+        col_med_crest = float(np.median([s["crest"] for s in col_stats]))
+        col_med_quiet = float(np.median([s["quiet"] for s in col_stats]))
+        col_med_zc = float(np.median([s["zc"] for s in col_stats]))
+        if hits >= 2 and col_med_crest <= 2.42 and col_med_quiet <= 0.43 and col_med_zc >= 2.9:
+            vf_onset_column = col_label
+            break
+
+    # Segmental Onset-VF check B: 40% rolling windows along the full-width rhythm strip.
+    vf_strip_window: Optional[str] = None
+    if rhythm_sig is not None and len(rhythm_sig) >= 120:
+        r_arr = np.asarray(rhythm_sig, dtype=np.float64)
+        r_arr = r_arr[np.isfinite(r_arr)]
+        n_r = r_arr.size
+        if n_r >= 120:
+            for win_label, s0, s1 in (
+                ("right", int(n_r * 0.60), n_r),
+                ("mid", int(n_r * 0.30), int(n_r * 0.70)),
+                ("left", 0, int(n_r * 0.40)),
+            ):
+                ws = _segment_coherence_stats(r_arr[s0:s1], fs)
+                if (
+                    ws is not None
+                    and ws["crest"] <= 2.35
+                    and ws["quiet"] <= 0.40
+                    and ws["zc"] >= 3.0
+                    and ws["rms"] >= 1.0
+                    and ws["p98"] >= 2.5
+                ):
+                    vf_strip_window = win_label
+                    break
+
+    vf_onset_suspect = bool(vf_onset_column is not None or vf_strip_window is not None)
+    return {
+        "leads_checked": len(rms_vals),
+        "crest_factor": round(med_crest, 2) if med_crest is not None else None,
+        "quiet_baseline_frac": round(med_quiet, 3) if med_quiet is not None else None,
+        "zero_cross_hz": round(med_zc, 2) if med_zc is not None else None,
+        "rms_mm": round(med_rms, 2),
+        "vf_suspect": vf_suspect,
+        "vf_onset_suspect": vf_onset_suspect,
+        "vf_onset_column": vf_onset_column,
+        "vf_strip_window": vf_strip_window,
+        "asystole_suspect": asystole_suspect,
+    }
+
+
 def measure_waveform(
     leads: Dict[str, Sequence[float]],
     primary_peaks: Sequence[int],
@@ -1047,6 +1205,7 @@ def measure_waveform(
     qrs_ms: Optional[float] = None,
     qrs_widths_by_beat: Optional[Sequence[Optional[float]]] = None,
     lead_peaks: Optional[Dict[str, Sequence[int]]] = None,
+    rhythm_sig: Optional[Sequence[float]] = None,
 ) -> Dict[str, object]:
     """Full measurement pass over a digitised 12-lead ECG.
 
@@ -1117,4 +1276,5 @@ def measure_waveform(
         "premature_beats_wide": ect["premature_beats_wide"],
         "premature_fraction": ect["premature_fraction"],
         "leads_measured": measured,
+        "rhythm_coherence": assess_rhythm_coherence(leads, fs, rhythm_sig=rhythm_sig),
     }
