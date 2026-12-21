@@ -7,88 +7,136 @@ import { useUIStore } from "@/stores/uiStore";
 import { useLanguageStore } from "@/stores/languageStore";
 import {
   ArrowLeft,
+  ArrowRight,
   Languages,
-  Database,
-  Lock,
-  Scale,
-  ClipboardCheck,
+  ScanLine,
+  Activity,
+  Cpu,
+  Eye,
   FlaskConical,
-  ExternalLink,
+  Wrench,
   ShieldCheck,
+  ExternalLink,
+  CheckCircle2,
+  AlertTriangle,
+  Sparkles,
+  Layers,
+  Zap,
 } from "lucide-react";
 
-type TabId = "leakage" | "test_set" | "licenses" | "labels" | "external" | "model_card";
+type ChapterId =
+  | "pipeline_scale"
+  | "measurements"
+  | "models_taxonomy"
+  | "modes_explainability"
+  | "benchmarks"
+  | "engineering_story"
+  | "governance";
 
 export default function ValidationsPage() {
   const locale = useLanguageStore((s) => s.locale);
   const toggleLocale = useLanguageStore((s) => s.toggleLocale);
   const isAr = locale === "ar";
   const isLight = useUIStore((s) => s.theme === "light");
-  const [activeTab, setActiveTab] = useState<TabId>("leakage");
+  const [activeChapter, setActiveChapter] = useState<ChapterId>("pipeline_scale");
 
-  const tabs: {
-    id: TabId;
+  const chapters: {
+    id: ChapterId;
     num: string;
     labelAr: string;
     labelEn: string;
+    subAr: string;
+    subEn: string;
     icon: React.ComponentType<{ className?: string }>;
   }[] = [
     {
-      id: "leakage",
+      id: "pipeline_scale",
       num: "01",
-      labelAr: "تسريب البيانات",
-      labelEn: "Data Leakage",
-      icon: Database,
+      labelAr: "القراءة والمقاييس والليدات",
+      labelEn: "Ingestion, Scale & Leads",
+      subAr: "OCR + مربع المعايرة + تمييز المسارات",
+      subEn: "OCR, Calibration Pulse & Lead ID",
+      icon: ScanLine,
     },
     {
-      id: "test_set",
+      id: "measurements",
       num: "02",
-      labelAr: "عزل الاختبار",
-      labelEn: "Test Set Integrity",
-      icon: Lock,
+      labelAr: "القياسات والتماسك الموجي",
+      labelEn: "Measurements & Physics",
+      subAr: "استنباط الأرقام والمربعات ووظائف الإشارة",
+      subEn: "Intervals, Axis & Waveform Coherence",
+      icon: Activity,
     },
     {
-      id: "licenses",
+      id: "models_taxonomy",
       num: "03",
-      labelAr: "رخص البيانات",
-      labelEn: "Dataset Licenses",
-      icon: Scale,
+      labelAr: "معمارية النماذج والتشخيصات",
+      labelEn: "Models & Taxonomy",
+      subAr: "9 نماذج متخصصة + 100+ تشخيص موحد",
+      subEn: "9 Specialist Models · 100+ Diagnoses",
+      icon: Cpu,
     },
     {
-      id: "labels",
+      id: "modes_explainability",
       num: "04",
-      labelAr: "جودة التصنيف",
-      labelEn: "Label Quality Audit",
-      icon: ClipboardCheck,
+      labelAr: "أوضاع التشغيل و Grad-CAM",
+      labelEn: "Modes & Explainability",
+      subAr: "وضع الطوارئ السريع vs السريري + الخرائط الحرارية",
+      subEn: "Emergency ER Fast-Path vs. Clinical + Grad-CAM",
+      icon: Eye,
     },
     {
-      id: "external",
+      id: "benchmarks",
       num: "05",
-      labelAr: "تحقق تقني خارجي",
-      labelEn: "External Validation",
+      labelAr: "التحقق الخارجي والأرقام الموثقة",
+      labelEn: "Global Benchmarks",
+      subAr: "167 حقيقي + 1,114 عبر قارتين + 2,065 اختبار",
+      subEn: "167 Real-World · 1,114 External · 2,065 Held-Out",
       icon: FlaskConical,
     },
     {
-      id: "model_card",
+      id: "engineering_story",
       num: "06",
-      labelAr: "بطاقة النموذج والحدود",
-      labelEn: "Model Card & Scope",
+      labelAr: "قصة التطوير والمشاكل وحلولها",
+      labelEn: "Engineering Chronicle",
+      subAr: "كل عطل حقيقي اكتشفناه وإزاي حليناه من الجذر",
+      subEn: "Real Failures Caught & Root-Cause Fixes",
+      icon: Wrench,
+    },
+    {
+      id: "governance",
+      num: "07",
+      labelAr: "الحوكمة والتراخيص وبطاقة النموذج",
+      labelEn: "Governance & Model Card",
+      subAr: "0% تسريب + التراخيص + الحدود + الخصوصية",
+      subEn: "Zero Leakage · Licenses · Boundaries · Privacy",
       icon: ShieldCheck,
     },
   ];
 
-  const sampleAuditRows: [string, string, number, number, number, string][] = [
-    ["NORM", "Normal Sinus Rhythm", 9, 0, 0, "Validated baseline"],
-    ["AMI", "Anterior MI", 7, 0, 0, "Diagnostic statement"],
-    ["IMI", "Inferior MI", 7, 0, 0, "Diagnostic statement"],
-    ["AFIB", "Atrial Fibrillation", 8, 9, 0, "Rhythm tag (0.0 likelihood)"],
-    ["CLBBB", "Complete LBBB", 7, 0, 0, "Conduction statement"],
-    ["CRBBB", "Complete RBBB", 7, 0, 0, "Conduction statement"],
-    ["LVH", "Left Ventricular Hypertrophy", 7, 0, 0, "Hypertrophy statement"],
-    ["LVOLT", "Low QRS Voltage", 10, 10, 0, "Form tag (0.0 likelihood)"],
-    ["LNGQT", "Long QT Interval", 6, 0, 0, "Form/diagnostic statement"],
-    ["IVCD", "Non-Specific IVCD", 7, 0, 0, "Conduction statement"],
-  ];
+  const activeIdx = chapters.findIndex((c) => c.id === activeChapter);
+  const prevChapter = activeIdx > 0 ? chapters[activeIdx - 1] : null;
+  const nextChapter = activeIdx < chapters.length - 1 ? chapters[activeIdx + 1] : null;
+
+  const surfaceCard = isLight
+    ? "border-slate-300/80 bg-slate-50/90 text-slate-800"
+    : "border-slate-800 bg-slate-900/40 text-slate-300";
+
+  const subtleBox = isLight
+    ? "border-slate-200 bg-white/80 text-slate-700"
+    : "border-slate-800/80 bg-slate-950/45 text-slate-300";
+
+  const headingText = isLight ? "text-slate-900" : "text-slate-100";
+  const bodyText = isLight ? "text-slate-700" : "text-slate-300";
+  const mutedText = isLight ? "text-slate-500" : "text-slate-400";
+
+  const jumpTo = (id: ChapterId) => {
+    setActiveChapter(id);
+    if (typeof window !== "undefined") {
+      const el = document.getElementById("validation-top-anchor");
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
 
   return (
     <div
@@ -99,1233 +147,1440 @@ export default function ValidationsPage() {
           ? "rgba(190,18,60,0.45) transparent"
           : "rgba(244,63,94,0.5) transparent",
       }}
-      className="h-[100dvh] w-full overflow-y-scroll overflow-x-hidden bg-transparent text-slate-200 selection:bg-[#881337] selection:text-white"
+      className={`h-[100dvh] w-full overflow-y-scroll overflow-x-hidden bg-transparent selection:bg-[#881337] selection:text-white ${
+        isLight ? "text-slate-800" : "text-slate-200"
+      }`}
     >
       <div dir={isAr ? "rtl" : "ltr"} className="min-h-full w-full">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0b0e14]/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 rounded-md border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white"
-          >
-            <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
-            <span>{isAr ? "العودة للمنصة" : "Back to Platform"}</span>
-          </Link>
-
-          <div className="hidden text-[11px] font-mono tracking-wider text-slate-500 sm:block">
-            CODE BLUE BANK · TECHNICAL GOVERNANCE &amp; VALIDATION DOSSIER
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={toggleLocale}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white cursor-pointer"
-            >
-              <Languages className="h-3.5 w-3.5" />
-              <span>{isAr ? "English" : "العربية"}</span>
-            </button>
-            <ThemeRainControls isAr={isAr} size="sm" />
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl px-3 py-6 sm:px-6 sm:py-8">
-        <div className={`rounded-3xl border p-5 sm:p-8 backdrop-blur-xl transition-colors ${isLight ? "bg-white/88 border-slate-300/70 shadow-xl" : "bg-[#0b0e14]/78 border-slate-800/80 shadow-2xl"}`}>
-        {/* Scientific Document Header */}
-        <section className="border-b border-slate-800 pb-6">
-          <div className="font-mono text-[11px] uppercase tracking-widest text-slate-500">
-            {isAr
-              ? "ملف الحوكمة التقنية والتحقق المنهجي · مراجعة ديسمبر 2026"
-              : "TECHNICAL GOVERNANCE & METHODOLOGICAL AUDIT · REV. DECEMBER 2026"}
-          </div>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-100 sm:text-3xl">
-            {isAr
-              ? "تقارير التحقق العلمي وجودة البيانات — محرك Code Blue ECG"
-              : "Scientific Validation & Data Governance Dossier — Code Blue ECG"}
-          </h1>
-          <p className="mt-3 max-w-3xl text-sm leading-relaxed text-slate-400">
-            {isAr
-              ? "توثّق هذه الصفحة المنهجية التقنية الكاملة للتدريب والتقييم دون مبالغات تسويقية: التحقق من غياب تسريب المرضى، سياسة عزل مجموعة الاختبار، التراخيص القانونية لقواعد البيانات، التدقيق اليدوي لجودة التصنيفات، وبروتوكول التحقق التقني الخارجي المستقل."
-              : "This dossier documents the complete technical methodology without marketing claims: patient-level data leakage verification, test-set lockbox governance, open-data commercial licensing, empirical label-quality auditing, and the post-freeze external validation protocol."}
-          </p>
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <a
-              href="https://doi.org/10.5281/zenodo.25288516"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/12 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
-            >
-              <span className="rounded bg-emerald-500/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-200">
-                DOI
-              </span>
-              <span className="font-mono">10.5281/zenodo.25288516</span>
-              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-            </a>
-            <span className="text-[11px] text-slate-400">
-              {isAr
-                ? "التقرير العلمي الرسمي الموثّق على Zenodo (CC BY 4.0)"
-                : "Official Archival Validation Preprint on Zenodo (CC BY 4.0)"}
-            </span>
-          </div>
-        </section>
-
-        {/* Top Navigation Report Buttons */}
-        <nav
-          aria-label={isAr ? "أقسام تقارير التحقق" : "Validation Report Sections"}
-          className="mt-6 grid grid-cols-2 sm:flex sm:flex-wrap gap-2 border-b border-slate-800 pb-5"
+        {/* Sticky Top Bar */}
+        <header
+          className={`sticky top-0 z-30 border-b backdrop-blur-xl ${
+            isLight
+              ? "border-slate-200/90 bg-white/85"
+              : "border-slate-800/90 bg-[#0b0e14]/85"
+          }`}
         >
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
+          <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+            <Link
+              href="/"
+              className={`inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium transition ${
+                isLight
+                  ? "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  : "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700 hover:text-white"
+              }`}
+            >
+              <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+              <span>{isAr ? "العودة للمنصة" : "Back to Platform"}</span>
+            </Link>
+
+            <div className="hidden text-[11px] font-mono tracking-wider text-slate-500 md:block">
+              CODE BLUE ECG ENGINE · SEQUENTIAL ARCHITECTURE &amp; VALIDATION DOSSIER
+            </div>
+
+            <div className="flex items-center gap-1.5">
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
-                style={
-                  active
-                    ? {
-                        backgroundColor: "#881337",
-                        borderColor: "#fb7185",
-                        color: "#ffffff",
-                      }
-                    : isLight
-                      ? {
-                          backgroundColor: "rgba(241, 245, 249, 0.92)",
-                          borderColor: "#cbd5e1",
-                          color: "#0f172a",
-                        }
-                      : {
-                          backgroundColor: "rgba(15, 23, 42, 0.78)",
-                          borderColor: "#1e293b",
-                          color: "#cbd5e1",
-                        }
-                }
-                className="inline-flex items-center justify-center sm:justify-start gap-2 rounded-md border px-3 py-2 text-xs font-semibold transition hover:brightness-110 cursor-pointer last:col-span-2 sm:last:col-span-1"
+                onClick={toggleLocale}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                  isLight
+                    ? "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    : "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700 hover:text-white"
+                }`}
               >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="font-mono text-[10px] opacity-70">{tab.num}</span>
-                <span>{isAr ? tab.labelAr : tab.labelEn}</span>
+                <Languages className="h-3.5 w-3.5" />
+                <span>{isAr ? "English" : "العربية"}</span>
               </button>
-            );
-          })}
-        </nav>
+              <ThemeRainControls isAr={isAr} size="sm" />
+            </div>
+          </div>
+        </header>
 
-        {/* Active Report Body */}
-        <div className="mt-8 space-y-6">
-          {/* ============================================================== */}
-          {/* TAB 1: DATA LEAKAGE                                            */}
-          {/* ============================================================== */}
-          {activeTab === "leakage" && (
-            <article className="space-y-6">
-              <div className="space-y-2">
-                <div className="font-mono text-xs text-slate-500">
-                  REPORT 01 · PATIENT-LEVEL SPLIT INTEGRITY
-                </div>
-                <h2 className="text-xl font-semibold text-slate-100">
+        <main className="mx-auto max-w-6xl px-3 py-6 sm:px-6 sm:py-8">
+          <div
+            id="validation-top-anchor"
+            className={`rounded-3xl border p-5 sm:p-8 backdrop-blur-xl transition-colors ${
+              isLight
+                ? "bg-white/92 border-slate-300/80 shadow-xl"
+                : "bg-[#0b0e14]/82 border-slate-800/85 shadow-2xl"
+            }`}
+          >
+            {/* Hero Header */}
+            <section
+              className={`border-b pb-6 ${
+                isLight ? "border-slate-200" : "border-slate-800"
+              }`}
+            >
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-rose-500">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
                   {isAr
-                    ? "تدقيق تسريب البيانات (Data Leakage Audit)"
-                    : "Data Leakage & Patient-Level Split Audit"}
-                </h2>
-                <p className="text-sm leading-relaxed text-slate-400">
-                  {isAr
-                    ? "تقسيم البيانات على مستوى التسجيل (recording-level) يؤدي إلى ظهور نفس المريض في التدريب والاختبار، مما ينفخ الأرقام بشكل مصطنع لأن النموذج يتعرف على البصمة الكهربائية للمريض لا على المرض. لذلك فُرض التقسيم الحصري على مستوى المريض (patient-level) عبر جميع قواعد التدريب."
-                    : "Splitting ECG datasets at the recording level allows the same patient to appear in both training and test partitions, inflating accuracy via patient memorization. All training and evaluation partitions in Code Blue enforce strict patient-level grouping."}
-                </p>
-              </div>
-
-              {/* Dataset Context Before Numbers: PTB-XL */}
-              <div className="rounded-lg border border-slate-700/70 bg-slate-900/40 px-4 py-3 text-xs leading-relaxed text-slate-300">
-                <span className="font-semibold text-slate-100">
-                  {isAr ? "عن هذه المجموعة (PTB-XL v1.0.3): " : "About This Cohort (PTB-XL v1.0.3): "}
+                    ? "الملف الهندسي والسريري المتكامل · مراجعة ديسمبر 2026"
+                    : "END-TO-END ENGINEERING & CLINICAL VALIDATION DOSSIER · DEC 2026"}
                 </span>
+              </div>
+
+              <h1
+                className={`mt-2 text-2xl font-bold tracking-tight sm:text-3xl ${headingText}`}
+              >
                 {isAr
-                  ? "قاعدة بيانات مرجعية ألمانية مفتوحة على PhysioNet (رخصة CC BY 4.0) تضم 21,799 تخطيط قلب 12-lead لـ 18,869 مريضاً. تُستخدم الفولدات 1–8 للتدريب، وفولد 9 للتحقق الداخلي، وفولد 10 كعينة محتجزة مع عزل كامل على مستوى المريض."
-                  : "An open German clinical reference database on PhysioNet (CC BY 4.0) containing 21,799 twelve-lead ECGs from 18,869 unique patients. Folds 1–8 are used for training, Fold 9 for internal validation, and Fold 10 as a held-out fold with strict patient-level isolation."}
-              </div>
+                  ? "كيف يعمل محرك Code Blue ECG؟ من التقاط الصورة حتى القرار السريري الموثّق"
+                  : "Inside Code Blue ECG: From Raw Smartphone Photo to Validated Clinical Decision"}
+              </h1>
 
-              {/* Verified PTB-XL Split Table */}
-              <div className="rounded-lg border border-slate-800 bg-slate-900/30">
-                <div className="border-b border-slate-800 px-4 py-3 text-xs font-semibold text-slate-200">
-                  {isAr
-                    ? "التدقيق البرمجي المباشر على PTB-XL v1.0.3 (ptbxl_database.csv — 21,799 تسجيلاً / 18,869 مريضاً)"
-                    : "Direct Programmatic Audit — PTB-XL v1.0.3 (ptbxl_database.csv · 21,799 records / 18,869 unique patients)"}
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-start text-xs">
-                    <thead className="border-b border-slate-800 bg-slate-900/60 text-slate-400">
-                      <tr>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "القسم" : "Partition"}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "نطاق strat_fold" : "strat_fold"}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "عدد التسجيلات" : "Recordings"}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "عدد المرضى الفريدين" : "Unique Patients"}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "تداخل المرضى مع الأقسام الأخرى" : "Cross-Split Patient Overlap"}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/80 font-mono text-slate-300">
-                      <tr>
-                        <td className="px-4 py-2.5 font-sans text-slate-200">Train</td>
-                        <td className="px-4 py-2.5">Folds 1 – 8</td>
-                        <td className="px-4 py-2.5">17,418</td>
-                        <td className="px-4 py-2.5">15,023</td>
-                        <td className="px-4 py-2.5">0 (0.00%)</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2.5 font-sans text-slate-200">Validation</td>
-                        <td className="px-4 py-2.5">Fold 9</td>
-                        <td className="px-4 py-2.5">2,183</td>
-                        <td className="px-4 py-2.5">1,942</td>
-                        <td className="px-4 py-2.5">0 (0.00%)</td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2.5 font-sans text-slate-200">Held-Out Fold</td>
-                        <td className="px-4 py-2.5">Fold 10</td>
-                        <td className="px-4 py-2.5">2,198</td>
-                        <td className="px-4 py-2.5">1,904</td>
-                        <td className="px-4 py-2.5">0 (0.00%)</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Other Cohorts Split Controls */}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 space-y-2">
-                  <div className="text-xs font-semibold text-slate-200">
-                    {isAr
-                      ? "عزل المرضى في قواعد البيانات الأخرى"
-                      : "Patient Grouping Across Secondary Cohorts"}
-                  </div>
-                  <ul className="space-y-1.5 text-xs leading-relaxed text-slate-400">
-                    <li>
-                      • <strong className="text-slate-200">Chapman–Shaoxing–Ningbo (45,152 ECGs):</strong>{" "}
-                      {isAr
-                        ? "كل تسجيل يمثل مريضاً منفصلاً، والتقسيم يتم بمعرّف المريض."
-                        : "One 12-lead recording per patient; splits are strictly patient-disjoint."}
-                    </li>
-                    <li>
-                      • <strong className="text-slate-200">MIMIC-IV-ECG v1.0:</strong>{" "}
-                      {isAr
-                        ? "يتم تجميع جميع تخطيطات المريض الواحد عبر subject_id داخل نفس القسم (Train أو Val أو Test) باستخدام GroupKFold."
-                        : "All ECGs sharing a subject_id are assigned strictly to the same fold via patient-grouped splitting."}
-                    </li>
-                    <li>
-                      • <strong className="text-slate-200">MIT-BIH Arrhythmia / SVDB:</strong>{" "}
-                      {isAr
-                        ? "تقسيم على مستوى السجل/المريض (inter-patient) دون خلط النبضات من نفس المريض بين التدريب والاختبار."
-                        : "Inter-patient record-level partitioning with no beat-level overlap across splits."}
-                    </li>
-                  </ul>
-                </div>
-
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 space-y-2">
-                  <div className="text-xs font-semibold text-slate-200">
-                    {isAr
-                      ? "إفصاح منهجي شفاف حول النسخ السابقة"
-                      : "Methodological Disclosure on Legacy Prototypes"}
-                  </div>
-                  <p className="text-xs leading-relaxed text-slate-400">
-                    {isAr
-                      ? "في النسخة التجريبية المبكرة v3، استُخدمت بيانات Brugada-HUCA مع تقسيم داخلي. تم إيقاف هذا المسار بالكامل واستبداله في الإصدار v5.4 بتدريب جديد مقسّم حصرياً حسب subject_id على MIMIC-IV-ECG وstrat_fold على PTB-XL، لضمان انعدام تسريب المرضى والتوافق الكامل مع التراخيص التجارية."
-                      : "In early prototype v3, a Brugada-HUCA subset was included. This pathway has been deprecated and replaced in v5.4 by a strictly subject_id-grouped MIMIC-IV-ECG + strat_fold-disjoint PTB-XL pipeline, eliminating both leakage risk and ShareAlike license exposure."}
-                  </p>
-                </div>
-              </div>
-            </article>
-          )}
-
-          {/* ============================================================== */}
-          {/* TAB 2: TEST SET INTEGRITY                                      */}
-          {/* ============================================================== */}
-          {activeTab === "test_set" && (
-            <article className="space-y-6">
-              <div className="space-y-2">
-                <div className="font-mono text-xs text-slate-500">
-                  REPORT 02 · LOCKBOX GOVERNANCE &amp; OVERFITTING DISCLOSURE
-                </div>
-                <h2 className="text-xl font-semibold text-slate-100">
-                  {isAr
-                    ? "هل تم لمس مجموعة الاختبار (Test Set) سابقاً؟"
-                    : "Test Set Integrity & Lockbox Governance"}
-                </h2>
-                <p className="text-sm leading-relaxed text-slate-400">
-                  {isAr
-                    ? "أي مجموعة اختبار تُستخدم لاختيار العتبات (thresholds) أو تعديل قواعد الترتيب أو تحليل الأخطاء وتصحيحها تصبح عملياً جزءاً من التطوير (Validation) ولا يجوز تقديم أرقامها كاختبار أعمى نهائي."
-                    : "Any test partition inspected to tune thresholds, adjust ranking logic, or guide error-driven fine-tuning effectively becomes part of model development and must not be reported as a blinded clinical lockbox."}
-                </p>
-              </div>
-
-              {/* Honest Classification Table */}
-              <div className="rounded-lg border border-slate-800 bg-slate-900/30">
-                <div className="border-b border-slate-800 px-4 py-3 text-xs font-semibold text-slate-200">
-                  {isAr
-                    ? "التصنيف الصريح لحالة كل مجموعة تقييم في دورة التطوير"
-                    : "Explicit Governance Status of Every Evaluation Partition"}
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-start text-xs">
-                    <thead className="border-b border-slate-800 bg-slate-900/60 text-slate-400">
-                      <tr>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "المجموعة" : "Partition"}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "هل استُخدمت في التطوير؟" : "Touched During Iteration?"}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "التصنيف العلمي المعتمد" : "Official Scientific Status"}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/80 text-slate-300">
-                      <tr>
-                        <td className="px-4 py-3 font-medium text-slate-100">
-                          PTB-XL Fold 9 (n = 2,183)
-                        </td>
-                        <td className="px-4 py-3 font-mono">
-                          {isAr ? "نعم — اختيار العتبات وEarly Stopping" : "Yes — Early stopping & calibration"}
-                        </td>
-                        <td className="px-4 py-3">
-                          {isAr ? "مجموعة تحقق داخلية (Validation)" : "Internal Validation Set"}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-3 font-medium text-slate-100">
-                          PTB-XL Fold 10 &amp; 244-Case v5.11 Frozen Benchmark
-                        </td>
-                        <td className="px-4 py-3 font-mono">
-                          {isAr
-                            ? "نعم — لم تدخل في أوزان التدريب، لكنها فُحصت لتشخيص الأخطاء وضبط القواعد"
-                            : "Yes — Excluded from gradients, but inspected for error analysis & rule tuning"}
-                        </td>
-                        <td className="px-4 py-3 text-slate-100">
-                          {isAr
-                            ? "معيار تطوير داخلي (ليست Lockbox مغلقة)"
-                            : "Internal Development Benchmark (NOT a Blinded Lockbox)"}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-3 font-medium text-slate-100">
-                          {isAr
-                            ? "مجموعة التحقق الخارجي المقفولة (Post-Freeze)"
-                            : "External Locked Test Cohort (Post-Freeze)"}
-                        </td>
-                        <td className="px-4 py-3 font-mono">
-                          {isAr ? "لا — مغلقة بالكامل حتى تجميد المحرك" : "No — Strictly sealed until engine freeze"}
-                        </td>
-                        <td className="px-4 py-3 text-slate-100">
-                          {isAr
-                            ? "اختبار خارجي أعمى (مكتمل — التقرير 05: SPHDB و CODE-test)"
-                            : "Blinded External Lockbox (Completed — Report 05: SPHDB & CODE-test)"}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-
-              {/* Frozen v5.11 Internal Benchmark Scorecard */}
-              <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-semibold text-slate-100">
-                    {isAr
-                      ? "نتائج معيار التطوير الداخلي المجمّد — محرك v5.11 (N = 243 تخطيط مكتمل / 244 إجمالي)"
-                      : "Frozen v5.11 Internal Development Benchmark (N = 243 Completed / 244 Total · 1 HTTP 413 Oversized Image)"}
-                  </div>
-                  <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300">
-                    v5.11 FROZEN · DEC 2026
-                  </span>
-                </div>
-                <div className="rounded-md border border-slate-700/70 bg-slate-950/40 px-3.5 py-2.5 text-xs leading-relaxed text-slate-300">
-                  <span className="font-semibold text-slate-100">
-                    {isAr ? "عن مجموعة الصور (243 رسم قلب مصوّر حقيقي): " : "About This Image Cohort (243 Real Clinical ECG Photos): "}
-                  </span>
-                  {isAr
-                    ? "صور تخطيط قلب حقيقية (مطبوعة ومن شاشات أجهزة بإضاءات وزوايا وشبكات ورقية مختلفة) تضم 243 حالة مكتملة من أصل 244 (حالة واحدة رُفضت لتجاوز حجم الملف HTTP 413). تنقسم إلى قسمين: الجزء الأعمى A_BLIND (206 صور بدون أي أعراض) والجزء بالكروت السريرية B_CARDS (37 صورة منها 20 حالة طوارئ حرجة مع كروت أعراض مختصرة). تُصنَّف هذه المجموعة كمعيار تطوير داخلي (ليست اختباراً خارجياً أعمى)."
-                    : "Real-world clinical ECG photographs and device prints (varying lighting, camera angles, and paper grids) with 243 completed cases out of 244 (1 oversized image rejected with HTTP 413). Split into A_BLIND (206 image-only cases with zero symptoms) and B_CARDS (37 cases including 20 critical ER cases paired with brief bedside symptom cards). Classified as an internal development benchmark rather than a blinded external lockbox."}
-                </div>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-                  {[
-                    { k: isAr ? "حماية بروجادا" : "Brugada FP", v: "0 / 243", s: "0.0% FP" },
-                    { k: isAr ? "أمان الطبيعي (أعمى)" : "Blind Normal FP", v: "0 / 13", s: "0.0% Crit FP" },
-                    { k: isAr ? "الحرج + كروت" : "CRITICAL (Cards)", v: "80.0%", s: "16 / 20" },
-                    { k: isAr ? "Top-3 بالكروت" : "Top-3 (Cards)", v: "78.4%", s: "29 / 37" },
-                    { k: isAr ? "Top-3 الشامل" : "Overall Top-3", v: "71.4%", s: "142 / 199" },
-                    { k: isAr ? "دقة الخطورة" : "Urgency Match", v: "63.4%", s: "154 / 243" },
-                  ].map((m) => (
-                    <div key={m.k} className="rounded-md border border-slate-800 bg-slate-900/50 p-2.5">
-                      <div className="text-[10px] text-slate-400">{m.k}</div>
-                      <div className="mt-1 font-mono text-sm font-bold text-slate-100">{m.v}</div>
-                      <div className="font-mono text-[10px] text-slate-400">{m.s}</div>
-                    </div>
-                  ))}
-                </div>
-                <p className="text-[11px] leading-relaxed text-slate-400">
-                  {isAr
-                    ? "تفصيلة الأداء: الجزء الأعمى A_BLIND (206 تخطيطاً): Top-1 = 48.8% (79/162)، Top-3 = 69.8% (113/162)، دقة الخطورة = 63.1% (130/206)، 0/13 إنذار حرج كاذب على الطبيعي، وكل حالات الإصابة الحادة العمياء الـ 5 التُقطت كـ URGENT (NSTEMI_ISCHEMIA). الجزء بالكروت السريرية B_CARDS (37 تخطيطاً): Top-1 = 51.4% (19/37)، Top-3 = 78.4% (29/37)، حساسية CRITICAL = 80.0% (16/20)."
-                    : "Partition breakdown: A_BLIND (n = 206): Top-1 48.8% (79/162), Top-3 69.8% (113/162), Urgency 63.1% (130/206), 0/13 false CRITICAL on normal ECGs, and 5/5 blind acute injury cases caught as URGENT (NSTEMI_ISCHEMIA). B_CARDS (n = 37): Top-1 51.4% (19/37), Top-3 78.4% (29/37), CRITICAL sensitivity 80.0% (16/20)."}
-                </p>
-              </div>
-
-              <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 space-y-2">
-                <div className="text-xs font-semibold text-slate-200">
-                  {isAr ? "بروتوكول القفل الإلزامي (Lockbox Policy)" : "Mandatory Lockbox Protocol"}
-                </div>
-                <p className="text-xs leading-relaxed text-slate-400">
-                  {isAr
-                    ? "تلتزم المنصة بعدم نشر أي أرقام حساسية أو نوعية كـ «تحقق سريري خارجي نهائي» إلا من مجموعة اختبار مقفولة من البداية (zero hyperparameter tuning, zero threshold tweaking, zero error-driven patching) بعد تجميد أوزان وقواعد محرك التشخيص بالكامل."
-                    : "Code Blue commits to reporting final external clinical accuracy exclusively from a pre-locked external test set evaluated exactly once after all model weights, calibration curves, and rule thresholds are frozen."}
-                </p>
-              </div>
-            </article>
-          )}
-
-          {/* ============================================================== */}
-          {/* TAB 3: DATASET LICENSES                                        */}
-          {/* ============================================================== */}
-          {activeTab === "licenses" && (
-            <article className="space-y-6">
-              <div className="space-y-2">
-                <div className="font-mono text-xs text-slate-500">
-                  REPORT 03 · OPEN-DATA LICENSING &amp; COMMERCIAL COMPLIANCE
-                </div>
-                <h2 className="text-xl font-semibold text-slate-100">
-                  {isAr
-                    ? "سجل رخص قواعد البيانات والاستخدام التجاري"
-                    : "Dataset Licensing & Commercial Use Governance"}
-                </h2>
-                <p className="text-sm leading-relaxed text-slate-400">
-                  {isAr
-                    ? "تمت مراجعة جميع قواعد البيانات المستخدمة في تدريب ومعايرة نماذج Code Blue للتحقق من سماح الرخصة صراحةً بالاستخدام التجاري والوفاء الكامل بشرط الإسناد العلمي (Attribution)."
-                    : "Every dataset used to train or calibrate Code Blue ECG models has been audited for explicit commercial-use permissibility and open-data attribution compliance."}
-                </p>
-              </div>
-
-              {/* Active Datasets Table */}
-              <div className="rounded-lg border border-slate-800 bg-slate-900/30">
-                <div className="border-b border-slate-800 px-4 py-3 text-xs font-semibold text-slate-200">
-                  {isAr
-                    ? "أولاً: قواعد البيانات المعتمدة والمستخدمة حالياً"
-                    : "1. Active Commercially Permissive Datasets"}
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-start text-xs">
-                    <thead className="border-b border-slate-800 bg-slate-900/60 text-slate-400">
-                      <tr>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "قاعدة البيانات" : "Dataset"}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "الحجم / المصدر" : "Size & Source"}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "الرخصة" : "License"}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "الاستخدام التجاري" : "Commercial Use"}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/80 text-slate-300">
-                      <tr>
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-slate-100">PTB-XL v1.0.3</div>
-                          <div className="text-[11px] text-slate-500">Wagner P, Strodthoff N, et al. (2022)</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-mono">21,799 ECGs</div>
-                          <a
-                            href="https://physionet.org/content/ptb-xl/1.0.3/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]"
-                          >
-                            DOI: 10.13026/kfzx-aw45 <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-slate-100">CC BY 4.0</td>
-                        <td className="px-4 py-3">
-                          {isAr ? "مسموح (بشرط الإسناد)" : "Permitted (Attribution)"}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-slate-100">
-                            Chapman–Shaoxing–Ningbo v1.0.0
-                          </div>
-                          <div className="text-[11px] text-slate-500">Zheng J, Chu H, et al. (2022)</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-mono">45,152 ECGs</div>
-                          <a
-                            href="https://physionet.org/content/ecg-arrhythmia/1.0.0/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]"
-                          >
-                            DOI: 10.13026/wgex-er52 <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-slate-100">CC BY 4.0</td>
-                        <td className="px-4 py-3">
-                          {isAr ? "مسموح (بشرط الإسناد)" : "Permitted (Attribution)"}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-slate-100">
-                            PhysioNet / CinC Challenge 2021 v1.0.3
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            CPSC 2018, Georgia G12EC, INCART, PTB
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-mono">Multi-Center</div>
-                          <a
-                            href="https://physionet.org/content/challenge-2021/1.0.3/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]"
-                          >
-                            PhysioNet Challenge 2021 <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-slate-100">CC BY 4.0</td>
-                        <td className="px-4 py-3">
-                          {isAr ? "مسموح (بشرط الإسناد)" : "Permitted (Attribution)"}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-slate-100">
-                            MIT-BIH Arrhythmia, SVDB, VFDB &amp; CUDB
-                          </div>
-                          <div className="text-[11px] text-slate-500">Moody GB, Mark RG · PhysioNet</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-mono">Single-Lead Strips</div>
-                          <a
-                            href="https://physionet.org/content/mitdb/1.0.0/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]"
-                          >
-                            PhysioNet MIT-BIH <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-slate-100">ODC-By 1.0</td>
-                        <td className="px-4 py-3">
-                          {isAr ? "مسموح (بشرط الإسناد)" : "Permitted (Attribution)"}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-slate-100">MIMIC-IV-ECG v1.0</div>
-                          <div className="text-[11px] text-slate-500">Gow B, Pollard T, et al. (2023)</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-mono">~800,000 ECGs</div>
-                          <a
-                            href="https://physionet.org/content/mimic-iv-ecg/1.0/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]"
-                          >
-                            PhysioNet MIMIC-IV-ECG <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-slate-100">ODbL 1.0</td>
-                        <td className="px-4 py-3">
-                          {isAr ? "مسموح (Open Access)" : "Permitted (Open Access)"}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-slate-100">Mendeley ECG Images Dataset</div>
-                          <div className="text-[11px] text-slate-500">Khan AH, Hussain M (2021)</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-mono">928 Images</div>
-                          <a
-                            href="https://data.mendeley.com/datasets/gwbz3fsgp8/2"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]"
-                          >
-                            Mendeley Data v2 <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-slate-100">CC BY 4.0</td>
-                        <td className="px-4 py-3">
-                          {isAr ? "مسموح (بشرط الإسناد)" : "Permitted (Attribution)"}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Excluded Datasets Table */}
-              <div className="rounded-lg border border-slate-800 bg-slate-900/30">
-                <div className="border-b border-slate-800 px-4 py-3 text-xs font-semibold text-slate-200">
-                  {isAr
-                    ? "ثانياً: قواعد البيانات المستبعدة صراحةً (غير مستخدمة في الإنتاج)"
-                    : "2. Explicitly Excluded / Deprecated Datasets (Zero Production Use)"}
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-start text-xs">
-                    <thead className="border-b border-slate-800 bg-slate-900/60 text-slate-400">
-                      <tr>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "المصدر" : "Source"}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "الرخصة" : "License"}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "الإجراء المتخذ" : "Governance Action"}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/80 text-slate-400">
-                      <tr>
-                        <td className="px-4 py-2.5 font-medium text-slate-200">Brugada-HUCA</td>
-                        <td className="px-4 py-2.5 font-mono">CC BY-SA 4.0</td>
-                        <td className="px-4 py-2.5">
-                          {isAr
-                            ? "مستبعد ومُستبدل في v5.4 بـ MIMIC-IV-ECG + PTB-XL لتجنب التزامات ShareAlike."
-                            : "Excluded & replaced in v5.4 with MIMIC-IV-ECG + PTB-XL to avoid ShareAlike copyleft obligations."}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2.5 font-medium text-slate-200">
-                          LITFL (Life in the Fast Lane)
-                        </td>
-                        <td className="px-4 py-2.5 font-mono">CC BY-NC-SA 4.0</td>
-                        <td className="px-4 py-2.5">
-                          {isAr
-                            ? "مستبعد بالكامل (0 صور مستخدمة) بسبب شرط غير تجاري NC."
-                            : "Strictly excluded (0 images used) due to Non-Commercial (NC) restriction."}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="px-4 py-2.5 font-medium text-slate-200">CODE-15% (Zenodo)</td>
-                        <td className="px-4 py-2.5 font-mono">Non-Commercial</td>
-                        <td className="px-4 py-2.5">
-                          {isAr
-                            ? "مستبعد بالكامل (0 تسجيلات مستخدمة) لعدم السماح بالاستخدام التجاري."
-                            : "Strictly excluded (0 records used) due to Non-Commercial license."}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <p className="text-[11px] leading-relaxed text-slate-500">
+              <p className={`mt-3 max-w-4xl text-sm leading-relaxed ${mutedText}`}>
                 {isAr
-                  ? "ملاحظة امتثال: يُذكر اسم قواعد البيانات المفتوحة ومؤلفوها للوفاء الكامل بشروط تراخيص CC BY 4.0 وODC-By 1.0 وODbL 1.0، ولا يعني ذلك أي اعتماد أو موافقة رسمية من PhysioNet أو المؤلفين الأصليين لمنصة Code Blue Bank."
-                  : "Compliance Notice: Attribution is provided strictly to fulfill CC BY 4.0, ODC-By 1.0, and ODbL 1.0 requirements and does not imply endorsement by PhysioNet or the original dataset authors."}
+                  ? "بدلاً من تشتيت القارئ بين أرقام وجداول متفرقة، يوثّق هذا الملف الرحلة الكاملة بالترتيب المنطقي الفعلي الذي تمر به كل ورقة تخطيط قلب داخل المحرك: قراءة المقياس و OCR ومربع المعايرة، تمييز المسارات (Leads)، استنباط القياسات والفيزياء الموجية، تشغيل 9 نماذج ذكاء اصطناعي متخصصة لأكثر من 100 تشخيص، الفصل الصارم بين وضع الطوارئ والوضع السريري، ثم نتائج الاختبارات الحقيقية وقصة كل مشكلة هندسية واجهتنا وكيف حُلّت من جذورها."
+                  : "Rather than scattering disconnected tables, this dossier walks sequentially through the exact pipeline every ECG tracing travels inside Code Blue: image ingestion, paper-scale OCR & calibration-pulse geometry, lead recognition, waveform physics & interval extraction, our 9-model specialist ensemble covering 100+ diagnoses, strict separation between Rapid-ER and Full Clinical modes, multi-continent blinded benchmarks, and the transparent engineering chronicle of every failure mode we caught and fixed."}
               </p>
-            </article>
-          )}
 
-          {/* ============================================================== */}
-          {/* TAB 4: LABEL QUALITY AUDIT                                     */}
-          {/* ============================================================== */}
-          {activeTab === "labels" && (
-            <article className="space-y-6">
-              <div className="space-y-2">
-                <div className="font-mono text-xs text-slate-500">
-                  REPORT 04 · LABEL PROVENANCE &amp; EMPIRICAL SAMPLE AUDIT
-                </div>
-                <h2 className="text-xl font-semibold text-slate-100">
-                  {isAr
-                    ? "تدقيق جودة التصنيفات (Label Quality & Manual Sample Audit)"
-                    : "Label Provenance & Stratified Sample Audit"}
-                </h2>
-                <p className="text-sm leading-relaxed text-slate-400">
-                  {isAr
-                    ? "قواعد البيانات العامة ليست كلها بمستوى توثيق واحد: بعضها مراجَع بشرياً من أطباء قلب، وبعضها يحمل تقارير آلية من جهاز التخطيط أو ترميزات خاصة (مثل likelihood = 0.0). فيما يلي نتائج التدقيق الكامل على PTB-XL v1.0.3 بالإضافة إلى فحص عينة طبقية من 100 تسجيل عبر 10 فئات سريرية."
-                    : "Public ECG datasets vary significantly in annotation provenance: some carry cardiologist verification while others rely on automated machine statements or special likelihood conventions. Below are the full-corpus audit of PTB-XL v1.0.3 and our stratified sample audit of N = 100 records across 10 clinical classes."}
-                </p>
-              </div>
-
-              {/* Full Corpus Provenance Summary */}
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4">
-                  <div className="text-[11px] text-slate-500">
-                    {isAr ? "مراجعة بشرية (PTB-XL)" : "Human-Validated (PTB-XL)"}
-                  </div>
-                  <div className="mt-1 font-mono text-lg font-semibold text-slate-100">73.65%</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-slate-500">16,056 / 21,799</div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4">
-                  <div className="text-[11px] text-slate-500">
-                    {isAr ? "رأي ثانٍ من طبيب قلب" : "Second Cardiologist Opinion"}
-                  </div>
-                  <div className="mt-1 font-mono text-lg font-semibold text-slate-100">2.55%</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-slate-500">555 / 21,799</div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4">
-                  <div className="text-[11px] text-slate-500">
-                    {isAr ? "تقارير أولية آلية من الجهاز" : "Initial Auto-Generated Report"}
-                  </div>
-                  <div className="mt-1 font-mono text-lg font-semibold text-slate-100">31.25%</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-slate-500">6,813 / 21,799</div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4">
-                  <div className="text-[11px] text-slate-500">
-                    {isAr ? "تعارض NORM + مرض رئيسي" : "NORM + Major Pathology Conflict"}
-                  </div>
-                  <div className="mt-1 font-mono text-lg font-semibold text-slate-100">0.17%</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-slate-500">38 / 21,799</div>
-                </div>
-              </div>
-
-              {/* Critical Coding Finding + Signal Quality */}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 space-y-2">
-                  <div className="text-xs font-semibold text-slate-200">
-                    {isAr
-                      ? "ثغرة ترميز حرجة تم اكتشافها وتصحيحها (likelihood = 0.0)"
-                      : "Critical Coding Pitfall Identified & Corrected (likelihood = 0.0)"}
-                  </div>
-                  <p className="text-xs leading-relaxed text-slate-400">
-                    {isAr
-                      ? "كشف التدقيق أن 95.27% من تسجيلات PTB-XL (20,768 تسجيلاً) تحتوي على أكواد شكل/نظم مخزّنة بقيمة احتمال 0.0 (خاصة LVOLT وTRIGU وAFIB). التصفية الساذجة (likelihood >= 50) كانت تحذف 100% من حالات Low Voltage (182 حالة) وTrigeminy (20 حالة). تم تصحيح محمّل البيانات لقبول وجود الكود الصريح في الفئات الشكلية والنظمية."
-                      : "Our audit revealed that 95.27% of PTB-XL records (20,768) store form/rhythm SCP tags with likelihood = 0.0 (notably LVOLT, TRIGU, and AFIB). Naive likelihood >= 50 filtering silently drops 100% of Low Voltage (182) and Trigeminy (20) positives. Our training pipeline was corrected to parse presence explicitly for form/rhythm codes."}
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 space-y-2">
-                  <div className="text-xs font-semibold text-slate-200">
-                    {isAr
-                      ? "جودة الإشارة والتشويش المسجل في PTB-XL"
-                      : "Documented Signal Artifacts in PTB-XL Corpus"}
-                  </div>
-                  <ul className="space-y-1 font-mono text-xs text-slate-400">
-                    <li>• static_noise: 3,260 (14.95%)</li>
-                    <li>• baseline_drift: 1,598 (7.33%)</li>
-                    <li>• burst_noise: 613 (2.81%)</li>
-                    <li>• electrodes_problems: 30 (0.14%)</li>
-                    <li>• AFIB + SR co-coded on same strip: 0 (0.00%)</li>
-                  </ul>
-                </div>
-              </div>
-
-              {/* Stratified Sample Audit Table (N=100) */}
-              <div className="rounded-lg border border-slate-800 bg-slate-900/30">
-                <div className="border-b border-slate-800 px-4 py-3 text-xs font-semibold text-slate-200">
-                  {isAr
-                    ? "تدقيق العينة الطبقية المنفَّذ (N = 100 تسجيل · 10 حالات × 10 فئات سريرية · seed = 42)"
-                    : "Executed Stratified Sample Audit (N = 100 records · 10 per class × 10 clinical classes · seed = 42)"}
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-start text-xs">
-                    <thead className="border-b border-slate-800 bg-slate-900/60 text-slate-400">
-                      <tr>
-                        <th className="px-4 py-2.5 text-start font-medium">SCP Code</th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "الفئة السريرية" : "Clinical Class"}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "مراجَع بشرياً" : "Human Val."}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "وسم 0.0" : "Zero-Like"}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "تعارض أكواد" : "Conflicts"}
-                        </th>
-                        <th className="px-4 py-2.5 text-start font-medium">
-                          {isAr ? "ملاحظة التدقيق" : "Audit Note"}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/80 text-slate-300">
-                      {sampleAuditRows.map(([code, name, hv, zl, conf, note]) => (
-                        <tr key={code}>
-                          <td className="px-4 py-2 font-mono font-medium text-slate-100">{code}</td>
-                          <td className="px-4 py-2">{name}</td>
-                          <td className="px-4 py-2 font-mono">{hv} / 10</td>
-                          <td className="px-4 py-2 font-mono">{zl} / 10</td>
-                          <td className="px-4 py-2 font-mono">{conf} / 10</td>
-                          <td className="px-4 py-2 text-slate-400">{note}</td>
-                        </tr>
-                      ))}
-                      <tr className="bg-slate-900/60 font-semibold text-slate-100">
-                        <td className="px-4 py-2.5 font-mono">TOTAL</td>
-                        <td className="px-4 py-2.5">100 Stratified Records</td>
-                        <td className="px-4 py-2.5 font-mono">75 / 100 (75%)</td>
-                        <td className="px-4 py-2.5 font-mono">19 / 100 (19%)</td>
-                        <td className="px-4 py-2.5 font-mono">0 / 100 (0%)</td>
-                        <td className="px-4 py-2.5 font-normal text-slate-400">
-                          {isAr ? "100% تحتوي نص تقرير طبيب" : "100% include free-text report"}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 text-xs leading-relaxed text-slate-400">
-                <strong className="text-slate-200">
-                  {isAr ? "ملاحظة حول قواعد البيانات الأخرى: " : "Note on Secondary Datasets: "}
-                </strong>
-                {isAr
-                  ? "تعتمد MIMIC-IV-ECG على عبارات تشخيصية آلية من أجهزة التخطيط (machine-generated statements) وتتطلب تطبيعاً نصياً ومراجعة عينية من طبيب قبل استخلاص ادعاءات سريرية؛ بينما تحمل Chapman–Shaoxing–Ningbo تصنيفات SNOMED-CT مُراجعة من أطباء."
-                  : "MIMIC-IV-ECG relies on automated ECG machine diagnostic statements requiring strict text normalization and clinician spot-checks prior to clinical reporting, whereas Chapman–Shaoxing–Ningbo provides physician-annotated SNOMED-CT labels."}
-              </div>
-            </article>
-          )}
-
-          {/* ============================================================== */}
-          {/* TAB 5: EXTERNAL BLINDED VALIDATION (1,114 UNSEEN ECGs)         */}
-          {/* ============================================================== */}
-          {activeTab === "external" && (
-            <article className="space-y-6">
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500">
-                  <span>REPORT 05 · EXTERNAL BLINDED VALIDATION (2 CONTINENTS)</span>
-                  <span
-                    style={{
-                      backgroundColor: "rgba(6, 95, 70, 0.35)",
-                      borderColor: "rgba(52, 211, 153, 0.45)",
-                      color: "#a7f3d0",
-                    }}
-                    className="rounded border px-2 py-0.5 text-[10px] font-medium"
+              {/* Top-Level Verified Production Strip */}
+              <div className="mt-5 grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+                {[
+                  {
+                    kAr: "AUROC (نظيف)",
+                    kEn: "Clean AUROC",
+                    v: "97.41%",
+                    s: "Multi-machine 97.12%",
+                    accent: "text-emerald-400",
+                  },
+                  {
+                    kAr: "تصوير موبايل حقيقي",
+                    kEn: "Real-Photo AUROC",
+                    v: "95.28%",
+                    s: "Rare ER 94.49%",
+                    accent: "text-emerald-400",
+                  },
+                  {
+                    kAr: "معايرة الثقة (ECE)",
+                    kEn: "Calibration (ECE)",
+                    v: "0.0053",
+                    s: isAr ? "دقة احتمالية فائقة" : "Verified calibration",
+                    accent: "text-sky-400",
+                  },
+                  {
+                    kAr: "حساسية VF/VT",
+                    kEn: "VF/VT Sensitivity",
+                    v: "96.0%",
+                    s: "AFib Spec 100% (0/100)",
+                    accent: "text-rose-400",
+                  },
+                  {
+                    kAr: "اختبار لايف (167 حالة)",
+                    kEn: "Live 167 Benchmark",
+                    v: "89.2%",
+                    s: "Photo T3 94% · 0/36 FP",
+                    accent: "text-amber-400",
+                  },
+                  {
+                    kAr: "التحقق الخارجي",
+                    kEn: "External Blinded",
+                    v: "1,114",
+                    s: "China + Brazil · 0% leak",
+                    accent: "text-violet-400",
+                  },
+                ].map((m) => (
+                  <div
+                    key={m.kEn}
+                    className={`rounded-xl border p-3 ${surfaceCard}`}
                   >
-                    {isAr
-                      ? "مُنفَّذ · 1,114 رسم قلب خارجي (0% تسريب)"
-                      : "EXECUTED · 1,114 UNSEEN ECGs (ZERO OVERLAP)"}
-                  </span>
-                </div>
-                <h2 className="text-xl font-semibold text-slate-100">
-                  {isAr
-                    ? "نتائج التحقق الخارجي الأعمى (الصين والبرازيل · v5.12)"
-                    : "Blinded External Validation Results (China & Brazil · v5.12)"}
-                </h2>
-                <p className="text-sm leading-relaxed text-slate-400">
-                  {isAr
-                    ? "تم اختبار المحرك بدون أي تعديل أو إعادة تدريب على قاعدتي بيانات مستقلتين تماماً من قارتين مختلفتين: مجموعة SPHDB الصينية (287 مريضاً · المحرك الهجين الكامل) ومجموعة CODE-test البرازيلية (827 مريضاً · الشبكة العصبية الخام)، بنسبة تداخل 0% مع بيانات التدريب."
-                    : "Evaluated with frozen weights and thresholds on two completely independent unseen hospital cohorts from two continents: SPHDB China (287 patients, full production hybrid engine) and CODE-test Brazil (827 patients, raw neural backend), with 0% overlap with training data."}
-                </p>
+                    <div className={`text-[10px] font-medium ${mutedText}`}>
+                      {isAr ? m.kAr : m.kEn}
+                    </div>
+                    <div className={`mt-1 font-mono text-lg font-bold ${m.accent}`}>
+                      {m.v}
+                    </div>
+                    <div className={`mt-0.5 font-mono text-[10px] ${mutedText}`}>
+                      {m.s}
+                    </div>
+                  </div>
+                ))}
               </div>
+            </section>
 
-              {/* 4-Card Summary KPIs */}
-              <div className="grid gap-3 sm:grid-cols-4">
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4">
-                  <div className="text-[11px] text-slate-500">
-                    {isAr ? "إجمالي الحالات الخارجية" : "Total External ECGs"}
-                  </div>
-                  <div className="mt-1 font-mono text-lg font-semibold text-slate-100">1,114</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-slate-500">827 BR + 287 CN</div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4">
-                  <div className="text-[11px] text-slate-500">
-                    {isAr ? "حساسية الفئات الأساسية (SPHDB)" : "Core Class Sens. (SPHDB)"}
-                  </div>
-                  <div className="mt-1 font-mono text-lg font-semibold text-emerald-400">92.6–100%</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-slate-500">
-                    {isAr ? "11 فئة كبرى · محرك v5.12 الهجين" : "11 major classes · v5.12 Hybrid"}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4">
-                  <div className="text-[11px] text-slate-500">
-                    {isAr ? "النوعية في البرازيل (CODE-test)" : "Brazil Spec. (CODE-test)"}
-                  </div>
-                  <div className="mt-1 font-mono text-lg font-semibold text-slate-100">96.6–99.7%</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-slate-500">827 / 827 · 0 errors</div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4">
-                  <div className="text-[11px] text-slate-500">
-                    {isAr ? "الترخيص والعزل" : "License & Isolation"}
-                  </div>
-                  <div className="mt-1 font-mono text-lg font-semibold text-slate-100">CC BY 4.0</div>
-                  <div className="mt-0.5 font-mono text-[11px] text-slate-500">
-                    {isAr ? "1 رسم / مريض · 0 أخطاء" : "1 ECG / patient · 0 errors"}
-                  </div>
-                </div>
-              </div>
+            {/* Sequential Chapter Stepper Navigation */}
+            <nav
+              aria-label={isAr ? "فصول التوثيق المتسلسلة" : "Sequential Dossier Chapters"}
+              className="mt-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-4"
+            >
+              {chapters.map((ch) => {
+                const Icon = ch.icon;
+                const active = activeChapter === ch.id;
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => jumpTo(ch.id)}
+                    className={`group flex items-start gap-3 rounded-xl border p-3 text-start transition cursor-pointer ${
+                      active
+                        ? isLight
+                          ? "border-rose-500/70 bg-rose-50 text-rose-950 shadow-sm"
+                          : "border-rose-500/60 bg-rose-500/12 text-white shadow-sm"
+                        : isLight
+                        ? "border-slate-200 bg-slate-50/70 text-slate-700 hover:border-slate-300 hover:bg-slate-100"
+                        : "border-slate-800 bg-slate-900/35 text-slate-300 hover:border-slate-700 hover:bg-slate-900/70"
+                    }`}
+                  >
+                    <div
+                      className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border font-mono text-xs font-bold ${
+                        active
+                          ? "border-rose-500/60 bg-rose-500/20 text-rose-400"
+                          : isLight
+                          ? "border-slate-300 bg-white text-slate-500"
+                          : "border-slate-700 bg-slate-950/60 text-slate-400"
+                      }`}
+                    >
+                      {ch.num}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold">
+                        <Icon className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                        <span className="truncate">
+                          {isAr ? ch.labelAr : ch.labelEn}
+                        </span>
+                      </div>
+                      <div
+                        className={`mt-0.5 truncate text-[10px] ${
+                          active
+                            ? isLight
+                              ? "text-rose-800/80"
+                              : "text-rose-200/80"
+                            : mutedText
+                        }`}
+                      >
+                        {isAr ? ch.subAr : ch.subEn}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </nav>
 
-              {/* Table 1: SPHDB China Full-Site Hybrid (N=287) */}
-              <div className="rounded-lg border border-slate-800 bg-slate-900/30">
-                <div className="border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-semibold text-slate-200">
-                    {isAr
-                      ? "1. مجموعة SPHDB الصينية المتوازنة (Liu et al., Scientific Data 2022 · N = 287 · المحرك الهجين الكامل)"
-                      : "1. SPHDB Stratified Balanced Subset (China, Liu et al., Scientific Data 2022 · N = 287 · Full Hybrid Engine)"}
+            {/* Chapter Content Container */}
+            <div className="mt-8">
+              {/* ============================================================ */}
+              {/* CHAPTER 01: INGESTION, SCALE (OCR + CAL PULSE) & LEADS       */}
+              {/* ============================================================ */}
+              {activeChapter === "pipeline_scale" && (
+                <article className="space-y-6">
+                  <div className="space-y-2">
+                    <div className="font-mono text-xs text-rose-400">
+                      STAGE 01 · IMAGE INGESTION → PAPER SCALE → LEAD RECOGNITION
+                    </div>
+                    <h2 className={`text-xl font-bold sm:text-2xl ${headingText}`}>
+                      {isAr
+                        ? "المرحلة الأولى: كيف يفهم المحرك الصورة، ويقرأ المقياس (OCR + مربع المعايرة)، ويميّز الـ 12 مساراً؟"
+                        : "Stage 01: Image Ingestion, Dual-Layer Scale Detection (OCR + Calibration Pulse) & Lead Recognition"}
+                    </h2>
+                    <p className={`text-sm leading-relaxed ${mutedText}`}>
+                      {isAr
+                        ? "أغلب أخطاء أنظمة تخطيط القلب التجارية لا تبدأ في الشبكة العصبية، بل قبلها: صورة ملتقطة بزاوية خاطئة، سرعة ورق 50 mm/s يُفترض خطأً أنها 25 mm/s، أو صورة مقصوصة لعدد محدود من المسارات يُعاملها النظام كأنها 12-Lead كاملة. لذلك بنينا 3 بوابات هندسية متتالية قبل دخول أي بكسل إلى نماذج التشخيص."
+                        : "Most real-world ECG AI errors happen before a neural network ever runs: a portrait smartphone photo rotated 90°, a 50 mm/s tracing silently assumed to be 25 mm/s, or a cropped 3-lead photo forced into a 12-lead template. Code Blue runs three strict deterministic gates before diagnostic inference begins."}
+                    </p>
                   </div>
-                  <span className="font-mono text-[10px] text-emerald-400">287 / 287 · 0 errors</span>
-                </div>
-                <div className="border-b border-slate-800/80 bg-slate-950/35 px-4 py-3 text-xs leading-relaxed text-slate-300 space-y-1">
-                  <div>
-                    <strong className="text-slate-100">
-                      {isAr ? "طبيعة مجموعة الصور والمصدر: " : "Cohort Description & Image Type: "}
-                    </strong>
-                    {isAr
-                      ? "عينة متوازنة من قاعدة مستشفى شاندونغ الإقليمي بالصين (رخصة CC BY 4.0) تضم 287 مريضاً لم يَرَهُم النموذج مطلقاً (رسم واحد لكل مريض، 0% تداخل مع التدريب) موزعة على 16 فئة سريرية (~25–31 حالة لكل فئة). تم تحويل الإشارات الرقمية (500 Hz · 12-lead) إلى صور تخطيط قلب قياسية (3x4 + Lead II على شبكة ورقية طبية)."
-                      : "A stratified balanced cohort from Shandong Provincial Hospital, China (CC BY 4.0), comprising 287 completely unseen patients (1 ECG per patient, 0% training overlap) across 16 clinical classes (~25–31 cases/class). Raw 500 Hz 12-lead waveforms were rendered into standard 3x4 + Lead II medical-grid ECG images."}
+
+                  {/* 1.1 Ingestion & EXIF */}
+                  <div className={`rounded-2xl border p-5 space-y-3 ${surfaceCard}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className={`text-sm font-bold ${headingText}`}>
+                        {isAr
+                          ? "1.1 استيعاب الصيغ وبوابة الجودة وإصلاح اتجاه الكاميرا (EXIF Orientation)"
+                          : "1.1 Multi-Format Ingestion, Quality Gate & EXIF Orientation Repair"}
+                      </h3>
+                      <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] text-emerald-400">
+                        {isAr ? "0 أعطال صيغ · دعم PDF و HEIC" : "Zero Format Crashes · PDF & HEIC"}
+                      </span>
+                    </div>
+                    <p className={`text-xs leading-relaxed ${bodyText}`}>
+                      {isAr
+                        ? "يدعم المحرك جميع صيغ الصور الطبية والهواتف (JPG, PNG, WEBP, HEIC/HEIF عبر pillow-heif 1.9.0, BMP, TIFF, AVIF) بالإضافة إلى ملفات PDF متعددة الصفحات مع حماية ضد الملفات التالفة أو المشفرة (LOAD_TRUNCATED_IMAGES)، وبوابة جودة دنيا (160×80 بكسل) ترفض الصور غير الصالحة بدلاً من اختلاق تشخيص."
+                        : "The ingestion pipeline accepts smartphone and hospital formats (JPG, PNG, WEBP, HEIC/HEIF via pillow-heif 1.9.0, BMP, TIFF, AVIF) plus multi-page PDFs with hardened encrypted/truncated-file guards and a 160×80 minimum quality gate that rejects unreadable images rather than hallucinating."}
+                    </p>
+                    <div className={`rounded-xl border p-3.5 text-xs leading-relaxed ${subtleBox}`}>
+                      <strong className="text-amber-400">
+                        {isAr ? "المشكلة التي اكتشفناها وحللناها: " : "Production Bug Caught & Solved: "}
+                      </strong>
+                      {isAr
+                        ? "بعض هواتف آيفون وأندرويد تحفظ صورة الورقة أفقياً مع وسم EXIF=6 أو EXIF=8؛ وكان النظام القديم يطبق exif_transpose ثم يقلب الصورة 180 درجة خطأً بشرط up_bot >= 2، مما جعل موجات QRS مقلوبة. أصلحنا الجذر بالتقاط _raw_exif_ori قبل التحويل، وإعادة الدوران الدقيق (ROTATE_90 لـ EXIF=6 و ROTATE_270 لـ EXIF=8) وإلغاء القلب العشوائي تماماً."
+                        : "Smartphones frequently store landscape ECG photos with EXIF=6 or EXIF=8 tags; an earlier heuristic applied exif_transpose and then triggered an erroneous 180° flip (up_bot >= 2). We fixed the root cause by capturing _raw_exif_ori prior to transpose, applying exact 90°/270° restoration, and removing the inverted flip."}
+                    </div>
                   </div>
-                  <div className="text-slate-400">
-                    <strong className="text-slate-200">
-                      {isAr ? "بروتوكول الاختبار: " : "Evaluation Protocol: "}
-                    </strong>
-                    {isAr
-                      ? "مُرّرت الصور عبر المحرك الهجين الإنتاجي الكامل v5.12 (الشبكات العصبية + متخصص النظم والتوصيل v5.12 + محرك الدمج والقواعد) بأوزان وعتبات مجمّدة، لقياس الحساسية (Sensitivity)، النوعية (Specificity)، والقيمة التنبؤية السلبية (NPV)."
-                      : "Evaluated end-to-end through the full production v5.12 hybrid engine (neural ensemble + v5.12 rhythm/conduction specialist + fusion/clinical rules) with frozen weights and thresholds to measure Sensitivity, Specificity, and NPV."}
+
+                  {/* 1.2 Dual-Layer Paper Speed & Voltage Gain */}
+                  <div className={`rounded-2xl border p-5 space-y-4 ${surfaceCard}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className={`text-sm font-bold ${headingText}`}>
+                        {isAr
+                          ? "1.2 التعرف المزدوج على سرعة الورق (Paper Speed) ومقياس الجهد (Voltage Gain)"
+                          : "1.2 Dual-Layer Paper Speed (25/50/12.5 mm/s) & Voltage Gain (5/10/20 mm/mV) Detection"}
+                      </h3>
+                      <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] text-emerald-400">
+                        {isAr ? "100% Gain مطبوع · 100% مربع معايرة" : "100% Printed Gain · 100% Cal-Pulse"}
+                      </span>
+                    </div>
+
+                    <p className={`text-xs leading-relaxed ${bodyText}`}>
+                      {isAr
+                        ? "لضمان عدم خطأ قياسات معدل القلب (HR) وارتفاع ST أو الجهد (LVH/Low Voltage)، لا نعتمد على مصدر واحد للمقياس بل ندمج طبقتين بترتيب أولوية صارم (resolve_paper_scale):"
+                        : "To prevent silent errors in Heart Rate, QRS duration, ST elevation, or LVH voltage, scale resolution never trusts a single cue—it runs a deterministic priority cascade (resolve_paper_scale):"}
+                    </p>
+
+                    <div className="grid gap-3 md:grid-cols-3">
+                      <div className={`rounded-xl border p-3.5 space-y-1.5 ${subtleBox}`}>
+                        <div className="font-mono text-[11px] font-bold text-sky-400">
+                          LAYER 1 · HEADER OCR
+                        </div>
+                        <div className={`text-xs font-semibold ${headingText}`}>
+                          {isAr ? "قراءة النص المطبوع على الورقة" : "Printed Header & Footer OCR"}
+                        </div>
+                        <p className={`text-[11px] leading-relaxed ${mutedText}`}>
+                          {isAr
+                            ? "يمسح هوامش الورقة العليا والسفلى بحثاً عن 25/50/12.5 mm/s و 5/10/20 mm/mV، مع تعبيرات قياسية مرنة تتحمل أخطاء الـ OCR الشائعة مثل قراءة الصفر كحرف O (5O mm/s) أو صيغة mm/sec. حقق 6/6 (100%) على الـ Voltage Gain المطبوع."
+                            : "Scans top/bottom paper margins for 25/50/12.5 mm/s and 5/10/20 mm/mV using OCR-resilient regex patterns (tolerating 5O mm/s, 2O mm/mV, mm/sec). Verified 6/6 (100%) on printed Voltage Gain."}
+                        </p>
+                      </div>
+
+                      <div className={`rounded-xl border p-3.5 space-y-1.5 ${subtleBox}`}>
+                        <div className="font-mono text-[11px] font-bold text-emerald-400">
+                          LAYER 2 · CALIBRATION PULSE
+                        </div>
+                        <div className={`text-xs font-semibold ${headingText}`}>
+                          {isAr ? "كاشف مربع المعايرة الهندسي (1 mV × 0.20 s)" : "Geometric Calibration Pulse Detector"}
+                        </div>
+                        <p className={`text-[11px] leading-relaxed ${mutedText}`}>
+                          {isAr
+                            ? "إذا غاب النص تماماً أو كان مقصوصاً، تفحص دالة detect_calibration_pulse أول وآخر 25 mm من كل صف للعثور على المستطيل القياسي (حافتين رأسيتين حادتين + سقف مستوٍ) وتتطلب تطابق صفّين على الأقل ضمن 15%. العرض يحدد السرعة والارتفاع يحدد الجهد بدقة 6/6 (100%) بدون أي نص."
+                            : "When header text is absent or cropped, detect_calibration_pulse scans the first and last 25 mm of each row for the standard rectangle (two steep vertical edges + flat plateau), requiring >=2 agreeing rows within 15%. Width yields speed and height yields gain—verified 6/6 (100%) with zero printed text."}
+                        </p>
+                      </div>
+
+                      <div className={`rounded-xl border p-3.5 space-y-1.5 ${subtleBox}`}>
+                        <div className="font-mono text-[11px] font-bold text-amber-400">
+                          LAYER 3 · PHYSIO PRIOR
+                        </div>
+                        <div className={`text-xs font-semibold ${headingText}`}>
+                          {isAr ? "التحقق الفسيولوجي والشفافية الكاملة" : "Physiological Prior & Source Tracking"}
+                        </div>
+                        <p className={`text-[11px] leading-relaxed ${mutedText}`}>
+                          {isAr
+                            ? "إذا لم يُعثر على نص ولا مربع معايرة، يُسجّل السيرفر صراحةً speed_source = assumed_default أو physio_prior (لرصد شرائط السرعة النصفية 12.5 mm/s) بدلاً من إخفاء الافتراض."
+                            : "If neither text nor calibration pulse exists, the API explicitly tags speed_source / gain_source as assumed_default or physio_prior (catching half-speed 12.5 mm/s strips) with full transparency."}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className={`rounded-xl border p-3.5 text-xs leading-relaxed ${subtleBox}`}>
+                      <strong className="text-emerald-400">
+                        {isAr ? "التطوير الحقيقي من اختبار ديسمبر 2026: " : "Dec 2026 Live Benchmark Breakthrough: "}
+                      </strong>
+                      {isAr
+                        ? "عند اختبار 12 حالة مضبوطة (25 و 50 mm/s × 5 و 10 و 20 mm/mV، بنص وبدون نص)، كشف الاختبار سببين جذريين لفشل الوضع بدون نص: (1) دالة _cal_pulse_rows كانت تمرر إحداثيات رأسية Y بدل أفقية X عندما تملأ الورقة الإطار فتفوّت حافة السطر تماماً، و (2) نافذة البحث 15 mm كانت تقص الحافة الثانية لمربع 50 mm/s (عرضه 10 mm + هامش). بإصلاح الإحداثيات وتوسيع النافذة إلى 25 mm وتليين سماحية السقف (sd <= 0.55) وميل الحافة (> 3.0)، قفزت دقة مربع المعايرة بدون أي نص من 58.3%/66.7% إلى 6/6 (100%) في السرعة والجهد معاً."
+                        : "Running a controlled 12-case ground-truth benchmark (25/50 mm/s × 5/10/20 mm/mV, text vs. no-text) exposed two exact root-cause bugs: (1) _cal_pulse_rows passed vertical Y coordinates as horizontal x1/x2 on full-bleed images, skipping the strip edges; (2) window_mm=15.0 mm clipped the falling edge of 10 mm wide (50 mm/s) pulses. Fixing both and calibrating plateau/slope thresholds lifted zero-text calibration-pulse accuracy to 6/6 (100%) on both Speed and Gain."}
+                    </div>
                   </div>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-start text-xs">
-                    <thead className="border-b border-slate-800 bg-slate-900/60 text-slate-400">
-                      <tr>
-                        <th className="px-3 py-2.5 text-start font-medium">{isAr ? "الفئة السريرية" : "Clinical Class"}</th>
-                        <th className="px-3 py-2.5 text-center font-medium">Pos (N)</th>
-                        <th className="px-3 py-2.5 text-center font-medium">Sensitivity (95% CI)</th>
-                        <th className="px-3 py-2.5 text-center font-medium">Specificity (95% CI)</th>
-                        <th className="px-3 py-2.5 text-center font-medium">NPV</th>
-                        <th className="px-3 py-2.5 text-center font-medium">F1</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/80 text-slate-300 font-mono text-[11px]">
+
+                  {/* 1.3 Lead Recognition */}
+                  <div className={`rounded-2xl border p-5 space-y-3 ${surfaceCard}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className={`text-sm font-bold ${headingText}`}>
+                        {isAr
+                          ? "1.3 كيف يميّز المحرك أسماء المسارات (I, II, III, aVR, aVL, aVF, V1–V6) والصور المقصوصة؟"
+                          : "1.3 Automatic Lead Identification (I–III, aVR–aVF, V1–V6) & Partial-Lead Handling"}
+                      </h3>
+                      <span className="rounded-full border border-sky-500/40 bg-sky-500/10 px-2.5 py-0.5 font-mono text-[10px] text-sky-400">
+                        OCR + Neural Subset Head + Multi-Shot
+                      </span>
+                    </div>
+                    <p className={`text-xs leading-relaxed ${bodyText}`}>
+                      {isAr
+                        ? "يدرك المحرك المسارات الموجودة فعلياً في الصورة عبر طبقتين متكاملتين: الأولى مسح OCR للأسماء المطبوعة (_detect_lead_subset) لتمييز I, II, III, aVR, aVL, aVF, V1–V6 وتحديد موقع كل صندوق مسار على الورقة؛ والثانية رأس عصبي متخصص (v3_neural_subset_head) يتعرف بصرياً على تخطيط المسارات حتى لو كانت الحروف باهتة أو مقصوصة، مدعوماً بدمج متعدد اللقطات (Multi-Shot Fusion). وبذلك لا يفترض النظام عميانياً أن كل صورة مرفوعة هي 12-Lead كاملة، بل يقيّد التحليل التضاريسي (مثل تحديد جدار الجلطة Anterior/Inferior/Lateral) على المسارات المرصودة فعلياً."
+                        : "Lead awareness combines two independent layers: printed label OCR (_detect_lead_subset) mapping I, II, III, aVR, aVL, aVF, and V1–V6 bounding boxes, paired with a dedicated neural layout/subset head (v3_neural_subset_head) and multi-shot fusion that stays resilient when labels are faint or cropped. This prevents the engine from blindly assuming every upload is a complete 12-lead sheet and anchors territorial localization (Anterior, Inferior, Lateral, Posterior) to the actual visible leads."}
+                    </p>
+                  </div>
+                </article>
+              )}
+
+              {/* ============================================================ */}
+              {/* CHAPTER 02: MEASUREMENTS, GRID & WAVEFORM PHYSICS            */}
+              {/* ============================================================ */}
+              {activeChapter === "measurements" && (
+                <article className="space-y-6">
+                  <div className="space-y-2">
+                    <div className="font-mono text-xs text-rose-400">
+                      STAGE 02 · GRID DIGITIZATION → CLINICAL INTERVALS → WAVEFORM COHERENCE
+                    </div>
+                    <h2 className={`text-xl font-bold sm:text-2xl ${headingText}`}>
+                      {isAr
+                        ? "المرحلة الثانية: استنباط المربعات والأرقام والقياسات (HR, PR, QRS, QTc, Axis) وفيزياء الموجة"
+                        : "Stage 02: Grid Digitization, Interval/Axis Extraction & Deterministic Waveform Physics"}
+                    </h2>
+                    <p className={`text-sm leading-relaxed ${mutedText}`}>
+                      {isAr
+                        ? "لا يكتفي Code Blue بتصنيف الصورة كصندوق أسود (Black Box)، بل يستخرج شبكة القياسات المليمترية ويحسب الأرقام السريرية (معدل القلب، الفترات الزمنية، المحور الكهربائي، وتماسك الإيقاع) ثم يستخدم هذه الفيزياء كخط دفاع يتحقق من مخرجات الذكاء العصبي ويمنع الهلوسة."
+                        : "Code Blue never treats an ECG as a pure black-box image. It separates ink from pink paper grids, measures pixel-per-millimetre spacing, computes clinical intervals and electrical axis, and runs deterministic waveform physics to cross-check neural predictions and block hallucinations."}
+                    </p>
+                  </div>
+
+                  {/* Step-by-step measurement pipeline */}
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className={`rounded-2xl border p-5 space-y-2.5 ${surfaceCard}`}>
+                      <div className="font-mono text-[11px] font-bold text-sky-400">
+                        2.1 GRID &amp; INK SEPARATION
+                      </div>
+                      <h3 className={`text-sm font-bold ${headingText}`}>
+                        {isAr ? "فصل الشبكة الوردية وقياس كثافة المليمتر (px/mm)" : "Pink-Grid Suppression & Local px/mm Estimation"}
+                      </h3>
+                      <p className={`text-xs leading-relaxed ${bodyText}`}>
+                        {isAr
+                          ? "تعزل الخوارزمية لون الشبكة الحمراء/الوردية عن حبر الموجة الأسود عبر معادلة لونية مخصصة (luma + pink suppression) مع طرح الخلفية الغاوسية (Gaussian background subtraction)، ثم تحسب دالة _estimate_local_px_per_mm المسافة الدقيقة بالبكسل لكل مليمتر صغير (1 mm) وكبير (5 mm) حتى في الصور الملتقطة بهاتف محمول أو ذات إضاءة غير متجانسة."
+                          : "Color-channel decomposition (luma + pink grid suppression + Gaussian background subtraction) isolates dark trace ink from red/pink thermal grids. _estimate_local_px_per_mm then computes exact pixel-per-millimetre calibration across both 1 mm and 5 mm grid harmonics—even under uneven smartphone lighting."}
+                      </p>
+                    </div>
+
+                    <div className={`rounded-2xl border p-5 space-y-2.5 ${surfaceCard}`}>
+                      <div className="font-mono text-[11px] font-bold text-emerald-400">
+                        2.2 INTERVALS &amp; BAZETT INTEGRITY
+                      </div>
+                      <h3 className={`text-sm font-bold ${headingText}`}>
+                        {isAr ? "استخراج HR و PR و QRS و QT/QTc والمحور الكهربائي" : "HR, PR, QRS, QT/QTc & Limb-Lead Axis Integrity"}
+                      </h3>
+                      <p className={`text-xs leading-relaxed ${bodyText}`}>
+                        {isAr
+                          ? "يُدمج الاستخراج من 3 مصادر مرتبة بالأولوية: (1) القياسات المطبوعة في رأس التخطيط عبر OCR، (2) القياس الشبكي المباشر من الموجة الرقمية، (3) رأس الفترات العصبي المساعد (aux_onnx_int8 intervals). وضعنا قاعدة صارمة تمنع خلط HR مطبوع مع QT تقديري داخل معادلة Bazett لـ QTc، وتُلغي عرض PR/QTc تماماً عند رصد VF عشوائي حتى لا تظهر أرقام وهمية."
+                          : "Measurements fuse three ranked sources: printed header OCR, direct grid-based waveform digitization, and the auxiliary neural intervals head (aux_onnx_int8). A strict clinical integrity guard forbids mixing a printed-header HR with a fallback QT inside Bazett QTc, and suppresses illusory PR/QT/QTc values during chaotic Ventricular Fibrillation."}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Waveform Coherence Engine */}
+                  <div className={`rounded-2xl border p-5 space-y-3 ${surfaceCard}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className={`text-sm font-bold ${headingText}`}>
+                        {isAr
+                          ? "2.3 محرك التماسك الموجي (waveform_metrics.py — assess_rhythm_coherence)"
+                          : "2.3 Deterministic Waveform Coherence Engine (waveform_metrics.py)"}
+                      </h3>
+                      <span className="rounded-full border border-rose-500/40 bg-rose-500/10 px-2.5 py-0.5 font-mono text-[10px] text-rose-400">
+                        crest_factor · quiet_baseline_frac · zc_hz · rms
+                      </span>
+                    </div>
+                    <p className={`text-xs leading-relaxed ${bodyText}`}>
+                      {isAr
+                        ? "لتمييز التوقف القلبي الحقيقي (VF أو Asystole) عن الإيقاعات السريعة المنظمة (مثل AFib أو Atrial Flutter أو SVT) بدقة فيزيائية لا تخدعها جودة التصوير، يحسب المحرك 4 مؤشرات رياضية مباشرة على الإشارة الرقمية: معامل القمة (crest_factor لقياس حدة مركبات QRS)، نسبة الخط القاعدي الهادئ (quiet_baseline_frac)، تردد عبور الصفر (zc_hz)، وجذر متوسط المربع (rms). هذه المؤشرات تعمل كـ بوابة مزدوجة (Dual-Gate) مع نموذج التوقف القلبي العصبي."
+                        : "To separate true cardiac arrest (chaotic VF or flatline Asystole) from organized tachyarrhythmias (AFib, AFlutter, SVT) using signal physics rather than texture alone, assess_rhythm_coherence computes four deterministic descriptors: crest_factor (QRS sharpness), quiet_baseline_frac (isoelectric rest ratio), zero-crossing rate (zc_hz), and RMS amplitude—forming a dual-gated triad with our neural arrest specialist."}
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className={`rounded-xl border p-3.5 text-xs leading-relaxed ${subtleBox}`}>
+                        <strong className="text-emerald-400">
+                          {isAr ? "حماية من التوقفات (87× حجم أصغر): " : "87× Payload Optimization: "}
+                        </strong>
+                        {isAr
+                          ? "اكتشفنا أن إرجاع مصفوفات البكسل الخام داخل rhythm_strip كان يضخم استجابة الـ API إلى 10.8 MB ويسبب انقطاعاً للاتصال. بعد تصفيتها إلى ملخصات رقمية مضغوطة هبط الحجم إلى ~125 KB فقط ووصلت نسبة استقرار السيرفر إلى 100% (0/167 timeout)."
+                          : "Raw per-pixel arrays inside rhythm_strip previously bloated API payloads to 10.8 MB, causing timeouts. Filtering to compact scalar summaries shrank responses 87× to ~125 KB and achieved 0/167 timeouts in live production."}
+                      </div>
+                      <div className={`rounded-xl border p-3.5 text-xs leading-relaxed ${subtleBox}`}>
+                        <strong className="text-sky-400">
+                          {isAr ? "حراس فسيولوجيون ضد الإنذارات الكاذبة: " : "Physiological False-Positive Guards: "}
+                        </strong>
+                        {isAr
+                          ? "تُمنع إشارة IVCD إذا كان QRS أقل من 105 ms، وتُمنع IRBBB غير المؤكدة إذا كان QRS < 90 ms والطبيعي >= 85%، ويُكتم إنذار عكس الأقطاب (lead_rev_alert) إذا كان المحور الكهربائي طبيعياً (-15° إلى +80°)."
+                          : "Deterministic guards suppress y_IVCD when QRS < 105 ms, suppress uncorroborated y_IRBBB when QRS < 90 ms with strong NSR (>=85%), and silence lead-reversal alerts whenever electrical axis is normal (-15° to +80°)."}
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              )}
+
+              {/* ============================================================ */}
+              {/* CHAPTER 03: MULTI-MODEL ARCHITECTURE & TAXONOMY              */}
+              {/* ============================================================ */}
+              {activeChapter === "models_taxonomy" && (
+                <article className="space-y-6">
+                  <div className="space-y-2">
+                    <div className="font-mono text-xs text-rose-400">
+                      STAGE 03 · 9 SPECIALIST ONNX MODELS → UNIFIED CANONICAL TAXONOMY → HYBRID FUSION
+                    </div>
+                    <h2 className={`text-xl font-bold sm:text-2xl ${headingText}`}>
+                      {isAr
+                        ? "المرحلة الثالثة: كيف يعمل كل موديل داخل المحرك؟ وكم تشخيصاً نغطّي بدقة؟"
+                        : "Stage 03: Inside the 9-Model Specialist Ensemble & Unified 100+ Diagnosis Taxonomy"}
+                    </h2>
+                    <p className={`text-sm leading-relaxed ${mutedText}`}>
+                      {isAr
+                        ? "نموذج واحد كبير يفشل عادةً في الموازنة بين الحالات الشائعة (مثل NSR و AFib) والحالات النادرة القاتلة (مثل Wellens و Brugada و VF و Asystole). لذلك صمّمنا معمارية متعددة المتخصصين: 9 نماذج عصبية مُضغوطة بـ ONNX INT8 تعمل بتناغم على خادم الإنتاج، وتُوحَّد جميع مخرجاتها عبر قاموس سريري واحد (ecgCanonicalCodes.ts) يغطي أكثر من 100 تشخيص ونمط سريري بدون أي تضارب مسمّيات."
+                        : "A single monolithic classifier struggles to balance common rhythms (NSR, AFib) against rare life-threatening emergencies (Wellens, Brugada, VF, Asystole). Code Blue solves this with a 9-model INT8 ONNX specialist architecture unified at the API boundary through a single canonical clinical taxonomy (ecgCanonicalCodes.ts) covering 100+ diagnoses and clinical variants without alias collisions."}
+                    </p>
+                  </div>
+
+                  {/* 9-Model Table */}
+                  <div className={`rounded-2xl border overflow-hidden ${surfaceCard}`}>
+                    <div
+                      className={`border-b px-4 py-3 flex flex-wrap items-center justify-between gap-2 ${
+                        isLight ? "border-slate-200 bg-slate-100/70" : "border-slate-800 bg-slate-900/60"
+                      }`}
+                    >
+                      <div className={`text-xs font-bold ${headingText}`}>
+                        {isAr
+                          ? "خريطة النماذج التسعة العاملة فعلياً في الإنتاج (OVHcloud VPS · ONNX INT8)"
+                          : "Production 9-Model Specialist Architecture (OVHcloud VPS · ONNX INT8)"}
+                      </div>
+                      <span className="font-mono text-[10px] text-emerald-400">
+                        Single Canonical Taxonomy · ecgCanonicalCodes.ts
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-start text-xs">
+                        <thead
+                          className={`border-b ${
+                            isLight
+                              ? "border-slate-200 bg-slate-100 text-slate-600"
+                              : "border-slate-800 bg-slate-950/60 text-slate-400"
+                          }`}
+                        >
+                          <tr>
+                            <th className="px-3.5 py-2.5 text-start font-semibold">
+                              {isAr ? "النموذج" : "Model / Module"}
+                            </th>
+                            <th className="px-3.5 py-2.5 text-center font-semibold">
+                              {isAr ? "عدد الفئات" : "Classes"}
+                            </th>
+                            <th className="px-3.5 py-2.5 text-start font-semibold">
+                              {isAr ? "الدور السريري الدقيق" : "Exact Clinical Role"}
+                            </th>
+                            <th className="px-3.5 py-2.5 text-start font-semibold">
+                              {isAr ? "الأداء الموثّق" : "Verified Metric"}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody
+                          className={`divide-y text-[11px] ${
+                            isLight ? "divide-slate-200" : "divide-slate-800/80"
+                          }`}
+                        >
+                          {[
+                            [
+                              "v3_unified",
+                              "25",
+                              isAr
+                                ? "العمود الفقري متعدد المهام (التشخيص الأساسي + التعرف على تخطيط المسارات)"
+                                : "Multi-task ConvNeXt backbone (core 25 classes + lead-subset layout head)",
+                              "AUROC 97.41% clean · 95.28% photo · ECE 0.0053",
+                            ],
+                            [
+                              "v2_onnx",
+                              "26",
+                              isAr
+                                ? "شريك التنوع المعماري للتحقق المتبادل ورفع استقرار الاحتمالات"
+                                : "Independent architectural ensemble partner for cross-model consensus",
+                              isAr ? "يرفع استقرار الإجماع العصبي" : "Cross-architecture consensus",
+                            ],
+                            [
+                              "v4_stemi",
+                              "10",
+                              isAr
+                                ? "متخصص الجلطات الحادة ومكافئات OMI (Anterior/Inferior/Lateral/Posterior/Wellens/De Winter)"
+                                : "Acute Coronary / STEMI & OMI territory specialist (Ant/Inf/Lat/Post/Wellens/De Winter)",
+                              isAr ? "تحديد الجدار التشريحي + Grad-CAM" : "Territorial localization + Grad-CAM",
+                            ],
+                            [
+                              "v4_rhythm / v5.12",
+                              "18",
+                              isAr
+                                ? "متخصص النظم والتوصيل بدقة 448×672 (AFib, AFlutter, SVT, AV Blocks, BBB, Pacemaker, WPW)"
+                                : "High-res 448×672 Rhythm & Conduction specialist (AFib, Flutter, SVT, AVB, BBB, Paced, WPW)",
+                              "Val Macro-AUC 0.9608 · Pacemaker 0.9825 · SVT 0.9782",
+                            ],
+                            [
+                              "v4_qt_specialist",
+                              "QT/QTc",
+                              isAr
+                                ? "متخصص إطالة/قصر فترة QT واضطرابات إعادة الاستقطاب"
+                                : "Dedicated Long-QT / Short-QT & repolarization specialist",
+                              isAr ? "مربوط بحارس Bazett الموحّد" : "Paired with Bazett integrity guard",
+                            ],
+                            [
+                              "rare_er_v5",
+                              "10",
+                              isAr
+                                ? "متخصص طوارئ القلب النادرة (Brugada, Hyperkalemia, PE/S1Q3T3, Pericarditis, Digitalis)"
+                                : "Rare high-stakes ER patterns (Brugada, Hyperkalemia, PE/S1Q3T3, Pericarditis, Digitalis)",
+                              "Rare-Test AUROC 94.49%",
+                            ],
+                            [
+                              "chamber_voltage_v5",
+                              "7",
+                              isAr
+                                ? "متخصص تضخم الحجرات والجهد (LVH, RVH, LAE, RAE, Low QRS Voltage)"
+                                : "Chamber hypertrophy & voltage specialist (LVH, RVH, LAE, RAE, Low Voltage)",
+                              isAr ? "مدمج مع معايير الجهد المليمترية" : "Fused with mm voltage rules",
+                            ],
+                            [
+                              "v4.1 Arrest Specialist",
+                              "5",
+                              isAr
+                                ? "متخصص التوقف القلبي (12-Lead INT8 مُدرّب على PhysioNet vfdb+cudb+mitdb): VF, VT, Asystole"
+                                : "Real-PhysioNet 12-lead Arrest Specialist (vfdb+cudb+mitdb): VF/VFL, Monomorphic VT, Asystole",
+                              "VF/VT Sens 96.0% · AFib Spec 100% (0/100) · Asystole 93%",
+                            ],
+                            [
+                              "aux_onnx_int8 + Rules",
+                              "40 Rules",
+                              isAr
+                                ? "رؤوس مساعدة (عكس الأقطاب rev_v4 + المورفولوجيا + الفترات) + محرك الدمج والقواعد الهجين"
+                                : "Auxiliary heads (lead reversal rev_v4, morphology, intervals) + deterministic fusion engine",
+                              "40 / 40 (100%) clinical rule audit verified",
+                            ],
+                          ].map(([name, cls, role, perf]) => (
+                            <tr key={name}>
+                              <td className={`px-3.5 py-2.5 font-mono font-semibold ${headingText}`}>
+                                {name}
+                              </td>
+                              <td className="px-3.5 py-2.5 text-center font-mono text-rose-400">
+                                {cls}
+                              </td>
+                              <td className={`px-3.5 py-2.5 leading-relaxed ${bodyText}`}>
+                                {role}
+                              </td>
+                              <td className="px-3.5 py-2.5 font-mono text-emerald-400">
+                                {perf}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* 8 Clinical Domains Covered (100+ Diagnoses) */}
+                  <div className={`rounded-2xl border p-5 space-y-3 ${surfaceCard}`}>
+                    <div className="flex items-center gap-2">
+                      <Layers className="h-4 w-4 text-rose-400" />
+                      <h3 className={`text-sm font-bold ${headingText}`}>
+                        {isAr
+                          ? "نطاق التغطية السريرية: 8 عائلات تشخيصية كبرى (أكثر من 100 تشخيص ونمط سريري موحّد)"
+                          : "Clinical Coverage Envelope: 8 Major Diagnostic Families (100+ Unified Diagnoses & Patterns)"}
+                      </h3>
+                    </div>
+                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 text-[11px]">
                       {[
-                        ["SINUS_TACHYCARDIA", 25, "100.0% (86.7–100.0%)", "93.9% (90.3–96.2%)", "100.0%", "75.8%"],
-                        ["ATRIAL_FIBRILLATION", 25, "100.0% (86.7–100.0%)", "89.7% (85.4–92.8%)", "100.0%", "64.9%"],
-                        ["RBBB", 25, "100.0% (86.7–100.0%)", "91.6% (87.6–94.4%)", "100.0%", "69.4%"],
-                        ["FIRST_DEGREE_AV_BLOCK", 31, "96.8% (83.8–99.4%)", "87.1% (82.4–90.7%)", "99.6%", "63.8%"],
-                        ["LVH", 29, "96.6% (82.8–99.4%)", "41.9% (36.0–48.0%)", "99.1%", "27.1%"],
-                        ["LBBB", 26, "96.2% (81.1–99.3%)", "97.3% (94.6–98.7%)", "99.6%", "86.2%"],
-                        ["PVC_ECTOPY", 25, "96.0% (80.5–99.3%)", "98.8% (96.7–99.6%)", "99.6%", "92.3%"],
-                        ["LAFB", 25, "96.0% (80.5–99.3%)", "85.5% (80.7–89.2%)", "99.6%", "55.2%"],
-                        ["SINUS_BRADYCARDIA", 31, "93.5% (79.3–98.2%)", "98.0% (95.5–99.2%)", "99.2%", "89.2%"],
-                        ["HIGH_GRADE / COMPLETE AVB (AHA 84/87/88)*", 28, "92.9% (77.4–98.0%)", "100.0% NSR (0/30 FP)", "93.8%", "96.3%"],
-                        ["ATRIAL_FLUTTER", 27, "92.6% (76.6–97.9%)", "94.6% (91.2–96.8%)", "99.2%", "75.8%"],
-                        ["MYOCARDIAL_INFARCTION", 26, "84.6% (66.5–93.8%)", "62.1% (56.0–67.7%)", "97.6%", "29.9%"],
-                        ["WPW_PATTERN (AHA 108)*", 27, "66.7% (47.8–81.4%)", "100.0% NSR (0/30 FP)", "76.9%", "80.0%"],
-                        ["NORMAL_SINUS_RHYTHM", 25, "52.0% (33.5–70.0%)", "95.4% (92.2–97.4%)", "95.4%", "52.0%"],
-                      ].map(([cls, n, sens, spec, npv, f1]) => (
-                        <tr key={String(cls)}>
-                          <td className="px-3 py-2 font-medium text-slate-100">{cls}</td>
-                          <td className="px-3 py-2 text-center text-slate-400">{n}</td>
-                          <td className="px-3 py-2 text-center text-slate-200">{sens}</td>
-                          <td className="px-3 py-2 text-center text-slate-300">{spec}</td>
-                          <td className="px-3 py-2 text-center text-emerald-400">{npv}</td>
-                          <td className="px-3 py-2 text-center text-slate-200">{f1}</td>
-                        </tr>
+                        [
+                          isAr ? "1. الجلطات ومكافئات OMI" : "1. Acute Coronary & OMI",
+                          "Anterior/Septal/Inferior/Lateral/Posterior/RV STEMI, NSTEMI, Wellens A/B, De Winter, Sgarbossa, Old MI",
+                        ],
+                        [
+                          isAr ? "2. التوقف القلبي والطوارئ القاتلة" : "2. Cardiac Arrest & Lethal Rhythms",
+                          "VF, Polymorphic VT / Torsades, Monomorphic VT, Asystole / Sinus Arrest, Complete Heart Block",
+                        ],
+                        [
+                          isAr ? "3. اضطرابات النظم فوق البطينية" : "3. Supraventricular & Atrial",
+                          "AFib (RVR/Controlled/Slow), Atrial Flutter, SVT/AVNRT, MAT, Sinus Tachy/Brady, PACs, Junctional",
+                        ],
+                        [
+                          isAr ? "4. إحصارات التوصيل والحزم" : "4. Conduction & Fascicular Blocks",
+                          "1st/2nd (Mobitz I & II)/3rd Degree AVB, LBBB, RBBB, LAFB, LPFB, Bifascicular/Trifascicular, IVCD",
+                        ],
+                        [
+                          isAr ? "5. اضطرابات الاستقطاب والقنوات" : "5. Channelopathies & Electrolytes",
+                          "Brugada Type 1/2, Long QT, Short QT, Hyperkalemia (peaked T → sine wave), Hypokalemia, Hyper/Hypocalcemia",
+                        ],
+                        [
+                          isAr ? "6. تضخم الحجرات والجهد" : "6. Hypertrophy & Voltage",
+                          "LVH (with/without strain), RVH, LAE, RAE, Low QRS Voltage, Electrical Alternans",
+                        ],
+                        [
+                          isAr ? "7. أنماط طوارئ قلبية خاصة" : "7. Critical Non-ACS Patterns",
+                          "Acute Pericarditis, Pulmonary Embolism (S1Q3T3/RV strain), WPW Pre-excitation, Digitalis Effect, Early Repol",
+                        ],
+                        [
+                          isAr ? "8. منظم القلب والطبيعي وجودة التسجيل" : "8. Paced, Normal & Technical QA",
+                          "Atrial/Ventricular/Dual Paced Rhythms, Normal Sinus Rhythm, Lead Reversal Detection, Artifact Flagging",
+                        ],
+                      ].map(([title, items]) => (
+                        <div key={title} className={`rounded-xl border p-3 space-y-1 ${subtleBox}`}>
+                          <div className={`font-semibold ${headingText}`}>{title}</div>
+                          <div className={`leading-relaxed ${mutedText}`}>{items}</div>
+                        </div>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="border-t border-slate-800/80 bg-slate-950/35 px-4 py-2.5 text-[11px] leading-relaxed text-slate-400">
-                  {isAr
-                    ? "* ملاحظة منهجية على SPHDB (وفق Table 2 & 3 في Liu et al., Scientific Data 2022): تم تقييم الإحصار القلبي عالي الدرجة/التام (28 حالة: AHA 84/87/88) و WPW (27 حالة: AHA 108) باستبعاد حالات الرفرفة الأذينية المصحوبة بتوصيل 2:1 الفسيولوجي (AHA 51+85/86) مقابل 30 حالة طبيعية (NSR). كما لا تحتوي قاعدة SPHDB على أي حالات Pacemaker (الفئة N = 0) أو SVT كلاسيكي (AHA 55/56 = 0)، لذا يتم تقييمهما في الجدول 3 على مجموعة اختبار Chapman–Shaoxing–Ningbo المعزولة (N = 2,065)."
-                    : "* SPHDB Cohort Audit Note (per Tables 2–3, Liu et al., Scientific Data 2022): True High-Grade/Complete AV Block (all 28 non-Flutter AHA 84/87/88 records) and WPW (all 27 AHA 108 records) were evaluated via the v5.12 rhythm specialist against 30 unseen NSR controls, excluding Atrial Flutter with physiological 2:1/variable AV conduction (AHA 51+85/86). SPHDB contains 0 Pacemaker ECGs (Category N = 0) and 0 classic SVT (AHA 55/56 = 0) records; Pacemaker and SVT are benchmarked in Table 3 on the held-out Chapman–Shaoxing–Ningbo test set (N = 2,065)."}
-                </div>
-              </div>
+                    </div>
+                  </div>
+                </article>
+              )}
 
-              {/* Table 2: CODE-test Brazil (N=827) */}
-              <div className="rounded-lg border border-slate-800 bg-slate-900/30">
-                <div className="border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-semibold text-slate-200">
-                    {isAr
-                      ? "2. مجموعة CODE-test البرازيلية (Ribeiro et al., Nature Communications 2020 · N = 827 · الشبكة العصبية الخام)"
-                      : "2. CODE-test Hospital Cohort (Brazil, Ribeiro et al., Nature Communications 2020 · N = 827 · Raw Neural Backend)"}
+              {/* ============================================================ */}
+              {/* CHAPTER 04: OPERATING MODES & GRAD-CAM EXPLAINABILITY        */}
+              {/* ============================================================ */}
+              {activeChapter === "modes_explainability" && (
+                <article className="space-y-6">
+                  <div className="space-y-2">
+                    <div className="font-mono text-xs text-rose-400">
+                      STAGE 04 · STRICT MODE ISOLATION &amp; ORGANIC GRAD-CAM EXPLAINABILITY
+                    </div>
+                    <h2 className={`text-xl font-bold sm:text-2xl ${headingText}`}>
+                      {isAr
+                        ? "المرحلة الرابعة: الفصل الصارم بين وضع الطوارئ (Emergency) والوضع السريري (12-Lead) والخرائط الحرارية"
+                        : "Stage 04: Strict Mode Separation (Emergency Fast-Path vs. Full 12-Lead) & Grad-CAM Explainability"}
+                    </h2>
+                    <p className={`text-sm leading-relaxed ${mutedText}`}>
+                      {isAr
+                        ? "طبيب الاستقبال في حالة توقف قلبي أو ألم صدر حاد لا يملك وقتاً لملء بطاقات أعراض أو انتظار خرائط بصرية، بينما طبيب العيادة أو المتدرب يحتاج التفسير المنهجي الكامل. لذلك فصلنا النظام هندسياً إلى مسارين مستقلين تماماً بدون أي تسريب بينهما."
+                        : "An ER clinician facing an unstable patient cannot stop to fill symptom forms or wait extra seconds for visual overlays, whereas a teaching or ward clinician needs full clinical context and explainability. We engineered two strictly isolated pathways with zero cross-leakage."}
+                    </p>
                   </div>
-                  <span className="font-mono text-[10px] text-emerald-400">827 / 827 · 0 errors</span>
-                </div>
-                <div className="border-b border-slate-800/80 bg-slate-950/35 px-4 py-3 text-xs leading-relaxed text-slate-300 space-y-1">
-                  <div>
-                    <strong className="text-slate-100">
-                      {isAr ? "طبيعة مجموعة الصور والمصدر: " : "Cohort Description & Image Type: "}
-                    </strong>
-                    {isAr
-                      ? "مجموعة الاختبار المرجعية لجامعة ميناس جيرايس بالبرازيل (رخصة CC BY 4.0) وتضم 827 تخطيطاً حقيقياً من شبكة الرعاية الأولية والطوارئ مُراجعة من أطباء قلب مستقلين (0% تداخل مع التدريب)، بنسبة انتشار طبيعية واقعية للأمراض (ليست متوازنة اصطناعياً)."
-                      : "The benchmark hospital cohort from the Telehealth Network of Minas Gerais, Brazil (CC BY 4.0), containing 827 real-world primary and emergency care ECGs annotated by independent cardiologists (0% training overlap) with natural real-world disease prevalence."}
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className={`rounded-2xl border p-5 space-y-3 ${surfaceCard}`}>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 text-sm font-bold text-rose-400">
+                          <Zap className="h-4 w-4" />
+                          <span>{isAr ? "وضع الطوارئ السريع (🚨 Emergency)" : "Emergency Rapid-ER Mode (🚨 Emergency)"}</span>
+                        </div>
+                        <span className="rounded-full border border-rose-500/40 bg-rose-500/10 px-2 py-0.5 font-mono text-[10px] text-rose-400">
+                          ~5–7s Faster
+                        </span>
+                      </div>
+                      <ul className={`space-y-2 text-xs leading-relaxed ${bodyText}`}>
+                        <li>
+                          • <strong>{isAr ? "عزل 100% عن كروت الأعراض:" : "100% Card-Free Isolation:"}</strong>{" "}
+                          {isAr
+                            ? "يمرر bypass_clinical_cards = true في الواجهة والمحرك، فلا تتدخل أي بيانات سريرية قديمة أو كروت أعراض في القرار."
+                            : "Enforces bypass_clinical_cards = true across both UI and hybrid engine so zero prior cards can bias emergency triage."}
+                        </li>
+                        <li>
+                          • <strong>{isAr ? "مسار السرعة (emergency_12_lead Fast-Path):" : "Grad-CAM Skip Fast-Path:"}</strong>{" "}
+                          {isAr
+                            ? "يتخطى مرحلة توليد Grad-CAM على المعالج (يوفر 5–7 ثوانٍ لكل فحص) مع إبقاء 100% من النماذج التشخيصية التسعة نشطة بكامل دقتها."
+                            : "Skips CPU Grad-CAM rendering (~5–7 seconds saved per scan) while keeping 100% of all 9 diagnostic AI models active at full precision."}
+                        </li>
+                        <li>
+                          • <strong>{isAr ? "مؤشر ثقة الطوارئ المعاير (Emergency Confidence Level):" : "Calibrated Emergency Confidence Meter:"}</strong>{" "}
+                          {isAr
+                            ? "يعرض نسبة الثقة المعايرة مع شريط مرئي و 3 مستويات واضحة وعدد النماذج المتوافقة على التشخيص، مع إظهار نسبة الثقة لكل تشخيص مصاحب مؤكد."
+                            : "Surfaces calibrated percentage confidence, a 3-tier progress meter, concordant specialist count, and individual percentages on co-existing confirmed findings."}
+                        </li>
+                      </ul>
+                    </div>
+
+                    <div className={`rounded-2xl border p-5 space-y-3 ${surfaceCard}`}>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 text-sm font-bold text-sky-400">
+                          <Activity className="h-4 w-4" />
+                          <span>{isAr ? "الوضع السريري الكامل (12-Lead Clinical)" : "Full 12-Lead Clinical Mode"}</span>
+                        </div>
+                        <span className="rounded-full border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] text-sky-400">
+                          Full Decision Support
+                        </span>
+                      </div>
+                      <ul className={`space-y-2 text-xs leading-relaxed ${bodyText}`}>
+                        <li>
+                          • <strong>{isAr ? "الدمج السريري الذكي (Clinical Context Cards):" : "Optional Clinical Context Fusion:"}</strong>{" "}
+                          {isAr
+                            ? "يدمج الأعراض والعلامات الحيوية والتحاليل (إن أدخلها الطبيب) لرفع دقة Top-3 من 86.2% إلى 89.2% مع 0/36 إنذاراً كاذباً في حالات ألم الصدر ذات التخطيط الطبيعي."
+                            : "Integrates optional symptoms, vitals, and labs to lift Top-3 accuracy from 86.2% to 89.2% while preserving 0/36 false critical alarms on chest-pain normals."}
+                        </li>
+                        <li>
+                          • <strong>{isAr ? "قياسات منهجية مبسطة ونظيفة:" : "Clean Systematic Measurements:"}</strong>{" "}
+                          {isAr
+                            ? "يعرض Rate, Rhythm, P/PR, QRS, QT/QTc, Axis, ST-T بوضوح مباشر بدون ضوضاء بصرية أو شارات مشتتة."
+                            : "Presents Rate, Rhythm, P/PR, QRS, QT/QTc, Axis, and ST-T in a clean clinical grid free of visual clutter."}
+                        </li>
+                        <li>
+                          • <strong>{isAr ? "تفسير بصري فوري (Grad-CAM Explainability):" : "Visual Grad-CAM Focus Overlay:"}</strong>{" "}
+                          {isAr
+                            ? "يلوّن الموجات والمسارات الدقيقة التي استند إليها النموذج في قراره ليراجعها الطبيب بعينه فوراً."
+                            : "Highlights the exact waveforms and leads driving the model's decision for rapid visual clinician verification."}
+                        </li>
+                      </ul>
+                    </div>
                   </div>
-                  <div className="text-slate-400">
-                    <strong className="text-slate-200">
-                      {isAr ? "بروتوكول الاختبار: " : "Evaluation Protocol: "}
-                    </strong>
-                    {isAr
-                      ? "مُرّرت الصور على الشبكة العصبية الخام فقط (بدون طبقة القواعد الهجينة أو كروت الأعراض) لقياس نقاء الرؤية العصبية وحدها؛ ويوضح العمود الأخير أثر تفعيل المحرك الهجين الكامل على نفس الفئة في مجموعة SPHDB."
-                      : "Evaluated on the raw neural backend alone (without hybrid HR/clinical rules or symptom cards) to isolate pure neural vision performance; the final column shows the lift achieved when the full hybrid engine runs on SPHDB."}
+
+                  {/* Grad-CAM Artifact Fix */}
+                  <div className={`rounded-2xl border p-5 space-y-2.5 ${surfaceCard}`}>
+                    <h3 className={`text-sm font-bold ${headingText}`}>
+                      {isAr
+                        ? "إصلاح خريطة Grad-CAM: من «خطوط الليزر الأفقية» إلى سُحب تركيز عضوية دقيقة"
+                        : "Grad-CAM Visual Upgrade: Eliminating Horizontal Laser-Stripe Artifacts"}
+                    </h3>
+                    <p className={`text-xs leading-relaxed ${bodyText}`}>
+                      {isAr
+                        ? "في النسخة السابقة من الخريطة الحرارية، كان ضيق الانتشار الرأسي (0.14 × ارتفاع الصندوق) مع القص المستطيل الحاد (_in_box) يُنتج شرائط أفقية تشبه خطوط الليزر فوق المسارات ولا تعبر بدقة عن شكل الموجة. أعدنا بناء التوليد داخل modal_app.py باستخدام سُحب غاوسية بيضاوية ناعمة (Elliptical Gaussian Clouds) مدمجة بـ cv2.GaussianBlur، فباتت الخريطة تلتف بسلاسة طبيعية حول موجات ST و QRS المقصودة."
+                        : "Earlier Grad-CAM overlays suffered from unnatural horizontal laser-stripe bands caused by a narrow vertical sigma (0.14 × box height) combined with hard rectangular lead-box clipping. We re-engineered the renderer in modal_app.py using smooth elliptical Gaussian attention clouds blended with cv2.GaussianBlur, producing clinically intuitive focus regions."}
+                    </p>
                   </div>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-start text-xs">
-                    <thead className="border-b border-slate-800 bg-slate-900/60 text-slate-400">
-                      <tr>
-                        <th className="px-4 py-2.5 text-start font-medium">{isAr ? "الفئة السريرية" : "Clinical Class"}</th>
-                        <th className="px-4 py-2.5 text-center font-medium">Sensitivity (Raw AI)</th>
-                        <th className="px-4 py-2.5 text-center font-medium">Specificity (Raw AI)</th>
-                        <th className="px-4 py-2.5 text-start font-medium">{isAr ? "أثر المحرك الهجين (SPHDB)" : "Full Hybrid Impact (SPHDB)"}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/80 text-slate-300 font-mono text-[11px]">
+                </article>
+              )}
+
+              {/* ============================================================ */}
+              {/* CHAPTER 05: VERIFIED BENCHMARKS & EXTERNAL VALIDATION        */}
+              {/* ============================================================ */}
+              {activeChapter === "benchmarks" && (
+                <article className="space-y-6">
+                  <div className="space-y-2">
+                    <div className="font-mono text-xs text-rose-400">
+                      STAGE 05 · REAL-WORLD LIVE BENCHMARKS &amp; 2-CONTINENT BLINDED VALIDATION
+                    </div>
+                    <h2 className={`text-xl font-bold sm:text-2xl ${headingText}`}>
+                      {isAr
+                        ? "المرحلة الخامسة: نتائج التحقق السريري والخارجي الموثّقة (أرقام حقيقية بنسبة تسريب 0%)"
+                        : "Stage 05: Verified Live Real-World & Multi-Continent Blinded Benchmarks (0% Overlap)"}
+                    </h2>
+                    <p className={`text-sm leading-relaxed ${mutedText}`}>
+                      {isAr
+                        ? "كل رقم في هذه الصفحة مستخرج مباشرة من تشغيلات حقيقية بأوزان وعتبات مجمّدة على مرضى لم يرهم النموذج مطلقاً: 167 تخطيطاً حقيقياً في اختبار الإنتاج الكامل (مستشفيات + تصوير موبايل)، و 1,114 تخطيطاً خارجياً من قارتين (الصين والبرازيل)، و 2,065 مريضاً معزولاً في اختبار النظم، و 500 حالة حقيقية في اختبار التوقف القلبي."
+                        : "Every figure below comes directly from frozen-weight evaluations on completely unseen patients: 167 real-world hospital/smartphone ECGs on the live production API, 1,114 external blinded ECGs across China and Brazil, 2,065 held-out rhythm test patients, and 500 real PhysioNet arrest validation tracings."}
+                    </p>
+                  </div>
+
+                  {/* Cohort 1: Live 167 Real-World Benchmark */}
+                  <div className={`rounded-2xl border p-5 space-y-4 ${surfaceCard}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className={`text-sm font-bold ${headingText}`}>
+                        {isAr
+                          ? "1. الاختبار الحي الشامل على 167 تخطيط قلب حقيقي (مستشفيات + كاميرا موبايل · v6)"
+                          : "1. Live End-to-End 167-Case Real-World Benchmark (Hospital Scans + Smartphone Photos · v6)"}
+                      </h3>
+                      <span className="font-mono text-[10px] text-emerald-400">
+                        167 / 167 HTTP 200 · 0 Timeouts · Median 22.27s
+                      </span>
+                    </div>
+                    <p className={`text-xs leading-relaxed ${mutedText}`}>
+                      {isAr
+                        ? "يضم 117 مسحاً مستشفياً من مستشفى شهيد سهروردي (SSMCH Dhaka) + 40 صورة موبايل حقيقية لتخطيطات مطبوعة (ptbxl_phone) + 10 صور مطبوعة (PM-ECG-ID)، مع اختبار ضغط سريري مضاد (36 حالة طبيعية مصحوبة بشكوى ألم صدر) لقياس منع الإنذارات الكاذبة."
+                        : "Comprises 117 SSMCH Dhaka hospital scans + 40 real smartphone photos of printed PTB-XL ECGs (ptbxl_phone) + 10 PM-ECG-ID printed photos, plus an adversarial chest-pain stress test on 36 normal ECGs to verify false-critical resistance."}
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                       {[
-                        ["RBBB", "82.4%", "96.6%", "100.0% Sens (Hybrid)"],
-                        ["SINUS_TACHYCARDIA", "78.4%", "97.6%", "100.0% Sens (Hybrid)"],
-                        ["ATRIAL_FIBRILLATION", "76.9%", "96.7%", "100.0% Sens (Hybrid)"],
-                        ["LBBB", "73.3%", "99.7% (PPV 91.7%, F1 81.5%)", "96.2% Sens (Hybrid)"],
-                        ["FIRST_DEGREE_AV_BLOCK", "64.3%", "—", "96.8% Sens (Hybrid)"],
-                        ["SINUS_BRADYCARDIA", "6.2%", "—", "93.5% Sens (HR-rule rescue)"],
-                      ].map(([cls, sens, spec, hybrid]) => (
-                        <tr key={cls}>
-                          <td className="px-4 py-2 font-medium text-slate-100">{cls}</td>
-                          <td className="px-4 py-2 text-center">{sens}</td>
-                          <td className="px-4 py-2 text-center">{spec}</td>
-                          <td className="px-4 py-2 text-emerald-400">{hybrid}</td>
-                        </tr>
+                        [
+                          isAr ? "الإجمالي (167 حالة)" : "Overall (N = 167)",
+                          "T1 82.0% · T3 89.2%",
+                          isAr ? "بدون كروت: T1 77.2% · T3 86.2% (ساعَد 10، أضر 0)" : "Blind: T1 77.2% · T3 86.2% (Helped 10, Hurt 0)",
+                        ],
+                        [
+                          isAr ? "تصوير الموبايل (N = 50)" : "Real Camera Photos (N = 50)",
+                          "T1 78.0% · T3 94.0%",
+                          isAr ? "نوعية الطبيعي 100% (4/4) · إنذار كاذب 0/4" : "Normal Spec 100% (4/4) · Adv FalseCRIT 0/4",
+                        ],
+                        [
+                          isAr ? "مسوحات المستشفى (N = 117)" : "Hospital Scans (N = 117)",
+                          "T3 87.2% · Abn 100%",
+                          isAr ? "حساسية غير الطبيعي 78/78 (100%) · إنذار كاذب 0/32" : "Abnormal Sens 78/78 (100%) · Adv FalseCRIT 0/32",
+                        ],
+                        [
+                          isAr ? "اختبار ألم الصدر المضاد" : "Adversarial Chest-Pain Test",
+                          "0 / 36 (0.0% FP)",
+                          isAr ? "صفر إنذارات جلطة/طوارئ كاذبة على الطبيعي" : "Zero false critical alarms across all 36 normals",
+                        ],
+                      ].map(([t, v, s]) => (
+                        <div key={t} className={`rounded-xl border p-3.5 ${subtleBox}`}>
+                          <div className={`text-[11px] font-medium ${mutedText}`}>{t}</div>
+                          <div className="mt-1 font-mono text-sm font-bold text-emerald-400">{v}</div>
+                          <div className={`mt-1 text-[10px] leading-snug ${mutedText}`}>{s}</div>
+                        </div>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Table 3: Chapman-Shaoxing-Ningbo Held-Out Test Set (v5.12 Rhythm Specialist, N=2,065) */}
-              <div className="rounded-lg border border-slate-800 bg-slate-900/30">
-                <div className="border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-semibold text-slate-200">
-                    {isAr
-                      ? "3. مجموعة اختبار Chapman–Shaoxing–Ningbo المعزولة (v5.12 Rhythm & Conduction Specialist · N = 2,065 مريض)"
-                      : "3. Chapman–Shaoxing–Ningbo Held-Out Test Set (v5.12 Rhythm & Conduction Specialist · N = 2,065 Patients)"}
+                    </div>
                   </div>
-                  <span className="font-mono text-[10px] text-emerald-400">Val Macro-AUC 0.9608 · ConvNeXt-Tiny 448×672</span>
-                </div>
-                <div className="border-b border-slate-800/80 bg-slate-950/35 px-4 py-3 text-xs leading-relaxed text-slate-300">
-                  {isAr
-                    ? "تقييم متخصص النظم والتوصيل v5.12 على مجموعة اختبار معزولة تماماً على مستوى المريض (N = 2,065، تضم 300 حالة Pacemaker و 238 حالة SVT حقيقية غير موجودة في SPHDB)."
-                    : "Patient-isolated held-out test evaluation of the v5.12 Rhythm & Conduction Specialist (N = 2,065 unseen test patients, covering 300 real Pacemaker and 238 real SVT cases absent from SPHDB)."}
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-start text-xs">
-                    <thead className="border-b border-slate-800 bg-slate-900/60 text-slate-400">
-                      <tr>
-                        <th className="px-3 py-2.5 text-start font-medium">{isAr ? "الفئة السريرية" : "Clinical Class"}</th>
-                        <th className="px-3 py-2.5 text-center font-medium">Pos (N)</th>
-                        <th className="px-3 py-2.5 text-center font-medium">AUROC</th>
-                        <th className="px-3 py-2.5 text-center font-medium">Sensitivity</th>
-                        <th className="px-3 py-2.5 text-center font-medium">Specificity</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/80 text-slate-300 font-mono text-[11px]">
+
+                  {/* Cohort 2: V4.1 Arrest Specialist */}
+                  <div className={`rounded-2xl border p-5 space-y-3 ${surfaceCard}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className={`text-sm font-bold ${headingText}`}>
+                        {isAr
+                          ? "2. متخصص التوقف القلبي 12-Lead (V4.1 Arrest Specialist · PhysioNet vfdb+cudb+mitdb · N = 500)"
+                          : "2. V4.1 Real-PhysioNet 12-Lead Arrest Specialist (Patient-Held-Out Validation · N = 500)"}
+                      </h3>
+                      <span className="font-mono text-[10px] text-rose-400">
+                        21 MB INT8 ONNX · 6-Palette Multi-Layout
+                      </span>
+                    </div>
+                    <div className="grid gap-3 grid-cols-2 sm:grid-cols-5">
                       {[
-                        ["PACEMAKER_RHYTHM", 300, "0.9825", "90.0%", "98.6%"],
-                        ["SVT_NARROW", 238, "0.9782", "85.7%", "96.4%"],
-                        ["SINUS_BRADYCARDIA", 477, "0.9960", "93.7%", "99.1%"],
-                        ["EARLY_REPOLARIZATION", 91, "0.9851", "87.9%", "99.5%"],
-                        ["FIRST_DEGREE_AV_BLOCK", 288, "0.9816", "87.2%", "96.7%"],
-                        ["SINUS_TACHYCARDIA", 221, "0.9867", "86.9%", "99.0%"],
-                        ["RBBB", 473, "0.9843", "85.4%", "98.3%"],
-                        ["ATRIAL_FIBRILLATION", 395, "0.9340", "84.3%", "89.1%"],
-                        ["PVC_ECTOPY", 267, "0.9511", "83.9%", "94.8%"],
-                        ["LBBB", 110, "0.9614", "70.0%", "99.4%"],
-                        ["WPW_PATTERN", 21, "0.9905", "61.9%", "99.9%"],
-                        ["VENTRICULAR_TACHYCARDIA", 27, "0.9768", "48.2%", "99.1%"],
-                      ].map(([cls, n, auc, sens, spec]) => (
-                        <tr key={String(cls)}>
-                          <td className="px-3 py-2 font-medium text-slate-100">{cls}</td>
-                          <td className="px-3 py-2 text-center text-slate-400">{n}</td>
-                          <td className="px-3 py-2 text-center text-emerald-400">{auc}</td>
-                          <td className="px-3 py-2 text-center text-slate-200">{sens}</td>
-                          <td className="px-3 py-2 text-center text-slate-300">{spec}</td>
-                        </tr>
+                        [isAr ? "حساسية VF/VT" : "Shockable VF/VT", "96.0%", "VF 99% · VT 93%"],
+                        [isAr ? "نوعية AFib/Flutter" : "AFib/Flutter Spec", "100.0%", "0 / 100 false alarms"],
+                        [isAr ? "نوعية NSR/BBB" : "NSR/BBB Spec", "99.0%", "Zero arrest drift"],
+                        [isAr ? "حساسية Asystole" : "Asystole Sens", "93.0%", "Dual-gated flatline"],
+                        [isAr ? "اختبار Wikimedia VF" : "Real Wikimedia VF", "89.5%", "INT8 live confidence"],
+                      ].map(([l, v, s]) => (
+                        <div key={l} className={`rounded-xl border p-3 ${subtleBox}`}>
+                          <div className={`text-[10px] ${mutedText}`}>{l}</div>
+                          <div className="mt-1 font-mono text-base font-bold text-rose-400">{v}</div>
+                          <div className={`mt-0.5 font-mono text-[10px] ${mutedText}`}>{s}</div>
+                        </div>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Honest Failure-Mode Disclosure + Phase 2 Roadmap */}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 space-y-2">
-                  <div className="text-xs font-semibold text-rose-300">
-                    {isAr
-                      ? "الإفصاح الشفاف عن نقاط الضعف المرصودة"
-                      : "Transparent Disclosure of Observed Limitations"}
+                    </div>
                   </div>
-                  <ul className="space-y-1.5 text-xs leading-relaxed text-slate-400">
-                    <li>
-                      • <strong className="text-slate-200">SPHDB Scope (Pacemaker & Classic SVT):</strong>{" "}
-                      {isAr
-                        ? "قاعدة SPHDB لا تضم حالات Pacemaker (0 حالة) أو SVT كلاسيكي (0 حالة)، لذا جرى التحقق منهما على مجموعة Chapman المعزولة (90.0% Pacemaker · 85.7% SVT) مع استمرار الحاجة لاختبار خارجي مستقل لهما."
-                        : "SPHDB contains 0 Pacemaker and 0 classic SVT records; both are verified on the held-out Chapman test set (90.0% Pacemaker, 85.7% SVT) with an independent external hospital cohort queued next."}
-                    </li>
-                    <li>
-                      • <strong className="text-slate-200">WPW Sensitivity (66.7% at 100% NSR Spec) & VT (48.2%):</strong>{" "}
-                      {isAr
-                        ? "موجات دلتا الطفيفة وحالات VT النادرة (n=27) لا تزال محافظة نسبياً حفاظاً على صفر إنذارات كاذبة في التخطيطات الطبيعية."
-                        : "Subtle delta waves and rare VT episodes (n=27) remain calibrated conservatively to preserve near-100% specificity on normal tracings."}
-                    </li>
-                    <li>
-                      • <strong className="text-slate-200">LVH Specificity (41.9%) & NSR Recall (52.0%):</strong>{" "}
-                      {isAr
-                        ? "ارتفاع حساسية LVH على الرسوم الرقمية النظيفة يقلل نسبة تصنيف الطبيعي الخالص إلى 52%، وجارٍ معايرة عتبات الجهد."
-                        : "Elevated LVH voltage sensitivity on clean digital strips lowers strict NSR recall to 52%; ongoing voltage calibration targets higher specificity."}
-                    </li>
-                  </ul>
-                </div>
 
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 space-y-2">
-                  <div className="text-xs font-semibold text-slate-200">
-                    {isAr
-                      ? "المرحلة الثانية القادمة (التحقق السريري التوسعي)"
-                      : "Phase 2 Roadmap (Expanded Clinical Study)"}
+                  {/* Cohort 3: SPHDB China (N=287) */}
+                  <div className={`rounded-2xl border overflow-hidden ${surfaceCard}`}>
+                    <div
+                      className={`border-b px-4 py-3 flex flex-wrap items-center justify-between gap-2 ${
+                        isLight ? "border-slate-200 bg-slate-100/70" : "border-slate-800 bg-slate-900/60"
+                      }`}
+                    >
+                      <div className={`text-xs font-bold ${headingText}`}>
+                        {isAr
+                          ? "3. التحقق الخارجي الأعمى — مستشفى شاندونغ، الصين (SPHDB · N = 287 مريضاً · المحرك الهجين الكامل)"
+                          : "3. Blinded External Cohort — Shandong Provincial Hospital, China (SPHDB · N = 287 · Full Hybrid)"}
+                      </div>
+                      <span className="font-mono text-[10px] text-emerald-400">
+                        CC BY 4.0 · 0% Overlap · 92.6–100% Core Sens.
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-start text-xs">
+                        <thead
+                          className={`border-b ${
+                            isLight
+                              ? "border-slate-200 bg-slate-100 text-slate-600"
+                              : "border-slate-800 bg-slate-950/60 text-slate-400"
+                          }`}
+                        >
+                          <tr>
+                            <th className="px-3 py-2 text-start font-medium">{isAr ? "الفئة السريرية" : "Clinical Class"}</th>
+                            <th className="px-3 py-2 text-center font-medium">N</th>
+                            <th className="px-3 py-2 text-center font-medium">Sensitivity (95% CI)</th>
+                            <th className="px-3 py-2 text-center font-medium">Specificity (95% CI)</th>
+                            <th className="px-3 py-2 text-center font-medium">NPV</th>
+                            <th className="px-3 py-2 text-center font-medium">F1</th>
+                          </tr>
+                        </thead>
+                        <tbody className={`divide-y font-mono text-[11px] ${isLight ? "divide-slate-200" : "divide-slate-800/80"}`}>
+                          {[
+                            ["SINUS_TACHYCARDIA", 25, "100.0% (86.7–100.0%)", "93.9% (90.3–96.2%)", "100.0%", "75.8%"],
+                            ["ATRIAL_FIBRILLATION", 25, "100.0% (86.7–100.0%)", "89.7% (85.4–92.8%)", "100.0%", "64.9%"],
+                            ["RBBB", 25, "100.0% (86.7–100.0%)", "91.6% (87.6–94.4%)", "100.0%", "69.4%"],
+                            ["FIRST_DEGREE_AV_BLOCK", 31, "96.8% (83.8–99.4%)", "87.1% (82.4–90.7%)", "99.6%", "63.8%"],
+                            ["LVH", 29, "96.6% (82.8–99.4%)", "41.9% (36.0–48.0%)", "99.1%", "27.1%"],
+                            ["LBBB", 26, "96.2% (81.1–99.3%)", "97.3% (94.6–98.7%)", "99.6%", "86.2%"],
+                            ["PVC_ECTOPY", 25, "96.0% (80.5–99.3%)", "98.8% (96.7–99.6%)", "99.6%", "92.3%"],
+                            ["LAFB", 25, "96.0% (80.5–99.3%)", "85.5% (80.7–89.2%)", "99.6%", "55.2%"],
+                            ["SINUS_BRADYCARDIA", 31, "93.5% (79.3–98.2%)", "98.0% (95.5–99.2%)", "99.2%", "89.2%"],
+                            ["HIGH_GRADE / COMPLETE AVB*", 28, "92.9% (77.4–98.0%)", "100.0% NSR (0/30 FP)", "93.8%", "96.3%"],
+                            ["ATRIAL_FLUTTER", 27, "92.6% (76.6–97.9%)", "94.6% (91.2–96.8%)", "99.2%", "75.8%"],
+                            ["MYOCARDIAL_INFARCTION", 26, "84.6% (66.5–93.8%)", "62.1% (56.0–67.7%)", "97.6%", "29.9%"],
+                            ["WPW_PATTERN*", 27, "66.7% (47.8–81.4%)", "100.0% NSR (0/30 FP)", "76.9%", "80.0%"],
+                            ["NORMAL_SINUS_RHYTHM", 25, "52.0% (33.5–70.0%)", "95.4% (92.2–97.4%)", "95.4%", "52.0%"],
+                          ].map(([cls, n, sens, spec, npv, f1]) => (
+                            <tr key={String(cls)}>
+                              <td className={`px-3 py-2 font-medium ${headingText}`}>{cls}</td>
+                              <td className={`px-3 py-2 text-center ${mutedText}`}>{n}</td>
+                              <td className="px-3 py-2 text-center">{sens}</td>
+                              <td className="px-3 py-2 text-center">{spec}</td>
+                              <td className="px-3 py-2 text-center text-emerald-400">{npv}</td>
+                              <td className="px-3 py-2 text-center">{f1}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
-                  <ul className="space-y-1.5 text-xs leading-relaxed text-slate-400">
-                    <li>
-                      • {isAr ? "تفكيك الأداء حسب العمر، الجنس، ونوع جهاز التخطيط (Subgroup Analysis)." : "Subgroup stratification by age, sex, comorbidities, and ECG vendor hardware."}
-                    </li>
-                    <li>
-                      • {isAr ? "منحنيات المعايرة الاحتمالية (Reliability Diagrams · ECE · Brier Score)." : "Probability calibration curves (Reliability Diagrams, ECE, and Brier Score)."}
-                    </li>
-                    <li>
-                      • {isAr ? "مقارنة مباشرة أمام خوارزميات أجهزة تخطيط القلب التقليدية بمراجعة أطباء قلب." : "Head-to-head comparison against native ECG machine algorithms with cardiologist review."}
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </article>
-          )}
 
-          {/* ============================================================== */}
-          {/* TAB 6: MODEL CARD — INTENDED USE, OUT-OF-SCOPE & PRIVACY       */}
-          {/* ============================================================== */}
-          {activeTab === "model_card" && (
-            <article className="space-y-6">
-              <div className="space-y-2">
-                <div className="font-mono text-xs text-slate-500">
-                  REPORT 06 · CLINICAL MODEL CARD (WHO / FDA TRANSPARENCY FORMAT)
-                </div>
-                <h2 className="text-xl font-semibold text-slate-100">
-                  {isAr
-                    ? "بطاقة النموذج: نطاق الاستخدام، الحدود الصريحة، وحوكمة الخصوصية"
-                    : "Model Card: Intended Use, Explicit Boundaries & Privacy Governance"}
-                </h2>
-                <p className="text-sm leading-relaxed text-slate-400">
-                  {isAr
-                    ? "يلخّص هذا القسم الحدود السريرية والتقنية لتشغيل محرك Code Blue ECG بوضوح دون تكرار نتائج التحقق أو قيود قواعد البيانات الموثّقة في الأقسام 01–05."
-                    : "This section defines the clinical operating envelope, out-of-scope exclusions, and data-handling architecture of Code Blue ECG without repeating the benchmark metrics or cohort caveats documented in Sections 01–05."}
-                </p>
-              </div>
+                  {/* Cohort 4 & 5: CODE-test Brazil (N=827) + Chapman Held-Out (N=2,065) */}
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <div className={`rounded-2xl border overflow-hidden ${surfaceCard}`}>
+                      <div
+                        className={`border-b px-4 py-3 ${
+                          isLight ? "border-slate-200 bg-slate-100/70" : "border-slate-800 bg-slate-900/60"
+                        }`}
+                      >
+                        <div className={`text-xs font-bold ${headingText}`}>
+                          {isAr
+                            ? "4. مجموعة CODE-test البرازيلية (N = 827 · الشبكة العصبية الخام)"
+                            : "4. CODE-test Brazil (N = 827 · Raw Neural Backend)"}
+                        </div>
+                        <div className="mt-0.5 font-mono text-[10px] text-emerald-400">
+                          827 / 827 · 0 errors · Spec 96.6–99.7%
+                        </div>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-start text-xs">
+                          <thead className={`border-b ${isLight ? "border-slate-200 bg-slate-100 text-slate-600" : "border-slate-800 bg-slate-950/60 text-slate-400"}`}>
+                            <tr>
+                              <th className="px-3 py-2 text-start">Class</th>
+                              <th className="px-3 py-2 text-center">Raw Sens</th>
+                              <th className="px-3 py-2 text-center">Raw Spec</th>
+                              <th className="px-3 py-2 text-start">Hybrid Lift</th>
+                            </tr>
+                          </thead>
+                          <tbody className={`divide-y font-mono text-[11px] ${isLight ? "divide-slate-200" : "divide-slate-800/80"}`}>
+                            {[
+                              ["RBBB", "82.4%", "96.6%", "100.0% Sens"],
+                              ["SINUS_TACHY", "78.4%", "97.6%", "100.0% Sens"],
+                              ["AFIB", "76.9%", "96.7%", "100.0% Sens"],
+                              ["LBBB", "73.3%", "99.7%", "96.2% Sens"],
+                              ["1ST_DEG_AVB", "64.3%", "—", "96.8% Sens"],
+                              ["SINUS_BRADY", "6.2%", "—", "93.5% (HR rescue)"],
+                            ].map(([c, s, sp, h]) => (
+                              <tr key={c}>
+                                <td className={`px-3 py-2 font-medium ${headingText}`}>{c}</td>
+                                <td className="px-3 py-2 text-center">{s}</td>
+                                <td className="px-3 py-2 text-center">{sp}</td>
+                                <td className="px-3 py-2 text-emerald-400">{h}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                {/* Intended Use */}
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 space-y-2">
-                  <div className="text-xs font-semibold text-emerald-300">
-                    {isAr ? "1. الغرض المقصود والمستخدمون المستهدفون" : "1. Intended Use & Target Users"}
+                    <div className={`rounded-2xl border overflow-hidden ${surfaceCard}`}>
+                      <div
+                        className={`border-b px-4 py-3 ${
+                          isLight ? "border-slate-200 bg-slate-100/70" : "border-slate-800 bg-slate-900/60"
+                        }`}
+                      >
+                        <div className={`text-xs font-bold ${headingText}`}>
+                          {isAr
+                            ? "5. اختبار Chapman–Shaoxing–Ningbo المعزول (N = 2,065 مريض)"
+                            : "5. Chapman–Shaoxing–Ningbo Held-Out Test (N = 2,065 Patients)"}
+                        </div>
+                        <div className="mt-0.5 font-mono text-[10px] text-emerald-400">
+                          v5.12 Rhythm Specialist · Val Macro-AUC 0.9608
+                        </div>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-start text-xs">
+                          <thead className={`border-b ${isLight ? "border-slate-200 bg-slate-100 text-slate-600" : "border-slate-800 bg-slate-950/60 text-slate-400"}`}>
+                            <tr>
+                              <th className="px-3 py-2 text-start">Class</th>
+                              <th className="px-3 py-2 text-center">N</th>
+                              <th className="px-3 py-2 text-center">AUROC</th>
+                              <th className="px-3 py-2 text-center">Sens / Spec</th>
+                            </tr>
+                          </thead>
+                          <tbody className={`divide-y font-mono text-[11px] ${isLight ? "divide-slate-200" : "divide-slate-800/80"}`}>
+                            {[
+                              ["PACEMAKER_RHYTHM", 300, "0.9825", "90.0% / 98.6%"],
+                              ["SVT_NARROW", 238, "0.9782", "85.7% / 96.4%"],
+                              ["SINUS_BRADYCARDIA", 477, "0.9960", "93.7% / 99.1%"],
+                              ["EARLY_REPOL", 91, "0.9851", "87.9% / 99.5%"],
+                              ["1ST_DEG_AVB", 288, "0.9816", "87.2% / 96.7%"],
+                              ["WPW_PATTERN", 21, "0.9905", "61.9% / 99.9%"],
+                            ].map(([c, n, a, ss]) => (
+                              <tr key={String(c)}>
+                                <td className={`px-3 py-2 font-medium ${headingText}`}>{c}</td>
+                                <td className={`px-3 py-2 text-center ${mutedText}`}>{n}</td>
+                                <td className="px-3 py-2 text-center text-emerald-400">{a}</td>
+                                <td className="px-3 py-2 text-center">{ss}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
                   </div>
-                  <ul className="space-y-1.5 text-xs leading-relaxed text-slate-300">
-                    <li>
-                      • <strong className="text-slate-100">{isAr ? "الدور السريري:" : "Clinical Role:"}</strong>{" "}
-                      {isAr
-                        ? "أداة تعليمية ودعم قرار سريري (Clinical Decision Support) مساعدة للأطباء، أطباء الامتياز، وطلاب الطب في قراءة تخطيطات القلب القياسية للبالغين (12-Lead · 25 mm/s · 10 mm/mV)."
-                        : "Educational and clinical decision-support aid for physicians, house officers, and medical trainees interpreting standard adult 12-lead ECGs (25 mm/s, 10 mm/mV)."}
-                    </li>
-                    <li>
-                      • <strong className="text-slate-100">{isAr ? "التصنيف التنظيمي:" : "Regulatory Posture:"}</strong>{" "}
-                      {isAr
-                        ? "ليس جهازاً طبياً تشخيصياً مستقلاً (Non-SaMD)، ولا يُستخدم لاتخاذ قرارات علاجية أو تداخلية دون مراجعة وتوقيع الطبيب المعالج."
-                        : "Not a standalone Software as a Medical Device (Non-SaMD); never intended to initiate autonomous treatment without independent physician verification."}
-                    </li>
-                    <li>
-                      • <strong className="text-slate-100">{isAr ? "الإشراف والمرجعية:" : "Clinical Curation:"}</strong>{" "}
-                      {isAr
-                        ? "تطوير ومراجعة د. محمد إبراهيم عباس (Code Blue Bank)، مع ربط بطاقات التشخيص بالإرشادات القياسية لجمعيات AHA/ACC/ESC."
-                        : "Developed and clinically curated by Dr. Mohamed Ibrahim Abbas (Code Blue Bank), with diagnosis cards anchored to AHA/ACC/ESC clinical practice guidelines."}
-                    </li>
-                  </ul>
-                </div>
+                </article>
+              )}
 
-                {/* Out-of-Scope */}
-                <div className="rounded-lg border border-slate-800 bg-slate-900/30 p-4 space-y-2">
-                  <div className="text-xs font-semibold text-rose-300">
-                    {isAr ? "2. حالات خارج النطاق (Out-of-Scope)" : "2. Explicit Out-of-Scope Boundaries"}
+              {/* ============================================================ */}
+              {/* CHAPTER 06: ENGINEERING STORY — FAILURES CAUGHT & SOLVED     */}
+              {/* ============================================================ */}
+              {activeChapter === "engineering_story" && (
+                <article className="space-y-6">
+                  <div className="space-y-2">
+                    <div className="font-mono text-xs text-rose-400">
+                      STAGE 06 · REAL ENGINEERING CHRONICLE · PROBLEM → ROOT CAUSE → VERIFIED FIX
+                    </div>
+                    <h2 className={`text-xl font-bold sm:text-2xl ${headingText}`}>
+                      {isAr
+                        ? "المرحلة السادسة: قصة التطوير الحقيقية — كل مشكلة اكتشفناها في الاختبارات وإزاي حليناها من الجذر"
+                        : "Stage 06: The Engineering Chronicle — Real Failures Caught in Testing & Exact Root-Cause Fixes"}
+                    </h2>
+                    <p className={`text-sm leading-relaxed ${mutedText}`}>
+                      {isAr
+                        ? "الثقة العلمية لا تُبنى بإخفاء العيوب بل بإثبات القدرة على اكتشافها قبل وصولها للطبيب. هذا السجل يوثّق 7 تحديات هندسية وسريرية حقيقية واجهناها أثناء التطوير والاختبارات الحية، والقرار الهندسي الصارم الذي حسم كل مشكلة."
+                        : "Clinical trust is earned not by hiding failure modes, but by catching them systematically before they ever reach a clinician. This chronicle documents seven real engineering and clinical challenges we uncovered during live testing and the exact root-cause fix for each."}
+                    </p>
                   </div>
-                  <ul className="space-y-1.5 text-xs leading-relaxed text-slate-300">
-                    <li>
-                      • <strong className="text-slate-100">{isAr ? "طب الأطفال (< 18 سنة):" : "Pediatrics (< 18 years):"}</strong>{" "}
-                      {isAr
-                        ? "لم يُعاير النموذج على القيم المرجعية الفسيولوجية لتخطيطات الأطفال أو حديثي الولادة."
-                        : "Not calibrated or validated for pediatric or neonatal age-specific ECG norms."}
-                    </li>
-                    <li>
-                      • <strong className="text-slate-100">{isAr ? "الساعات الذكية والهولتر:" : "Wearables & Continuous Telemetry:"}</strong>{" "}
-                      {isAr
-                        ? "غير مخصص لشرائط المراقبة المستمرة (ICU Telemetry / Holter) أو تسجيلات المسار الواحد غير المعايرة."
-                        : "Not validated for continuous ICU telemetry, Holter recordings, or uncalibrated single-lead consumer strips."}
-                    </li>
-                    <li>
-                      • <strong className="text-slate-100">{isAr ? "فحص أعطال منظم القلب:" : "Pacemaker Interrogation:"}</strong>{" "}
-                      {isAr
-                        ? "يرصد وجود نمط منظم القلب، لكنه لا يقيّم أعطال الالتقاط (Failure to Capture/Sense) أو برمجة الجهاز."
-                        : "Detects paced rhythm patterns, but does not perform device interrogation or failure-to-capture/sense troubleshooting."}
-                    </li>
-                    <li>
-                      • <strong className="text-slate-100">{isAr ? "الإعدادات غير القياسية:" : "Non-Standard Calibration:"}</strong>{" "}
-                      {isAr
-                        ? "التخطيطات ذات السرعة أو المعايرة غير القياسية (مثل 50 mm/s أو 5 mm/mV) تتطلب تأكيداً يدوياً للقياسات."
-                        : "Tracings recorded at non-standard paper speed (50 mm/s) or gain (5 mm/mV) require manual interval/voltage verification."}
-                    </li>
-                  </ul>
-                </div>
-              </div>
 
-              {/* Zero-Retention Privacy & Governance Card */}
-              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
-                  <ShieldCheck className="h-4 w-4 shrink-0" />
-                  <span>
-                    {isAr
-                      ? "3. بنية الخصوصية وعدم الاحتفاظ بالبيانات (Zero-Retention Architecture)"
-                      : "3. Zero-Retention Privacy & Data-Handling Architecture"}
-                  </span>
-                </div>
-                <p className="text-xs leading-relaxed text-slate-300">
-                  {isAr
-                    ? "تُعالج صور التخطيط لحظياً في الذاكرة (RAM) على خادم الاستدلال وتُحذف فور إرجاع النتيجة؛ ولا يتم حفظ أي صور مرضى أو بيانات تعريفية شخصية (PHI) على السيرفر أو إعادة استخدامها في التدريب. في حال تفعيل سجل الفحوصات، يُحفظ السجل محلياً داخل متصفح المستخدم فقط (IndexedDB)."
-                    : "Uploaded ECG images are processed transiently in volatile server memory (RAM) and discarded immediately after inference; no patient images or personally identifiable health information (PHI) are persisted on backend storage or reused for training. Optional scan history is stored strictly locally in the user's browser (IndexedDB)."}
-                </p>
-              </div>
-            </article>
-          )}
-        </div>
+                  <div className="space-y-4">
+                    {[
+                      {
+                        num: "CASE 01",
+                        badge: isAr ? "بوابة الإنتاج · منع انزياح البيانات" : "PRODUCTION GATE · DOMAIN SHIFT BLOCKED",
+                        color: "text-amber-400 border-amber-500/40 bg-amber-500/10",
+                        titleAr: "إيقاف نماذج v6.2 المُدرّبة صناعياً بعد اكتشاف انزياح المجال على 100 تخطيط حقيقي",
+                        titleEn: "Blocking Synthetic-Trained v6.2 Models After Catching Severe Domain Shift on 100 Real ECGs",
+                        problemAr:
+                          "بعد تدريب نماذج v6.2 INT8 ONNX (rare_er_v62 و low_n_v62) على بيانات مولّدة، مررناها على بوابة اختبار الإنتاج الحقيقية (benchmark_v62_onnx.py على 100 تخطيط قلب حقيقي). كشفت البوابة أن rare_er_v62 أطلق إنذار ELECTRICAL_ALTERNANS خطأً على 38 من 100 ورقة حقيقية؛ وعندما جربنا ضبطها على صور حقيقية بدون تصنيف (unlabeled fine-tuning) انهارت إلى اختصار NSR على 20/20 حالة.",
+                        problemEn:
+                          "Newly trained v6.2 INT8 ONNX models (rare_er_v62, low_n_v62) were evaluated on our Real-ECG Production Gate (100 real ECGs). The gate caught severe synthetic-to-real shift: rare_er_v62 false-fired ELECTRICAL_ALTERNANS on 38/100 real ECGs, and unlabeled real-photo fine-tuning collapsed into a 20/20 NSR shortcut.",
+                        fixAr:
+                          "رفضنا نشر v6.2 ووضعناها على HOLD تماماً، وأبقينا نماذج الإنتاج المُتحقق منها على الورق الحقيقي لحين ربط قاعدة صور حقيقية بتصنيف طبي مؤكد — تطبيقاً لقاعدة «الأمان السريري قبل أرقام التدريب الوهمية».",
+                        fixEn:
+                          "Placed v6.2 on strict HOLD and protected live production with verified real-ECG models until physician-labeled real ground-truth data is linked—prioritizing real-world clinical safety over synthetic validation scores.",
+                      },
+                      {
+                        num: "CASE 02",
+                        badge: isAr ? "المقياس والمعايرة · 58% ← 100%" : "SCALE & CAL-PULSE · 58% → 100%",
+                        color: "text-emerald-400 border-emerald-500/40 bg-emerald-500/10",
+                        titleAr: "اكتشاف خطأ إحداثيات مربع المعايرة وقص سرعة 50 mm/s في الوضع بدون نص",
+                        titleEn: "Fixing _cal_pulse_rows Coordinate Bug & 50 mm/s Window Clipping",
+                        problemAr:
+                          "في اختبار 12 حالة مضبوطة (25 و 50 mm/s × 5 و 10 و 20 mm/mV)، نجح الـ Gain المطبوع بنسبة 6/6 (100%) لكن كاشف مربع المعايرة بدون نص فشل في 5 و 20 mm/mV وفي كل حالات 50 mm/s.",
+                        problemEn:
+                          "A 12-case controlled benchmark scored 6/6 (100%) on printed Voltage Gain, yet zero-text calibration-pulse detection missed 5/20 mm/mV and every 50 mm/s case.",
+                        fixAr:
+                          "التحقيق في الكود كشف خطأين جذريين: دالة _cal_pulse_rows كانت تمرر إحداثيات Y بدل X عند ملء الورقة للإطار، ونافذة البحث 15 mm كانت تقص الحافة الثانية لمربع 50 mm/s (عرضه 10 mm + هامش). بعد إصلاح الإحداثيات وتوسيع النافذة إلى 25 mm وتوسيع فلتر الـ OCR لـ 5O mm/s، حقق الكاشف 6/6 (100%) بدون أي نص.",
+                        fixEn:
+                          "Root-cause inspection uncovered Y-for-X coordinate swapping in _cal_pulse_rows on full-bleed images and 15 mm window clipping on 10 mm wide 50 mm/s pulses. Fixing both, widening window_mm to 25 mm, and hardening OCR regex lifted zero-text detection to 6/6 (100%).",
+                      },
+                      {
+                        num: "CASE 03",
+                        badge: isAr ? "التوقف القلبي · 96% حساسية / 0% خطأ" : "ARREST SPECIALIST · 96% SENS / 0% FP",
+                        color: "text-rose-400 border-rose-500/40 bg-rose-500/10",
+                        titleAr: "منع التباس الرفرفة والرجفان الأذيني (AFib/Flutter) مع الرجفان البطيني القاتل (VF)",
+                        titleEn: "Eliminating AFib/AFlutter False Arrest Alarms While Achieving 96% VF/VT Sensitivity",
+                        problemAr:
+                          "التخطيطات السريعة غير المنتظمة (AFib RVR أو Atrial Flutter) قد تخدع النماذج العامة فتطلق إنذار VF كاذب، بينما التهاون في العتبة قد يفوّت توقفاً قلبياً حقيقياً.",
+                        problemEn:
+                          "Rapid irregular rhythms (AFib RVR, AFlutter) can trigger false VF alarms in generic classifiers, whereas overly conservative thresholds risk missing lethal arrest.",
+                        fixAr:
+                          "بنينا متخصص التوقف القلبي V4.1 على بيانات PhysioNet الحقيقية (vfdb+cudb+mitdb) بعزل كامل على مستوى المريض مع 6 ألوان ورقية وربطناه بفيزياء التماسك الموجي (waveform_metrics.py). النتيجة على 500 حالة معزولة: 96.0% حساسية VF/VT (99% VF) مع 100.0% نوعية على AFib/Flutter (0/100 إنذار كاذب).",
+                        fixEn:
+                          "Built V4.1 12-lead Arrest Specialist on real PhysioNet vfdb+cudb+mitdb with patient-level splits and dual-gated it with waveform_metrics.py coherence. Held-out validation (N=500): 96.0% VF/VT sensitivity (99% VF) with 100.0% specificity on AFib/AFlutter (0/100 false alarms).",
+                      },
+                      {
+                        num: "CASE 04",
+                        badge: isAr ? "الشرح البصري · Grad-CAM" : "VISUAL EXPLAINABILITY · GRAD-CAM",
+                        color: "text-sky-400 border-sky-500/40 bg-sky-500/10",
+                        titleAr: "إصلاح تشوّه «خطوط الليزر الأفقية» في خريطة التركيز الحرارية Grad-CAM",
+                        titleEn: "Eliminating Horizontal Laser-Stripe Artifacts in Grad-CAM Overlays",
+                        problemAr:
+                          "أظهرت لقطات الشاشة الحية أن خريطة Grad-CAM كانت ترسم خطوطاً أفقية حادة تشبه أشعة الليزر عبر المسارات بسبب القص المستطيل الصارم وضيق الانتشار الرأسي.",
+                        problemEn:
+                          "Live screenshots revealed artificial horizontal laser-like bands across leads caused by tight vertical sigma (0.14 × height) and hard rectangular box clipping.",
+                        fixAr:
+                          "استبدلنا القص الحاد بسُحب غاوسية بيضاوية ناعمة مع تنعيم cv2.GaussianBlur، فصارت الخريطة تركز بدقة بصرية طبيعية على الموجات المرضية فقط.",
+                        fixEn:
+                          "Replaced hard rectangular clipping with smooth elliptical Gaussian clouds blended via cv2.GaussianBlur for natural, wave-aligned clinical heatmaps.",
+                      },
+                      {
+                        num: "CASE 05",
+                        badge: isAr ? "الاستقرار والسرعة · 87× أصغر" : "RELIABILITY · 87× SMALLER PAYLOAD",
+                        color: "text-violet-400 border-violet-500/40 bg-violet-500/10",
+                        titleAr: "تقليص تضخم استجابة الـ API من 10.8 MB إلى 125 KB والقضاء على التوقفات",
+                        titleEn: "Cutting 10.8 MB API Payload Bloat by 87× to Eliminate Production Timeouts",
+                        problemAr:
+                          "كانت استجابة /analyze-ecg تصل إلى 10.8 MB بسبب إرسال مصفوفات البكسل الكاملة داخل rhythm_strip، مما تسبب في انقطاعات اتصال (timeouts) على الشبكات البطيئة وتحت الضغط.",
+                        problemEn:
+                          "Serializing raw per-pixel arrays inside rhythm_strip inflated /analyze-ecg responses to 10.8 MB, triggering timeouts under load and slow mobile connections.",
+                        fixAr:
+                          "صفّينا rhythm_strip إلى ملخصات رقمية مضغوطة (~125 KB — أصغر بـ 87 مرة) بالتوازي مع الانتقال إلى خادم OVHcloud المخصص، فانخفض زمن الاستجابة الوسيط إلى 22.27 ثانية وسجل اختبار 167 حالة 0 انقطاعات (100% HTTP 200).",
+                        fixEn:
+                          "Filtered rhythm_strip to compact scalar summaries (~125 KB, 87× reduction) alongside dedicated OVHcloud hosting—bringing median latency to 22.27s with 0/167 timeouts.",
+                      },
+                      {
+                        num: "CASE 06",
+                        badge: isAr ? "المعالجة المسبقة · STARD-AI" : "PREPROCESSING AUDIT · STARD-AI",
+                        color: "text-emerald-400 border-emerald-500/40 bg-emerald-500/10",
+                        titleAr: "كشف وتصحيح عدم تطابق المعالجة المسبقة (clean_ink مقابل RGB) والانحياز القياسي",
+                        titleEn: "Resolving clean_ink vs. Raw RGB Preprocessing Mismatch & Interval Bias",
+                        problemAr:
+                          "كشف تدقيق STARD-AI الأولي في 10 ديسمبر 2026 انحيازاً منهجياً (-9.22 bpm في HR و +28.79 ms في QRS) وانخفاض نوعية الطبيعي إلى 51.4% بسبب تمرير صور clean_ink إلى نماذج مُدرّبة على RGB خام.",
+                        problemEn:
+                          "Our Dec 10, 2026 STARD-AI baseline audit caught a -9.22 bpm HR bias, +28.79 ms QRS bias, and 51.4% normal specificity caused by feeding clean_ink normalized images into RGB-trained weights.",
+                        fixAr:
+                          "وحدنا مسار المعالجة المسبقة ورفعنا التوافق المعماري إلى v6 مع حراس فسيولوجيين، فقفزت نوعية الطبيعي على صور الموبايل إلى 100% (4/4) وتراجعت الإنذارات الحرجة الكاذبة في ألم الصدر إلى 0/36.",
+                        fixEn:
+                          "Harmonized preprocessing pipelines and added physiological guards in v6, restoring 100% normal specificity on smartphone photos and 0/36 adversarial chest-pain false criticals.",
+                      },
+                      {
+                        num: "CASE 07",
+                        badge: isAr ? "الفصل الصارم وتبسيط الواجهة" : "UX & MODE ISOLATION",
+                        color: "text-sky-400 border-sky-500/40 bg-sky-500/10",
+                        titleAr: "فصل وضع الطوارئ بالكامل وتنظيف واجهة القياسات المنهجية",
+                        titleEn: "Strict Emergency Mode Isolation & Decluttering Clinical Measurements",
+                        problemAr:
+                          "اختلاط كروت الأعراض مع وضع الطوارئ السريع ووجود نصوص مرجعية وشارات متكررة داخل صندوق القياسات كان يبطئ قراءة الطبيب في الثواني الحرجة.",
+                        problemEn:
+                          "Clinical context cards overlapping rapid ER triage and repetitive reference pills inside measurements slowed down rapid bedside reading.",
+                        fixAr:
+                          "فصلنا وضع Emergency كمسار مستقل تماماً (مع زر تبديل مدمج داخل لوحة الصورة، تخطي Grad-CAM لتوفير 5–7 ثوانٍ، ومؤشر ثقة بارز) ونظّفنا صندوق القياسات ليعرض القيم السريرية مباشرة بوضوح.",
+                        fixEn:
+                          "Isolated Emergency Mode into a dedicated card-free fast-path with an integrated switcher, ~5–7s Grad-CAM skip, prominent Emergency Confidence meter, and a clean measurement grid.",
+                      },
+                    ].map((item) => (
+                      <div key={item.num} className={`rounded-2xl border p-5 space-y-3 ${surfaceCard}`}>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-[11px] font-bold text-slate-400">
+                            {item.num}
+                          </span>
+                          <span className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold ${item.color}`}>
+                            {item.badge}
+                          </span>
+                        </div>
+                        <h3 className={`text-sm font-bold ${headingText}`}>
+                          {isAr ? item.titleAr : item.titleEn}
+                        </h3>
+                        <div className="grid gap-3 md:grid-cols-2">
+                          <div className={`rounded-xl border p-3.5 text-xs leading-relaxed ${subtleBox}`}>
+                            <div className="mb-1 flex items-center gap-1.5 font-semibold text-rose-400">
+                              <AlertTriangle className="h-3.5 w-3.5" />
+                              <span>{isAr ? "المشكلة المرصودة" : "Observed Problem"}</span>
+                            </div>
+                            <p className={bodyText}>{isAr ? item.problemAr : item.problemEn}</p>
+                          </div>
+                          <div className={`rounded-xl border p-3.5 text-xs leading-relaxed ${subtleBox}`}>
+                            <div className="mb-1 flex items-center gap-1.5 font-semibold text-emerald-400">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>{isAr ? "الحل الجذري والنتيجة" : "Root-Cause Fix & Outcome"}</span>
+                            </div>
+                            <p className={bodyText}>{isAr ? item.fixAr : item.fixEn}</p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </article>
+              )}
 
-        {/* Minimal Scientific Footer */}
-        <footer className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-slate-800 pt-6 text-xs text-slate-500">
-          <div>
-            {isAr
-              ? "أداة تعليمية وداعمة للتدريب السريري — ليست بديلاً عن تقييم الطبيب المختص."
-              : "Educational & clinical reference tool — not a substitute for independent physician judgment."}
+              {/* ============================================================ */}
+              {/* CHAPTER 07: DATA INTEGRITY, LICENSES & MODEL CARD            */}
+              {/* ============================================================ */}
+              {activeChapter === "governance" && (
+                <article className="space-y-6">
+                  <div className="space-y-2">
+                    <div className="font-mono text-xs text-rose-400">
+                      STAGE 07 · ZERO PATIENT LEAKAGE · CLEAN LICENSES · CLINICAL MODEL CARD
+                    </div>
+                    <h2 className={`text-xl font-bold sm:text-2xl ${headingText}`}>
+                      {isAr
+                        ? "المرحلة السابعة: حوكمة البيانات، التراخيص القانونية، الحدود الصريحة، وخصوصية RAM-Only"
+                        : "Stage 07: Zero Patient Leakage, Clean Commercial Licenses, Boundaries & Zero-Retention Privacy"}
+                    </h2>
+                    <p className={`text-sm leading-relaxed ${mutedText}`}>
+                      {isAr
+                        ? "الأساس القانوني والمنهجي الذي يضمن نظافة التدريب، عدم تسريب أي مريض بين التدريب والاختبار، والتوافق الكامل مع معايير الشفافية الطبية (WHO / FDA Model Card)."
+                        : "The methodological and legal foundation guaranteeing zero patient overlap between training and testing, clean commercial-safe dataset licensing, and WHO/FDA-aligned clinical transparency."}
+                    </p>
+                  </div>
+
+                  {/* Leakage & Isolation Summary */}
+                  <div className={`rounded-2xl border p-5 space-y-3 ${surfaceCard}`}>
+                    <h3 className={`text-sm font-bold ${headingText}`}>
+                      {isAr
+                        ? "7.1 عزل المرضى بنسبة 100% (Zero Patient Leakage Audit)"
+                        : "7.1 Strict Patient-Level Isolation (0% Patient Leakage)"}
+                    </h3>
+                    <div className="grid gap-3 sm:grid-cols-3 text-xs">
+                      <div className={`rounded-xl border p-3.5 space-y-1 ${subtleBox}`}>
+                        <div className="font-mono font-bold text-emerald-400">PTB-XL v1.0.3</div>
+                        <div className={bodyText}>
+                          {isAr
+                            ? "21,799 تسجيلاً / 18,869 مريضاً: تقسيم رسمي صارم (Folds 1–8 تدريب، Fold 9 تحقق 2,183 حالة، Fold 10 اختبار مجمّد) بنسبة تداخل مرضى 0%."
+                            : "21,799 records / 18,869 unique patients: official stratified patient split (Folds 1–8 train, Fold 9 val n=2,183, Fold 10 frozen test) with 0% overlap."}
+                        </div>
+                      </div>
+                      <div className={`rounded-xl border p-3.5 space-y-1 ${subtleBox}`}>
+                        <div className="font-mono font-bold text-sky-400">Chapman–Shaoxing–Ningbo</div>
+                        <div className={bodyText}>
+                          {isAr
+                            ? "45,152 تخطيط قلب: عزل كامل على مستوى المريض مع مجموعة اختبار محجوزة تماماً (N = 2,065 مريضاً) لتقييم Pacemaker و SVT والنظم."
+                            : "45,152 ECGs: strict patient-level split with a locked held-out test set (N = 2,065 patients) for Pacemaker, SVT, and rhythm validation."}
+                        </div>
+                      </div>
+                      <div className={`rounded-xl border p-3.5 space-y-1 ${subtleBox}`}>
+                        <div className="font-mono font-bold text-rose-400">PhysioNet MIT / VFDB / CUDB</div>
+                        <div className={bodyText}>
+                          {isAr
+                            ? "عزل صارم لكل رقم مريض (Record-ID Split) في تدريب وتحقق متخصص التوقف القلبي V4.1 لضمان تعميم حقيقي على مرضى جدد."
+                            : "Strict record/patient-ID separation in V4.1 Arrest Specialist training and N=500 validation to prevent waveform memorization."}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Clean Dataset Licenses Table */}
+                  <div className={`rounded-2xl border overflow-hidden ${surfaceCard}`}>
+                    <div
+                      className={`border-b px-4 py-3 ${
+                        isLight ? "border-slate-200 bg-slate-100/70" : "border-slate-800 bg-slate-900/60"
+                      }`}
+                    >
+                      <div className={`text-xs font-bold ${headingText}`}>
+                        {isAr
+                          ? "7.2 سجل التراخيص القانونية النظيفة (استبعاد تام لتراخيص ShareAlike)"
+                          : "7.2 Dataset License Hygiene (Zero ShareAlike / Copyleft Contamination)"}
+                      </div>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-start text-xs">
+                        <thead className={`border-b ${isLight ? "border-slate-200 bg-slate-100 text-slate-600" : "border-slate-800 bg-slate-950/60 text-slate-400"}`}>
+                          <tr>
+                            <th className="px-4 py-2 text-start">{isAr ? "قاعدة البيانات" : "Dataset"}</th>
+                            <th className="px-4 py-2 text-center">{isAr ? "الترخيص" : "License"}</th>
+                            <th className="px-4 py-2 text-start">{isAr ? "الحالة والدور" : "Status & Role"}</th>
+                          </tr>
+                        </thead>
+                        <tbody className={`divide-y text-[11px] ${isLight ? "divide-slate-200" : "divide-slate-800/80"}`}>
+                          {[
+                            ["PTB-XL v1.0.3 (Wagner et al.)", "CC BY 4.0", isAr ? "مُعتمد · العمود الفقري الأساسي للتشخيص" : "Approved · Core diagnostic training & frozen Fold 10 test"],
+                            ["Chapman–Shaoxing–Ningbo v1.0.0", "CC BY 4.0", isAr ? "مُعتمد · متخصص النظم والتوصيل (45,152 حالة)" : "Approved · Rhythm & conduction specialist (45,152 ECGs)"],
+                            ["PhysioNet / CinC Challenge 2021", "CC BY 4.0", isAr ? "مُعتمد · تنوع الأجهزة والمسارات" : "Approved · Multi-vendor generalization"],
+                            ["MIT-BIH Arrhythmia, SVDB, VFDB, CUDB", "ODC-By / PhysioNet", isAr ? "مُعتمد · متخصص التوقف القلبي V4.1" : "Approved · V4.1 Arrest Specialist (VF/VT/Asystole)"],
+                            ["MIMIC-IV-ECG", "PhysioNet Credentialed", isAr ? "مُعتمد · بديل نظيف لقواعد ShareAlike منذ v5.4" : "Approved · Clean replacement for excluded ShareAlike sources since v5.4"],
+                            ["SPHDB (China) & CODE-test (Brazil)", "CC BY 4.0", isAr ? "اختبار خارجي أعمى فقط (0% تدريب)" : "External blinded validation ONLY (0% training)"],
+                          ].map(([ds, lic, role]) => (
+                            <tr key={ds}>
+                              <td className={`px-4 py-2 font-medium ${headingText}`}>{ds}</td>
+                              <td className="px-4 py-2 text-center font-mono text-emerald-400">{lic}</td>
+                              <td className={`px-4 py-2 ${bodyText}`}>{role}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Model Card: Intended Use, Out-of-Scope, Privacy */}
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className={`rounded-2xl border p-5 space-y-2.5 ${surfaceCard}`}>
+                      <div className="text-xs font-bold text-emerald-400">
+                        {isAr ? "7.3 الغرض المقصود والنطاق السريري" : "7.3 Intended Use & Clinical Governance"}
+                      </div>
+                      <ul className={`space-y-1.5 text-xs leading-relaxed ${bodyText}`}>
+                        <li>
+                          • <strong>{isAr ? "الدور:" : "Role:"}</strong>{" "}
+                          {isAr
+                            ? "أداة دعم قرار سريري وتعليمي مساعدة للأطباء وأطباء الامتياز وطلاب الطب لقراءة تخطيطات القلب للبالغين."
+                            : "Clinical decision-support and educational aid for physicians, house officers, and trainees interpreting adult ECGs."}
+                        </li>
+                        <li>
+                          • <strong>{isAr ? "التصنيف التنظيمي:" : "Regulatory Posture:"}</strong>{" "}
+                          {isAr
+                            ? "ليست جهازاً طبياً تشخيصياً مستقلاً (Non-SaMD) ولا تُستخدم لاتخاذ قرارات علاجية دون مراجعة وتوقيع الطبيب المعالج."
+                            : "Non-SaMD clinical support tool; never intended for autonomous treatment decisions without physician verification."}
+                        </li>
+                        <li>
+                          • <strong>{isAr ? "الإشراف السريري:" : "Clinical Curation:"}</strong>{" "}
+                          {isAr
+                            ? "تطوير ومراجعة د. محمد إبراهيم عباس (Code Blue Bank) وفق إرشادات AHA/ACC/ESC القياسية."
+                            : "Developed and clinically curated by Dr. Mohamed Ibrahim Abbas (Code Blue Bank), aligned with AHA/ACC/ESC guidelines."}
+                        </li>
+                      </ul>
+                    </div>
+
+                    <div className={`rounded-2xl border p-5 space-y-2.5 ${surfaceCard}`}>
+                      <div className="text-xs font-bold text-rose-400">
+                        {isAr ? "7.4 الحدود الصريحة (Out-of-Scope) والقيود الشفافة" : "7.4 Explicit Out-of-Scope Boundaries & Honest Caveats"}
+                      </div>
+                      <ul className={`space-y-1.5 text-xs leading-relaxed ${bodyText}`}>
+                        <li>
+                          • <strong>{isAr ? "الأطفال (< 18 سنة) والهولتر/الساعات الذكية:" : "Pediatrics (<18y) & Wearables/Holter:"}</strong>{" "}
+                          {isAr
+                            ? "غير معاير للقيم الفسيولوجية للأطفال أو لشرائط المراقبة المستمرة غير المعايرة."
+                            : "Not validated for pediatric/neonatal norms or uncalibrated continuous telemetry/wearable strips."}
+                        </li>
+                        <li>
+                          • <strong>{isAr ? "برمجة منظم القلب:" : "Pacemaker Interrogation:"}</strong>{" "}
+                          {isAr
+                            ? "يرصد النمط المنظّم بدقة عالية (AUROC 0.9825) لكنه لا يفحص أعطال الالتقاط/الاستشعار."
+                            : "Detects paced rhythms (AUROC 0.9825) but does not perform device interrogation or failure-to-capture diagnostics."}
+                        </li>
+                        <li>
+                          • <strong>{isAr ? "نقاط التطوير المستمرة:" : "Ongoing Calibration Targets:"}</strong>{" "}
+                          {isAr
+                            ? "رفع نوعية LVH على الرسوم الرقمية النظيفة (41.9% في SPHDB) وتحسين حساسية موجات دلتا الطفيفة في WPW (66.7%) مع الحفاظ على 0% إنذار كاذب على الطبيعي."
+                            : "Tightening LVH voltage specificity on clean digital strips (41.9% on SPHDB) and subtle WPW delta sensitivity (66.7%) while preserving 0% false alarms on normals."}
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+
+                  {/* Zero-Retention Privacy Banner */}
+                  <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/8 p-5 space-y-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-emerald-400">
+                      <ShieldCheck className="h-4 w-4 shrink-0" />
+                      <span>
+                        {isAr
+                          ? "7.5 بنية الخصوصية وعدم الاحتفاظ بالبيانات (Zero-Retention RAM-Only Architecture)"
+                          : "7.5 Zero-Retention RAM-Only Privacy Architecture"}
+                      </span>
+                    </div>
+                    <p className={`text-xs leading-relaxed ${bodyText}`}>
+                      {isAr
+                        ? "تُعالج صور التخطيط لحظياً داخل الذاكرة العشوائية (RAM) فقط على خادم الاستدلال وتُحذف فور إرجاع النتيجة؛ لا يُحفظ أي رسم قلب أو بيانات مريض (PHI) على السيرفر ولا يُعاد استخدام صور المستخدمين في التدريب. سجل الفحوصات الاختياري يُخزّن محلياً داخل متصفح المستخدم فقط (IndexedDB)."
+                        : "Uploaded ECG images are processed strictly in volatile server RAM and discarded immediately after inference; zero patient images or PHI are persisted on backend disks or reused for training. Optional scan history stays exclusively inside the user's local browser (IndexedDB)."}
+                    </p>
+                  </div>
+                </article>
+              )}
+
+              {/* Sequential Previous / Next Chapter Footer Controls */}
+              <div
+                className={`mt-8 flex flex-wrap items-center justify-between gap-3 border-t pt-5 ${
+                  isLight ? "border-slate-200" : "border-slate-800"
+                }`}
+              >
+                {prevChapter ? (
+                  <button
+                    type="button"
+                    onClick={() => jumpTo(prevChapter.id)}
+                    className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+                      isLight
+                        ? "border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200"
+                        : "border-slate-800 bg-slate-900/70 text-slate-200 hover:border-slate-700 hover:bg-slate-800"
+                    }`}
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+                    <span>
+                      {prevChapter.num} · {isAr ? prevChapter.labelAr : prevChapter.labelEn}
+                    </span>
+                  </button>
+                ) : (
+                  <div />
+                )}
+
+                {nextChapter ? (
+                  <button
+                    type="button"
+                    onClick={() => jumpTo(nextChapter.id)}
+                    className="inline-flex items-center gap-2 rounded-xl border border-rose-500/50 bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/25 cursor-pointer"
+                  >
+                    <span>
+                      {isAr ? "التالي:" : "Next:"} {nextChapter.num} ·{" "}
+                      {isAr ? nextChapter.labelAr : nextChapter.labelEn}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
+                  </button>
+                ) : (
+                  <Link
+                    href="/ecg"
+                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/50 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-400 transition hover:bg-emerald-500/25"
+                  >
+                    <span>{isAr ? "جرّب المحرك الآن" : "Try the ECG Engine Now"}</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </Link>
+                )}
+              </div>
+            </div>
+
+            {/* Minimal Scientific Footer */}
+            <footer
+              className={`mt-8 flex flex-wrap items-center justify-between gap-4 border-t pt-5 text-xs ${
+                isLight ? "border-slate-200 text-slate-500" : "border-slate-800 text-slate-500"
+              }`}
+            >
+              <div>
+                {isAr
+                  ? "أداة تعليمية وداعمة للقرار السريري — ليست بديلاً عن تقييم الطبيب المختص."
+                  : "Educational & clinical decision-support tool — not a substitute for independent physician judgment."}
+              </div>
+              <div className="flex items-center gap-4">
+                <Link
+                  href="/privacy"
+                  className="font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]"
+                >
+                  {isAr ? "الخصوصية وإسناد البيانات" : "Privacy & Attributions"}
+                </Link>
+                <Link
+                  href="/contact"
+                  className="font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]"
+                >
+                  {isAr ? "التواصل" : "Contact"}
+                </Link>
+              </div>
+            </footer>
           </div>
-          <div className="flex items-center gap-4">
-            <Link href="/privacy" className="font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]">
-              {isAr ? "الخصوصية وإسناد البيانات" : "Privacy & Attributions"}
-            </Link>
-            <Link href="/contact" className="font-medium text-[#fb7185] underline decoration-[#fb7185]/60 hover:text-[#fda4af]">
-              {isAr ? "التواصل" : "Contact"}
-            </Link>
-          </div>
-        </footer>
-        </div>
-      </main>
+        </main>
       </div>
     </div>
   );
