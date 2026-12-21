@@ -1796,18 +1796,19 @@ export function EcgGradCamPanel({
               type="button"
               onClick={() => setShowLeadInfo((v) => !v)}
               aria-expanded={showLeadInfo}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
+              aria-label={isAr ? "ماذا تمثّل هذه الأقطاب؟" : "What do these leads represent?"}
+              title={isAr ? "ماذا تمثّل هذه الأقطاب؟" : "What do these leads represent?"}
+              className={`inline-flex items-center justify-center w-6 h-6 rounded-full border cursor-pointer transition ${
                 showLeadInfo
                   ? isLight
                     ? "bg-[#881337] text-white border-[#881337]"
-                    : "bg-rose-500/25 text-rose-100 border-rose-400/50"
+                    : "bg-rose-500/30 text-rose-100 border-rose-400/60"
                   : isLight
-                    ? "bg-rose-50/80 text-[#881337] border-rose-200 hover:bg-rose-100/80"
-                    : "bg-white/[0.05] text-rose-200 border-white/15 hover:bg-white/[0.1]"
+                    ? "bg-rose-50/90 text-[#881337] border-rose-200 hover:bg-rose-100"
+                    : "bg-white/[0.06] text-rose-200 border-white/15 hover:bg-white/[0.14]"
               }`}
             >
-              <HelpCircle className="w-3.5 h-3.5 shrink-0" />
-              <span>{isAr ? "ماذا تمثّل هذه الأقطاب (Leads)؟" : "What do these leads represent?"}</span>
+              <HelpCircle className="w-3.5 h-3.5" />
             </button>
 
             {showLeadInfo && (

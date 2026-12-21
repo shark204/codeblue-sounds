@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Activity, ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
+import { Activity, AlertCircle, ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
 
 export interface KeyLeadAnnotation {
   x: number; // 0..300 SVG coordinate
@@ -1793,6 +1793,143 @@ function urgencyContainerStyle(urgency: string | null | undefined, isLight: bool
       };
 }
 
+interface SingleLeadGuide {
+  titleAr: string;
+  titleEn: string;
+  descAr: string;
+  descEn: string;
+}
+
+function getSingleLeadExplanation(leadLabel: string): SingleLeadGuide {
+  const s = (leadLabel || "").toUpperCase();
+  if (/\bV1\b/.test(s) && /\bV2\b/.test(s)) {
+    return {
+      titleAr: "القطبان V1–V2 (الحاجز والجانب الأيمن)",
+      titleEn: "Leads V1–V2 (Septal / Right Precordial)",
+      descAr: "يقعان مباشرة فوق البطين الأيمن والأذين الأيمن والحاجز بين البطينين؛ وهما المرجع الأساسي لتقييم نشاط الأذينين، ومسار التوصيل في الحزم (RBBB/LBBB)، والقوى الكهربائية للجانب الأيمن.",
+      descEn: "Positioned over the right ventricle, right atrium, and interventricular septum. Primary leads for evaluating atrial activity, bundle branch conduction, and right-sided electrical forces.",
+    };
+  }
+  if (/\bV1\b/.test(s)) {
+    return {
+      titleAr: "القطب V1 (صدري أيمن / حاجزي)",
+      titleEn: "Lead V1 (Right Precordial / Septal)",
+      descAr: "يُوضع في الفراغ الوربي الرابع يمين عظمة القص مباشرة فوق الأذين الأيمن والبطين الأيمن؛ يتميز بإظهار موجات الأذين بوضوح (P / F) وشكل التوصيل بين البطينين وتدرّج موجة R.",
+      descEn: "Placed at the 4th right intercostal space directly over the right atrium and right ventricle. Best views atrial deflections (P/F waves), septal depolarization, and bundle branch patterns.",
+    };
+  }
+  if (/\bV2\b/.test(s)) {
+    return {
+      titleAr: "القطب V2 (حاجزي / أمامي)",
+      titleEn: "Lead V2 (Septal / Anterior)",
+      descAr: "يُوضع في الفراغ الوربي الرابع يسار عظمة القص فوق الحاجز البطيني ومخرج البطين الأيمن؛ يعكس استقطاب الحاجز والجدار الأمامي القريب وموجات إعادة الاستقطاب الصدرية اليمنى.",
+      descEn: "Placed at the 4th left intercostal space over the interventricular septum and RV outflow tract. Reflects septal/anterior depolarization and right precordial ST–T morphology.",
+    };
+  }
+  if (/\bV3\b/.test(s) && /\bV4\b/.test(s)) {
+    return {
+      titleAr: "القطبان V3–V4 (الجدار الأمامي)",
+      titleEn: "Leads V3–V4 (Anterior Wall)",
+      descAr: "يواجهان الجدار الأمامي للبطين الأيسر ويمثّلان المنطقة الانتقالية الطبيعية لتدرّج موجة R (R-wave transition) عبر الصدر وتقييم قطعة ST وموجة T الأمامية.",
+      descEn: "Face the anterior wall of the left ventricle and mark the normal precordial R-wave transition zone as well as anterior ST–T repolarization.",
+    };
+  }
+  if (/\bV3\b/.test(s)) {
+    return {
+      titleAr: "القطب V3 (أمامي)",
+      titleEn: "Lead V3 (Anterior)",
+      descAr: "يقع منتصف المسافة بين V2 و V4 فوق الجدار الأمامي للبطين الأيسر؛ يُستخدم لتقييم تدرّج موجة R الانتقالية وقطعة ST وموجة T الأمامية.",
+      descEn: "Midway between V2 and V4 over the anterior left ventricular wall; tracks normal R-wave progression and anterior ST–T segments.",
+    };
+  }
+  if (/\bV4\b/.test(s)) {
+    return {
+      titleAr: "القطب V4 (أمامي قمي)",
+      titleEn: "Lead V4 (Anterior / Apical)",
+      descAr: "يُوضع في الفراغ الوربي الخامس على خط منتصف الترقوة فوق قمة الجدار الأمامي للبطين الأيسر؛ يُظهر عادةً توازن R/S في المنطقة الانتقالية.",
+      descEn: "Placed at the 5th intercostal space, mid-clavicular line over the anterior LV apex; typically shows transitional R-wave amplitude and anterior repolarization.",
+    };
+  }
+  if (/\bV5\b/.test(s) && /\bV6\b/.test(s)) {
+    return {
+      titleAr: "القطبان V5–V6 (الجانبي السفلي)",
+      titleEn: "Leads V5–V6 (Low Lateral)",
+      descAr: "يُوضعان على الجانب الأيسر السفلي للصدر فوق الجدار الجانبي وقمة البطين الأيسر؛ يعكسان القوة الكهربائية الرئيسية لإزالة استقطاب البطين الأيسر.",
+      descEn: "Positioned over the anterolateral and apical left ventricle, capturing the main left ventricular depolarization vector and lateral repolarization.",
+    };
+  }
+  if (/\bV5\b/.test(s)) {
+    return {
+      titleAr: "القطب V5 (جانبي سفلي)",
+      titleEn: "Lead V5 (Low Lateral)",
+      descAr: "يُوضع على الخط الإبطي الأمامي بمستوى V4 فوق الجدار الجانبي للبطين الأيسر؛ يُظهر موجة R عالية واضحة ويعكس الجهد الكهربائي للبطين الأيسر.",
+      descEn: "Placed at the anterior axillary line (level of V4) over the lateral LV wall; displays prominent R-waves reflecting left ventricular voltage and lateral ST–T.",
+    };
+  }
+  if (/\bV6\b/.test(s)) {
+    return {
+      titleAr: "القطب V6 (جانبي سفلي)",
+      titleEn: "Lead V6 (Low Lateral)",
+      descAr: "يُوضع على الخط الإبطي الأوسط بمستوى V4؛ ينظر مباشرة إلى الجدار الجانبي الأيسر للبطين الأيسر ويُكمل تقييم المحور الجانبي والجهد البطيني.",
+      descEn: "Placed at the mid-axillary line (level of V4); looks directly at the lateral left ventricular wall to assess lateral depolarization and LV forces.",
+    };
+  }
+  if (/\bAVR\b/.test(s)) {
+    return {
+      titleAr: "القطب aVR (التجويف العلوي الأيمن)",
+      titleEn: "Lead aVR (Right Upper Cavity)",
+      descAr: "ينظر إلى القلب من ناحية الكتف الأيمن بزاوية معاكسة لمسار النبضة الطبيعي (-150°)، لذا تكون موجاته سالبة في الوضع الطبيعي ويعكس التوازن الكهربائي القاعدي.",
+      descEn: "Views the heart from the right shoulder (-150°) opposite normal depolarization, so its waves are normally negative and reflect basal/global electrical balance.",
+    };
+  }
+  if (/\bAVL\b/.test(s)) {
+    return {
+      titleAr: "القطب aVL (جانبي علوي)",
+      titleEn: "Lead aVL (High Lateral)",
+      descAr: "قطب طرفي معزز ينظر إلى الجدار الجانبي العلوي للبطين الأيسر من زاوية (-30°)، ويُستخدم لتقييم المحور الكهربائي والجدار الجانبي العلوي.",
+      descEn: "Augmented limb lead viewing the high lateral wall of the left ventricle at -30°, useful for frontal axis and high lateral LV assessment.",
+    };
+  }
+  if (/\bAVF\b/.test(s)) {
+    return {
+      titleAr: "القطب aVF (سفلي)",
+      titleEn: "Lead aVF (Inferior)",
+      descAr: "قطب طرفي معزز ينظر عمودياً من الأسفل (+90°) إلى السطح السفلي (الحجابي) للبطين الأيسر، ويُعد مرجعاً أساسياً مع القطب I لتحديد المحور الكهربائي.",
+      descEn: "Augmented limb lead looking vertically (+90°) at the inferior (diaphragmatic) LV surface; paired with Lead I to determine the frontal QRS axis.",
+    };
+  }
+  if (/\bIII\b/.test(s)) {
+    return {
+      titleAr: "القطب III (سفلي أيمن)",
+      titleEn: "Lead III (Inferior)",
+      descAr: "قطب طرفي ثنائي القطب ينظر للسطح السفلي للقلب بزاوية (+120°) نحو الجانب الأيمن، ويكشف النشاط الكهربائي السفلي والقوى اليمنى السفلية.",
+      descEn: "Bipolar limb lead viewing the inferior cardiac surface at +120°, sensitive to inferior LV and right-sided inferior electrical forces.",
+    };
+  }
+  if (/\bII\b/.test(s) || s.includes("RHYTHM")) {
+    return {
+      titleAr: "القطب II (سفلي وشريط الإيقاع)",
+      titleEn: "Lead II (Inferior & Rhythm Lead)",
+      descAr: "يتماشى محوره (+60°) مع المسار الطبيعي للنبضة من العقدة الجيبية إلى قمة القلب؛ لذا يُعد أفضل قطب عام لقراءة الإيقاع، وموجة P، وفترة PR، والجدار السفلي.",
+      descEn: "Aligned (+60°) with the normal SA-to-apex electrical vector, making it the standard reference lead for rhythm, P-wave morphology, PR interval, and the inferior wall.",
+    };
+  }
+  if (/\bI\b/.test(s)) {
+    return {
+      titleAr: "القطب I (جانبي علوي أفقي)",
+      titleEn: "Lead I (High Lateral)",
+      descAr: "قطب طرفي أفقي (0°) يقيس فرق الجهد بين الذراع اليمنى واليسرى؛ يعكس الجدار الجانبي العلوي للبطين الأيسر ويُستخدم مع aVF لتحديد محور القلب.",
+      descEn: "Horizontal bipolar limb lead (0°) between the right and left arms; views the high lateral LV wall and pairs with aVF to assess the electrical axis.",
+    };
+  }
+  return {
+    titleAr: `القطب ${leadLabel}`,
+    titleEn: `Lead ${leadLabel}`,
+    descAr: "يعرض هذا القطب زاوية كهربائية محددة لعضلة القلب لتقييم شكل الموجات (P, QRS, ST, T) وانتظام الإيقاع الكهربائي.",
+    descEn: "Captures a specific electrical view of the myocardium to evaluate waveform morphology (P, QRS, ST, T) and rhythm regularity.",
+  };
+}
+
 export function EcgKeyLeadsAnimator({
   primaryCode,
   primaryLabel,
@@ -1815,6 +1952,7 @@ export function EcgKeyLeadsAnimator({
 
   // ALL Hooks MUST be called unconditionally before any early return (fixes React Hook crash!)
   const [zoomedIdx, setZoomedIdx] = useState<number | null>(null);
+  const [openLeadInfoIdx, setOpenLeadInfoIdx] = useState<number | null>(null);
   const [mounted, setMounted] = useState<boolean>(false);
 
   useEffect(() => {
@@ -2229,11 +2367,68 @@ export function EcgKeyLeadsAnimator({
               title={isAr ? "اضغط للتكبير والتركيز التفاعلي" : "Click to zoom & interactive study"}
               className={`group rounded-xl border p-1.5 sm:p-2 flex flex-col justify-between min-w-0 cursor-zoom-in transition hover:ring-1 hover:ring-sky-400/50 ${theme.panel}`}
             >
-              {/* Panel Top Strip: Lead + Smart Measured Badge */}
-              <div className="flex items-center justify-between gap-1 mb-1">
-                <span className="px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-400/30 shrink-0">
-                  {panel.lead}
-                </span>
+              {/* Panel Top Strip: Lead + "!" Lead Guide Pop-Panel + Smart Measured Badge */}
+              <div className="relative flex items-center justify-between gap-1 mb-1">
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className="px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-400/30 shrink-0">
+                    {panel.lead}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOpenLeadInfoIdx((prev) => (prev === pIdx ? null : pIdx));
+                    }}
+                    aria-label={isAr ? `شرح عام للقطب ${panel.lead}` : `About ${panel.lead}`}
+                    title={isAr ? `شرح عام للقطب ${panel.lead}` : `About ${panel.lead}`}
+                    className={`inline-flex items-center justify-center w-4 h-4 rounded-full border cursor-pointer transition ${
+                      openLeadInfoIdx === pIdx
+                        ? isLight
+                          ? "bg-[#881337] text-white border-[#881337]"
+                          : "bg-rose-500/30 text-rose-100 border-rose-400/60"
+                        : isLight
+                          ? "bg-rose-50 text-[#881337] border-rose-200 hover:bg-rose-100"
+                          : "bg-white/[0.06] text-rose-200 border-white/15 hover:bg-white/[0.15]"
+                    }`}
+                  >
+                    <AlertCircle className="w-2.5 h-2.5" />
+                  </button>
+                </div>
+
+                {openLeadInfoIdx === pIdx && (() => {
+                  const lg = getSingleLeadExplanation(panel.lead);
+                  return (
+                    <div
+                      dir={isAr ? "rtl" : "ltr"}
+                      onClick={(e) => e.stopPropagation()}
+                      className={`absolute bottom-full mb-1.5 start-0 z-40 w-60 sm:w-64 rounded-xl border p-2.5 shadow-2xl backdrop-blur-xl cursor-default ${
+                        isLight
+                          ? "bg-white/95 border-rose-200 text-slate-800"
+                          : "bg-[#0d1527]/95 border-rose-400/40 text-slate-100"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5 mb-1">
+                        <span className={`text-[10.5px] font-black ${isLight ? "text-[#881337]" : "text-rose-200"}`}>
+                          {isAr ? lg.titleAr : lg.titleEn}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenLeadInfoIdx(null);
+                          }}
+                          aria-label={isAr ? "إغلاق" : "Close"}
+                          className={`p-0.5 rounded cursor-pointer ${isLight ? "hover:bg-slate-100 text-slate-500" : "hover:bg-white/10 text-slate-300"}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                      <p className={`text-[10.5px] leading-relaxed ${isLight ? "text-slate-600" : "text-slate-300"}`}>
+                        {isAr ? lg.descAr : lg.descEn}
+                      </p>
+                    </div>
+                  );
+                })()}
                 <div className="flex items-center gap-1 min-w-0">
                   <span
                     className={`px-1.5 py-0.5 rounded text-[8.5px] sm:text-[9.5px] font-mono font-semibold border truncate ${
