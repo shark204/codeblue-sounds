@@ -1002,7 +1002,7 @@ def fastapi_app():
                     return None
                 patch = ink_full[y1:y2, x1:x2]
                 n_rows, n_cols = patch.shape
-                thr = max(18.0, float(np.percentile(patch, 98.5)) * 0.38)
+                thr = max(14.0, float(np.percentile(patch, 98.5)) * 0.32)
                 cap = max(20, int(n_rows * 0.30))
                 mask = patch > thr
                 counts = np.sum(mask, axis=0)
@@ -2234,15 +2234,15 @@ def fastapi_app():
                 if i + 1 < len(rows)
                 else int(round(r[0] + pitch / 2.0))
             )
-            x1 = int(px0) if paper is not None else int(r[1])
-            x2 = int(px1) if paper is not None else int(r[2])
+            x1 = int(px0) if px1 > px0 else 0
+            x2 = int(px1) if px1 > px0 else int(img_w or 0)
             out.append((x1, y1, x2, y2, int(round(r[0]))))
         # The rhythm strip below the last lead row is a printed row too, and on a 12-lead print that carries a
         # pulse it is printed at the start of that strip. It is a whole strip rather than half a pitch, so it is
         # added only when the page leaves room for one; on a 6x2 print the last row already reaches the page
         # bottom and nothing is added.
         if (paper is not None or (img_h and img_w)) and out:
-            _py1 = int(paper[1] + paper[3]) if paper is not None else int(img_h)
+            _py1 = int(py1) if py1 > py0 else int(img_h)
             _below = int(_py1 - out[-1][3])
             if _below >= max(12, int(round(float(pitch)))):
                 out.append((int(px0), int(out[-1][3]), int(px1), _py1, int(round((out[-1][3] + _py1) / 2.0))))
@@ -2252,7 +2252,7 @@ def fastapi_app():
         img_bgr: np.ndarray,
         px_per_mm: Optional[float],
         lead_boxes: Optional[Dict[str, Tuple[int, int, int, int]]] = None,
-        window_mm: float = 15.0,
+        window_mm: float = 25.0,
     ) -> Dict[str, Any]:
         """Paper speed and gain from the 1 mV x 0.20 s calibration pulse printed at the start of each row.
 
@@ -2387,7 +2387,7 @@ def fastapi_app():
                             continue
                         sd = float(np.std(_pl))
                         hgt = float(np.median(_pl))
-                        if sd <= 0.35 and hgt >= 3.0:
+                        if sd <= 0.55 and hgt >= 3.0:
                             # The neighbouring columns of the plateau may be unknown (no ink there), so the edge
                             # slope is measured to the nearest known column on each side, over its real distance.
                             kb = i - 1
@@ -2407,10 +2407,10 @@ def fastapi_app():
                                 # between the falling edge and the trace is missing data, not a deviation.
                                 if not np.isfinite(sig_mm[k]):
                                     continue
-                                if abs(float(sig_mm[k])) < 0.5:
+                                if abs(float(sig_mm[k])) < 0.8:
                                     ret_mm = float(k - kf) / ppm
                                     break
-                            if rise > 5.0 and fall > 5.0 and ret_mm is not None and ret_mm <= 0.5 + dx_mm:
+                            if rise > 3.0 and fall > 3.0 and ret_mm is not None and ret_mm <= 1.0 + dx_mm:
                                 cand = {
                                     "width_mm": round(w_mm, 2),
                                     "height_mm": round(hgt, 2),
@@ -3119,27 +3119,34 @@ def fastapi_app():
         out["rhythm_speed_mm_s"] = 25.0
         # Whether the paper states its own speed at all, including the 25 mm/s default. The strip measurer
         # needs this: a printed speed rules out its 12.5 mm/s half-speed guess.
-        m_spd_any = re.search(r"(?<!\d)(\d{1,2}(?:[.,]\d)?)\s*mm\s*/\s*s", joined, re.I)
+        m_spd_any = re.search(r"(?<!\d)(\d{1,2}(?:[.,]\d)?)\s*mm\s*/\s*s(?:ec)?", joined, re.I)
         out["speed_printed"] = bool(m_spd_any)
         if m_spd_any:
             try:
                 out["speed_ocr_mm_s"] = float(m_spd_any.group(1).replace(",", "."))
             except ValueError as _dbg_exc:
                 logger.debug("Non-fatal aux exception at L3127: %s", _dbg_exc)
-        if re.search(r"\b50\s*mm\s*/\s*s", joined, re.I):
+        if re.search(r"(?<!\d)5[0oO]\s*mm\s*/\s*s(?:ec)?", joined, re.I):
             out["speed_mm_s"] = 50
             out["speed_ocr_mm_s"] = 50.0
             out["rhythm_speed_mm_s"] = 50.0
-        if re.search(r"\b12[.,]5\s*mm\s*/\s*s", joined, re.I):
+            out["speed_printed"] = True
+        elif re.search(r"(?<!\d)12[.,]5\s*mm\s*/\s*s(?:ec)?", joined, re.I):
             out["rhythm_speed_mm_s"] = 12.5
             out["speed_ocr_mm_s"] = 12.5
+            out["speed_printed"] = True
+        elif re.search(r"(?<!\d)25\s*mm\s*/\s*s(?:ec)?", joined, re.I):
+            out["speed_mm_s"] = 25
+            out["speed_ocr_mm_s"] = 25.0
+            out["rhythm_speed_mm_s"] = 25.0
+            out["speed_printed"] = True
         if re.search(r"(?<!\d)5\s*mm\s*/\s*m[vV]", joined):
             out["gain_mm_mv"] = 5
             out["gain_ocr_mm_mv"] = 5.0
-        elif re.search(r"(?<!\d)20\s*mm\s*/\s*m[vV]", joined):
+        elif re.search(r"(?<!\d)2[0oO]\s*mm\s*/\s*m[vV]", joined):
             out["gain_mm_mv"] = 20
             out["gain_ocr_mm_mv"] = 20.0
-        elif re.search(r"(?<!\d)10\s*mm\s*/\s*m[vV]", joined):
+        elif re.search(r"(?<!\d)1[0oO]\s*mm\s*/\s*m[vV]", joined):
             out["gain_mm_mv"] = 10
             out["gain_ocr_mm_mv"] = 10.0
 
