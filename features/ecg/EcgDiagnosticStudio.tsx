@@ -7,7 +7,7 @@ import {
 import { INITIAL_WIZARD_FEATURES, WizardFeatures, HybridDiagnosisResult, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
-import { EcgResultsPanel, EcgGradCamPanel, EcgClinicalPitfallsPanel } from "@/features/ecg/EcgDiagnosisView";
+import { EcgResultsPanel, EcgGradCamPanel, EcgMeasurementsPanel, EcgClinicalPitfallsPanel } from "@/features/ecg/EcgDiagnosisView";
 import { EcgSerialCompareView } from "@/features/ecg/EcgSerialCompareView";
 import { assessEcgImageQuality, type EcgImageQualityReport } from "@/lib/ecgImageQuality";
 import {
@@ -18,7 +18,6 @@ import {
   type EcgHistoryRecord,
 } from "@/lib/ecgHistoryDb";
 import type { RhythmId } from "@/features/viewer/rhythms";
-import { EcgSingleLeadCard } from "@/features/ecg/EcgSingleLeadCard";
 import { EcgSmartCameraModal } from "@/features/ecg/EcgSmartCameraModal";
 import { EcgQuickCropModal } from "@/features/ecg/EcgQuickCropModal";
 import { EcgCompareModal } from "@/features/ecg/EcgCompareModal";
@@ -169,7 +168,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   const [zoom, setZoom] = useState<number>(1);
   const [highContrast, setHighContrast] = useState<boolean>(false);
   const [gradcamUrl, setGradcamUrl] = useState<string | null>(null);
-  const [gradcamFocusRegion, setGradcamFocusRegion] = useState<string | null>(null); const [layoutMode, setLayoutMode] = useState<"12_lead" | "single_lead">("12_lead"); const [selectedLayout, setSelectedLayout] = useState<"12_lead" | "single_lead">("12_lead"); const [showSlMinQrsToast, setShowSlMinQrsToast] = useState<boolean>(true); const perImgRef = useRef<Record<string, PerImageAnalysis>>({}); const uploadSeqRef = useRef(0); const manualIvRef = useRef<Partial<Record<"hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg", number>>>({});
+  const [gradcamFocusRegion, setGradcamFocusRegion] = useState<string | null>(null); const perImgRef = useRef<Record<string, PerImageAnalysis>>({}); const uploadSeqRef = useRef(0); const manualIvRef = useRef<Partial<Record<"hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg", number>>>({});
   const [measurementSource, setMeasurementSource] = useState<"device_ocr" | "auto_waveform" | "manual" | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [pasteMenu, setPasteMenu] = useState<{ x: number; y: number } | null>(null);
@@ -254,7 +253,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   const queuePendingRef = useRef<{
     dataUrl: string;
     rawFile?: File;
-    layoutOverride?: "12_lead" | "single_lead";
     imageId?: string;
     reqSeq: number;
     kind: "image" | "pdf";
@@ -290,7 +288,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
         void runImageExtraction(
           pending.dataUrl,
           pending.rawFile,
-          pending.layoutOverride,
           pending.imageId,
           pending.reqSeq,
           pending.kind,
@@ -420,16 +417,16 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     clearDerivedNumbers();
     if (dropImageId) dropImage(dropImageId);
   };
-  const runImageExtraction = async (dataUrl: string, rawFile?: File, layoutOverride?: "12_lead" | "single_lead", imageId?: string, reqSeq?: number, kind: "image" | "pdf" = "image", retryAttempt = 0) => {
+  const runImageExtraction = async (dataUrl: string, rawFile?: File, imageId?: string, reqSeq?: number, kind: "image" | "pdf" = "image", retryAttempt = 0) => {
     const mySeq = reqSeq ?? ++uploadSeqRef.current;
-    queuePendingRef.current = null; setQueueRetrySec(0); if (retryAttempt === 0) setQueueAttempt(0); rawServerModalDataRef.current = null; lastRecomputeCardSigRef.current = ""; setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setLayoutMode("12_lead"); setAnalysisPhase("analyzing"); setAnalysisError(null); setAnalysisBackendState(null);
+    queuePendingRef.current = null; setQueueRetrySec(0); if (retryAttempt === 0) setQueueAttempt(0); rawServerModalDataRef.current = null; lastRecomputeCardSigRef.current = ""; setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setAnalysisPhase("analyzing"); setAnalysisError(null); setAnalysisBackendState(null);
     try {
       try {
         const rawBlob = rawFile ?? (await dataUrlToBlob(dataUrl)); if (mySeq !== uploadSeqRef.current) return;
         const blob = kind === "image" ? await compressImageForUpload(rawBlob) : rawBlob; if (mySeq !== uploadSeqRef.current) return;
         const uploadName = blob !== rawBlob ? (rawFile?.name?.replace(/\.[^.]+$/, "") || "ecg") + ".jpg" : (rawFile?.name || "ecg.png");
         const fd = new FormData();
-        const effHint = layoutOverride ?? selectedLayout; fd.append("file", blob, uploadName); fd.append("layout_hint", effHint);
+        fd.append("file", blob, uploadName); fd.append("layout_hint", "12_lead");
         const cf = featuresRef.current; const cardPayload: Record<string, unknown> = {};
         (["age","age_band","sex","bp_status","glucose_status","spo2_status","temp_status","symptom_onset","chest_pain_or_shock","pleuritic_or_dehydration_or_bleed","palpitations","pain_free_window","hemodynamic_unstable","dka_ckd_or_high_k","on_digoxin","hypo_k_or_diuretics","fever_or_cocaine_or_sodium_blocker","has_pacemaker","tremor_or_nebulizer_or_loose_lead","syncope_or_family_scd","post_emotional_stress","is_competitive_athlete","asymptomatic_nocturnal"] as const).forEach((k) => { const v = cf[k]; if (v != null && v !== false && v !== "unknown" && v !== "normal" && !(k === "symptom_onset" && v === "acute")) cardPayload[k] = v; });
         if (Object.keys(cardPayload).length > 0) fd.append("cards", JSON.stringify(cardPayload));
@@ -451,7 +448,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
             const defaultWait = apiRes.err.status === 409 ? 6 : 12;
             const waitSec = typeof rawRetry === "number" && Number.isFinite(rawRetry) ? Math.max(4, Math.min(25, Math.round(rawRetry))) : defaultWait;
             const nextAttempt = retryAttempt + 1;
-            queuePendingRef.current = { dataUrl, rawFile, layoutOverride, imageId, reqSeq: mySeq, kind, attempt: nextAttempt };
+            queuePendingRef.current = { dataUrl, rawFile, imageId, reqSeq: mySeq, kind, attempt: nextAttempt };
             setQueueAttempt(nextAttempt);
             setQueueRetrySec(waitSec);
             setAnalysisPhase("queued");
@@ -468,7 +465,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
             const bm = j.measurements || {};
             const detSpeed: 25 | 50 = j.detected_speed_mm_s === 50 ? 50 : 25;
             const detGain: 5 | 10 | 20 = j.detected_gain_mm_mv === 5 ? 5 : j.detected_gain_mm_mv === 20 ? 20 : 10;
-            const isSingleEarly = j.layout_mode === "single_lead";
             const aiList: { label: string; code: string | null; prob: number; uncertainty?: number }[] = Array.isArray(j.ai_diagnoses)
               ? j.ai_diagnoses.map((d: { label: string; code: string | null; prob: number; uncertainty?: number; uncertainty_std?: number }) => ({
                   ...d,
@@ -508,7 +504,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
               setFreeRecoveryBanner(null);
             }
             const clarityFlagged = Boolean(j.invalid_ecg_image) || Boolean(j.low_confidence);
-            if (!isSingleEarly && clarityFlagged && !engineReadTheFile) {
+            if (clarityFlagged && !engineReadTheFile) {
               const reason = typeof j.invalid_reason === "string" ? j.invalid_reason : "";
               const reasonMsgMap: Record<string, { ar: string; en: string }> = {
                 pdf_encrypted: {
@@ -564,7 +560,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
               return;
             }
             setImageQualityNote(
-              !isSingleEarly && clarityFlagged
+              clarityFlagged
                 ? isAr
                   ? "⚠️ جودة الصورة انتبه لها النظام، لكن التحليل قرأ التخطيط وأصدر تشخيصاً — راجع الأرقام والنتيجة."
                   : "⚠️ Image quality was flagged, but the analysis read this tracing and produced a diagnosis — review the numbers and the result."
@@ -572,7 +568,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
             );
             if (typeof j.gradcam_data_url === "string" && j.gradcam_data_url.startsWith("data:image/")) setGradcamUrl(j.gradcam_data_url);
             if (typeof j.gradcam_focus_region === "string") setGradcamFocusRegion(j.gradcam_focus_region);
-            const isSingle = j.layout_mode === "single_lead"; setLayoutMode(isSingle ? "single_lead" : "12_lead"); if (isSingle) { setSmartConfirmOpen(false); setSymptomChoice(null); setShowResults(true); } setBackendSource("modal-ai");
+            setBackendSource("modal-ai");
             setRemoteAnalysis({
               hr_bpm: bm.hr_bpm ?? null,
               pr_ms: bm.pr_ms ?? null,
@@ -608,7 +604,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
             let fallbackM: { hr_bpm?: number | null; pr_ms?: number | null; qrs_ms?: number | null; qt_ms?: number | null } = {};
             let localFull: LocalECGAnalysisResult | null = null;
             const serverHasHr = bm.hr_bpm != null || (j.ai_intervals?.hr_bpm != null);
-            if (!isSingle && !serverHasHr && dataUrl.startsWith("data:image/")) {
+            if (!serverHasHr && dataUrl.startsWith("data:image/")) {
               try {
                 localFull = await analyzeEcgImageLocally(dataUrl, { paperSpeedMmS: detSpeed, gainMmMv: detGain }); if (mySeq !== uploadSeqRef.current) return;
                 const lm = localFull.interpretation.measurements;
@@ -622,17 +618,16 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
             const rqHr = typeof rq?.hr_bpm_in === "number" && Number.isFinite(rq.hr_bpm_in) ? rq.hr_bpm_in : null;
             const rqQrs = typeof rq?.qrs_ms_in === "number" && Number.isFinite(rq.qrs_ms_in) ? rq.qrs_ms_in : null;
             const nextHr = bm.hr_bpm ?? aiIv.hr_bpm ?? fallbackM.hr_bpm ?? null;
-            const nextPr = bm.pr_ms ?? aiIv.pr_ms ?? (isSingle ? (fallbackM.pr_ms ?? null) : null);
-            const nextQrs = bm.qrs_ms ?? aiIv.qrs_ms ?? (isSingle ? (fallbackM.qrs_ms ?? null) : null);
+            const nextPr = bm.pr_ms ?? aiIv.pr_ms ?? null;
+            const nextQrs = bm.qrs_ms ?? aiIv.qrs_ms ?? null;
             const nextQt = bm.qt_ms ?? rqQt ?? aiIv.qt_ms ?? fallbackM.qt_ms ?? null;
             const nextAx = bm.axis_deg ?? aiIv.axis_deg ?? null;
             const curKey = imageId || activeImage?.id || "img-0";
             const imgSrcTag: PerImageAnalysis["measurements"]["source"] = (bm.hr_bpm != null || bm.pr_ms != null || bm.qrs_ms != null || bm.qt_ms != null) ? "device_ocr" : (aiIv.hr_bpm != null || aiIv.qrs_ms != null) ? "ai_regressor" : (fallbackM.hr_bpm != null ? "auto_waveform" : null);
             const lrProb = typeof j.lead_reversal_prob === "number" ? j.lead_reversal_prob : 0;
             const lrAlert = Boolean(j.lead_reversal_alert);
-            if (isSingle) { perImgRef.current = {}; }
             perImgRef.current[curKey] = { imageId: curKey, ai_diagnoses: aiList, measurements: { hr_bpm: nextHr, pr_ms: nextPr, qrs_ms: nextQrs, qt_ms: nextQt, axis_deg: nextAx, source: imgSrcTag, qtc_hr_mismatch: Boolean(j.hybrid_diagnosis?.rules_qtc?.hr_source_mismatch), qtc_hr_bpm: typeof j.hybrid_diagnosis?.rules_qtc?.hr_bpm_in === "number" ? j.hybrid_diagnosis.rules_qtc.hr_bpm_in : null }, gradcamUrl: typeof j.gradcam_data_url === "string" ? j.gradcam_data_url : null, gradcamFocusRegion: typeof j.gradcam_focus_region === "string" ? j.gradcam_focus_region : null, lead_reversal_alert: lrAlert, lead_reversal_prob: lrProb, detected_speed_mm_s: detSpeed, detected_gain_mm_mv: detGain };
-            const fused = isSingle ? null : fuseMultiImageAnalyses(Object.values(perImgRef.current));
+            const fused = fuseMultiImageAnalyses(Object.values(perImgRef.current));
             const finalAi = fused ? fused.ai_diagnoses : aiList;
             const fm = fused ? fused.measurements : { hr_bpm: nextHr, pr_ms: nextPr, qrs_ms: nextQrs, qt_ms: nextQt, axis_deg: nextAx, source: imgSrcTag, qtc_hr_mismatch: Boolean(j.hybrid_diagnosis?.rules_qtc?.hr_source_mismatch), qtc_hr_bpm: typeof j.hybrid_diagnosis?.rules_qtc?.hr_bpm_in === "number" ? j.hybrid_diagnosis.rules_qtc.hr_bpm_in : null };
             const provKind = fm.source === "device_ocr" ? "device_ocr" : "pixel_estimate";
@@ -667,12 +662,12 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
             const pwNoncond = wfAvAllowed
               ? (wfNum(wfAv.p_qrs_ratio) ?? 0) >= 1.25
               : Boolean(v2Pw && v2Pw.p_present === true && ((wfNum(v2Pw.nonconducted_p_waves) ?? 0) >= 1 || (wfNum(v2Pw.p_qrs_ratio) ?? 0) >= 1.25));
-            const nextStElev = !isSingle && j.st_measurable && j.st_elevation_mm && Object.keys(j.st_elevation_mm).length > 0 ? (j.st_elevation_mm as Record<string, number>) : {};
-            const nextStDep = !isSingle && j.st_measurable && Array.isArray(j.st_depression_leads) ? (j.st_depression_leads as string[]) : [];
-            const nextTwi = !isSingle && j.st_measurable && Array.isArray(j.t_wave_inversion_leads) ? (j.t_wave_inversion_leads as string[]) : [];
+            const nextStElev = j.st_measurable && j.st_elevation_mm && Object.keys(j.st_elevation_mm).length > 0 ? (j.st_elevation_mm as Record<string, number>) : {};
+            const nextStDep = j.st_measurable && Array.isArray(j.st_depression_leads) ? (j.st_depression_leads as string[]) : [];
+            const nextTwi = j.st_measurable && Array.isArray(j.t_wave_inversion_leads) ? (j.t_wave_inversion_leads as string[]) : [];
             const hasAnyAiSt = Object.keys(nextStElev).length > 0 || nextStDep.length > 0 || nextTwi.length > 0;
             const isSingleImageUpload = Object.keys(perImgRef.current).length <= 1;
-            const serverCanon = (!isSingle && isSingleImageUpload && j.hybrid_diagnosis?.canonical_features && typeof j.hybrid_diagnosis.canonical_features === "object")
+            const serverCanon = (isSingleImageUpload && j.hybrid_diagnosis?.canonical_features && typeof j.hybrid_diagnosis.canonical_features === "object")
               ? (j.hybrid_diagnosis.canonical_features as Partial<WizardFeatures>)
               : null;
             setFeatures((prev) => {
@@ -731,29 +726,29 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
               return {
                 ...prev, age: prev.age ?? jDemo.age ?? null, age_band: prev.age_band ?? jDemo.age_band ?? null, sex: (prev.sex && prev.sex !== "unknown") ? prev.sex : (jDemo.sex ?? prev.sex ?? "unknown"), paper_speed_mm_s: fused ? fused.detected_speed_mm_s : detSpeed, gain_mm_mv: fused ? fused.detected_gain_mm_mv : detGain,
                 hr_bpm: pickIv("hr_bpm", fm.hr_bpm, prev.hr_bpm), pr_ms: pickIv("pr_ms", fm.pr_ms, prev.pr_ms), qrs_ms: pickIv("qrs_ms", fm.qrs_ms, prev.qrs_ms), qt_ms: pickIv("qt_ms", fm.qt_ms, prev.qt_ms), qtc_hr_bpm: man.qt_ms != null ? null : (bm.qt_ms == null ? (rqHr ?? ((aiIv.qt_ms != null && aiIv.hr_bpm != null) ? aiIv.hr_bpm : null)) : null), qtc_qrs_ms: man.qt_ms != null ? null : (bm.qt_ms == null ? (rqQrs ?? ((aiIv.qt_ms != null && aiIv.qrs_ms != null) ? aiIv.qrs_ms : null)) : null), qtc_source: man.qt_ms != null ? "manual" : (rq?.source ?? (bm.qt_ms != null ? "printed_header" : (fm.qt_ms != null ? "ai_intervals" : null))), qtc_ai_unreliable: man.qt_ms != null ? false : Boolean(rq?.ai_alert_suppressed || rq?.hr_source_mismatch || ((rq?.source === "ai_intervals" || rq?.source === "v4_qt_specialist" || (bm.qt_ms == null && fm.qt_ms != null)) && ((rqQrs ?? fm.qrs_ms) != null && (rqQrs ?? fm.qrs_ms)! >= 120))), qtc_ai_suppressed_reason: man.qt_ms != null ? null : (rq?.withheld_reason ?? rq?.ai_alert_suppressed_reason ?? null), axis_deg: pickIv("axis_deg", fm.axis_deg, prev.axis_deg),
-                st_measurable: !isSingle && typeof j.st_measurable === "boolean" ? j.st_measurable : undefined,
+                st_measurable: typeof j.st_measurable === "boolean" ? j.st_measurable : undefined,
                 st_elevation_mm: nextStElev,
                 st_elevation_leads: Object.keys(nextStElev),
                 st_depression_leads: nextStDep,
                 t_wave_inversion_leads: nextTwi,
                 st_provenance: hasAnyAiSt ? ("ai_model" as const) : undefined,
-                s_v1_mm: !isSingle ? wfNum(wfS.V1) : null,
-                r_v1_mm: !isSingle ? wfNum(wfR.V1) : null,
-                r_v5_mm: !isSingle ? wfNum(wfR.V5) : null,
-                r_v6_mm: !isSingle ? wfNum(wfR.V6) : null,
-                s_v3_mm: !isSingle ? wfNum(wfS.V3) : null,
-                r_avl_mm: !isSingle ? wfNum(wfR.aVL) : null,
-                v1_r_to_s_ratio: !isSingle ? wfNum(wfRaw.v1_r_to_s_ratio) : null,
-                tall_r_v1_v2: !isSingle && ((wfNum(wfR.V1) ?? 0) >= 7 || (wfNum(wfR.V2) ?? 0) >= 7) ? true : undefined,
-                rr_cv: !isSingle ? wfNum(wfRaw.rr_cv) : null,
-                max_rr_ratio: !isSingle && wfPauseAllowed && wfAvAllowed ? wfNum(wfRaw.max_rr_ratio) : null,
-                n_beats: !isSingle ? wfNum(wfRaw.n_beats) : null,
-                ectopy_pattern: !isSingle && wfEctopyAllowed ? ((wfRaw.ectopy_pattern as "bigeminy" | "trigeminy" | "frequent" | null | undefined) ?? null) : null,
-                p_qrs_ratio: !isSingle ? pwRatio : null,
-                atrial_rate_bpm: !isSingle ? pwRate : null,
-                av_dissociation: !isSingle ? pwDissoc : false,
-                nonconducted_p_waves: !isSingle ? pwNoncond : false,
-                premature_beats_wide: !isSingle && wfEctopyAllowed && typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
+                s_v1_mm: wfNum(wfS.V1),
+                r_v1_mm: wfNum(wfR.V1),
+                r_v5_mm: wfNum(wfR.V5),
+                r_v6_mm: wfNum(wfR.V6),
+                s_v3_mm: wfNum(wfS.V3),
+                r_avl_mm: wfNum(wfR.aVL),
+                v1_r_to_s_ratio: wfNum(wfRaw.v1_r_to_s_ratio),
+                tall_r_v1_v2: ((wfNum(wfR.V1) ?? 0) >= 7 || (wfNum(wfR.V2) ?? 0) >= 7) ? true : undefined,
+                rr_cv: wfNum(wfRaw.rr_cv),
+                max_rr_ratio: wfPauseAllowed && wfAvAllowed ? wfNum(wfRaw.max_rr_ratio) : null,
+                n_beats: wfNum(wfRaw.n_beats),
+                ectopy_pattern: wfEctopyAllowed ? ((wfRaw.ectopy_pattern as "bigeminy" | "trigeminy" | "frequent" | null | undefined) ?? null) : null,
+                p_qrs_ratio: pwRatio,
+                atrial_rate_bpm: pwRate,
+                av_dissociation: pwDissoc,
+                nonconducted_p_waves: pwNoncond,
+                premature_beats_wide: wfEctopyAllowed && typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
                 measurement_provenance: { hr_bpm: pickProv("hr_bpm", fm.hr_bpm), pr_ms: pickProv("pr_ms", fm.pr_ms), qrs_ms: pickProv("qrs_ms", fm.qrs_ms), qt_ms: pickProv("qt_ms", fm.qt_ms), axis_deg: pickProv("axis_deg", fm.axis_deg) },
                 ai_predictions: finalAi, lead_reversal_alert: fused ? fused.lead_reversal_alert : lrAlert, lead_reversal_prob: fused ? (fused.lead_reversal_prob ?? lrProb) : lrProb,
               };
@@ -813,8 +808,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
       return;
     }
 
-    const maxAllowed = selectedLayout === "single_lead" ? 1 : MAX_MULTI_IMAGES;
-    const shouldAppend = Boolean(options?.append) && images.length > 0 && selectedLayout !== "single_lead";
+    const maxAllowed = MAX_MULTI_IMAGES;
+    const shouldAppend = Boolean(options?.append) && images.length > 0;
     const baseCount = shouldAppend ? images.length : 0;
     const baseBytes = shouldAppend ? images.reduce((acc, im) => acc + (im.sizeBytes ?? 0), 0) : 0;
 
@@ -872,7 +867,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
         const kind: "image" | "pdf" = uploadKindOf(file) === "pdf" ? "pdf" : "image";
         setImages((prev) => { const next = [...prev, { id: newId, name: file.name, dataUrl, kind, sizeBytes: file.size }]; setActiveImgIdx(next.length - 1); return next; });
         if (kind === "image") {
-          void assessEcgImageQuality(dataUrl, selectedLayout).then((qReport) => {
+          void assessEcgImageQuality(dataUrl).then((qReport) => {
             if (batchSeq !== uploadSeqRef.current) return;
             if (qReport.hardBlocked) {
               setQualityGatePending({ report: qReport, dataUrl, file, imageId: newId, batchSeq });
@@ -883,11 +878,11 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
               return;
             }
             setQualityGatePending(null);
-            void runImageExtraction(dataUrl, file, undefined, newId, batchSeq, kind);
+            void runImageExtraction(dataUrl, file, newId, batchSeq, kind);
           });
         } else {
           setQualityGatePending(null);
-          void runImageExtraction(dataUrl, file, undefined, newId, batchSeq, kind);
+          void runImageExtraction(dataUrl, file, newId, batchSeq, kind);
         }
       };
       reader.readAsDataURL(file);
@@ -996,22 +991,22 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     return Number.isFinite(n) ? n : null;
   };
   const ecgAutoDisablesCards = useMemo(() => {
-    if (!hasAnalyzedImage || layoutMode === "single_lead") return false;
+    if (!hasAnalyzedImage) return false;
     try {
       return Boolean(runHybridEcgDiagnosis(features, { cardMode: "scoped" }).cardsAutoDisabled);
     } catch {
       return false;
     }
-  }, [hasAnalyzedImage, layoutMode, features]);
+  }, [hasAnalyzedImage, features]);
   useEffect(() => {
     if (!hasAnalyzedImage || showResults) return;
-    if (layoutMode !== "single_lead" && !hasRequiredClinicalContext) return;
+    if (!hasRequiredClinicalContext) return;
     if (ecgAutoDisablesCards && (awaitingImage || step === 3)) {
       setAwaitingImage(false);
       setSmartConfirmOpen(false);
       setShowResults(true);
     }
-  }, [hasAnalyzedImage, showResults, ecgAutoDisablesCards, layoutMode, hasRequiredClinicalContext, awaitingImage, step]);
+  }, [hasAnalyzedImage, showResults, ecgAutoDisablesCards, hasRequiredClinicalContext, awaitingImage, step]);
   // v5.9 Single-Source-of-Truth: whenever clinical cards change after /api/ecg-analyze returned,
   // recompute server-side hybrid_diagnosis in ~5ms via /api/ecg-recompute (zero AI cost, zero quota)
   // so network payload (cards_received, finalUrgency, cardWarningEn) and UI badge never diverge.
@@ -1062,7 +1057,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     }).catch(() => { /* local hybridResult still keeps UI responsive offline */ });
   }, [activeCardPayloadJson, analysisPhase]);
   const hybridResult = useMemo(() => {
-    if (!showResults || layoutMode === "single_lead") return null;
+    if (!showResults) return null;
     const cm = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("cards") === "legacy" ? "legacy" : "scoped";
     let base: ReturnType<typeof runHybridEcgDiagnosis>;
     try { base = runHybridEcgDiagnosis(features, { cardMode: cm }); } catch (err) { console.error("Hybrid ECG diagnosis error:", err); return null; }
@@ -1180,7 +1175,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     const printedWorst = printed.reduce<PrintedUrgency>((worst, p) => (URGENCY_ORDER[p.urgency] < URGENCY_ORDER[worst] ? p.urgency : worst), "NORMAL");
     const lifted = URGENCY_ORDER[printedWorst] < URGENCY_ORDER[recomputedBaseUrgency] ? printedWorst : recomputedBaseUrgency;
     return { ...base, finalUrgency: lifted as HybridDiagnosisResult["finalUrgency"], primaryFindings: [...printedFindings, ...syncedBaseFindings] };
-  }, [showResults, features, layoutMode, remoteAnalysis]);
+  }, [showResults, features, remoteAnalysis]);
   const cardCls = isLight
     ? "cb-glass-card text-slate-900"
     : "cb-glass-card text-slate-100";
@@ -1475,7 +1470,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   onClick={() => {
                     const p = qualityGatePending;
                     setQualityGatePending(null);
-                    void runImageExtraction(p.dataUrl, p.file, undefined, p.imageId, p.batchSeq, "image");
+                    void runImageExtraction(p.dataUrl, p.file, p.imageId, p.batchSeq, "image");
                   }}
                   className="cb-btn-primary px-3.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer"
                 >
@@ -1518,13 +1513,9 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                     </button>
                     <button type="button" onClick={() => setHighContrast((v) => !v)} className={`p-1.5 rounded-lg cursor-pointer ${highContrast ? "bg-cyan-500/30 text-cyan-200" : "bg-slate-800/80 text-slate-300"}`} title={isAr ? "تباين عالٍ" : "High Contrast"}><Eye className="w-3.5 h-3.5" /></button>
                     <button type="button" onClick={() => setCropOpen(true)} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/40 text-[10px] font-bold cursor-pointer" title={isAr ? "قصّ الصورة" : "Crop ECG"}><Crop className="w-3 h-3" /><span>{isAr ? "قصّ" : "Crop"}</span></button>
-                    {selectedLayout !== "single_lead" && <button type="button" onClick={() => setCompareOpen(true)} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 text-[10px] font-bold cursor-pointer" title={isAr ? "مقارنة بتخطيط قديم" : "Compare Prior ECG"}><Columns2 className="w-3 h-3" /><span>{isAr ? "مقارنة" : "Compare"}</span></button>}
+                    <button type="button" onClick={() => setCompareOpen(true)} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 text-[10px] font-bold cursor-pointer" title={isAr ? "مقارنة بتخطيط قديم" : "Compare Prior ECG"}><Columns2 className="w-3 h-3" /><span>{isAr ? "مقارنة" : "Compare"}</span></button>
                   </div>
                 )}
-              </div>
-              <div className={`grid grid-cols-2 gap-1 p-0.5 rounded-xl border text-[11px] font-bold ${isLight ? "bg-slate-100 border-slate-200" : "bg-black/30 border-white/10"}`}>
-                <button type="button" onClick={() => { setSelectedLayout("12_lead"); if (activeImage && selectedLayout !== "12_lead") { setShowResults(false); void runImageExtraction(activeImage.dataUrl, undefined, "12_lead", activeImage.id, undefined, activeImage.kind); } }} className={`py-1.5 px-2 rounded-lg transition cursor-pointer ${selectedLayout === "12_lead" ? (isLight ? "bg-rose-700 text-white shadow-sm" : "bg-[#4a1226]/90 text-rose-100 border border-rose-400/40") : (isLight ? "text-slate-600 hover:text-slate-900" : "text-slate-400 hover:text-slate-200")}`}>{isAr ? "12-Lead / مجموعات ليدز" : "12-Lead / Grouped Leads"}</button>
-                <button type="button" onClick={() => { setSelectedLayout("single_lead"); if (activeImage && selectedLayout !== "single_lead") { void runImageExtraction(activeImage.dataUrl, undefined, "single_lead", activeImage.id, undefined, activeImage.kind); } }} className={`py-1.5 px-2 rounded-lg transition cursor-pointer ${selectedLayout === "single_lead" ? (isLight ? "bg-cyan-700 text-white shadow-sm" : "bg-cyan-950/90 text-cyan-100 border border-cyan-400/40") : (isLight ? "text-slate-600 hover:text-slate-900" : "text-slate-400 hover:text-slate-200")}`}>{isAr ? "ليد واحد (تعليمي)" : "Single-Lead (Study)"}</button>
               </div>
               {activeImage ? (
                 <div className="space-y-2">
@@ -1560,7 +1551,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                             setGradcamUrl(cached.gradcamUrl ?? null);
                             setGradcamFocusRegion(cached.gradcamFocusRegion ?? null);
                           } else {
-                            void runImageExtraction(img.dataUrl, undefined, undefined, img.id, undefined, img.kind);
+                            void runImageExtraction(img.dataUrl, undefined, img.id, undefined, img.kind);
                           }
                         }}
                       >
@@ -1720,7 +1711,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                             setGradcamUrl(cached.gradcamUrl ?? null);
                             setGradcamFocusRegion(cached.gradcamFocusRegion ?? null);
                           } else {
-                            void runImageExtraction(im.dataUrl, undefined, undefined, im.id, undefined, im.kind);
+                            void runImageExtraction(im.dataUrl, undefined, im.id, undefined, im.kind);
                           }
                         }}
                         className={`px-2 py-0.5 rounded-lg border font-bold transition cursor-pointer ${
@@ -1738,16 +1729,9 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 </div>
               </div>
             )}
-            {showResults && gradcamUrl && (layoutMode === "single_lead" ? (
-              <div className={`rounded-2xl border p-3 space-y-2 ${cardCls}`}>
-                <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
-                  <span className="flex items-center gap-1.5 text-cyan-400"><Sparkles className="w-3.5 h-3.5" />{isAr ? "منطقة تركيز الموديل (Grad-CAM)" : "Visual Focus (Grad-CAM)"}</span>
-                </div>
-                <img src={gradcamUrl} alt="Single-lead Grad-CAM" className="w-full rounded-xl border border-white/10" />
-              </div>
-            ) : (
+            {showResults && gradcamUrl && (
               <EcgGradCamPanel
-                isAr={isAr} isLight={isLight} cardCls={cardCls} gradcamUrl={gradcamUrl} gradcamFocusRegion={gradcamFocusRegion}
+                isAr={isAr} isLight={isLight} cardCls={cardCls} gradcamUrl={gradcamUrl} originalImageUrl={activeImage?.dataUrl ?? null} gradcamFocusRegion={gradcamFocusRegion}
                 primaryCode={(hybridResult?.primaryFindings?.find((f) => !("isDemoted" in f && f.isDemoted)) ?? hybridResult?.primaryFindings?.[0])?.code ?? features.ai_predictions?.[0]?.code ?? null}
                 primaryLabel={(hybridResult?.primaryFindings?.find((f) => !("isDemoted" in f && f.isDemoted)) ?? hybridResult?.primaryFindings?.[0])?.name_en ?? features.ai_predictions?.[0]?.label ?? null}
                 extractedFindings={(hybridResult?.primaryFindings ?? []).filter((f) => !("isDemoted" in f && f.isDemoted)).map((f) => ({ code: f.code, label: f.name_en }))} measurements={{
@@ -1760,88 +1744,29 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   axis_deg: hybridResult?.rulesResult?.measurements.axis_deg ?? features.axis_deg,
                 }}
               />
-            ))}
-            {showResults && layoutMode !== "single_lead" && hybridResult && hybridResult.aggregatedPitfalls.length > 0 && (
+            )}
+            {showResults && hybridResult && (
+              <EcgMeasurementsPanel
+                result={hybridResult}
+                isAr={isAr}
+                isLight={isLight}
+                cardCls={cardCls}
+                measurementSource={measurementSource}
+                measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance}
+                aiIntervals={remoteAnalysis?.ai_intervals ?? null}
+                manualMeasurementKeys={manualMeasurementKeys}
+                leadReversalAlert={Boolean(features.lead_reversal_alert)}
+                leadReversalProb={features.lead_reversal_prob ?? 0}
+                qtcSource={remoteAnalysis?.qtc_source ?? null}
+              />
+            )}
+            {showResults && hybridResult && hybridResult.aggregatedPitfalls.length > 0 && (
               <EcgClinicalPitfallsPanel
                 pitfalls={hybridResult.aggregatedPitfalls}
                 isAr={isAr}
                 isLight={isLight}
                 cardCls={cardCls}
               />
-            )}
-            {/* Auto-Filled Printed Header Numbers (hidden on Diagnosis Results & Single-Lead) */}
-            {!showResults && selectedLayout !== "single_lead" && (
-            <div className={`rounded-2xl border p-3 space-y-2 ${cardCls}`}>
-              <div className="flex items-center justify-between text-xs font-extrabold">
-                <span className="flex items-center gap-2">
-                  <SlidersHorizontal className="w-4 h-4 text-amber-400" />
-                  {isAr ? "أرقام التخطيط (Header)" : "ECG Header Numbers"}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {[
-                  { key: "hr_bpm", label: "HR", unit: "bpm", ph: "—" },
-                  { key: "pr_ms", label: "PR", unit: "ms", ph: "—" },
-                  { key: "qrs_ms", label: "QRS", unit: "ms", ph: "—" },
-                  { key: "qt_ms", label: "QT", unit: "ms", ph: "—" },
-                  { key: "axis_deg", label: "Axis", unit: "°", ph: "—" },
-                ].map((fld) => {
-                  const fieldKey = fld.key as "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg";
-                  const provenance = displayHeaderNumber(fieldKey) !== "" ? headerProvenanceOf(fieldKey) : "printed";
-                  return (
-                  <label key={fld.key} className="space-y-1.5 block min-w-0">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className={`text-[11px] font-mono font-semibold truncate ${isLight ? "text-slate-600" : "text-slate-300"}`}>{fld.label} <span className="opacity-60">({fld.unit})</span></span>
-                      {provenance === "estimate" && (
-                        <span
-                          className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[9px] font-black tracking-wide leading-none ${isLight ? "bg-amber-100 border-amber-500 text-amber-900" : "bg-amber-400/20 border-amber-400/60 text-amber-200"}`}
-                        >
-                          {isAr ? "تقدير" : "EST"}
-                        </span>
-                      )}
-                      {provenance === "model" && (
-                        <span
-                          className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-black tracking-wide leading-none ${isLight ? "bg-violet-100 border-violet-600 text-violet-900" : "bg-violet-400/20 border-violet-400/60 text-violet-200"}`}
-                        >
-                          {isAr ? "موديل" : "MODEL"}
-                        </span>
-                      )}
-                      {provenance === "unknown" && (
-                        <span
-                          className={`shrink-0 rounded-sm border border-dashed px-1.5 py-0.5 text-[9px] font-black leading-none ${isLight ? "bg-slate-200 border-slate-500 text-slate-800" : "bg-slate-400/20 border-slate-400/60 text-slate-200"}`}
-                        >
-                          {isAr ? "؟" : "?"}
-                        </span>
-                      )}
-                    </div>
-                    <div className="relative flex items-center">
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        placeholder={fld.ph}
-                        value={displayHeaderNumber(fieldKey)}
-                        onChange={(e) => {
-                            const v = parseOptNum(e.target.value);
-                            const mk = fld.key as "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg";
-                            if (v == null || Number.isNaN(v)) delete manualIvRef.current[mk]; else manualIvRef.current[mk] = v;
-                            setMeasurementSource("manual");
-                            setFeatures((p) => ({
-                              ...p,
-                              [fld.key]: v,
-                              measurement_provenance: {
-                                ...(p.measurement_provenance || {}),
-                                [fld.key]: makeProvenanced(v, "manual", fld.key as "hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg"),
-                              },
-                            }));
-                          }}
-                        className={`cb-glass-input w-full min-h-[44px] px-3 py-2 rounded-xl text-sm font-mono font-bold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${isLight ? "text-slate-900 placeholder:text-slate-400" : "text-slate-50 placeholder:text-slate-400"}`}
-                      />
-                    </div>
-                  </label>
-                  );
-                })}
-              </div>
-            </div>
             )}
           </div>
           {/* RIGHT: Patient Clinical Context Cards OR Hybrid Results (shown FIRST on mobile when results are ready) */}
@@ -1863,7 +1788,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                     )}
                   </div>
                   {activeImage && (
-                    <button type="button" onClick={() => void runImageExtraction(activeImage.dataUrl, undefined, undefined, activeImage.id, undefined, activeImage.kind)} className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold border border-rose-400/40 bg-rose-500/15 hover:bg-rose-500/25 text-rose-100 cursor-pointer">
+                    <button type="button" onClick={() => void runImageExtraction(activeImage.dataUrl, undefined, activeImage.id, undefined, activeImage.kind)} className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold border border-rose-400/40 bg-rose-500/15 hover:bg-rose-500/25 text-rose-100 cursor-pointer">
                       {isAr ? "إعادة المحاولة" : "Try again"}
                     </button>
                   )}
@@ -1919,16 +1844,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 </button>
               </div>
               )
-            ) : selectedLayout === "single_lead" && !showResults ? (
-              <div className={`rounded-2xl border p-6 sm:p-8 flex flex-col items-center justify-center text-center gap-3 min-h-[260px] ${cardCls}`}>
-                {analyzingImg ? <Loader2 className="w-9 h-9 text-cyan-400 animate-spin" /> : <Activity className="w-9 h-9 text-cyan-400/80" />}
-                <div className="space-y-1 max-w-md">
-                  <h3 className="text-base font-extrabold">{analyzingImg ? (isAr ? "جاري تحليل شريط الليد الواحد..." : "Analyzing Single-Lead Strip...") : (isAr ? "وضع التدريب على ليد واحد (بدون بطاقات سريرية)" : "Single-Lead Study Mode (No Clinical Cards)")}</h3>
-                  <p className={`text-xs leading-relaxed ${isLight ? "text-slate-600" : "text-slate-300"}`}>
-                    {analyzingImg ? (isAr ? "يقوم الموديل بقص منطقة الموجة وتحديد النمط الإيقاعي تلقائياً." : "Auto-cropping waveform and classifying rhythm pattern.") : typeof imgAnalysis === "string" ? imgAnalysis : (isAr ? "ارفع أو الصق صورة شريط ECG من ليد واحد، وستظهر النتيجة التعليمية والشرح المبسط مباشرة دون الحاجة لملء أي بطاقات." : "Upload or paste a single-lead ECG strip to view educational rhythm analysis directly — no clinical cards required.")}
-                  </p>
-                </div>
-              </div>
             ) : !showResults && !smartConfirmOpen ? (
               <div className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${cardCls}`}>
                 {/* Adaptive Progress Bar — ONLY Vitals (Card 1) before ECG image analysis; relevant ordered cards after */}
@@ -2250,8 +2165,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 onConfirm={() => { setSmartConfirmOpen(false); setShowResults(true); }}
                 onSkip={() => { setSmartConfirmOpen(false); setShowResults(true); }}
               />
-            ) : layoutMode === "single_lead" ? (
-              <EcgSingleLeadCard predictions={remoteAnalysis?.ai_diagnoses ?? features.ai_predictions ?? []} measurements={{ hr_bpm: features.hr_bpm, pr_ms: features.pr_ms, qrs_ms: features.qrs_ms, qt_ms: features.qt_ms, axis_deg: features.axis_deg }} focusRegion={gradcamFocusRegion} isAr={isAr} isLight={isLight} cardCls={cardCls} onNewCase={resetAll} onListenRhythm={onOpenHeartRhythm} />
             ) : (
               hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => { userEditingInputsRef.current = true; setShowResults(false); }} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} v2FiredSignals={remoteAnalysis?.v2_fired_signals ?? null} onListenRhythm={onOpenHeartRhythm} />
             )}
@@ -2259,16 +2172,15 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
         </div>
 
       </div>
-      <EcgSmartCameraModal isOpen={cameraOpen} isAr={isAr} maxImages={selectedLayout === "single_lead" ? 1 : MAX_MULTI_IMAGES} existingCount={selectedLayout === "single_lead" ? 0 : images.length} existingBytes={selectedLayout === "single_lead" ? 0 : images.reduce((acc, im) => acc + (im.sizeBytes ?? 0), 0)} onClose={() => setCameraOpen(false)} onCapture={(files) => { if (!files.length) return; const dt = new DataTransfer(); files.forEach((f) => dt.items.add(f)); addFiles(dt.files, { append: images.length > 0 && selectedLayout !== "single_lead" }); }} />
+      <EcgSmartCameraModal isOpen={cameraOpen} isAr={isAr} maxImages={MAX_MULTI_IMAGES} existingCount={images.length} existingBytes={images.reduce((acc, im) => acc + (im.sizeBytes ?? 0), 0)} onClose={() => setCameraOpen(false)} onCapture={(files) => { if (!files.length) return; const dt = new DataTransfer(); files.forEach((f) => dt.items.add(f)); addFiles(dt.files, { append: images.length > 0 }); }} />
       {activeImage && <EcgQuickCropModal isOpen={cropOpen} isAr={isAr} imageDataUrl={activeImage.dataUrl} onClose={() => setCropOpen(false)} onApplyCrop={(url, file) => { setImages((prev) => prev.map((im, i) => (i === activeImgIdx ? { ...im, dataUrl: url, name: file.name } : im))); void runImageExtraction(url, file); }} />}
       {activeImage && <EcgCompareModal isOpen={compareOpen} isAr={isAr} currentImageUrl={activeImage.dataUrl} onClose={() => setCompareOpen(false)} />}
-      {activeImage && !showResults && !cardsInView && !cameraOpen && layoutMode !== "single_lead" && (
+      {activeImage && !showResults && !cardsInView && !cameraOpen && (
         <button type="button" onClick={() => cardsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} className={`lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 min-h-[44px] px-5 py-2.5 rounded-full border text-xs font-extrabold flex items-center justify-center gap-2 whitespace-nowrap shadow-2xl backdrop-blur-xl cursor-pointer transition active:scale-95 ${isLight ? "border-cyan-600 bg-cyan-600/95 hover:bg-cyan-700 text-white shadow-cyan-900/25" : "border-cyan-400/60 bg-slate-900/90 hover:bg-slate-800/95 text-cyan-100 shadow-cyan-950/60"}`}>
           <ArrowDown className="w-4 h-4 animate-bounce shrink-0" />
           <span>{isAr ? `انتقل للبطاقة ${step} (${step === 1 ? "العلامات الحيوية" : step === 2 ? "الأعراض" : "المتابعة السريرية"})` : `Go to Card ${step} (${step === 1 ? "Vitals" : step === 2 ? "Symptoms" : "Clinical Follow-up"})`}</span>
         </button>
       )}
-      {selectedLayout === "single_lead" && showSlMinQrsToast && !activeImage && (<div className="fixed top-16 left-1/2 -translate-x-1/2 w-[92%] max-w-lg z-50 rounded-2xl border border-cyan-400/30 bg-slate-950/90 px-4 py-2 text-[11px] font-semibold text-cyan-100/95 shadow-xl backdrop-blur-xl flex items-center justify-between gap-2.5"><span>{isAr ? "تنبيه: لأفضل دقة في الليد الواحد، ارفع شريطاً يحتوي على 4 موجات QRS على الأقل (3–10 ثوانٍ)." : "Tip: For best Single-Lead accuracy, upload a strip with at least 4 QRS complexes (3–10s)."}</span><button type="button" onClick={() => setShowSlMinQrsToast(false)} className="p-1 rounded-lg hover:bg-white/10 text-cyan-200/75 hover:text-cyan-100 cursor-pointer shrink-0"><X className="w-3.5 h-3.5" /></button></div>)}
       {pasteHint && (
         <div className="fixed bottom-5 end-5 z-50 rounded-xl border border-amber-400/50 bg-slate-950/95 px-4 py-2.5 text-xs font-bold text-amber-200 shadow-2xl backdrop-blur-md">
           {pasteHint}

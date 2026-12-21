@@ -1945,7 +1945,7 @@ def fastapi_app():
                     strip["bottom_strip"]["used_as"] = "available_not_used" if strip_bottom.get("strip_reliable") else "unavailable"
             # Lead II for the P-wave model, resampled to the 250 Hz / 2500-sample frame it expects.
             _ii250 = None
-            _ii_mm = strip.get("_strip_mm")
+            _ii_mm = strip.get("_strip_mm") or (strip_bottom.get("_strip_mm") if isinstance(strip_bottom, dict) else None)
             if _ii_mm:
                 _fs_strip = float(ppm_med) * float(speed_mm_s or 25.0)
                 _t_src = np.arange(len(_ii_mm), dtype=np.float64) / _fs_strip
@@ -1954,7 +1954,8 @@ def fastapi_app():
                 _ii250 = (np.interp(_t_dst, _t_src, np.asarray(_ii_mm, dtype=np.float64)) / _eff_gain).tolist()
             strip.pop("_strip_mm", None)
             out = measure_leads_from_ink(patches, ppm_med, float(speed_mm_s or 25.0), qrs_ms, strip=strip or None,
-                                         with_matrix=True, lead_ii_250hz=_ii250, gain_mm_mv=float(gain_mm_mv or 10.0))
+                                         with_matrix=True, lead_ii_250hz=_ii250, gain_mm_mv=float(gain_mm_mv or 10.0),
+                                         rhythm_sig_mm=_ii_mm)
             if out:
                 out["rhythm_source"] = rhythm_source
                 out["anchor_source"] = anchor_source
@@ -4907,6 +4908,7 @@ def fastapi_app():
                     _promote_vf_onset = (
                         (_v4a_ran and _v4a_win_vf >= 0.82 and _v4a_win_shock >= 0.88)
                         or (_v4a_ran and _v4a_win_vf >= 0.65 and (_sl_win_vf >= 0.50 or _any_vf_onset_sig))
+                        or (_v4a_ran and _any_vf_onset_sig and _v4a_win_shock >= 0.55 and _v4a_non <= 0.35)
                         or (_dual_vf_sig and ((_v4a_ran and _v4a_win_shock >= 0.35) or _sl_win_vf >= 0.40))
                         or (_sl_win_vf >= 0.78 and _any_vf_onset_sig)
                     )
@@ -4947,6 +4949,7 @@ def fastapi_app():
                     "onset_window_checked": _onset_checked,
                     "v4_win_p_vf": round(_v4a_win_vf, 4),
                     "v4_win_p_vt": round(_v4a_win_vt, 4),
+                    "v4_win_p_shockable": round(_v4a_win_shock, 4),
                     "v4_win_p_asystole": round(_v4a_win_asy, 4),
                     "sl_win_p_vf": round(_sl_win_vf, 4),
                     "sl_win_p_vt": round(_sl_win_vt, 4),

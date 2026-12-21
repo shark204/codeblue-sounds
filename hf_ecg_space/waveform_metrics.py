@@ -952,6 +952,7 @@ def measure_leads_from_ink(
     with_matrix: bool = False,
     lead_ii_250hz: Optional[Sequence[float]] = None,
     gain_mm_mv: float = 10.0,
+    rhythm_sig_mm: Optional[Sequence[float]] = None,
 ) -> Dict[str, object]:
     """Ink patches -> per-lead traces -> the full measurement block.
 
@@ -980,7 +981,11 @@ def measure_leads_from_ink(
     # assignment inside the try raised UnboundLocalError, the handler swallowed it, and every AV-block
     # field (p_qrs_ratio, av_dissociation, grade) was silently absent from every response. That is what
     # kept the second- and third-degree AV block rules from ever firing.
-    _rhythm_sig = strip.get("_strip_mm") if isinstance(strip, dict) and isinstance(strip.get("_strip_mm"), (list, tuple, np.ndarray)) else None
+    _rhythm_sig = (
+        rhythm_sig_mm
+        if isinstance(rhythm_sig_mm, (list, tuple, np.ndarray)) and len(rhythm_sig_mm) >= 120
+        else (strip.get("_strip_mm") if isinstance(strip, dict) and isinstance(strip.get("_strip_mm"), (list, tuple, np.ndarray)) else None)
+    )
     out = measure_waveform(leads_mm, lead_peaks[best_lead], fs, qrs_ms, lead_peaks=lead_peaks, rhythm_sig=_rhythm_sig)
     # AV conduction: P waves, PR interval, P:QRS ratio and AV dissociation, measured across every lead
     # that was digitised. Second- and third-degree block are decided by the P-to-QRS relationship, which
@@ -1246,6 +1251,32 @@ def assess_rhythm_coherence(
                     fine_vf_strip = True
                 if asystole_strip_window is None and _is_flatline_seg(ws):
                     asystole_strip_window = win_label
+
+    # Segmental check C: simultaneous multi-lead half/tail windows (catches 12x1 & 6x2 simultaneous-row ECGs
+    # where every lead spans the full width and VF/TdP starts mid-page, e.g., right 50% or right 35%).
+    if vf_onset_column is None and len(leads or {}) >= 4:
+        for _wname, _f0, _f1 in (
+            ("multi_lead_right", 0.50, 1.00),
+            ("multi_lead_right_tail", 0.65, 1.00),
+            ("multi_lead_left", 0.00, 0.50),
+        ):
+            _hits = []
+            for _nm, _sg in (leads or {}).items():
+                if not _nm or _sg is None or len(_sg) < 120:
+                    continue
+                _a = np.asarray(_sg, dtype=np.float64)
+                _a = _a[np.isfinite(_a)]
+                if _a.size < 120:
+                    continue
+                _ws = _segment_coherence_stats(_a[int(_a.size * _f0):int(_a.size * _f1)], fs)
+                if _ws is not None and _is_coarse_vf_seg(_ws, strict=True):
+                    _hits.append(_ws)
+            if len(_hits) >= 3:
+                _mc = float(np.median([h["crest"] for h in _hits]))
+                _mz = float(np.median([h["zc"] for h in _hits]))
+                if _mc <= 2.38 and _mz >= 3.2:
+                    vf_onset_column = _wname
+                    break
 
     vf_onset_suspect = bool(vf_onset_column is not None or vf_strip_window is not None)
     fine_vf_suspect = bool(fine_vf_global or fine_vf_col is not None or fine_vf_strip)
