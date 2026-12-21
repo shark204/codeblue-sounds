@@ -1906,28 +1906,7 @@ export function EcgMeasurementsPanel({
                   <span className={`text-[11px] font-black uppercase tracking-wide ${isLight ? "text-slate-800" : "text-slate-100"}`}>
                     {isAr ? "القياسات المنهجية للتخطيط" : "Systematic ECG Measurements"}
                   </span>
-                  {measurementSourceBadge && (
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${isLight ? "bg-slate-100 text-slate-700 border-slate-300" : "bg-white/10 text-slate-200 border-white/15"}`}>
-                      {measurementSourceBadge}
-                    </span>
-                  )}
-                  {gainPillLabel && (
-                    <span
-                      title={
-                        paperScale?.gain_source === "printed_header"
-                          ? isAr ? "الكسب مطبوع على التخطيط" : "Gain printed on the ECG record"
-                          : isAr ? "الكسب غير مطبوع على الورق — تم افتراض 10 mm/mV لكل قياسات الـ mV" : "Record does not print gain — 10 mm/mV assumed for all millivolt values"
-                      }
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                        paperScale?.gain_source === "printed_header"
-                          ? isLight ? "bg-slate-100 text-slate-700 border-slate-300" : "bg-white/5 text-slate-300 border-white/15"
-                          : isLight ? "bg-amber-50 text-amber-900 border-amber-300" : "bg-amber-500/10 text-amber-200 border-amber-400/30"
-                      }`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${paperScale?.gain_source === "printed_header" ? "bg-emerald-400" : "bg-amber-400"}`} />
-                      <span>{gainPillLabel}</span>
-                    </span>
-                  )}
+
                 </div>
 
               </div>
@@ -1950,9 +1929,7 @@ export function EcgMeasurementsPanel({
                     <div className={`text-xs font-extrabold font-mono mt-1 break-words ${row.flag === "warn" ? (isLight ? "text-amber-800" : "text-amber-300") : row.flag === "high" ? (isLight ? "text-[#881337]" : "text-rose-200") : isLight ? "text-slate-900" : "text-slate-100"}`}>
                       {row.value}
                     </div>
-                    <div className={`text-[9.5px] mt-0.5 ${isLight ? "text-slate-400" : "text-slate-500"}`}>
-                      {isAr ? "الطبيعي: " : "Ref: "}{row.normal}
-                    </div>
+
                   </div>
                 ))}
               </div>

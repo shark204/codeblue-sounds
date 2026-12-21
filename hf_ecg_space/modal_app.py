@@ -5286,13 +5286,12 @@ def fastapi_app():
                         _bw = max(10.0, _x2 - _x1)
                         _bh = max(10.0, _y2 - _y1)
                         _cx = 0.5 * (_x1 + _x2)
-                        _cy = _ink_cy * _sy
-                        # Tight horizontal ribbon strictly locked onto the target lead waveform ink
-                        _sig_x = max(18.0, 0.44 * _bw)
-                        _sig_y = max(5.0, 0.14 * _bh)
+                        _box_cy = 0.5 * (_y1 + _y2)
+                        _cy = 0.55 * (_ink_cy * _sy) + 0.45 * _box_cy
+                        # Smooth, organic elliptical heatmap cloud over the target lead (no razor-thin laser stripes)
+                        _sig_x = max(24.0, 0.40 * _bw)
+                        _sig_y = max(14.0, 0.36 * _bh)
                         _g = np.exp(-0.5 * (((_xx - _cx) / _sig_x) ** 2 + ((_yy - _cy) / _sig_y) ** 2))
-                        _in_box = ((_yy >= (_cy - 0.32 * _bh)) & (_yy <= (_cy + 0.32 * _bh)) & (_xx >= _x1) & (_xx <= _x2)).astype(np.float32)
-                        _g = _g * _in_box
                         _tcam = np.maximum(_tcam, (_w / _max_w) * _g)
 
                     # For rhythm-primary diagnoses (AFib / AFlutter / SVT / VT), also highlight the bottom Rhythm Strip if present
@@ -5304,13 +5303,13 @@ def fastapi_app():
                         if _rs_patch.size > 0 and float(np.median(_rs_patch) - np.percentile(_rs_patch, 5)) > 30.0:
                             _rx1, _rx2 = _rs_x1 * _sx, _rs_x2 * _sx
                             _rcx = 0.5 * (_rx1 + _rx2)
-                            _rcy = _rs_cy_orig * _sy
-                            _rbh = max(12.0, (_rs_y2 - _rs_y1) * _sy)
-                            _rg = np.exp(-0.5 * (((_xx - _rcx) / max(40.0, 0.46 * (_rx2 - _rx1))) ** 2 + ((_yy - _rcy) / max(5.0, 0.16 * _rbh)) ** 2))
-                            _rin = ((_yy >= (_rcy - 0.34 * _rbh)) & (_yy <= (_rcy + 0.34 * _rbh)) & (_xx >= _rx1) & (_xx <= _rx2)).astype(np.float32)
-                            _tcam = np.maximum(_tcam, 0.92 * _rg * _rin)
+                            _rcy = 0.55 * (_rs_cy_orig * _sy) + 0.45 * (0.5 * (_rs_y1 + _rs_y2) * _sy)
+                            _rbh = max(16.0, (_rs_y2 - _rs_y1) * _sy)
+                            _rg = np.exp(-0.5 * (((_xx - _rcx) / max(44.0, 0.42 * (_rx2 - _rx1))) ** 2 + ((_yy - _rcy) / max(14.0, 0.36 * _rbh)) ** 2))
+                            _tcam = np.maximum(_tcam, 0.90 * _rg)
 
                     if float(_tcam.max()) > 1e-4:
+                        _tcam = cv2.GaussianBlur(_tcam, (0, 0), sigmaX=10.0, sigmaY=8.0)
                         _tcam = _tcam / (float(_tcam.max()) + 1e-8)
                         gradcam_url, _ = _render_clean_gradcam_overlay(img_bgr, _tcam, suppress_margins=False)
                         focus_region = _terr_label
