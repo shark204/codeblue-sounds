@@ -20,6 +20,7 @@ import {
   Pill,
   Plus,
   BookOpen,
+  HelpCircle,
   ShieldAlert,
   X,
 } from "lucide-react";
@@ -56,7 +57,6 @@ interface Props {
   manualMeasurementKeys?: MeasurementValueKey[] | null;
   showCalibratedPercent?: boolean;
   ecgImageDataUrl?: string | null;
-  isSingleLead?: boolean;
   leadReversalAlert?: boolean;
   leadReversalProb?: number;
   /** Server-side QTc provenance: "ai_intervals" means the header had no printed QT/HR. */
@@ -88,9 +88,32 @@ const urgencyShortLabel = (u: string, isAr: boolean) => {
 
 const urgencyBadgeCls = (u: string, isLight: boolean) => {
   if (u === "CRITICAL") return isLight ? "bg-red-100 border-red-500 text-red-900" : "bg-red-500/25 border-red-400/70 text-red-50";
-  if (u === "URGENT") return isLight ? "bg-amber-100 border-amber-500 text-amber-900" : "bg-amber-500/25 border-amber-400/70 text-amber-50";
-  if (u === "NORMAL") return isLight ? "bg-teal-100 border-teal-500 text-teal-900" : "bg-teal-500/25 border-teal-400/70 text-teal-50";
-  return isLight ? "bg-sky-100 border-sky-500 text-sky-900" : "bg-sky-500/25 border-sky-400/70 text-sky-50";
+  if (u === "URGENT") return isLight ? "bg-orange-100 border-orange-500 text-orange-900" : "bg-orange-500/25 border-orange-400/70 text-orange-50";
+  if (u === "NORMAL") return isLight ? "bg-emerald-100 border-emerald-500 text-emerald-900" : "bg-emerald-500/25 border-emerald-400/70 text-emerald-50";
+  return isLight ? "bg-yellow-100 border-yellow-500 text-yellow-900" : "bg-yellow-400/25 border-yellow-400/70 text-yellow-50";
+};
+
+const urgencyCardSurface = (u: string | null | undefined, isLight: boolean) => {
+  const level = (u || "").toUpperCase();
+  if (level === "CRITICAL") {
+    return isLight
+      ? { outer: "bg-red-50/80 border-red-300/80 text-slate-900", inner: "bg-white/95 border-red-200/80", divider: "border-red-200/80", pill: "bg-white border-red-300 text-red-900" }
+      : { outer: "bg-[#1d0c10]/92 border-red-500/38 text-slate-100", inner: "bg-[#271116]/90 border-red-500/24", divider: "border-red-500/22", pill: "bg-[#2a1218] border-red-500/35 text-red-100" };
+  }
+  if (level === "URGENT") {
+    return isLight
+      ? { outer: "bg-orange-50/80 border-orange-300/80 text-slate-900", inner: "bg-white/95 border-orange-200/80", divider: "border-orange-200/80", pill: "bg-white border-orange-300 text-orange-900" }
+      : { outer: "bg-[#1c130a]/92 border-orange-400/38 text-slate-100", inner: "bg-[#261a0e]/90 border-orange-400/24", divider: "border-orange-400/22", pill: "bg-[#2b1d0f] border-orange-400/35 text-orange-100" };
+  }
+  if (level === "NORMAL") {
+    return isLight
+      ? { outer: "bg-emerald-50/80 border-emerald-300/80 text-slate-900", inner: "bg-white/95 border-emerald-200/80", divider: "border-emerald-200/80", pill: "bg-white border-emerald-300 text-emerald-900" }
+      : { outer: "bg-[#0b1815]/92 border-emerald-500/32 text-slate-100", inner: "bg-[#0f211c]/90 border-emerald-500/20", divider: "border-emerald-500/20", pill: "bg-[#122721] border-emerald-500/30 text-emerald-100" };
+  }
+  // ABNORMAL (Yellow)
+  return isLight
+    ? { outer: "bg-yellow-50/80 border-yellow-300/80 text-slate-900", inner: "bg-white/95 border-yellow-200/80", divider: "border-yellow-200/80", pill: "bg-white border-yellow-300 text-yellow-900" }
+    : { outer: "bg-[#19160b]/92 border-yellow-400/35 text-slate-100", inner: "bg-[#221e0f]/90 border-yellow-400/22", divider: "border-yellow-400/20", pill: "bg-[#292411] border-yellow-400/32 text-yellow-100" };
 };
 
 /** Grad-CAM focus regions arrive as fixed English strings from the analysis backend. */
@@ -106,10 +129,126 @@ const FOCUS_REGION_AR: Record<string, string> = {
   "Augmented Limb Leads (aVR, aVL, aVF)": "أقطاب الأطراف المعززة (aVR, aVL, aVF)",
   "Anterior / Septal Precordial Leads (V1–V3)": "الأقطاب الصدرية الأمامية والحاجزية (V1–V3)",
   "Lateral Precordial Leads (V4–V6)": "الأقطاب الصدرية الجانبية (V4–V6)",
-  "Single-Lead Rhythm Strip (Educational Observations Only — Full 12-Lead Required)": "شريط إيقاع بليد واحد (ملاحظات تعليمية فقط — يلزم تخطيط 12 ليد كامل)",
 };
 
-const focusRegionLabel = (region: string, isAr: boolean) => (isAr ? FOCUS_REGION_AR[region] ?? region : region);
+const focusRegionLabel = (region: string, isAr: boolean): string => {
+  if (!isAr) return region;
+  if (FOCUS_REGION_AR[region]) return FOCUS_REGION_AR[region];
+  const r = region || "";
+  const leadsMatch = r.match(/\(([^)]+)\)/);
+  const leads = leadsMatch ? leadsMatch[1] : "";
+  if (r.includes("Atrial Flutter")) return `الأقطاب السفلية (II, III, aVF) + V1 — موجات الرفرفة الأذينية`;
+  if (r.includes("AFib") || r.includes("Fibrillatory")) return `الأقطاب II و V1 (وشريط الإيقاع) — الرجفان الأذيني (AFib)`;
+  if (r.includes("Anterior / Septal")) return `الأقطاب الصدرية (${leads || "V1–V4"}) — الجدار الأمامي والحاجز`;
+  if (r.includes("Inferior Territory")) return `الأقطاب السفلية (${leads || "II, III, aVF"}) — الجدار السفلي`;
+  if (r.includes("Lateral Territory")) return `الأقطاب الجانبية (${leads || "I, aVL, V5–V6"}) — الجدار الجانبي`;
+  if (r.includes("Posterior Reciprocal")) return `الأقطاب الصدرية (${leads || "V1–V3"}) — تغيّرات الجدار الخلفي`;
+  if (r.includes("ST-T Territory")) return `أقطاب الإقفار (${leads || "ST-T"}) — تغيّرات ST-T`;
+  if (r.includes("Peaked T-Wave")) return `الأقطاب الصدرية (V2–V5) — موجات T الحادة (فرط البوتاسيوم)`;
+  if (r.includes("Brugada")) return `الأقطاب الصدرية اليمنى (V1–V2) — نمط بروجاده`;
+  if (r.includes("Delta-Wave")) return `الأقطاب V1–V3 والسفلية — موجة دلتا (WPW)`;
+  if (r.includes("RV Strain")) return `الأقطاب I و III و V1–V3 — إجهاد البطين الأيمن (PE)`;
+  if (r.includes("RBBB")) return `الأقطاب الصدرية (V1–V2, V5–V6) — إحصار الحزمة اليمنى (RBBB)`;
+  if (r.includes("LBBB")) return `الأقطاب الصدرية والجانبية (V1, V5–V6, I, aVL) — إحصار الحزمة اليسرى (LBBB)`;
+  if (r.includes("LVH Voltage")) return `الأقطاب الصدرية والجانبية (V1, V5–V6, aVL) — تضخم البطين الأيسر (LVH)`;
+  if (r.includes("Repolarization Territory")) return `الأقطاب II و V2–V5 — قياس فترة QT وإعادة الاستقطاب`;
+  if (r.includes("Tachyarrhythmia")) return `الأقطاب II و V1–V2 — شكل التسارع القلبي`;
+  return region;
+};
+
+interface GeneralLeadGuideItem {
+  leads: string;
+  territoryAr: string;
+  territoryEn: string;
+  descAr: string;
+  descEn: string;
+}
+
+function getGeneralLeadsOverview(region: string | null | undefined, isAr: boolean): { title: string; items: GeneralLeadGuideItem[] } | null {
+  const raw = (region || "").trim();
+  if (!raw) return null;
+  const r = raw.toLowerCase();
+  const matched = new Set<string>();
+
+  // Detect explicit lead tokens or ranges
+  if (/\b(ii|iii|avf)\b/.test(r) || r.includes("inferior") || r.includes("rhythm strip") || r.includes("lower-left")) {
+    matched.add("inferior");
+  }
+  if (/\b(i|avl)\b/.test(r) || r.includes("high lateral") || r.includes("limb leads") || r.includes("left zone") || r.includes("augmented")) {
+    if (/\b(i|avl)\b/.test(r) || r.includes("lateral") || r.includes("limb")) matched.add("high_lateral");
+  }
+  if (/\bavr\b/.test(r) || r.includes("augmented")) {
+    matched.add("avr");
+  }
+  if (/\b(v1|v2)\b/.test(r) || r.includes("v1–v") || r.includes("v1-v") || r.includes("septal") || r.includes("right precordial") || r.includes("brugada") || r.includes("posterior") || r.includes("rbbb") || r.includes("rv strain") || r.includes("flutter") || r.includes("afib") || r.includes("tachyarrhythmia")) {
+    matched.add("v1_v2");
+  }
+  if (/\b(v3|v4)\b/.test(r) || r.includes("v1–v4") || r.includes("v1-v4") || r.includes("v2–v5") || r.includes("v2-v5") || r.includes("anterior") || r.includes("peaked") || r.includes("repolarization")) {
+    matched.add("v3_v4");
+  }
+  if (/\b(v5|v6)\b/.test(r) || r.includes("v4–v6") || r.includes("v4-v6") || r.includes("v5–v6") || r.includes("v5-v6") || r.includes("lateral") || r.includes("lower-right") || r.includes("lbbb") || r.includes("lvh")) {
+    matched.add("v5_v6");
+  }
+
+  // Fallback if zone name had no explicit lead tokens
+  if (matched.size === 0) {
+    matched.add("inferior");
+    matched.add("v1_v2");
+  }
+
+  const catalog: Record<string, GeneralLeadGuideItem> = {
+    inferior: {
+      leads: "II, III, aVF",
+      territoryAr: "الجدار السفلي وشريط الإيقاع",
+      territoryEn: "Inferior Wall & Rhythm Strip",
+      descAr: "تلتقط الأقطاب السفلية النشاط الكهربائي للسطح السفلي للبطين الأيسر؛ ويُعد القطب II المحور الأقرب لمسار النبضة الطبيعي لذا يُستخدم كمرجع أساسي لقراءة الإيقاع وموجة P وفترة PR.",
+      descEn: "View the diaphragmatic (inferior) surface of the left ventricle. Lead II aligns closely with the normal electrical axis, making it the primary lead for assessing rhythm, P-waves, and PR intervals.",
+    },
+    v1_v2: {
+      leads: "V1–V2",
+      territoryAr: "الأقطاب الصدرية اليمنى والحاجز",
+      territoryEn: "Right Precordial & Septal Leads",
+      descAr: "تُوضع مباشرة فوق البطين الأيمن والأذين الأيمن والحاجز بين البطينين؛ وتُستخدم عموماً لتقييم نشاط الأذينين، ومسار التوصيل في الحزم (Bundle Branches)، والقوى الكهربائية للجانب الأيمن.",
+      descEn: "Positioned over the right ventricle, right atrium, and interventricular septum. Commonly used to evaluate atrial deflections, bundle branch conduction, and right-sided electrical forces.",
+    },
+    v3_v4: {
+      leads: "V3–V4",
+      territoryAr: "الأقطاب الصدرية الأمامية",
+      territoryEn: "Anterior Precordial Leads",
+      descAr: "تعكس الجدار الأمامي للبطين الأيسر وتمثّل المنطقة الانتقالية الطبيعية لتدرّج موجة R (R-wave progression) عبر الصدر وتقييم قطعة ST وموجة T الأمامية.",
+      descEn: "Face the anterior wall of the left ventricle and represent the normal precordial R-wave transition zone as well as anterior ST–T repolarization.",
+    },
+    v5_v6: {
+      leads: "V5–V6",
+      territoryAr: "الأقطاب الصدرية الجانبية السفلية",
+      territoryEn: "Low Lateral Precordial Leads",
+      descAr: "تُوضع على الجانب الأيسر السفلي للصدر فوق قمة وجدار البطين الأيسر الجانبي؛ وتعكس القوة الكهربائية الرئيسية لإزالة استقطاب البطين الأيسر.",
+      descEn: "Positioned over the anterolateral and apical left ventricle, capturing the main left ventricular depolarization forces and lateral repolarization.",
+    },
+    high_lateral: {
+      leads: "I, aVL",
+      territoryAr: "الأقطاب الجانبية العلوية (الأطراف)",
+      territoryEn: "High Lateral Limb Leads",
+      descAr: "تلتقط النشاط الكهربائي للجدار الجانبي العلوي للبطين الأيسر عبر محور الأطراف الأفقي والعلوي الأيسر، وتساعد في تحديد المحور الكهربائي للقلب (Axis).",
+      descEn: "View the superior-lateral wall of the left ventricle across the horizontal frontal plane and help determine the frontal QRS electrical axis.",
+    },
+    avr: {
+      leads: "aVR",
+      territoryAr: "تجويف القلب العلوي الأيمن",
+      territoryEn: "Right Upper Cavity View",
+      descAr: "ينظر إلى القلب من ناحية الكتف الأيمن بزاوية معاكسة لمعظم الأقطاب، لذا تكون موجاته سالبة في الوضع الطبيعي ويعكس التوازن الكهربائي القاعدي للقلب.",
+      descEn: "Views the heart from the right shoulder opposite the main depolarization vector, so its deflections are normally negative and reflect basal/global electrical balance.",
+    },
+  };
+
+  const order = ["inferior", "v1_v2", "v3_v4", "v5_v6", "high_lateral", "avr"];
+  const items = order.filter((k) => matched.has(k)).map((k) => catalog[k]);
+  return {
+    title: isAr ? "دليل تشريحي عام لهذه الأقطاب" : "General Anatomical Guide to These Leads",
+    items,
+  };
+}
+
 
 
 interface GuidelineCitation {
@@ -224,6 +363,172 @@ function getGuidelineCitation(code: string): GuidelineCitation | null {
   };
 }
 
+
+// --- Clinical DDx, Text Sanitization, Unified QTc & Why-Diagnosed Helpers ---
+const MUTUALLY_EXCLUSIVE_RHYTHMS = new Set<string>([
+  "ATRIAL_FLUTTER",
+  "ATRIAL_FIBRILLATION",
+  "ATRIAL_FIBRILLATION_RVR",
+  "SECONDARY_AFIB_RVR",
+  "SECONDARY_AFIB_SEPSIS_FEVER",
+  "SVT_TACHYCARDIA",
+  "SVT_NARROW",
+  "NORMAL_SINUS_RHYTHM",
+  "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS",
+  "SINUS_TACHYCARDIA",
+  "SINUS_BRADYCARDIA",
+  "JUNCTIONAL_RHYTHM",
+  "VENTRICULAR_TACHYCARDIA",
+  "VT_MONOMORPHIC",
+  "VF_OR_POLYMORPHIC_VT",
+  "VF_OR_ASYSTOLE",
+  "TORSADES_DE_POINTES",
+  "MAT",
+]);
+
+const AXIS_DEPENDENT_DX_CODES = new Set<string>([
+  "LAFB",
+  "LPFB",
+  "FASCICULAR_BLOCK",
+  "LAD",
+  "RAD",
+  "LEFT_AXIS_DEVIATION",
+  "RIGHT_AXIS_DEVIATION",
+  "BIFASCICULAR_BLOCK",
+  "TRIFASCICULAR_BLOCK_PATTERN",
+]);
+
+function sanitizeClinicalText(text: string | null | undefined): string {
+  if (!text) return "";
+  return text
+    .replace(/\b(?:ai_intervals|v4_qt_specialist|v2_onnx|v3_unified|v4_rhythm|v4_stemi|rare_er_v5|chamber_voltage_v5)\b/gi, "")
+    .replace(/\bqtc_reliable\s*=\s*(?:false|true)\b/gi, "")
+    .replace(/\(?\s*sigma\s*[:=]?\s*\d+(?:\.\d+)?\s*ms\s*\)?/gi, "")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([.,;:])/g, "$1")
+    .trim();
+}
+
+function computeUnifiedQtcDisplay(
+  m: { hr_bpm?: number | null; qt_ms?: number | null; qrs_ms?: number | null },
+  isPaced: boolean,
+  fallback: { label: string; formatted: string; value?: number | null }
+): { value: number | null; label: string; formatted: string; formula: string; bogossian: boolean } {
+  const hr = typeof m.hr_bpm === "number" && Number.isFinite(m.hr_bpm) ? m.hr_bpm : null;
+  const qt = typeof m.qt_ms === "number" && Number.isFinite(m.qt_ms) ? m.qt_ms : null;
+  const qrs = typeof m.qrs_ms === "number" && Number.isFinite(m.qrs_ms) ? m.qrs_ms : null;
+  if (hr && hr > 20 && hr < 300 && qt && qt > 150 && qt < 900) {
+    const rr = 60 / hr;
+    const useFrid = hr < 60 || hr > 100;
+    const isWide = isPaced || (qrs != null && qrs >= 120);
+    const effQt = isWide && qrs != null ? Math.max(180, qt - 0.485 * qrs) : qt;
+    const rawQtc = useFrid ? effQt / Math.cbrt(rr) : effQt / Math.sqrt(rr);
+    const val = Math.round(rawQtc);
+    const shortFormula = isWide ? (useFrid ? "Frid·Bog" : "Baz·Bog") : useFrid ? "Frid" : "Baz";
+    return {
+      value: val,
+      label: `QTc (${shortFormula})`,
+      formatted: `${val} ms`,
+      formula: useFrid ? "Fridericia" : "Bazett",
+      bogossian: isWide,
+    };
+  }
+  const fbVal = typeof fallback.value === "number" && Number.isFinite(fallback.value) ? Math.round(fallback.value) : null;
+  return {
+    value: fbVal,
+    label: fallback.label,
+    formatted: fallback.formatted,
+    formula: fallback.label,
+    bogossian: false,
+  };
+}
+
+function getDifferentialGuidance(
+  code: string,
+  primaryCode: string,
+  hasLeadReversal: boolean,
+  isAr: boolean
+): { why: string; diff: string } {
+  const isAfib = code === "ATRIAL_FIBRILLATION" || code === "ATRIAL_FIBRILLATION_RVR" || code === "SECONDARY_AFIB_RVR";
+  const primaryIsAfib = primaryCode === "ATRIAL_FIBRILLATION" || primaryCode === "ATRIAL_FIBRILLATION_RVR";
+  if (isAfib && primaryCode === "ATRIAL_FLUTTER") {
+    return isAr
+      ? {
+          why: "الاستجابة البطينية السريعة أو المتغيرة قد تشبه الـ Coarse AFib.",
+          diff: "ابحث عن موجات sawtooth منتظمة (~300/دقيقة) في II و III و aVF وموجات F واضحة في V1؛ لو غابت مع R-R غير منتظم تماماً فالأرجح AFib.",
+        }
+      : {
+          why: "Rapid or variable ventricular response can mimic coarse AFib.",
+          diff: "Confirm regular ~300 bpm sawtooth waves in II/III/aVF and discrete upright F-waves in V1; if absent with irregularly irregular R-R, AFib is more likely.",
+        };
+  }
+  if (code === "ATRIAL_FLUTTER" && primaryIsAfib) {
+    return isAr
+      ? {
+          why: "موجات الرجفان الخشنة في V1 قد تشبه موجات الرفرفة الأذينية.",
+          diff: "افحص الأقطاب السفلية (II, III, aVF) للتأكد من وجود خط sawtooth منتظم (~300/دقيقة) مقابل خط أذيني عشوائي.",
+        }
+      : {
+          why: "Coarse fibrillatory waves in V1 can mimic atrial flutter.",
+          diff: "Inspect inferior leads (II, III, aVF) for a uniform ~300 bpm sawtooth baseline versus chaotic fibrillatory activity.",
+        };
+  }
+  if (hasLeadReversal && AXIS_DEPENDENT_DX_CODES.has(code)) {
+    return isAr
+      ? {
+          why: "تشخيص يعتمد على المحور الكهربائي (Axis) بينما يوجد اشتباه عكس أقطاب الأطراف — لا يمكن اعتماد المحور حالياً.",
+          diff: "أعد التخطيط بعد التأكد من تركيب أقطاب RA / LA / LL، ولا تعتمد انحراف المحور أو الإحصار الحزمي إلا على تخطيط مضبوط.",
+        }
+      : {
+          why: "Axis-dependent conduction finding flagged while limb lead reversal is suspected — electrical axis is unreliable.",
+          diff: "Verify RA/LA/LL electrode placement and repeat the ECG before confirming axis deviation or fascicular block.",
+        };
+  }
+  if (MUTUALLY_EXCLUSIVE_RHYTHMS.has(code)) {
+    return isAr
+      ? {
+          why: "إيقاع أساسي منافس يتشابه في السرعة أو شكل الـ QRS مع التشخيص الأساسي.",
+          diff: "راجع شريط إيقاع طويل (II و V1) لتقييم شكل موجات P/F والانتظام وعلاقة الأذين بالبطين للتمييز الدقيق.",
+        }
+      : {
+          why: "Competing primary rhythm pattern with overlapping rate or QRS morphology.",
+          diff: "Inspect a long rhythm strip (II & V1) for P/F-wave morphology, R-R regularity, and AV relationship to separate from the primary rhythm.",
+        };
+  }
+  return isAr
+    ? {
+        why: "ملامح تخطيطية متداخلة ظهرت في التحليل الآلي.",
+        diff: "قارن شكل الموجات في كل الأقطاب مع تخطيط سابق والسياق السريري.",
+      }
+    : {
+        why: "Overlapping ECG features flagged on automated analysis.",
+        diff: "Correlate lead-by-lead morphology with prior ECGs and clinical presentation.",
+      };
+}
+
+function shortRhythmLabel(code: string | undefined, isAr: boolean): string {
+  if (!code) return "—";
+  const map: Record<string, { en: string; ar: string }> = {
+    ATRIAL_FLUTTER: { en: "Atrial Flutter", ar: "رفرفة أذينية (AFlutter)" },
+    ATRIAL_FIBRILLATION: { en: "Atrial Fibrillation", ar: "رجفان أذيني (AFib)" },
+    ATRIAL_FIBRILLATION_RVR: { en: "AFib w/ RVR", ar: "رجفان أذيني سريع" },
+    NORMAL_SINUS_RHYTHM: { en: "Sinus Rhythm", ar: "إيقاع جيبي طبيعي" },
+    NO_ABNORMALITY_IN_ASSESSED_PARAMETERS: { en: "Sinus Rhythm", ar: "إيقاع جيبي طبيعي" },
+    SINUS_TACHYCARDIA: { en: "Sinus Tach", ar: "تسارع جيبي" },
+    SINUS_BRADYCARDIA: { en: "Sinus Brady", ar: "تباطؤ جيبي" },
+    SVT_TACHYCARDIA: { en: "SVT", ar: "تسارع فوق بطيني (SVT)" },
+    SVT_NARROW: { en: "Narrow SVT", ar: "تسارع فوق بطيني" },
+    VENTRICULAR_TACHYCARDIA: { en: "Ventricular Tach", ar: "تسارع بطيني (VT)" },
+    VT_MONOMORPHIC: { en: "Monomorphic VT", ar: "تسارع بطيني" },
+    PACEMAKER_RHYTHM: { en: "Paced Rhythm", ar: "إيقاع منظم ضربات" },
+    JUNCTIONAL_RHYTHM: { en: "Junctional", ar: "إيقاع وصلي" },
+  };
+  const hit = map[code];
+  if (hit) return isAr ? hit.ar : hit.en;
+  return code.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export function EcgResultsPanel({
   result,
   isAr,
@@ -237,7 +542,6 @@ export function EcgResultsPanel({
   manualMeasurementKeys = null,
   showCalibratedPercent = false,
   ecgImageDataUrl = null,
-  isSingleLead = false,
   leadReversalAlert = false,
   leadReversalProb = 0,
   qtcSource = null,
@@ -266,17 +570,17 @@ export function EcgResultsPanel({
     }
     if (u === "URGENT") {
       return isLight
-        ? "bg-amber-100/85 border-amber-500/75 text-amber-950"
-        : "bg-amber-500/18 border-amber-400/65 text-amber-50";
+        ? "bg-orange-100/85 border-orange-500/75 text-orange-950"
+        : "bg-orange-500/18 border-orange-400/65 text-orange-50";
     }
     if (u === "NORMAL") {
       return isLight
-        ? "bg-teal-100/85 border-teal-500/70 text-teal-950"
-        : "bg-teal-500/16 border-teal-400/55 text-teal-50";
+        ? "bg-emerald-100/85 border-emerald-500/70 text-emerald-950"
+        : "bg-emerald-500/16 border-emerald-400/55 text-emerald-50";
     }
     return isLight
-      ? "bg-sky-100/85 border-sky-500/70 text-slate-900"
-      : "bg-sky-500/16 border-sky-400/55 text-sky-50";
+      ? "bg-yellow-100/85 border-yellow-500/70 text-yellow-950"
+      : "bg-yellow-400/16 border-yellow-400/55 text-yellow-50";
   };
 
   // 3-Level Evidence Meter (Low / Moderate / High — never color-only, respects showCalibratedPercent)
@@ -349,6 +653,30 @@ export function EcgResultsPanel({
       ["ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SECONDARY_AFIB_RVR", "SECONDARY_AFIB_SEPSIS_FEVER"].includes(
         f.code
       )
+  );
+
+  const hasLeadReversalRisk =
+    Boolean(leadReversalAlert) || (typeof leadReversalProb === "number" && leadReversalProb >= 0.7);
+  const primaryIsExclusiveRhythm = Boolean(primary && MUTUALLY_EXCLUSIVE_RHYTHMS.has(primary.code));
+  const differentialDiagnoses = coExisting.filter((dx) => {
+    if (primaryIsExclusiveRhythm && MUTUALLY_EXCLUSIVE_RHYTHMS.has(dx.code) && dx.code !== primary?.code) {
+      return true;
+    }
+    if (hasLeadReversalRisk && AXIS_DEPENDENT_DX_CODES.has(dx.code)) {
+      return true;
+    }
+    return false;
+  });
+  const confirmedCoExisting = coExisting.filter(
+    (dx) => !differentialDiagnoses.some((d) => d.code === dx.code)
+  );
+  const isPacedCase = [primary, ...coExisting].some(
+    (f) => f && ["PACEMAKER_RHYTHM", "PACEMAKER_DEMAND_INHIBITION"].includes(f.code)
+  );
+  const rawQtcFallback = getPrimaryQtcDisplay(m);
+  const unifiedQtc = computeUnifiedQtcDisplay(m, isPacedCase, rawQtcFallback);
+  const hasSuppressedQtcAlert = Boolean(
+    result.standaloneWarnings?.some((w) => w.code === "AI_QTC_ALERT_SUPPRESSED")
   );
 
   const primaryInvTtt = primary
@@ -484,21 +812,36 @@ export function EcgResultsPanel({
       {/* TOP PRIMARY DIAGNOSIS BANNER — Clean inline Inv & TTT panels (no redundant top buttons) */}
       {primary && (
         <div
-          className={`cb-glass-card px-5 py-4 space-y-3 ${urgencyBannerStyle(
+          className={`relative overflow-hidden cb-glass-card px-5 py-4 space-y-3 ${urgencyBannerStyle(
             result.finalUrgency,
             isInsufficient
           )}`}
         >
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+          {/* Mobile-only subtle background shadow/watermark behind the header text */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none select-none sm:hidden absolute top-1 -end-3 z-0"
+          >
+            {isInsufficient ? (
+              <AlertTriangle className={`w-28 h-28 stroke-[1.35] ${isLight ? "text-amber-700/[0.10]" : "text-amber-300/[0.11]"}`} />
+            ) : result.finalUrgency === "CRITICAL" ? (
+              <AlertOctagon className={`w-28 h-28 stroke-[1.35] ${isLight ? "text-red-700/[0.10]" : "text-red-300/[0.11]"}`} />
+            ) : result.finalUrgency === "URGENT" ? (
+              <AlertTriangle className={`w-28 h-28 stroke-[1.35] ${isLight ? "text-amber-700/[0.10]" : "text-amber-300/[0.11]"}`} />
+            ) : (
+              <CheckCircle2 className={`w-28 h-28 stroke-[1.35] ${isLight ? "text-teal-700/[0.10]" : "text-teal-300/[0.11]"}`} />
+            )}
+          </div>
+          <div className="relative z-10 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
             <div className="flex items-start gap-2.5 sm:gap-3 min-w-0 flex-1">
               {isInsufficient ? (
-                <AlertTriangle className={`w-6 h-6 shrink-0 mt-0.5 ${isLight ? "text-amber-700" : "text-amber-300"}`} />
+                <AlertTriangle className={`hidden sm:block w-6 h-6 shrink-0 mt-0.5 ${isLight ? "text-amber-700" : "text-amber-300"}`} />
               ) : result.finalUrgency === "CRITICAL" ? (
-                <AlertOctagon className={`w-6 h-6 shrink-0 mt-0.5 ${isLight ? "text-red-700" : "text-red-300"}`} />
+                <AlertOctagon className={`hidden sm:block w-6 h-6 shrink-0 mt-0.5 ${isLight ? "text-red-700" : "text-red-300"}`} />
               ) : result.finalUrgency === "URGENT" ? (
-                <AlertTriangle className={`w-6 h-6 shrink-0 mt-0.5 ${isLight ? "text-amber-700" : "text-amber-300"}`} />
+                <AlertTriangle className={`hidden sm:block w-6 h-6 shrink-0 mt-0.5 ${isLight ? "text-amber-700" : "text-amber-300"}`} />
               ) : (
-                <CheckCircle2 className={`w-6 h-6 shrink-0 mt-0.5 ${isLight ? "text-teal-700" : "text-teal-300"}`} />
+                <CheckCircle2 className={`hidden sm:block w-6 h-6 shrink-0 mt-0.5 ${isLight ? "text-teal-700" : "text-teal-300"}`} />
               )}
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -527,34 +870,34 @@ export function EcgResultsPanel({
                     {formatDxTitle(primary.code, primary.name_en)}
                   </div>
                 )}
-                {/* Compact monochromatic stepped-gradient urgency dots — single color family, active severity glows larger */}
+                {/* Distinct 4-tier semantic urgency dots: Green (Normal) -> Yellow (Abnormal) -> Orange (Urgent) -> Red (Critical) */}
                 {!allDemoted && (
                 <div
                   className={`inline-flex items-center gap-2 mt-2 px-2.5 py-1 rounded-full border ${
-                    isLight ? "bg-white/70 border-slate-200" : "bg-black/30 border-white/10"
+                    isLight ? "bg-white/80 border-slate-200" : "bg-black/35 border-white/10"
                   }`}
                   role="list"
                   aria-label={isAr ? "درجة الخطورة" : "Urgency level"}
                 >
-                  {URGENCY_LEVELS.map((lv, idx) => {
+                  {URGENCY_LEVELS.map((lv) => {
                     const active = lv.key === result.finalUrgency;
-                    const monoSteps =
-                      result.finalUrgency === "CRITICAL"
-                        ? ["bg-rose-300/30", "bg-rose-400/50", "bg-rose-500/75", "bg-rose-500"]
-                        : result.finalUrgency === "URGENT"
-                          ? ["bg-amber-200/30", "bg-amber-300/50", "bg-amber-400/75", "bg-amber-500/90"]
-                          : result.finalUrgency === "NORMAL"
-                            ? ["bg-emerald-200/30", "bg-emerald-300/50", "bg-emerald-400/75", "bg-emerald-500/90"]
-                            : ["bg-sky-200/30", "bg-sky-300/50", "bg-sky-400/75", "bg-sky-500/90"];
+                    const inactiveColor =
+                      lv.key === "NORMAL"
+                        ? "bg-emerald-500/55"
+                        : lv.key === "ABNORMAL"
+                          ? "bg-yellow-400/55"
+                          : lv.key === "URGENT"
+                            ? "bg-orange-500/60"
+                            : "bg-red-500/60";
                     const activeGlow =
-                      result.finalUrgency === "CRITICAL"
-                        ? "bg-rose-500 shadow-[0_0_14px_4px_rgba(244,63,94,0.95)] ring-2 ring-rose-200/90 animate-pulse"
-                        : result.finalUrgency === "URGENT"
-                          ? "bg-amber-400 shadow-[0_0_12px_3px_rgba(251,191,36,0.9)] ring-2 ring-amber-200/80"
-                          : result.finalUrgency === "NORMAL"
-                            ? "bg-emerald-400 shadow-[0_0_12px_3px_rgba(52,211,153,0.85)] ring-2 ring-emerald-200/80"
-                            : "bg-sky-400 shadow-[0_0_12px_3px_rgba(56,189,248,0.85)] ring-2 ring-sky-200/80";
-                    const dotColor = active ? activeGlow : monoSteps[idx] ?? monoSteps[0];
+                      lv.key === "NORMAL"
+                        ? "bg-emerald-400 shadow-[0_0_12px_3px_rgba(52,211,153,0.9)] ring-2 ring-emerald-200/90"
+                        : lv.key === "ABNORMAL"
+                          ? "bg-yellow-300 shadow-[0_0_12px_3px_rgba(250,204,21,0.9)] ring-2 ring-yellow-100/90"
+                          : lv.key === "URGENT"
+                            ? "bg-orange-400 shadow-[0_0_12px_3px_rgba(251,146,60,0.95)] ring-2 ring-orange-200/90"
+                            : "bg-red-500 shadow-[0_0_14px_4px_rgba(239,68,68,0.95)] ring-2 ring-red-200/90 animate-pulse";
+                    const dotColor = active ? activeGlow : inactiveColor;
                     return (
                       <span
                         key={lv.key}
@@ -595,7 +938,7 @@ export function EcgResultsPanel({
                 <button
                   type="button"
                   onClick={() => setExportMenuOpen((v) => !v)}
-                  className="cb-btn-primary inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[42px] px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-extrabold cursor-pointer"
+                  className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[42px] px-3.5 py-1.5 rounded-full border text-[11px] sm:text-xs font-extrabold cursor-pointer transition ${isLight ? "bg-slate-900 text-white border-slate-900 hover:bg-slate-800" : "bg-white/15 hover:bg-white/25 text-white border-white/25 backdrop-blur-sm"}`}
                 >
                   {exportingSlide || exportingLight ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -712,28 +1055,15 @@ export function EcgResultsPanel({
                   </>
                 )}
               </div>
-              {!isSingleLead && (
-                <button
-                  type="button"
-                  onClick={onEditInputs}
-                  className={`inline-flex items-center justify-center min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 py-2 rounded-full border text-[11px] sm:text-xs font-bold cursor-pointer sm:shrink-0 cb-hover-lift ${isLight ? "bg-white/75 border-slate-300 text-slate-900 hover:bg-white" : "bg-black/30 hover:bg-black/45 border-white/20 text-white"}`}
-                >
-                  {isAr ? "تعديل الاختيارات" : "Edit Inputs"}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={onEditInputs}
+                className={`inline-flex items-center justify-center min-h-[40px] sm:min-h-[44px] px-3 sm:px-3.5 py-2 rounded-full border text-[11px] sm:text-xs font-bold cursor-pointer sm:shrink-0 cb-hover-lift ${isLight ? "bg-white/75 border-slate-300 text-slate-900 hover:bg-white" : "bg-black/30 hover:bg-black/45 border-white/20 text-white"}`}
+              >
+                {isAr ? "تعديل الاختيارات" : "Edit Inputs"}
+              </button>
             </div>
           </div>
-
-          {isSingleLead && (
-            <div className={`rounded-xl border px-3.5 py-2.5 text-xs font-extrabold flex items-start gap-2 ${isLight ? "bg-cyan-100/90 border-cyan-500/80 text-cyan-950" : "bg-cyan-950/60 border-cyan-400/60 text-cyan-100"}`}>
-              <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-cyan-400" />
-              <span>
-                {isAr
-                  ? "⚠️ وضع تعليمي فقط (ليد واحد): لم يتم الاعتماد على البطاقات السريرية لأن الإدخال ليد واحد — هذه النتيجة تعليمية وليست تشخيصية سريرية."
-                  : "⚠️ Educational Mode Only (Single-Lead): Clinical cards were NOT used because a single lead was provided — this output is educational, not clinical diagnosis."}
-              </span>
-            </div>
-          )}
 
           {/* Legacy single-model v2 raw signal strip removed in v5.5: all 5 models + clinical rules are unified in primary + coExisting findings */}
       {leadReversalAlert && (
@@ -774,17 +1104,34 @@ export function EcgResultsPanel({
             </div>
           )}
 
-          {result.standaloneWarnings && result.standaloneWarnings.filter((sw) => sw.code !== "CLINICAL_CARDS_AUTO_DISABLED").length > 0 && (
-            <div className="space-y-1">
-              {result.standaloneWarnings
-                .filter((sw) => sw.code !== "CLINICAL_CARDS_AUTO_DISABLED")
-                .map((sw) => (
-                  <p key={sw.code} className={`text-xs leading-relaxed ${isLight ? "text-slate-700" : "text-slate-200"}`}>
-                    • {isAr ? sw.text_ar : sw.text_en}
-                  </p>
-                ))}
-            </div>
-          )}
+          {result.standaloneWarnings &&
+            result.standaloneWarnings.filter((sw) => {
+              if (sw.code === "CLINICAL_CARDS_AUTO_DISABLED" || sw.code === "AI_QTC_ALERT_SUPPRESSED") return false;
+              if (sw.code.startsWith("HR_NEAR_")) return false;
+              const txt = `${sw.code} ${sw.text_en || ""}`.toLowerCase();
+              if (txt.includes("st-t") || txt.includes("sgarbossa") || txt.includes("lead reversal")) return false;
+              return true;
+            }).length > 0 && (
+              <div className="space-y-1">
+                {result.standaloneWarnings
+                  .filter((sw) => {
+                    if (sw.code === "CLINICAL_CARDS_AUTO_DISABLED" || sw.code === "AI_QTC_ALERT_SUPPRESSED") return false;
+                    if (sw.code.startsWith("HR_NEAR_")) return false;
+                    const txt = `${sw.code} ${sw.text_en || ""}`.toLowerCase();
+                    if (txt.includes("st-t") || txt.includes("sgarbossa") || txt.includes("lead reversal")) return false;
+                    return true;
+                  })
+                  .map((sw) => {
+                    const cleanMsg = sanitizeClinicalText(isAr ? sw.text_ar : sw.text_en);
+                    if (!cleanMsg) return null;
+                    return (
+                      <p key={sw.code} className={`text-xs leading-relaxed ${isLight ? "text-slate-700" : "text-slate-200"}`}>
+                        • {cleanMsg}
+                      </p>
+                    );
+                  })}
+              </div>
+            )}
 
           {/* Mandatory Safety Warning on Insufficient Certainty (never looks normal/green) */}
           {isInsufficient && (
@@ -798,31 +1145,78 @@ export function EcgResultsPanel({
             </div>
           )}
 
-          {/* Primary Textbook Clinical Explanation */}
-          <p className="text-xs sm:text-[13px] leading-relaxed opacity-95">
-            {isAr ? primary.explanation_ar : primary.explanation_en}
-          </p>
+          {/* Case-Specific "Why Diagnosed" Reasoning + Clean Caveats (Zero Debug Tokens) */}
+          {!isInsufficient && (() => {
+            const cleanExpl = sanitizeClinicalText(isAr ? primary.explanation_ar : primary.explanation_en);
+            const metricBits: string[] = [];
+            if (m.hr_bpm) metricBits.push(`HR ~${Math.round(m.hr_bpm)} bpm`);
+            if (m.qrs_ms) metricBits.push(`QRS ${m.qrs_ms} ms`);
+            if (m.axis_deg != null) metricBits.push(`Axis ${m.axis_deg}°`);
+            const caveats: string[] = [];
+            if (hasLeadReversalRisk) {
+              const pct = Math.round((leadReversalProb || 0) * 100);
+              caveats.push(
+                isAr
+                  ? `تقييم المحور و ST-T غير موثوق بسبب اشتباه عكس أقطاب الأطراف (${pct}%) — تأكد من تركيب RA/LA/LL قبل اتخاذ قرار.`
+                  : `ST-T & axis assessment is unreliable due to suspected limb lead reversal (${pct}%) — verify RA/LA/LL placement before acting.`
+              );
+            }
+            if (hasSuppressedQtcAlert || (qtcSource === "ai_intervals" && unifiedQtc.value && unifiedQtc.value >= 460)) {
+              caveats.push(
+                isAr
+                  ? `الـ QTc (${unifiedQtc.formatted}): تقدير آلي منخفض الثقة — راجع الـ QT يدوياً (تم كبت إنذار Long-QT التلقائي).`
+                  : `QTc (${unifiedQtc.formatted}): Low-confidence automated estimate — verify QT manually (Long-QT alert suppressed).`
+              );
+            }
+            const whyTitle = isAr
+              ? `لماذا تم تشخيص ${primary.name_ar || formatDxTitle(primary.code, primary.name_en)}:`
+              : `Why ${formatDxTitle(primary.code, primary.name_en)}:`;
+            return (
+              <div className={`rounded-xl border px-3.5 py-2.5 space-y-1.5 text-xs sm:text-[12.5px] leading-relaxed ${isLight ? "bg-white/75 border-slate-300/80 text-slate-800" : "bg-black/25 border-white/15 text-slate-100"}`}>
+                <div>
+                  <span className={`font-black ${isLight ? "text-[#881337]" : "text-rose-200"}`}>{whyTitle} </span>
+                  <span className="opacity-95">{cleanExpl}</span>
+                  {metricBits.length > 0 && (
+                    <span className={`ms-1.5 inline-flex items-center font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded ${isLight ? "bg-slate-200/80 text-slate-800" : "bg-white/10 text-slate-200"}`}>
+                      {metricBits.join(" · ")}
+                    </span>
+                  )}
+                </div>
+                {caveats.length > 0 && (
+                  <ul className={`space-y-0.5 pt-1 border-t text-[11.5px] ${isLight ? "border-slate-200 text-amber-900" : "border-white/10 text-amber-200/95"}`}>
+                    {caveats.map((c, idx) => (
+                      <li key={idx} className="flex items-start gap-1.5">
+                        <span className="font-black shrink-0">•</span>
+                        <span>{c}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })()}
 
-          {/* Unified Investigations & Management (Guideline-Backed) — clean premium layout */}
+          {/* Unified Investigations & Management (Guideline-Backed) — severity-matched theme */}
           {!isInsufficient && (() => {
             const ref = getGuidelineCitation(primary.code);
+            const surf = urgencyCardSurface(result.finalUrgency, isLight);
             return (
-              <div className={`rounded-2xl border p-3.5 space-y-3 mt-1 ${isLight ? "bg-slate-50/95 border-slate-200 text-slate-900" : "bg-[#0d1424]/90 border-[#1f2b44] text-slate-100"}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/70">
+              <div className={`rounded-2xl border p-3.5 space-y-3 mt-1 ${surf.outer}`}>
+                <div className={`flex flex-wrap items-center justify-between gap-2 pb-2 border-b ${surf.divider}`}>
                   <div className="text-xs sm:text-[13px] font-bold tracking-tight">
                     {isAr ? "الفحوصات وخطة التعامل (Guideline-Backed)" : "Management & Guideline-Backed Actions"}
                   </div>
                   {ref && (
-                    <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium ${isLight ? "bg-white border-slate-300 text-slate-700" : "bg-slate-900 border-slate-700 text-slate-300"}`}>
-                      <BookOpen className="w-3 h-3 shrink-0 text-slate-400" />
+                    <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-medium ${surf.pill}`}>
+                      <BookOpen className="w-3 h-3 shrink-0 opacity-75" />
                       <span className="truncate max-w-[260px]">{isAr ? ref.ar : ref.en}</span>
                     </span>
                   )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div className={`rounded-xl border p-3 space-y-1.5 ${isLight ? "bg-white border-slate-200" : "bg-[#111827] border-slate-800/90"}`}>
-                    <div className="text-[11px] font-semibold text-rose-300 flex items-center gap-1.5">
+                  <div className={`rounded-xl border p-3 space-y-1.5 ${surf.inner}`}>
+                    <div className={`text-[11px] font-semibold flex items-center gap-1.5 ${isLight ? "text-slate-900" : "text-slate-100"}`}>
                       <Pill className="w-3.5 h-3.5 shrink-0" />
                       <span>{isAr ? "التعامل الفوري والأمان (Immediate / Safety)" : "Immediate / Safety Actions"}</span>
                     </div>
@@ -831,8 +1225,8 @@ export function EcgResultsPanel({
                     </p>
                   </div>
 
-                  <div className={`rounded-xl border p-3 space-y-1.5 ${isLight ? "bg-white border-slate-200" : "bg-[#111827] border-slate-800/90"}`}>
-                    <div className="text-[11px] font-semibold text-slate-200 flex items-center gap-1.5">
+                  <div className={`rounded-xl border p-3 space-y-1.5 ${surf.inner}`}>
+                    <div className={`text-[11px] font-semibold flex items-center gap-1.5 ${isLight ? "text-slate-900" : "text-slate-100"}`}>
                       <FlaskConical className="w-3.5 h-3.5 shrink-0 text-slate-400" />
                       <span>{isAr ? "الفحوصات المطلوبة (Workup & Investigations)" : "Recommended Investigations"}</span>
                     </div>
@@ -851,17 +1245,17 @@ export function EcgResultsPanel({
             );
           })()}
 
-          {/* Co-Existing Confirmed Diagnoses INSIDE the same Primary Panel (Name Only + '+' + Certainty %) */}
-          {!isInsufficient && coExisting.length > 0 && (
+          {/* Co-Existing Confirmed Diagnoses INSIDE the same Primary Panel (Strictly non-conflicting confirmed findings) */}
+          {!isInsufficient && confirmedCoExisting.length > 0 && (
             <div className="pt-2 mt-1 border-t border-white/15 space-y-1.5">
-              <div className="cb-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-black uppercase tracking-wide select-none pointer-events-none">
+              <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-black uppercase tracking-wide select-none pointer-events-none ${isLight ? "bg-black/[0.06] text-slate-800 border-black/15" : "bg-white/10 text-slate-100 border-white/20"}`}>
                 <Activity className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {isAr ? "تشخيصات أخرى مؤكدة في نفس التخطيط" : "Other Confirmed Diagnoses"}
                 </span>
               </div>
               <div className="space-y-1.5">
-                {coExisting.map((dx) => {
+                {confirmedCoExisting.map((dx) => {
                   const isOpen = expandedCoDx === dx.code;
                   const dxInvTtt = getClinicalInvTtt(dx.code, dx.immediate_action_en, dx.immediate_action_ar, dx.name_en);
                   const certPct = "fusionConfidence" in dx ? Math.round(dx.fusionConfidence * 100) : null;
@@ -954,6 +1348,53 @@ export function EcgResultsPanel({
               </div>
             </div>
           )}
+
+          {/* Differential Diagnoses (DDx) — Conflicting rhythms or axis-dependent findings under Lead Reversal */}
+          {!isInsufficient && differentialDiagnoses.length > 0 && (
+            <div className="pt-2 mt-1 border-t border-white/15 space-y-1.5">
+              <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-black uppercase tracking-wide select-none pointer-events-none ${isLight ? "bg-rose-950/10 text-[#881337] border-[#881337]/30" : "bg-rose-500/15 text-rose-200 border-rose-400/35"}`}>
+                <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {isAr ? "التشخيص التفريقي (Differential Diagnoses — DDx)" : "Differential Diagnoses (DDx)"}
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {differentialDiagnoses.map((dx) => {
+                  const guidance = getDifferentialGuidance(dx.code, primary?.code ?? "", hasLeadReversalRisk, isAr);
+                  return (
+                    <div
+                      key={dx.code}
+                      className={`rounded-xl border px-3.5 py-2.5 space-y-1 ${isLight ? "bg-white/80 border-slate-300/90 text-slate-900" : "bg-black/25 border-white/15 text-slate-100"}`}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`text-[9.5px] font-black px-1.5 py-0.5 rounded border uppercase ${isLight ? "bg-rose-50 border-[#881337]/30 text-[#881337]" : "bg-rose-500/20 border-rose-400/40 text-rose-200"}`}>
+                          DDx
+                        </span>
+                        <span
+                          dir={isAr && dx.name_ar ? "rtl" : "ltr"}
+                          className="font-extrabold text-xs sm:text-[13px] leading-snug"
+                        >
+                          {isAr && dx.name_ar ? dx.name_ar : formatDxTitle(dx.code, dx.name_en)}
+                        </span>
+                      </div>
+                      <p className={`text-[11.5px] leading-relaxed ${isLight ? "text-slate-700" : "text-slate-200"}`}>
+                        <strong className={isLight ? "text-[#881337]" : "text-rose-200"}>
+                          {isAr ? "لماذا في الـ DDx: " : "Why DDx: "}
+                        </strong>
+                        {guidance.why}
+                      </p>
+                      <p className={`text-[11.5px] leading-relaxed ${isLight ? "text-slate-700" : "text-slate-300"}`}>
+                        <strong className={isLight ? "text-slate-900" : "text-sky-200"}>
+                          {isAr ? "كيف تفرّق: " : "How to differentiate: "}
+                        </strong>
+                        {guidance.diff}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -981,17 +1422,19 @@ export function EcgResultsPanel({
         </details>
       )}
 
-      {/* Explicit Source Conflict Banner (Requirement 5: never silently outvote) */}
+      {/* Explicit Source Conflict Banner (Compact) */}
       {result.sourceConflict && (
-        <div className="rounded-xl border border-amber-400/60 bg-amber-500/15 backdrop-blur-xl px-4 py-2.5 flex items-start gap-2.5 text-amber-100">
-          <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
-          <div className="text-xs leading-relaxed">
-            <div className="font-black text-amber-200">
-              {isAr ? "تعارض بين التقدير الآلي وClinical Fine-Tuned Model — تحقق من القياس" : "Conflict — Verify Measurement"}
-            </div>
-            <div className="opacity-95 mt-0.5">
-              {isAr ? result.sourceConflict.messageAr : result.sourceConflict.messageEn}
-            </div>
+        <div className="rounded-lg border border-amber-400/45 bg-amber-500/10 backdrop-blur-md px-2.5 py-1.5 flex items-start gap-2 text-amber-100">
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
+          <div className="text-[11px] leading-snug">
+            <span className="font-extrabold text-amber-200">
+              {isAr ? "تحقق من القياس: " : "Verify Measurement: "}
+            </span>
+            <span className="opacity-90">
+              {(isAr ? result.sourceConflict.messageAr : result.sourceConflict.messageEn)
+                .replace(/^Conflict\s*[—–-]\s*verify measurement:\s*/i, "")
+                .replace(/^تعارض\s*[—–-]\s*تحقق من القياس:\s*/i, "")}
+            </span>
           </div>
         </div>
       )}
@@ -1025,300 +1468,200 @@ export function EcgResultsPanel({
         </div>
       )}
 
-      {/* Unified ECG Measurements Grid (with range bars, Native vs Paced context, & JT/Bogossian QTc guard) */}
-      {(() => {
-        const isPacedCase = result.primaryFindings.some((f) => /PACEMAKER|PACED/i.test(f.code));
-        const isWideQrsCase = isPacedCase || result.primaryFindings.some((f) => f.code === "LBBB" || f.code === "RBBB") || (typeof m.qrs_ms === "number" && m.qrs_ms >= 120);
-        const qtcDisp = getPrimaryQtcDisplay(m);
-        const rawQtcNum =
-          typeof m.qtc_bazett_ms === "number"
-            ? Math.round(m.qtc_bazett_ms)
-            : typeof m.qtc_fridericia_ms === "number"
-              ? Math.round(m.qtc_fridericia_ms)
+      {/* Unified ECG Measurements Grid — Clinician Reading Order (Rate → Rhythm → P/PR → QRS → QT/QTc → Axis → ST-T) */}
+      <div className={`rounded-2xl border p-3 space-y-2.5 ${cardCls}`}>
+        {(() => {
+          const hrNum = typeof m.hr_bpm === "number" && Number.isFinite(m.hr_bpm) ? Math.round(m.hr_bpm) : null;
+          const hrFlag: "high" | "low" | "ok" | "none" = hrNum == null ? "none" : hrNum > 100 ? "high" : hrNum < 60 ? "low" : "ok";
+          const prNum = typeof m.pr_ms === "number" && Number.isFinite(m.pr_ms) ? Math.round(m.pr_ms) : null;
+          const prFlag: "high" | "low" | "ok" | "none" = prNum == null ? "none" : prNum > 200 ? "high" : prNum < 120 ? "low" : "ok";
+          const qrsNum = typeof m.qrs_ms === "number" && Number.isFinite(m.qrs_ms) ? Math.round(m.qrs_ms) : null;
+          const qrsFlag: "high" | "low" | "ok" | "none" = qrsNum == null ? "none" : qrsNum >= 120 ? "high" : "ok";
+          const qtcNum = unifiedQtc.value;
+          const qtcFlag: "high" | "low" | "ok" | "none" = qtcNum == null ? "none" : qtcNum >= 450 ? "high" : qtcNum < 340 ? "low" : "ok";
+          const axisNum = typeof m.axis_deg === "number" && Number.isFinite(m.axis_deg) ? Math.round(m.axis_deg) : null;
+          const axisFlag: "high" | "low" | "ok" | "warn" | "none" =
+            axisNum == null
+              ? "none"
+              : hasLeadReversalRisk
+                ? "warn"
+                : axisNum < -30
+                  ? "low"
+                  : axisNum > 90
+                    ? "high"
+                    : "ok";
+          const rhythmText = shortRhythmLabel(primary?.code, isAr);
+          const stText = hasLeadReversalRisk
+            ? isAr ? "غير موثوق (عكس أقطاب)" : "Unreliable (Lead Swap)"
+            : result.stEstimatePrompt
+              ? isAr ? "تحقق يدوياً" : "Verify manually"
+              : primary?.code === "NORMAL_SINUS_RHYTHM" || primary?.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS"
+                ? isAr ? "لا تغيّر حاد" : "No acute shift"
+                : isAr ? "تحقق يدوياً" : "Verify manually";
+
+          const flagBadge = (flag: "high" | "low" | "ok" | "warn" | "none") => {
+            if (flag === "high") return <span className={`text-[10px] font-black px-1 rounded ${isLight ? "bg-rose-100 text-[#881337]" : "bg-rose-500/20 text-rose-300"}`}>↑</span>;
+            if (flag === "low") return <span className={`text-[10px] font-black px-1 rounded ${isLight ? "bg-amber-100 text-amber-800" : "bg-amber-500/20 text-amber-300"}`}>↓</span>;
+            if (flag === "warn") return <span className={`text-[10px] font-black px-1 rounded ${isLight ? "bg-amber-100 text-amber-800" : "bg-amber-500/20 text-amber-300"}`}>⚠</span>;
+            if (flag === "ok") return <span className={`text-[10px] font-black px-1 rounded ${isLight ? "bg-emerald-100 text-emerald-700" : "bg-emerald-500/20 text-emerald-300"}`}>✓</span>;
+            return null;
+          };
+
+          const rows: { label: string; value: string; normal: string; flag: "high" | "low" | "ok" | "warn" | "none" }[] = [
+            {
+              label: isAr ? "النبض (Rate)" : "Rate",
+              value: hrNum != null ? (displaySources.hr_bpm === "auto_waveform" ? `~${hrNum} bpm` : `${hrNum} bpm`) : "—",
+              normal: "60–100",
+              flag: hrFlag,
+            },
+            {
+              label: isAr ? "الإيقاع (Rhythm)" : "Rhythm",
+              value: rhythmText,
+              normal: isAr ? "جيبي منتظم" : "Regular sinus",
+              flag: primary?.code === "NORMAL_SINUS_RHYTHM" || primary?.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS" ? "ok" : "none",
+            },
+            {
+              label: "P / PR",
+              value: prNum != null ? `${prNum} ms` : isAfibCase ? (isAr ? "غير مقاس (AF/AFL)" : "N/A (AF/AFL)") : "—",
+              normal: "120–200 ms",
+              flag: prFlag,
+            },
+            {
+              label: "QRS",
+              value: qrsNum != null ? `${qrsNum} ms` : "—",
+              normal: "< 120 ms",
+              flag: qrsFlag,
+            },
+            {
+              label: `QT / ${unifiedQtc.label}`,
+              value: m.qt_ms ? `${Math.round(m.qt_ms)} / ${unifiedQtc.formatted}` : unifiedQtc.formatted,
+              normal: "< 450 ms",
+              flag: qtcFlag,
+            },
+            {
+              label: isAr ? "المحور (Axis)" : "Axis",
+              value: axisNum != null ? `${axisNum}°` : "—",
+              normal: "-30° to +90°",
+              flag: axisFlag,
+            },
+            {
+              label: "ST-T",
+              value: stText,
+              normal: isAr ? "خط مستوٍ" : "Isoelectric",
+              flag: hasLeadReversalRisk ? "warn" : "none",
+            },
+          ];
+
+
+
+          const gainPillLabel =
+            paperScale && typeof paperScale.gain_mm_mv === "number"
+              ? paperScale.gain_source === "printed_header"
+                ? `${paperScale.gain_mm_mv} mm/mV ${isAr ? "مطبوع" : "printed"}`
+                : `${paperScale.gain_mm_mv} mm/mV ${isAr ? "افتراضي" : "assumed"}`
               : null;
-        const jtMs = typeof m.qt_ms === "number" && typeof m.qrs_ms === "number" ? Math.round(m.qt_ms - m.qrs_ms) : null;
-        const bogossianEst =
-          isWideQrsCase && typeof m.qt_ms === "number" && typeof m.qrs_ms === "number" && typeof m.hr_bpm === "number" && m.hr_bpm > 25
-            ? Math.round((m.qt_ms - 0.485 * m.qrs_ms) / Math.sqrt(60 / m.hr_bpm))
-            : null;
 
-        type TileTone = "normal" | "caution" | "abnormal" | "raw";
-        const toneBadge = (tone: TileTone) =>
-          tone === "normal"
-            ? "bg-emerald-500/15 text-emerald-300"
-            : tone === "caution"
-              ? "bg-amber-500/15 text-amber-300"
-              : tone === "abnormal"
-                ? "bg-rose-500/15 text-rose-300"
-                : "bg-slate-700/60 text-slate-300";
-        const toneBar = (tone: TileTone) =>
-          tone === "normal"
-            ? "bg-emerald-400"
-            : tone === "caution"
-              ? "bg-amber-400"
-              : tone === "abnormal"
-                ? "bg-rose-400"
-                : "bg-slate-400";
-
-        const hrNum = typeof m.hr_bpm === "number" ? m.hr_bpm : null;
-        const hrTone: TileTone = hrNum == null ? "raw" : hrNum < 60 || hrNum > 100 ? (hrNum < 45 || hrNum > 130 ? "abnormal" : "caution") : "normal";
-        const hrTag = hrNum == null ? "—" : hrNum < 60 ? "Brady" : hrNum > 100 ? "Tachy" : "Normal";
-        const hrPct = hrNum == null ? 0 : Math.max(12, Math.min(96, Math.round((hrNum / 150) * 100)));
-
-        const prNum = typeof m.pr_ms === "number" ? m.pr_ms : null;
-        const prTone: TileTone = prNum == null ? "raw" : prNum < 120 || prNum > 200 ? "caution" : "normal";
-        const prTag = prNum == null ? "—" : prNum < 120 ? "Short" : prNum > 200 ? "Prolonged" : "Normal";
-        const prPct = prNum == null ? 0 : Math.max(15, Math.min(95, Math.round((prNum / 280) * 100)));
-
-        const qrsNum = typeof m.qrs_ms === "number" ? m.qrs_ms : null;
-        const qrsTone: TileTone = qrsNum == null ? "raw" : qrsNum >= 120 ? "caution" : "normal";
-        const qrsTag = qrsNum == null ? "—" : qrsNum >= 120 ? "Wide" : "Normal";
-        const qrsPct = qrsNum == null ? 0 : Math.max(18, Math.min(95, Math.round((qrsNum / 170) * 100)));
-
-        const qtNum = typeof m.qt_ms === "number" ? m.qt_ms : null;
-        const qtPct = qtNum == null ? 0 : Math.max(18, Math.min(95, Math.round((qtNum / 600) * 100)));
-
-        const qtcTone: TileTone =
-          rawQtcNum == null
-            ? "raw"
-            : isWideQrsCase
-              ? "caution"
-              : rawQtcNum >= 500
-                ? "abnormal"
-                : rawQtcNum >= 460
-                  ? "caution"
-                  : "normal";
-        const qtcTag =
-          rawQtcNum == null
-            ? "—"
-            : isWideQrsCase
-              ? "⚠ Unreliable"
-              : rawQtcNum >= 500
-                ? "Critical"
-                : rawQtcNum >= 460
-                  ? "Borderline"
-                  : "Normal";
-        const qtcPct = rawQtcNum == null ? 0 : Math.max(18, Math.min(96, Math.round((rawQtcNum / 560) * 100)));
-
-        const axisNum = typeof m.axis_deg === "number" ? m.axis_deg : null;
-        const axisTone: TileTone = axisNum == null ? "raw" : axisNum < -30 || axisNum > 90 ? "caution" : "normal";
-        const axisTag = axisNum == null ? "—" : axisNum < -30 ? "LAD" : axisNum > 90 ? "RAD" : "Normal";
-        const axisPct = axisNum == null ? 0 : Math.max(12, Math.min(94, Math.round(((axisNum + 90) / 270) * 100)));
-
-        const tiles = [
-          {
-            key: "hr_bpm" as const,
-            title: isAr ? "معدل النبض (HR)" : "Heart Rate",
-            value: hrNum != null ? (displaySources.hr_bpm === "auto_waveform" ? `~${Math.round(hrNum)}` : `${Math.round(hrNum)}`) : "—",
-            unit: hrNum != null ? "bpm" : "",
-            tag: hrTag,
-            tone: hrTone,
-            pct: hrPct,
-            sub: isAr ? "الطبيعي: 60–100 bpm" : "Ref: 60–100 bpm",
-            highlight: false,
-          },
-          {
-            key: "pr_ms" as const,
-            title: isPacedCase ? "PR / AV Delay*" : "PR Interval",
-            value: prNum != null ? `${Math.round(prNum)}` : "—",
-            unit: prNum != null ? "ms" : "",
-            tag: prTag,
-            tone: prTone,
-            pct: prPct,
-            sub: isPacedCase
-              ? isAr ? "تحقق: Native vs Paced AV" : "Verify native vs paced"
-              : isAr ? "الطبيعي: 120–200 ms" : "Ref: 120–200 ms",
-            highlight: false,
-          },
-          {
-            key: "qrs_ms" as const,
-            title: isPacedCase ? "QRS Duration*" : "QRS Duration",
-            value: qrsNum != null ? `${Math.round(qrsNum)}` : "—",
-            unit: qrsNum != null ? "ms" : "",
-            tag: qrsTag,
-            tone: qrsTone,
-            pct: qrsPct,
-            sub: isPacedCase
-              ? isAr ? "متوقع عريض مع V-pacing" : "Expected in V-pacing"
-              : isAr ? "الطبيعي: <120 ms" : "Ref: <120 ms",
-            highlight: false,
-          },
-          {
-            key: "qt_ms" as const,
-            title: "QT Interval",
-            value: qtNum != null ? `${Math.round(qtNum)}` : "—",
-            unit: qtNum != null ? "ms" : "",
-            tag: "Raw",
-            tone: "raw" as TileTone,
-            pct: qtPct,
-            sub: jtMs != null ? `JT = ${jtMs} ms (${jtMs < 360 ? "Normal" : "Prolonged"})` : "Raw QT",
-            highlight: false,
-          },
-          {
-            key: "qtc" as const,
-            title: qtcDisp.label || "QTc (Bazett)",
-            value: rawQtcNum != null ? `${rawQtcNum}` : qtcDisp.formatted,
-            unit: rawQtcNum != null ? "ms" : "",
-            tag: qtcTag,
-            tone: qtcTone,
-            pct: qtcPct,
-            sub:
-              bogossianEst != null
-                ? `Bogossian est: ~${bogossianEst} ms`
-                : isWideQrsCase
-                  ? isAr ? "قيّم بـ JT / Bogossian" : "Use JT / Bogossian"
-                  : isAr ? "الطبيعي: <450–460 ms" : "Ref: <450–460 ms",
-            highlight: isWideQrsCase && rawQtcNum != null,
-          },
-          {
-            key: "axis_deg" as const,
-            title: "QRS Axis",
-            value: axisNum != null ? `${axisNum > 0 ? "+" : ""}${Math.round(axisNum)}°` : "—",
-            unit: "",
-            tag: axisTag,
-            tone: axisTone,
-            pct: axisPct,
-            sub: isAr ? "الطبيعي: −30° إلى +90°" : "Ref: −30° to +90°",
-            highlight: false,
-          },
-        ];
-
-        const cleanSourceBadge = measurementSourceBadge
-          ? measurementSourceBadge.replace(/Fine-Tuned Model Estimate/i, isAr ? "قياسات مساعدة بالـ AI" : "AI-Assisted Measurements")
-          : null;
-        return (
-          <div className={`rounded-2xl border p-2.5 space-y-2 ${cardCls}`}>
-            {/* Top Status & Legend Row */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {cleanSourceBadge && (
-                  <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border font-medium ${isLight ? "bg-slate-100 border-slate-300 text-slate-700" : "bg-[#0d1424] border-slate-700/80 text-slate-300"}`}>
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                    {cleanSourceBadge}
+          return (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className={`text-[11px] font-black uppercase tracking-wide ${isLight ? "text-slate-800" : "text-slate-100"}`}>
+                    {isAr ? "القياسات المنهجية للتخطيط" : "Systematic ECG Measurements"}
                   </span>
-                )}
-                {paperScale && typeof paperScale.gain_mm_mv === "number" && (
-                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg border font-medium ${paperScale.gain_source === "printed_header" ? (isLight ? "bg-slate-100 border-slate-300 text-slate-700" : "bg-[#0d1424] border-slate-700/80 text-slate-300") : (isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-500/30 text-amber-200")}`}>
-                    {isAr
-                      ? `Calibration: ${paperScale.gain_mm_mv} mm/mV (${paperScale.gain_source === "printed_header" ? "مطبوع" : "Assumed — Verify"})`
-                      : `Calibration: ${paperScale.gain_mm_mv} mm/mV (${paperScale.gain_source === "printed_header" ? "Printed" : "Assumed — Verify"})`}
-                  </span>
-                )}
-                {result.stEstimatePrompt && (
-                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg border font-medium ${isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-500/30 text-amber-200"}`}>
-                    {isAr ? "ST: يتطلب مراجعة يدوية لكل Lead" : "ST: Manual Per-Lead Review Required"}
-                  </span>
-                )}
-              </div>
-
-              <div className={`inline-flex items-center gap-2 rounded-lg border px-2 py-0.5 text-[10px] ${isLight ? "bg-slate-50 border-slate-200 text-slate-600" : "bg-[#0d1424] border-slate-800 text-slate-400"}`}>
-                <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />Normal</span>
-                <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-amber-400" />Caution / Paced</span>
-                <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-rose-400" />Abnormal</span>
-              </div>
-            </div>
-
-            {allDemoted && (
-              <p className={`text-[11px] px-2.5 py-1.5 rounded-lg border ${isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-400/30 text-amber-200"}`}>
-                {isAr
-                  ? `ℹ️ محبوس: ${withheldFindings.map((f) => f.code).join(", ")} — ${String((withheldFindings[0] as { demotionReason?: string }).demotionReason ?? "")}`
-                  : `ℹ️ Withheld: ${withheldFindings.map((f) => f.code).join(", ")} - ${String((withheldFindings[0] as { demotionReason?: string }).demotionReason ?? "")}`}
-              </p>
-            )}
-
-            {/* 6 Compact Metric Cards with Visual Range Bars */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
-              {tiles.map((t) => (
-                <div
-                  key={t.key}
-                  className={`rounded-xl border px-2.5 py-2 transition ${
-                    t.highlight
-                      ? isLight
-                        ? "bg-amber-50/70 border-amber-400/70"
-                        : "bg-[#0d1424] border-amber-500/45"
-                      : isLight
-                        ? "bg-slate-50 border-slate-200"
-                        : "bg-[#0d1424] border-slate-800/90"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className={`text-[9.5px] font-medium truncate ${isLight ? "text-slate-600" : "text-slate-400"}`}>
-                      {t.title}
+                  {measurementSourceBadge && (
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${isLight ? "bg-slate-100 text-slate-700 border-slate-300" : "bg-white/10 text-slate-200 border-white/15"}`}>
+                      {measurementSourceBadge}
                     </span>
-                    <span className={`rounded px-1 py-0.5 text-[8.5px] font-semibold shrink-0 leading-none ${toneBadge(t.tone)}`}>
-                      {t.tag}
+                  )}
+                  {gainPillLabel && (
+                    <span
+                      title={
+                        paperScale?.gain_source === "printed_header"
+                          ? isAr ? "الكسب مطبوع على التخطيط" : "Gain printed on the ECG record"
+                          : isAr ? "الكسب غير مطبوع على الورق — تم افتراض 10 mm/mV لكل قياسات الـ mV" : "Record does not print gain — 10 mm/mV assumed for all millivolt values"
+                      }
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                        paperScale?.gain_source === "printed_header"
+                          ? isLight ? "bg-slate-100 text-slate-700 border-slate-300" : "bg-white/5 text-slate-300 border-white/15"
+                          : isLight ? "bg-amber-50 text-amber-900 border-amber-300" : "bg-amber-500/10 text-amber-200 border-amber-400/30"
+                      }`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${paperScale?.gain_source === "printed_header" ? "bg-emerald-400" : "bg-amber-400"}`} />
+                      <span>{gainPillLabel}</span>
                     </span>
-                  </div>
-                  <div className="mt-0.5 flex items-baseline gap-0.5">
-                    <span className={`text-sm font-bold tracking-tight ${t.highlight ? "text-amber-300" : isLight ? "text-slate-900" : "text-white"}`}>
-                      {t.value}
-                    </span>
-                    {t.unit && <span className="text-[9.5px] text-slate-400">{t.unit}</span>}
-                  </div>
-                  <div className={`mt-1.5 h-1 w-full rounded-full overflow-hidden ${isLight ? "bg-slate-200" : "bg-slate-800"}`}>
-                    <div className={`h-full rounded-full ${toneBar(t.tone)}`} style={{ width: `${t.pct}%` }} />
-                  </div>
-                  <div className={`mt-1 text-[9px] truncate ${t.highlight ? "text-amber-300/90 font-medium" : isLight ? "text-slate-500" : "text-slate-400"}`}>
-                    {t.sub}
-                  </div>
+                  )}
                 </div>
-              ))}
-            </div>
 
-            {isWideQrsCase && rawQtcNum != null && (
-              <p className={`text-[11px] px-2.5 py-1.5 rounded-lg border ${isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-500/30 text-amber-200"}`}>
-                {isAr
-                  ? `⚠️ QTc غير دقيق في وجود Pacemaker أو Wide QRS — قيّم الـ repolarization بـ JT interval${jtMs != null ? ` (${jtMs} ms)` : ""} أو معادلة Bogossian${bogossianEst != null ? ` (~${bogossianEst} ms)` : ""}.`
-                  : `⚠️ QTc is unreliable in paced/wide-QRS rhythm — evaluate repolarization using JT interval${jtMs != null ? ` (${jtMs} ms)` : ""} or Bogossian formula${bogossianEst != null ? ` (~${bogossianEst} ms)` : ""}.`}
-              </p>
-            )}
-            {m.qtc_near_threshold && !isWideQrsCase && (
-              <p className="text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-medium">
-                {isAr ? (m.qtc_near_threshold_note_ar ?? "QTc قريب من الحد — راجع القياس.") : (m.qtc_near_threshold_note_en ?? "QTc near threshold — verify measurement.")}
-              </p>
-            )}
-            {m.qtc_withheld_reason && (
-              <p className="text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-medium">
-                {isAr ? `ℹ️ ${m.qtc_withheld_reason_ar ?? m.qtc_withheld_reason}` : `ℹ️ ${m.qtc_withheld_reason}`}
-              </p>
-            )}
-            {result.standaloneWarnings?.filter((w) => w.code.startsWith("HR_NEAR_")).map((w) => (
-              <p key={w.code} className="text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-medium">
-                {isAr ? w.text_ar : w.text_en}
-              </p>
-            ))}
-            {result.standaloneWarnings?.filter((w) => w.code === "AI_QTC_ALERT_SUPPRESSED").map((w) => (
-              <p key={w.code} className="text-[11px] px-2.5 py-1.5 rounded-lg bg-sky-500/10 border border-sky-400/30 text-sky-200 font-medium">
-                ℹ️ {isAr ? w.text_ar : w.text_en}
-              </p>
-            ))}
+              </div>
+
+              {allDemoted && (
+                <p className={`text-[11px] px-2 py-1.5 rounded-lg border ${isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-400/30 text-amber-200"}`}>
+                  {isAr
+                    ? `ℹ️ محبوس: ${withheldFindings.map((f) => f.code).join(", ")} — ${sanitizeClinicalText(String((withheldFindings[0] as { demotionReason?: string }).demotionReason ?? ""))}`
+                    : `ℹ️ Withheld: ${withheldFindings.map((f) => f.code).join(", ")} - ${sanitizeClinicalText(String((withheldFindings[0] as { demotionReason?: string }).demotionReason ?? ""))}`}
+                </p>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                {rows.map((row) => (
+                  <div key={row.label} className={`rounded-xl border px-2.5 py-2 flex flex-col justify-between ${subCardCls}`}>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={`text-[10px] font-bold ${isLight ? "text-slate-500" : "text-slate-400"}`}>{row.label}</span>
+                      {flagBadge(row.flag)}
+                    </div>
+                    <div className={`text-xs font-extrabold font-mono mt-1 break-words ${row.flag === "warn" ? (isLight ? "text-amber-800" : "text-amber-300") : row.flag === "high" ? (isLight ? "text-[#881337]" : "text-rose-200") : isLight ? "text-slate-900" : "text-slate-100"}`}>
+                      {row.value}
+                    </div>
+                    <div className={`text-[9.5px] mt-0.5 ${isLight ? "text-slate-400" : "text-slate-500"}`}>
+                      {isAr ? "الطبيعي: " : "Ref: "}{row.normal}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          );
+        })()}
+
+        {m.qtc_near_threshold && (
+          <p className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
+            {sanitizeClinicalText(isAr ? (m.qtc_near_threshold_note_ar ?? "QTc على الحد — النبض مقدّر.") : (m.qtc_near_threshold_note_en ?? "QTc near the threshold - the rate is estimated."))}
+          </p>
+        )}
+        {m.qtc_withheld_reason && (
+          <p className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
+            {sanitizeClinicalText(isAr ? `ℹ️ ${m.qtc_withheld_reason_ar ?? m.qtc_withheld_reason}` : `ℹ️ ${m.qtc_withheld_reason}`)}
+          </p>
+        )}
+        {result.standaloneWarnings?.filter((w) => w.code.startsWith("HR_NEAR_")).map((w) => (
+          <p key={w.code} className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
+            {sanitizeClinicalText(isAr ? w.text_ar : w.text_en)}
+          </p>
+        ))}
         {["pr_ms", "qrs_ms", "qt_ms"].some((k) => displaySources[k as MeasurementValueKey] === "device_ocr") && (
           <p className="text-[11px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-semibold">
             {isAr
-              ? "⚠️ مصدر الفترات: قراءة الجهاز المطبوعة (OCR). تخطئ أجهزة الـ ECG غالباً في قياس PR و QRS و QT مع الرجفان الأذيني والإحصارات — تحقق يدوياً قبل اعتماد أي قاعدة معتمدة على الهيدر."
-              : "⚠️ Interval Source: Machine Printed Header (OCR). Automated ECG machines frequently mismeasure PR/QRS/QT in AFib and conduction blocks — verify manually before acting on header-derived rules."}
+              ? "⚠️ مصدر الفترات: قراءة الجهاز المطبوعة (OCR). تحقق يدوياً مع الرجفان الأذيني والإحصارات."
+              : "⚠️ Interval Source: Machine Printed Header (OCR) — verify manually in AFib and conduction blocks."}
           </p>
         )}
         {m.pr_ms == null && m.qrs_ms == null && m.qt_ms == null && (
-          <p className={`text-[11px] px-2.5 py-1.5 rounded-lg border ${isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-400/30 text-amber-200"}`}>
+          <p className={`text-[11px] px-2 py-1.5 rounded-lg border ${isLight ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-amber-500/10 border-amber-400/30 text-amber-200"}`}>
             {isAr
-              ? "ℹ️ لا يوجد هيدر قياسات مطبوع على الصورة — أدخل القياسات يدوياً عند الحاجة."
+              ? "ℹ️ لا يوجد هيدر قياسات مطبوع على الصورة — أدخل الفترات يدوياً عند الحاجة."
               : "ℹ️ No printed machine header detected — enter intervals manually if needed."}
           </p>
         )}
-          </div>
-        );
-      })()}
+      </div>
 
       {/* Context Checklists (AFIB / Look-Alikes) — Clinical Pitfalls moved to left column below Grad-CAM */}
       {(isAfibCase || result.lookAlikeWarnings.length > 0) && (
         <div className={`rounded-2xl border p-4 space-y-3 flex flex-col relative ${cardCls}`}>
           {isAfibCase && (
-            <div className="rounded-xl border border-sky-400/35 bg-sky-950/25 p-3 space-y-1.5 text-[11.5px]">
-              <div className="font-black text-sky-300">
+            <div className={`rounded-xl border p-3 space-y-1.5 text-[11.5px] ${isLight ? "border-sky-300 bg-sky-50/90 text-slate-800" : "border-sky-400/35 bg-sky-950/25 text-slate-200"}`}>
+              <div className={`font-black ${isLight ? "text-sky-900" : "text-sky-300"}`}>
                 {isAr ? "بروتوكول طوارئ الرجفان الأذيني (AFIB Checklist):" : "ED Atrial Fibrillation Approach (AFIB Checklist):"}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-200">
+              <div className={`grid grid-cols-1 sm:grid-cols-2 gap-1.5 ${isLight ? "text-slate-800" : "text-slate-200"}`}>
                 <div><strong className="text-sky-300">A</strong> — {isAr ? "تأكد إنه AFib حقيقي وليس Flutter أو Artifact" : "Confirm AF vs Flutter / Artifact"}</div>
                 <div><strong className="text-sky-300">F</strong> — {isAr ? "ابحث عن سبب ثانوي (إنتان، جفاف، PE، نزيف) وعالجه أولاً" : "Fast from secondary cause (sepsis, PE, bleed, hypovolemia)?"}</div>
                 <div><strong className="text-sky-300">I</strong> — {isAr ? "صدمة متزامنة لغير المستقر، أو Rhythm/Rate للمستقر" : "Cardiovert if unstable; rhythm vs rate if stable"}</div>
@@ -1360,25 +1703,29 @@ export function EcgGradCamPanel({
   isLight,
   cardCls,
   gradcamUrl,
+  originalImageUrl = null,
   gradcamFocusRegion,
   primaryCode,
   primaryLabel,
   extractedFindings,
   measurements,
-  isSingleLead,
+  urgency,
 }: {
   isAr: boolean;
   isLight: boolean;
   cardCls: string;
   gradcamUrl: string;
+  originalImageUrl?: string | null;
   gradcamFocusRegion?: string | null;
   primaryCode?: string | null;
   primaryLabel?: string | null;
   extractedFindings?: Array<{ code?: string | null; label?: string | null }>;
   measurements?: ExtractedMeasurementsInput | null;
-  isSingleLead?: boolean;
+  urgency?: string | null;
 }) {
   const [openPearls, setOpenPearls] = useState<Record<string, boolean>>({});
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [showLeadInfo, setShowLeadInfo] = useState(false);
 
   const narrowQrs = measurements?.qrs_ms != null && measurements.qrs_ms < 110;
   // Cap educational pearls to max 2 total (Primary + at most 1 secondary)
@@ -1389,64 +1736,155 @@ export function EcgGradCamPanel({
   )
     .filter((p) => !(narrowQrs && p.code !== primaryCode && (p.code === "RBBB" || p.code === "LBBB")))
     .slice(0, 2);
+  const activeImgSrc = showOriginal && originalImageUrl ? originalImageUrl : gradcamUrl;
   return (
     <div className={`rounded-2xl border p-3 space-y-2.5 ${cardCls}`}>
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         <div className="text-xs font-black flex items-center gap-1.5">
-          <Flame className="w-4 h-4 text-rose-400 shrink-0" />
+          <Flame className={`w-4 h-4 shrink-0 ${isLight ? "text-[#881337]" : "text-rose-400"}`} />
           <span>{isAr ? "منطقة التركيز البصري (Grad-CAM)" : "Visual Focus Zone (Grad-CAM)"}</span>
         </div>
-        {isSingleLead && (
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/40">
-            {isAr ? "شريط Lead واحد — وضع تعليمي (بدون كاردس)" : "Single-Lead Strip — Study Mode (Cards Bypassed)"}
-          </span>
-        )}
-        {gradcamFocusRegion && (
-          <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-rose-500/20 text-rose-200 border border-rose-400/35">
-            {focusRegionLabel(gradcamFocusRegion, isAr)}
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {originalImageUrl && (
+            <button
+              type="button"
+              onClick={() => setShowOriginal((v) => !v)}
+              className={`px-2 py-0.5 rounded-md text-[10px] font-bold border cursor-pointer transition ${
+                showOriginal
+                  ? isLight ? "bg-slate-800 text-white border-slate-800" : "bg-white text-slate-950 border-white"
+                  : isLight ? "bg-white text-slate-700 border-slate-300 hover:bg-slate-100" : "bg-white/10 text-slate-200 border-white/15 hover:bg-white/15"
+              }`}
+            >
+              {showOriginal ? (isAr ? "إظهار الخريطة الحرارية" : "Show Heatmap") : isAr ? "مقارنة بالأصل" : "Compare Original"}
+            </button>
+          )}
+          {gradcamFocusRegion && (
+            <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${isLight ? "bg-rose-50 text-[#881337] border-[#881337]/30" : "bg-rose-500/15 text-rose-200 border-rose-400/35"}`}>
+              {focusRegionLabel(gradcamFocusRegion, isAr)}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="overflow-hidden rounded-xl border border-white/10 bg-black/45">
         <img
-          src={gradcamUrl}
-          alt="ECG Grad-CAM Heatmap"
+          src={activeImgSrc}
+          alt={showOriginal ? "Original ECG" : "ECG Grad-CAM Heatmap"}
           className="w-full h-auto object-contain"
         />
       </div>
 
-      {gradcamFocusRegion && (
-        <p className={`text-[11px] leading-snug ${isLight ? "text-slate-600" : "text-slate-300"}`}>
-          <strong className="text-rose-300">{isAr ? "الجزء المُركّز عليه: " : "Focused Segment: "}</strong>
-          {focusRegionLabel(gradcamFocusRegion, isAr)}
-        </p>
-      )}
+      {/* Compact Intensity Scale Legend */}
+      <div className={`flex items-center justify-between gap-2 text-[10px] font-semibold px-0.5 ${isLight ? "text-slate-600" : "text-slate-400"}`}>
+        <span>{isAr ? "تركيز منخفض" : "Low focus"}</span>
+        <span
+          aria-hidden="true"
+          className="h-1.5 flex-1 max-w-[140px] rounded-full"
+          style={{ background: "linear-gradient(90deg, #1d4ed8 0%, #06b6d4 28%, #22c55e 52%, #eab308 76%, #dc2626 100%)" }}
+        />
+        <span className={isLight ? "text-[#881337] font-bold" : "text-rose-300 font-bold"}>
+          {isAr ? "تركيز عالٍ" : "High focus"}
+        </span>
+      </div>
 
-      {/* 3 Interactive Key-Lead Diagnostic Panels (Static Annotated by Default + Play/Pause Live Sweep) */}
-      <EcgKeyLeadsAnimator primaryCode={primaryCode} isAr={isAr} isLight={isLight} />
+      {(() => {
+        const guide = getGeneralLeadsOverview(gradcamFocusRegion, isAr);
+        if (!guide) return null;
+        return (
+          <div className="relative flex items-center justify-start">
+            <button
+              type="button"
+              onClick={() => setShowLeadInfo((v) => !v)}
+              aria-expanded={showLeadInfo}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
+                showLeadInfo
+                  ? isLight
+                    ? "bg-[#881337] text-white border-[#881337]"
+                    : "bg-rose-500/25 text-rose-100 border-rose-400/50"
+                  : isLight
+                    ? "bg-rose-50/80 text-[#881337] border-rose-200 hover:bg-rose-100/80"
+                    : "bg-white/[0.05] text-rose-200 border-white/15 hover:bg-white/[0.1]"
+              }`}
+            >
+              <HelpCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{isAr ? "ماذا تمثّل هذه الأقطاب (Leads)؟" : "What do these leads represent?"}</span>
+            </button>
+
+            {showLeadInfo && (
+              <div
+                dir={isAr ? "rtl" : "ltr"}
+                className={`absolute bottom-full mb-2 start-0 end-0 z-30 rounded-xl border p-3 shadow-2xl backdrop-blur-xl space-y-2 ${
+                  isLight
+                    ? "bg-white/95 border-rose-200 text-slate-800"
+                    : "bg-[#0d1527]/95 border-rose-400/35 text-slate-100"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 border-b pb-1.5 border-white/10">
+                  <span className={`text-[11px] font-black flex items-center gap-1.5 ${isLight ? "text-[#881337]" : "text-rose-200"}`}>
+                    <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                    <span>{guide.title}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowLeadInfo(false)}
+                    aria-label={isAr ? "إغلاق" : "Close"}
+                    className={`p-1 rounded-md cursor-pointer transition ${isLight ? "hover:bg-slate-100 text-slate-500" : "hover:bg-white/10 text-slate-300"}`}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="space-y-2 max-h-56 overflow-y-auto pe-0.5">
+                  {guide.items.map((item) => (
+                    <div key={item.leads} className="text-[11px] leading-relaxed">
+                      <div className="flex items-center gap-1.5 font-extrabold">
+                        <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] border ${isLight ? "bg-rose-50 text-[#881337] border-rose-200" : "bg-rose-500/15 text-rose-200 border-rose-400/30"}`}>
+                          {item.leads}
+                        </span>
+                        <span>{isAr ? item.territoryAr : item.territoryEn}</span>
+                      </div>
+                      <p className={`mt-0.5 ${isLight ? "text-slate-600" : "text-slate-300"}`}>
+                        {isAr ? item.descAr : item.descEn}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Smart Compact Static ECG Reference Strip (1–3 Dynamic Key Leads) */}
+      <EcgKeyLeadsAnimator
+        primaryCode={primaryCode}
+        primaryLabel={primaryLabel}
+        measurements={measurements}
+        urgency={urgency}
+        isAr={isAr}
+        isLight={isLight}
+      />
 
       {pearls.length > 0 && (
         <div className="space-y-2">
           {pearls.map((pearl) => {
             const isOpen = Boolean(openPearls[pearl.code]);
             return (
-              <div key={pearl.code} className={`rounded-xl border overflow-hidden ${isLight ? "bg-indigo-50/80 border-indigo-200 text-slate-800" : "bg-indigo-950/30 border-indigo-400/25 text-slate-100"}`}>
+              <div key={pearl.code} className={`rounded-xl border overflow-hidden ${isLight ? "bg-slate-50/90 border-slate-200 text-slate-800" : "bg-slate-900/60 border-slate-700/60 text-slate-100"}`}>
                 <button
                   type="button"
                   onClick={() => setOpenPearls((prev) => ({ ...prev, [pearl.code]: !prev[pearl.code] }))}
                   className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-start cursor-pointer hover:bg-white/5 transition"
                 >
-                  <span className="flex items-center gap-1.5 text-xs font-extrabold text-indigo-400">
+                  <span className={`flex items-center gap-1.5 text-xs font-extrabold ${isLight ? "text-sky-700" : "text-sky-300"}`}>
                     <GraduationCap className="w-4 h-4 shrink-0" />
                     <span>{isAr ? pearl.title_ar : pearl.title_en}</span>
                   </span>
-                  {isOpen ? <ChevronUp className="w-4 h-4 text-indigo-300 shrink-0" /> : <ChevronDown className="w-4 h-4 text-indigo-300 shrink-0" />}
+                  {isOpen ? <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}
                 </button>
                 {isOpen && (
                   <div className="px-3 pb-3 pt-1 space-y-1.5 border-t border-white/10">
                     <p className={`text-[11.5px] leading-relaxed ${isLight ? "text-slate-700" : "text-slate-200"}`}>
-                      {isSingleLead ? (isAr ? pearl.simple_ar : pearl.simple_en) : (isAr ? pearl.explanation_ar : pearl.explanation_en)}
+                      {isAr ? pearl.explanation_ar : pearl.explanation_en}
                     </p>
                     <ul className="space-y-1 ps-4 list-disc text-[11px] leading-snug opacity-95">
                       {(isAr ? pearl.key_criteria_ar : pearl.key_criteria_en).map((c, idx) => (
@@ -1472,17 +1910,20 @@ export function EcgClinicalPitfallsPanel({
   isAr,
   isLight,
   cardCls,
+  urgency,
 }: {
   pitfalls: HybridDiagnosisResult["aggregatedPitfalls"];
   isAr: boolean;
   isLight: boolean;
   cardCls: string;
+  urgency?: string | null;
 }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   if (!pitfalls || pitfalls.length === 0) return null;
   const primaryTag = pitfalls[0]?.from_diagnosis;
+  const pSurf = urgencyCardSurface(urgency || "NORMAL", isLight);
   return (
-    <div className={`rounded-2xl border overflow-hidden flex flex-col ${isLight ? "bg-white border-slate-200 text-slate-900" : "bg-[#111827] border-[#1f2b44] text-slate-100"} ${cardCls}`}>
+    <div className={`rounded-2xl border overflow-hidden flex flex-col ${cardCls}`}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -1503,7 +1944,7 @@ export function EcgClinicalPitfallsPanel({
       </button>
 
       {open && (
-        <div className="border-t border-slate-800/80 px-4 py-3 space-y-2.5">
+        <div className={`border-t px-4 py-3 space-y-2.5 ${pSurf.divider}`}>
           {pitfalls.map((p, idx) => (
             <div key={idx} className="flex items-start gap-2 text-xs leading-relaxed">
               <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0" />

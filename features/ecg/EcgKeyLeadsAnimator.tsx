@@ -1,15 +1,57 @@
 "use client";
 
-import React, { useMemo } from "react";
-import { Activity } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { Activity, ChevronLeft, ChevronRight, Gauge, Maximize2, Pause, Play, Sparkles, X } from "lucide-react";
 
 export interface KeyLeadAnnotation {
-  x: number; // 0..320 SVG coordinate
-  y: number; // 0..100 SVG coordinate
+  x: number; // 0..300 SVG coordinate
+  y: number; // 0..84 SVG coordinate (pill center Y)
   targetX: number;
   targetY: number;
   label: string;
   tone?: "rose" | "amber" | "sky" | "slate";
+  /** Optional horizontal caliper bracket spanning two (or three) R-peaks to visually show interval length/irregularity */
+  span?: { x1: number; x2: number; x3?: number; y: number };
+}
+
+function annToneStyle(tone?: KeyLeadAnnotation["tone"]) {
+  // Always high-contrast dark ink on crisp white pill (ECG paper is always light peach)
+  switch (tone) {
+    case "amber":
+      return {
+        bg: "#ffffff",
+        stroke: "#9f1239",
+        text: "#881337",
+        line: "#9f1239",
+        dot: "#be123c",
+      };
+    case "sky":
+      return {
+        bg: "#ffffff",
+        stroke: "#0369a1",
+        text: "#0f172a",
+        line: "#0284c7",
+        dot: "#0284c7",
+      };
+    case "slate":
+      return {
+        bg: "#ffffff",
+        stroke: "#475569",
+        text: "#0f172a",
+        line: "#475569",
+        dot: "#334155",
+      };
+    case "rose":
+    default:
+      return {
+        bg: "#ffffff",
+        stroke: "#9f1239",
+        text: "#881337",
+        line: "#9f1239",
+        dot: "#be123c",
+      };
+  }
 }
 
 export interface KeyLeadPanelSpec {
@@ -17,1096 +59,2433 @@ export interface KeyLeadPanelSpec {
   findingEn: string;
   findingAr: string;
   metricBadge: string;
-  /** Single-cycle SVG path normalized to baseline y=62, width=106 (repeated seamlessly for live sweep) */
-  cyclePath: string;
-  /** Optional pacing spikes X offsets within a 106px cycle */
-  spikeOffsets?: number[];
-  /** Irregularity multiplier per beat for AFib/PVCs (optional custom 320px full static path) */
+  /** Optional metric key to inject live patient value if available */
+  metricKey?: "hr" | "pr" | "qrs" | "qtc" | "axis";
+  /** Single-cycle relative path starting at baseline y=54, width=100 (repeated 3x to fill 0..300) */
+  cyclePath?: string;
+  /** Custom full 3-beat absolute path from x=0..300 (for irregular rhythms like AFib, PVCs, Mobitz, CHB) */
   fullPath?: string;
+  /** Optional pacing spike X positions (0..300) */
+  spikeXs?: number[];
   annotations: KeyLeadAnnotation[];
 }
 
-export interface DiagnosisAnimationProfile {
+export interface DiagnosisReferenceProfile {
   key: string;
   titleEn: string;
   titleAr: string;
-  cycleMs: number;
-  leads: [KeyLeadPanelSpec, KeyLeadPanelSpec, KeyLeadPanelSpec];
+  /** Strictly 1, 2, or 3 clinically essential leads — never padded */
+  leads: KeyLeadPanelSpec[];
 }
 
-// Reusable realistic single-cycle ECG wave fragments (baseline y=62, cycle width=106)
-const CYCLE_NSR =
-  "l 8 0 q 5 -7 10 0 l 9 0 l 3 5 l 5 -36 l 5 42 l 4 -11 l 10 0 q 12 -14 24 0 l 28 0";
-const CYCLE_BRADY =
-  "l 10 0 q 5 -7 10 0 l 10 0 l 3 5 l 5 -35 l 5 41 l 4 -11 l 12 0 q 13 -13 24 0 l 24 0";
-const CYCLE_TACHY =
-  "l 4 0 q 4 -6 8 0 l 5 0 l 2 4 l 4 -34 l 4 40 l 3 -10 l 6 0 q 9 -11 17 0 l 10 0 q 4 -6 8 0 l 5 0 l 2 4 l 4 -34 l 4 40 l 3 -10 l 6 0 q 6 -10 11 0";
-const CYCLE_PACED_LBBB =
-  "l 8 0 q 4 -6 8 0 l 12 0 l 2 8 l 5 -40 l 9 48 l 7 -16 l 7 6 q 14 14 28 0 l 20 0";
-const CYCLE_PACED_V1 =
-  "l 8 0 q 4 -6 8 0 l 12 0 l 3 2 l 7 34 l 9 -26 l 8 -10 l 6 -8 q 14 -14 28 0 l 17 0";
-const CYCLE_STEMI_TOMBSTONE =
-  "l 8 0 q 5 -6 10 0 l 8 0 l 3 4 l 5 -36 l 5 18 c 8 -14 22 -14 32 4 l 5 10 l 30 0";
-const CYCLE_STEMI_RECIPROCAL =
-  "l 8 0 q 5 -6 10 0 l 8 0 l 3 4 l 5 -30 l 5 36 l 4 -2 c 8 10 20 12 30 -8 l 33 0";
-const CYCLE_AFIB =
-  "q 3 -3 6 0 q 3 3 6 0 q 3 -2 6 0 l 3 4 l 4 -34 l 4 39 l 3 -9 q 4 2 8 0 q 10 -12 20 0 q 3 -3 6 0 q 3 3 6 0 q 3 -2 6 0 q 4 2 8 0 l 20 0";
-const CYCLE_FLUTTER =
-  "l 0 0 l 8 -10 l 6 10 l 8 -10 l 6 10 l 8 -10 l 4 14 l 4 -34 l 4 38 l 4 -8 l 8 -10 l 6 10 l 8 -10 l 6 10 l 8 -10 l 6 10 l 12 0";
-const CYCLE_VT =
-  "l 2 0 c 6 -36 16 -36 22 0 c 6 24 14 24 20 0 c 6 -36 16 -36 22 0 c 6 24 14 24 20 0 l 20 0";
-const CYCLE_RBBB_V1 =
-  "l 8 0 q 5 -6 10 0 l 8 0 l 3 -14 l 4 22 l 6 -34 l 6 26 l 6 4 q 12 12 24 0 l 31 0";
-const CYCLE_RBBB_SLURRED_S =
-  "l 8 0 q 5 -6 10 0 l 8 0 l 3 4 l 5 -32 l 6 42 c 6 4 12 0 15 -14 l 8 0 q 11 -11 22 0 l 21 0";
-const CYCLE_LBBB_V6 =
-  "l 8 0 q 5 -6 10 0 l 8 0 l 5 -32 l 7 -4 l 7 36 l 6 5 q 12 14 26 0 l 29 0";
-const CYCLE_HYPERK_PEAKED_T =
-  "l 10 0 q 6 -3 12 0 l 12 0 l 4 6 l 6 -32 l 7 38 l 5 -12 l 6 0 l 7 -34 l 7 34 l 30 0";
-const CYCLE_HYPOK_UWAVE =
-  "l 8 0 q 5 -6 10 0 l 8 0 l 3 4 l 5 -32 l 5 36 l 4 -6 c 6 6 14 6 20 -2 q 8 -11 16 0 l 27 0";
-const CYCLE_BRUGADA_COVED =
-  "l 8 0 q 5 -6 10 0 l 8 0 l 3 -28 l 5 8 c 6 -8 16 -6 24 22 l 6 8 q 6 -4 12 -10 l 24 0";
-const CYCLE_WPW_DELTA =
-  "l 8 0 q 5 -6 10 0 l 2 0 c 7 -6 11 -16 14 -34 l 6 40 l 5 -6 l 8 4 q 12 10 24 0 l 29 0";
-const CYCLE_LONG_QT =
-  "l 6 0 q 5 -6 10 0 l 8 0 l 3 4 l 5 -34 l 5 39 l 4 -9 l 22 0 q 14 -15 28 0 l 15 0";
-const CYCLE_PERICARDITIS =
-  "l 6 0 q 5 -6 10 0 l 8 4 l 3 2 l 5 -34 l 5 32 c 8 2 18 -14 28 -4 l 6 4 l 35 0";
-const CYCLE_WELLENS =
-  "l 8 0 q 5 -6 10 0 l 8 0 l 3 4 l 5 -34 l 5 38 l 4 -8 l 8 0 q 6 -10 12 0 q 10 22 20 0 l 23 0";
-const CYCLE_LVH_TALL_R =
-  "l 8 0 q 5 -6 10 0 l 8 0 l 3 4 l 5 -48 l 5 52 l 4 -4 c 6 8 16 14 26 -4 l 37 0";
-const CYCLE_LVH_DEEP_S =
-  "l 8 0 q 5 -6 10 0 l 8 0 l 3 -8 l 5 46 l 6 -38 l 8 -4 q 12 -14 24 0 l 34 0";
-const CYCLE_AVB_1ST =
-  "l 4 0 q 5 -6 10 0 l 26 0 l 3 4 l 5 -34 l 5 39 l 4 -9 l 8 0 q 12 -13 24 0 l 17 0";
-const CYCLE_CHB =
-  "l 4 0 q 4 -6 8 0 l 14 0 q 4 -6 8 0 l 10 0 l 4 6 l 7 -32 l 8 38 l 6 -12 q 10 10 20 0 l 6 0 q 4 -6 8 0 l 3 0";
+export interface KeyLeadsMeasurements {
+  hr_bpm?: number | null;
+  pr_ms?: number | null;
+  qrs_ms?: number | null;
+  qtc_ms?: number | null;
+  axis_deg?: number | null;
+}
 
-const DIAGNOSIS_ANIMATION_PROFILES: Record<string, DiagnosisAnimationProfile> = {
-  PACEMAKER_RHYTHM: {
-    key: "PACEMAKER_RHYTHM",
-    titleEn: "Ventricular Paced Rhythm — Key Lead Signatures",
-    titleAr: "النبض المنظّم بـ Pacemaker — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 2200,
+// ============================================================================
+// Realistic Thin-Line Single-Cycle Waveforms (baseline y=54, exact width=100)
+// Every cycle starts at baseline (dy=0) and ends at baseline (dy=0) with exact dx=100
+// ============================================================================
+const W_NSR =
+  "l 8 0 q 5 -6 10 0 l 8 0 l 2 4 l 4 -30 l 4 35 l 3 -9 l 10 0 q 11 -11 22 0 l 29 0";
+const W_BRADY =
+  "l 10 0 q 5 -6 10 0 l 9 0 l 2 4 l 4 -30 l 4 35 l 3 -9 l 11 0 q 12 -11 22 0 l 25 0";
+const W_TACHY =
+  "l 3 0 q 4 -5 8 0 l 5 0 l 2 3 l 3 -28 l 3 32 l 2 -7 l 5 0 q 8 -9 15 0 l 4 0 " +
+  "l 3 0 q 4 -5 8 0 l 5 0 l 2 3 l 3 -28 l 3 32 l 2 -7 l 5 0 q 8 -9 15 0 l 4 0";
+const W_SVT =
+  "l 4 0 l 2 3 l 3 -29 l 3 33 l 2 -7 l 5 0 q 7 -8 14 0 l 17 0 " +
+  "l 4 0 l 2 3 l 3 -29 l 3 33 l 2 -7 l 5 0 q 7 -8 14 0 l 17 0";
+const W_JUNCTIONAL =
+  "l 18 0 l 2 4 l 4 -29 l 4 34 l 3 -9 l 11 0 q 11 -10 22 0 l 36 0";
+const W_STEMI_STE =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -31 l 3 13 c 7 -15 21 -15 30 5 c 3 6 5 10 8 10 l 29 0";
+const W_RECIP_STD =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -25 l 4 30 l 3 -1 c 8 9 19 10 28 -7 l 35 0";
+const W_NSTEMI_STD =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -26 l 4 31 l 3 -4 l 14 2 q 10 -6 18 -6 l 31 0";
+const W_DEEP_TWI =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -28 l 4 33 l 3 -8 l 8 0 q 12 18 24 0 l 31 0";
+const W_WELLENS_BIPHASIC =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -28 l 4 33 l 3 -8 l 6 0 q 6 -8 12 0 q 8 15 16 0 l 29 0";
+const W_DE_WINTER =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -24 l 4 29 l 3 -4 l 4 3 c 7 -22 16 -24 24 -7 l 35 0";
+const W_PACED_II =
+  "l 8 0 q 4 -5 8 0 l 10 0 l 2 6 l 4 -32 l 8 38 l 6 -12 l 7 5 q 12 11 24 -5 l 23 0";
+const W_PACED_V1 =
+  "l 8 0 q 4 -5 8 0 l 10 0 l 3 2 l 6 26 l 8 -20 l 7 -8 l 6 -6 q 12 -11 24 6 l 20 0";
+const W_LBBB_V1 =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 3 -3 l 5 29 l 8 -20 l 6 -6 l 6 -5 q 12 -10 24 5 l 24 0";
+const W_LBBB_V6 =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 4 -27 c 3 -1 4 6 7 6 c 3 0 4 -8 7 -7 l 4 28 c 5 8 13 11 22 4 c 5 -4 8 -4 11 -4 l 21 0";
+const W_RBBB_V1 =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 3 -13 l 3 21 l 5 -33 l 5 25 c 4 5 8 10 16 10 c 8 0 12 -6 16 -10 l 28 0";
+const W_RBBB_V6 =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -28 l 4 35 l 10 -3 l 4 -7 l 9 0 q 11 -10 22 0 l 21 0";
+const W_LVH_V1 =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 2 -5 l 5 35 l 5 -30 l 9 0 q 11 -11 22 0 l 33 0";
+const W_LVH_V5 =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 5 -38 l 5 39 l 3 -1 c 8 9 18 11 26 -3 l 35 0";
+const W_RVH_V1 =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 4 -33 l 4 36 l 3 -3 c 7 8 16 10 24 0 l 41 0";
+const W_WPW =
+  "l 7 0 q 5 -5 10 0 l 2 0 c 5 -4 8 -14 11 -27 l 4 32 l 4 -5 l 10 0 q 11 -10 22 0 l 30 0";
+const W_LONG_QT =
+  "l 5 0 q 4 -5 8 0 l 6 0 l 2 3 l 4 -29 l 4 34 l 3 -8 l 24 0 q 14 -12 26 0 l 18 0";
+const W_SHORT_QT =
+  "l 8 0 q 5 -5 10 0 l 8 0 l 2 3 l 4 -29 l 4 34 l 3 -8 l 2 0 q 8 -13 16 0 l 43 0";
+const W_FIRST_AVB =
+  "l 4 0 q 5 -5 10 0 l 24 0 l 2 3 l 4 -29 l 4 34 l 3 -8 l 9 0 q 10 -10 20 0 l 20 0";
+const W_HYPERK_T =
+  "l 8 0 q 6 -1.5 12 0 l 9 0 l 3 4 l 5 -26 l 6 31 l 4 -9 l 5 0 c 4 -2 6 -28 9 -32 c 3 4 5 30 9 32 l 30 0";
+const W_HYPOK_U =
+  "l 6 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -28 l 4 33 l 3 -8 l 7 2 q 8 -3 16 -2 q 9 -9 18 0 l 23 0";
+const W_BRUGADA1 =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 3 -26 l 4 12 c 6 -8 12 -2 18 14 q 7 7 14 0 l 37 0";
+const W_BRUGADA2 =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 3 -25 l 4 14 c 6 -5 10 1 16 -4 q 8 -4 14 15 l 39 0";
+const W_PERICARD_II =
+  "l 7 0 q 5 -5 10 0 l 7 3 l 2 2 l 4 -29 l 4 27 l 3 -10 c 8 5 18 3 26 -7 l 6 14 l 31 0";
+const W_PERICARD_AVR =
+  "l 7 0 q 5 5 10 0 l 7 -3 l 2 -2 l 4 26 l 4 -24 l 3 8 c 8 -4 18 -3 26 5 l 6 -10 l 31 0";
+const W_BER =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -30 l 4 28 l 2 -7 l 2 3 l 3 -6 c 8 2 16 1 24 -7 l 6 16 l 29 0";
+const W_OSBORN =
+  "l 10 0 q 5 -5 10 0 l 9 0 l 2 3 l 4 -28 l 4 29 l 2 -13 l 4 10 l 3 -1 l 10 0 q 11 -10 22 0 l 20 0";
+const W_DIGOXIN =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -28 l 4 34 l 3 -4 c 9 9 19 8 27 -5 l 36 0";
+const W_PE_S1 =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 4 -22 l 5 35 l 5 -13 l 10 0 q 10 -9 20 0 l 32 0";
+const W_PE_Q3T3 =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 4 14 l 5 -32 l 4 18 l 9 0 q 11 14 22 0 l 32 0";
+const W_LOW_VOLT =
+  "l 8 0 q 4 -2 8 0 l 8 0 l 2 2 l 3 -9 l 3 11 l 2 -4 l 10 0 q 9 -4 18 0 l 38 0";
+const W_TCA_AVR =
+  "l 6 0 q 4 4 8 0 l 6 0 l 4 20 l 7 -36 l 6 16 l 8 0 q 10 8 20 0 l 35 0";
+const W_VT =
+  "c 5 -32 13 -32 18 0 c 4 19 10 19 15 0 c 5 -32 13 -32 18 0 c 4 19 10 19 15 0 c 5 -32 13 -32 19 0 c 4 19 10 19 15 0";
+const W_FLUTTER_II =
+  "c 5 1 8 10 11 10 l 3 -10 c 5 1 8 10 11 10 l 3 -10 c 5 1 8 9 10 9 l 2 3 l 3 -30 l 4 33 l 3 -6 c 5 1 8 10 11 10 l 3 -10 c 5 1 8 10 11 10 l 3 -10 c 5 1 8 10 11 10 l 3 -10 l 10 0";
+const W_FLUTTER_V1 =
+  "l 6 0 c 2 0 2.2 -7.5 4 -7.5 c 1.8 0 2 7.5 4 7.5 l 6 0 c 2 0 2.2 -7.5 4 -7.5 c 1.8 0 2 7.5 4 7.5 l 5 0 l 3 -18 l 4 22 l 3 -4 l 6 0 c 2 0 2.2 -7.5 4 -7.5 c 1.8 0 2 7.5 4 7.5 l 6 0 c 2 0 2.2 -7.5 4 -7.5 c 1.8 0 2 7.5 4 7.5 l 29 0";
+const W_LAFB_II =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 3 -10 l 5 30 l 5 -20 l 10 0 q 11 -9 22 0 l 31 0";
+const W_LEAD_REV_I =
+  "l 7 0 q 5 5 10 0 l 7 0 l 2 -3 l 4 28 l 4 -33 l 3 8 l 10 0 q 11 10 22 0 l 31 0";
+const W_LEAD_REV_AVR =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -28 l 4 33 l 3 -8 l 10 0 q 11 -10 22 0 l 31 0";
+const W_SGARBOSSA_CONC =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 4 -25 l 6 5 l 6 -6 l 5 14 c 8 -6 16 -4 25 12 l 30 0";
+const W_IVCD =
+  "l 7 0 q 5 -5 10 0 l 7 0 l 3 4 l 6 -27 l 6 33 l 5 -10 l 8 0 q 11 -9 22 0 l 26 0";
+
+// ============================================================================
+// Full 300px Custom Paths for Irregular / Ectopic / Dropped-Beat Rhythms
+// ============================================================================
+// 1) Isolated PVC with premature wide bizarre QRS + discordant T + full compensatory pause
+const FULL_PVC =
+  "M 0 54 " +
+  // Beat 1: Normal Sinus (x=0..85)
+  "l 8 0 q 5 -6 10 0 l 8 0 l 2 4 l 4 -29 l 4 34 l 3 -9 l 10 0 q 10 -10 20 0 l 16 0 " +
+  // Beat 2: Premature Wide Bizarre PVC (no P wave, wide discordant QRS-T) (x=85..158)
+  "l 4 0 l 6 -33 l 10 46 l 9 -18 c 8 12 18 14 28 -3 l 16 6 " +
+  // Compensatory pause (flat baseline x=158..212)
+  "L 212 54 " +
+  // Beat 3: Post-pause Normal Sinus (x=212..300)
+  "l 6 0 q 5 -6 10 0 l 8 0 l 2 4 l 4 -29 l 4 34 l 3 -9 l 10 0 q 10 -10 20 0 L 300 54";
+
+// 2) PVC Bigeminy: Sinus -> PVC -> Sinus -> PVC
+const FULL_PVC_BIGEMINY =
+  "M 0 54 " +
+  "l 5 0 q 4 -5 8 0 l 6 0 l 2 3 l 3 -27 l 3 31 l 2 -7 l 8 0 q 8 -9 16 0 l 6 0 " +
+  "l 5 -31 l 9 43 l 8 -17 c 7 10 15 11 23 -2 l 14 7 " +
+  "L 152 54 " +
+  "l 5 0 q 4 -5 8 0 l 6 0 l 2 3 l 3 -27 l 3 31 l 2 -7 l 8 0 q 8 -9 16 0 l 6 0 " +
+  "l 5 -31 l 9 43 l 8 -17 c 7 10 15 11 23 -2 L 300 54";
+
+// 3) PAC: Normal -> Premature abnormal P' + Narrow QRS -> Incomplete pause -> Normal
+const FULL_PAC =
+  "M 0 54 " +
+  "l 8 0 q 5 -6 10 0 l 8 0 l 2 4 l 4 -29 l 4 34 l 3 -9 l 10 0 q 10 -10 20 0 l 10 0 " +
+  // Premature PAC with notched/peaked P' wave
+  "q 4 -8 8 0 l 7 0 l 2 3 l 4 -28 l 4 33 l 3 -8 l 9 0 q 10 -10 20 0 l 32 0 " +
+  // Beat 3: Normal Sinus
+  "l 6 0 q 5 -6 10 0 l 8 0 l 2 4 l 4 -29 l 4 34 l 3 -9 l 10 0 q 10 -10 20 0 L 300 54";
+
+// 4) AFib: Irregularly irregular R-R intervals, absent P waves, fibrillatory baseline
+const FULL_AFIB =
+  "M 0 54 " +
+  "q 3 -2 6 0 q 3 2 6 0 q 3 -2 6 0 l 2 3 l 4 -29 l 4 33 l 3 -7 q 4 1 8 0 q 9 -10 18 0 " +
+  "q 3 -2 6 0 q 3 2 6 0 q 3 -1 6 0 l 2 3 l 4 -28 l 4 32 l 3 -7 q 4 1 7 0 q 9 -10 18 0 " +
+  "q 3 -2 6 0 q 3 2 6 0 q 3 -2 6 0 q 3 2 6 0 q 3 -2 6 0 q 3 2 6 0 q 3 -2 6 0 q 3 2 6 0 " +
+  "l 2 3 l 4 -29 l 4 33 l 3 -7 q 4 1 8 0 q 9 -10 18 0 q 3 -2 6 0 q 3 2 6 0 L 300 54";
+
+// 5) Mobitz I (Wenckebach): Progressive PR prolongation -> Dropped QRS
+const FULL_MOBITZ1 =
+  "M 0 54 " +
+  // Beat 1: Normal PR (160ms)
+  "l 4 0 q 4 -5 8 0 l 7 0 l 2 3 l 3 -28 l 3 32 l 2 -7 l 7 0 q 9 -9 18 0 l 14 0 " +
+  // Beat 2: Longer PR (240ms)
+  "q 4 -5 8 0 l 16 0 l 2 3 l 3 -28 l 3 32 l 2 -7 l 7 0 q 9 -9 18 0 l 12 0 " +
+  // Beat 3: Very Long PR (320ms)
+  "q 4 -5 8 0 l 24 0 l 2 3 l 3 -28 l 3 32 l 2 -7 l 7 0 q 9 -9 18 0 l 12 0 " +
+  // Non-conducted P wave (dropped QRS)
+  "q 4 -5 8 0 L 300 54";
+
+// 6) Mobitz II: Constant PR -> Sudden Dropped QRS
+const FULL_MOBITZ2 =
+  "M 0 54 " +
+  "l 6 0 q 4 -5 8 0 l 8 0 l 2 3 l 3 -28 l 3 32 l 2 -7 l 8 0 q 9 -9 18 0 l 18 0 " +
+  "q 4 -5 8 0 l 8 0 l 2 3 l 3 -28 l 3 32 l 2 -7 l 8 0 q 9 -9 18 0 l 18 0 " +
+  // Dropped beat (P wave with no QRS)
+  "q 4 -5 8 0 l 44 0 " +
+  // Resumed conducted beat with same constant PR
+  "q 4 -5 8 0 l 8 0 l 2 3 l 3 -28 l 3 32 l 2 -7 l 8 0 q 9 -9 18 0 L 300 54";
+
+// 7) Complete Heart Block (CHB): Independent regular P waves + slow wide escape QRS
+const FULL_CHB =
+  "M 0 54 " +
+  "l 8 0 q 4 -5 8 0 l 14 0 l 4 -24 l 7 32 l 5 -8 l 8 0 q 10 -9 20 0 l 6 0 " +
+  "q 4 -5 8 0 l 56 0 " +
+  "q 4 -5 8 0 l 24 0 l 4 -24 l 7 32 l 5 -8 l 8 0 q 10 -9 20 0 l 4 0 " +
+  "q 4 -5 8 0 L 300 54";
+
+// 8) Torsades de Pointes: Twisting amplitude around baseline
+const FULL_TDP =
+  "M 0 54 " +
+  "c 4 -10 8 -10 12 0 c 4 12 8 12 12 0 c 5 -22 10 -22 15 0 c 5 24 10 24 15 0 " +
+  "c 5 -28 11 -28 16 0 c 5 20 10 20 15 0 c 4 -10 8 -10 12 0 c 4 8 8 8 12 0 " +
+  "c 4 -8 8 -8 12 0 c 5 18 10 18 15 0 c 5 -26 11 -26 16 0 c 5 28 11 28 16 0 " +
+  "c 5 -22 10 -22 15 0 c 4 14 8 14 12 0 c 4 -10 8 -10 12 0 c 4 10 8 10 12 0 " +
+  "c 5 -22 10 -22 15 0 c 5 24 10 24 15 0 c 5 -24 10 -24 15 0 L 300 54";
+
+// 9) VF: Chaotic irregular undulations
+const FULL_VF =
+  "M 0 54 " +
+  "c 5 -18 10 16 15 -4 c 5 -16 9 20 15 2 c 6 -22 11 18 17 -6 c 5 -12 10 18 15 4 " +
+  "c 6 -20 10 14 16 -2 c 5 -18 11 22 16 4 c 5 -15 9 12 15 -5 c 6 -22 11 18 17 2 " +
+  "c 5 -14 10 16 15 -4 c 6 -20 10 20 16 2 c 5 -18 10 14 15 -3 c 6 -16 11 18 17 0 " +
+  "c 5 -20 10 16 15 -2 c 6 -14 10 18 16 0 c 5 -18 10 16 15 -3 c 6 -15 11 14 17 2 " +
+  "c 5 -16 10 16 15 -2 L 300 54";
+
+// 10) Electrical Alternans (Tamponade): Tall -> Short -> Tall QRS
+const FULL_ALTERNANS =
+  "M 0 54 " +
+  "l 6 0 q 4 -4 8 0 l 6 0 l 2 3 l 3 -26 l 3 29 l 2 -6 l 8 0 q 8 -7 16 0 l 20 0 " +
+  "l 6 0 q 4 -3 8 0 l 6 0 l 2 2 l 3 -12 l 3 14 l 2 -4 l 8 0 q 8 -4 16 0 l 20 0 " +
+  "l 6 0 q 4 -4 8 0 l 6 0 l 2 3 l 3 -26 l 3 29 l 2 -6 l 8 0 q 8 -7 16 0 l 20 0 " +
+  "l 6 0 q 4 -3 8 0 l 6 0 l 2 2 l 3 -12 l 3 14 l 2 -4 l 8 0 q 8 -4 16 0 L 300 54";
+
+// ============================================================================
+// Comprehensive Smart Profile Catalog (1, 2, or 3 Leads MAX — Clinically Scoped)
+// ============================================================================
+const PROFILES: Record<string, DiagnosisReferenceProfile> = {
+  // --- PVCs & Ventricular Ectopy (1 Lead) ---
+  PVC_VENTRICULAR_ECTOPY: {
+    key: "PVC_VENTRICULAR_ECTOPY",
+    titleEn: "Premature Ventricular Contractions (PVCs) — Key Rhythm Strip",
+    titleAr: "الضربات البطينية المبكرة (PVCs) — الشريط التشخيصي",
     leads: [
       {
         lead: "Lead II",
-        findingEn: "Crisp pacing spike before wide QRS (128 ms) with discordant T wave",
-        findingAr: "Pacing spike واضحة قبل wide QRS (128 ms) مع discordant T wave متوقعة",
-        metricBadge: "Spike + QRS ≥120 ms",
-        cyclePath: CYCLE_PACED_LBBB,
-        spikeOffsets: [28],
+        findingEn: "Premature wide bizarre QRS (>120 ms) with no preceding P wave, discordant T wave, and full compensatory pause",
+        findingAr: "موجة QRS مبكرة عريضة (>120ms) بدون موجة P قبلها، مع موجة T معكوسة وفترة توقف تعويضية كاملة",
+        metricBadge: "Wide Ectopic Beat",
+        metricKey: "qrs",
+        fullPath: FULL_PVC,
         annotations: [
-          { x: 54, y: 18, targetX: 48, targetY: 56, label: "V-Spike", tone: "rose" },
-          { x: 146, y: 18, targetX: 156, targetY: 32, label: "Wide Paced QRS", tone: "amber" },
-          { x: 256, y: 20, targetX: 266, targetY: 74, label: "Discordant T", tone: "sky" },
-        ],
-      },
-      {
-        lead: "V1",
-        findingEn: "LBBB-like deep negative QS complex typical of RV apical pacing",
-        findingAr: "شكل LBBB-like بـ deep negative QS مميز لـ RV apical pacing",
-        metricBadge: "RV Apical Pattern",
-        cyclePath: CYCLE_PACED_V1,
-        spikeOffsets: [28],
-        annotations: [
-          { x: 64, y: 18, targetX: 52, targetY: 58, label: "Spike", tone: "rose" },
-          { x: 162, y: 20, targetX: 158, targetY: 88, label: "Deep Paced QS", tone: "amber" },
-          { x: 258, y: 18, targetX: 262, targetY: 44, label: "Concordant/Discordant ST", tone: "sky" },
-        ],
-      },
-      {
-        lead: "V5",
-        findingEn: "Broad monophasic R wave; apply Modified Sgarbossa only if ischemic",
-        findingAr: "Broad R wave؛ نطبّق Modified Sgarbossa بس لو فيه اشتباه ischemia",
-        metricBadge: "Sgarbossa Check",
-        cyclePath: CYCLE_PACED_LBBB,
-        spikeOffsets: [28],
-        annotations: [
-          { x: 112, y: 18, targetX: 136, targetY: 30, label: "Paced R Wave", tone: "rose" },
-          { x: 238, y: 18, targetX: 250, targetY: 74, label: "Expected ST-T", tone: "slate" },
+          { x: 42, y: 14, targetX: 32, targetY: 25, label: "Sinus Beat", tone: "slate" },
+          { x: 118, y: 14, targetX: 95, targetY: 21, label: "Wide PVC", tone: "rose" },
+          { x: 196, y: 14, targetX: 185, targetY: 54, label: "Compensatory Pause", tone: "amber" },
         ],
       },
     ],
   },
-  STEMI_INFERIOR: {
-    key: "STEMI_INFERIOR",
-    titleEn: "Inferior STEMI — Key Lead Signatures",
-    titleAr: "Inferior STEMI — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1700,
+
+  PVC_BIGEMINY: {
+    key: "PVC_BIGEMINY",
+    titleEn: "Ventricular Bigeminy — Key Rhythm Strip",
+    titleAr: "ثنائية الضربات البطينية (Bigeminy) — الشريط التشخيصي",
     leads: [
       {
         lead: "Lead II",
-        findingEn: "Convex (tombstone) ST elevation ≥1 mm in inferior territory",
-        findingAr: "Convex ST elevation ≥1 mm واضح في الـ inferior territory",
-        metricBadge: "STE ≥1 mm",
-        cyclePath: CYCLE_STEMI_TOMBSTONE,
+        findingEn: "1:1 alternating pattern of normal sinus beats followed immediately by premature wide bizarre PVCs",
+        findingAr: "تناوب منتظم 1:1 بين ضربة جيبية طبيعية تليها مباشرة ضربة بطينية مبكرة عريضة (PVC)",
+        metricBadge: "1:1 Sinus–PVC",
+        metricKey: "hr",
+        fullPath: FULL_PVC_BIGEMINY,
         annotations: [
-          { x: 148, y: 16, targetX: 155, targetY: 42, label: "Convex STE", tone: "rose" },
-          { x: 256, y: 18, targetX: 262, targetY: 44, label: "Hyperacute T", tone: "amber" },
-        ],
-      },
-      {
-        lead: "Lead III",
-        findingEn: "STE III > II strongly points to proximal RCA occlusion",
-        findingAr: "ارتفاع ST في III أكبر من II يرجّح RCA occlusion (راجع V4R)",
-        metricBadge: "STE III > II",
-        cyclePath: CYCLE_STEMI_TOMBSTONE,
-        annotations: [
-          { x: 154, y: 16, targetX: 158, targetY: 40, label: "Max STE (RCA)", tone: "rose" },
-        ],
-      },
-      {
-        lead: "aVL",
-        findingEn: "Reciprocal ST depression — earliest & most specific mirror sign",
-        findingAr: "Reciprocal ST depression في aVL — أدق علامة مرآة تؤكد Inferior MI",
-        metricBadge: "Reciprocal STD",
-        cyclePath: CYCLE_STEMI_RECIPROCAL,
-        annotations: [
-          { x: 158, y: 18, targetX: 162, targetY: 74, label: "Reciprocal STD", tone: "sky" },
+          { x: 40, y: 14, targetX: 24, targetY: 27, label: "Sinus", tone: "slate" },
+          { x: 96, y: 14, targetX: 64, targetY: 23, label: "PVC #1", tone: "rose" },
+          { x: 224, y: 14, targetX: 216, targetY: 23, label: "PVC #2", tone: "rose" },
         ],
       },
     ],
   },
-  STEMI_ANTERIOR: {
-    key: "STEMI_ANTERIOR",
-    titleEn: "Anterior / Septal STEMI — Key Lead Signatures",
-    titleAr: "Anterior STEMI — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1650,
-    leads: [
-      {
-        lead: "V2",
-        findingEn: "Marked anterior ST elevation ≥2 mm (LAD territory)",
-        findingAr: "ST elevation واضح ≥2 mm في V2 (LAD territory)",
-        metricBadge: "STE ≥2 mm",
-        cyclePath: CYCLE_STEMI_TOMBSTONE,
-        annotations: [
-          { x: 150, y: 16, targetX: 156, targetY: 42, label: "Anterior STE", tone: "rose" },
-        ],
-      },
-      {
-        lead: "V3",
-        findingEn: "Convex ST elevation with loss of normal R-wave progression",
-        findingAr: "Convex STE مع فقدان الـ R-wave progression الطبيعي",
-        metricBadge: "LAD Territory",
-        cyclePath: CYCLE_STEMI_TOMBSTONE,
-        annotations: [
-          { x: 154, y: 16, targetX: 158, targetY: 40, label: "Tombstone STE", tone: "rose" },
-        ],
-      },
-      {
-        lead: "Lead III",
-        findingEn: "Inferior reciprocal ST depression confirms proximal LAD occlusion",
-        findingAr: "Reciprocal ST depression في III يؤكد Proximal LAD occlusion",
-        metricBadge: "Reciprocal STD",
-        cyclePath: CYCLE_STEMI_RECIPROCAL,
-        annotations: [
-          { x: 156, y: 18, targetX: 160, targetY: 74, label: "Reciprocal STD", tone: "sky" },
-        ],
-      },
-    ],
-  },
-  ATRIAL_FIBRILLATION: {
-    key: "ATRIAL_FIBRILLATION",
-    titleEn: "Atrial Fibrillation — Key Lead Signatures",
-    titleAr: "Atrial Fibrillation — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1450,
+
+  PAC_ATRIAL_ECTOPY: {
+    key: "PAC_ATRIAL_ECTOPY",
+    titleEn: "Premature Atrial Contractions (PACs) — Key Rhythm Strip",
+    titleAr: "الضربات الأذينية المبكرة (PACs) — الشريط التشخيصي",
     leads: [
       {
         lead: "Lead II",
-        findingEn: "Irregularly irregular RR intervals with complete absence of P waves",
-        findingAr: "Irregularly irregular RR مع غياب كامل للـ P waves",
-        metricBadge: "Irregular RR",
-        cyclePath: CYCLE_AFIB,
+        findingEn: "Early abnormal P' wave followed by a narrow QRS (<120 ms) and a non-compensatory pause",
+        findingAr: "موجة P' مبكرة مختلفة الشكل يليها QRS ضيق (<120ms) مع فترة توقف غير تعويضية",
+        metricBadge: "Early P' + Narrow QRS",
+        metricKey: "hr",
+        fullPath: FULL_PAC,
         annotations: [
-          { x: 74, y: 18, targetX: 60, targetY: 60, label: "No P Wave", tone: "rose" },
-          { x: 196, y: 18, targetX: 196, targetY: 36, label: "Variable R-R", tone: "amber" },
-        ],
-      },
-      {
-        lead: "V1",
-        findingEn: "Coarse or fine fibrillatory (f) baseline waves best seen in V1",
-        findingAr: "Fibrillatory (f) waves أوضح ما تكون في V1",
-        metricBadge: "f-Waves (V1)",
-        cyclePath: CYCLE_AFIB,
-        annotations: [
-          { x: 142, y: 18, targetX: 120, targetY: 60, label: "f-Waves", tone: "sky" },
-        ],
-      },
-      {
-        lead: "V5",
-        findingEn: "Narrow QRS (unless aberrant/BBB); assess ventricular rate control",
-        findingAr: "Narrow QRS (إلا لو معاه BBB)؛ قيّم الـ ventricular rate",
-        metricBadge: "Rate Control",
-        cyclePath: CYCLE_AFIB,
-        annotations: [
-          { x: 160, y: 18, targetX: 148, targetY: 32, label: "Narrow QRS", tone: "slate" },
+          { x: 96, y: 14, targetX: 83, targetY: 46, label: "Early P'", tone: "amber" },
+          { x: 168, y: 14, targetX: 158, targetY: 54, label: "Short Pause", tone: "sky" },
         ],
       },
     ],
   },
-  ATRIAL_FLUTTER: {
-    key: "ATRIAL_FLUTTER",
-    titleEn: "Atrial Flutter — Key Lead Signatures",
-    titleAr: "Atrial Flutter — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1500,
-    leads: [
-      {
-        lead: "Lead II",
-        findingEn: "Classic negative sawtooth flutter (F) waves at ~300 bpm",
-        findingAr: "Sawtooth flutter (F) waves منتظمة بمعدل ~300 bpm بدون خط مستوي",
-        metricBadge: "Sawtooth ~300/m",
-        cyclePath: CYCLE_FLUTTER,
-        annotations: [
-          { x: 88, y: 18, targetX: 74, targetY: 56, label: "Sawtooth F-Waves", tone: "rose" },
-          { x: 214, y: 18, targetX: 204, targetY: 32, label: "2:1 / 4:1 QRS", tone: "amber" },
-        ],
-      },
-      {
-        lead: "Lead III",
-        findingEn: "Continuous undulating baseline without an isoelectric shelf",
-        findingAr: "موجات متواصلة في III بدون isoelectric baseline",
-        metricBadge: "Inferior F-Waves",
-        cyclePath: CYCLE_FLUTTER,
-        annotations: [
-          { x: 154, y: 18, targetX: 148, targetY: 56, label: "No Isoelectric Line", tone: "sky" },
-        ],
-      },
-      {
-        lead: "V1",
-        findingEn: "Positive discrete atrial deflections mimicking P waves at ~300 bpm",
-        findingAr: "موجات أذينية إيجابية متقاربة في V1 بمعدل ~300/دقيقة",
-        metricBadge: "V1 Positive F",
-        cyclePath: CYCLE_FLUTTER,
-        annotations: [
-          { x: 156, y: 18, targetX: 152, targetY: 54, label: "Atrial Rate 300", tone: "amber" },
-        ],
-      },
-    ],
-  },
-  VENTRICULAR_TACHYCARDIA: {
-    key: "VENTRICULAR_TACHYCARDIA",
-    titleEn: "Ventricular Tachycardia — Key Lead Signatures",
-    titleAr: "Ventricular Tachycardia — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1100,
-    leads: [
-      {
-        lead: "Lead II",
-        findingEn: "Regular wide-complex tachycardia (QRS ≥120 ms, HR >120 bpm)",
-        findingAr: "Wide-complex tachycardia منتظمة (QRS ≥120 ms) — تعامل كـ VT حتى يثبت العكس",
-        metricBadge: "Wide QRS >120 ms",
-        cyclePath: CYCLE_VT,
-        annotations: [
-          { x: 138, y: 16, targetX: 132, targetY: 34, label: "Broad Monomorphic VT", tone: "rose" },
-        ],
-      },
-      {
-        lead: "aVR",
-        findingEn: "Dominant initial R wave in aVR (Vereckei criterion for VT)",
-        findingAr: "Initial R wave واضحة في aVR (معيار Vereckei يؤكد VT)",
-        metricBadge: "Vereckei +",
-        cyclePath: CYCLE_VT,
-        annotations: [
-          { x: 152, y: 16, targetX: 146, targetY: 36, label: "Initial R in aVR", tone: "amber" },
-        ],
-      },
-      {
-        lead: "V1",
-        findingEn: "Precordial concordance or prolonged RS >100 ms (Brugada criteria)",
-        findingAr: "Precordial concordance أو RS >100 ms (معايير Brugada)",
-        metricBadge: "Brugada +",
-        cyclePath: CYCLE_VT,
-        annotations: [
-          { x: 154, y: 16, targetX: 150, targetY: 42, label: "Concordance", tone: "rose" },
-        ],
-      },
-    ],
-  },
-  LBBB: {
-    key: "LBBB",
-    titleEn: "Left Bundle Branch Block (LBBB) — Key Lead Signatures",
-    titleAr: "LBBB — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1800,
-    leads: [
-      {
-        lead: "V1",
-        findingEn: "Broad deep QS or rS complex with discordant ST elevation",
-        findingAr: "Deep broad QS في V1 مع discordant ST elevation متوقعة",
-        metricBadge: "Deep QS (V1)",
-        cyclePath: CYCLE_PACED_V1,
-        annotations: [
-          { x: 152, y: 18, targetX: 146, targetY: 86, label: "Broad QS ≥120 ms", tone: "amber" },
-        ],
-      },
-      {
-        lead: "V6",
-        findingEn: "Broad notched monophasic R wave with absent Q wave & discordant TWI",
-        findingAr: "Broad notched R wave بدون Q wave مع discordant TWI",
-        metricBadge: "Notched R (V6)",
-        cyclePath: CYCLE_LBBB_V6,
-        annotations: [
-          { x: 142, y: 16, targetX: 140, targetY: 32, label: "Notched R", tone: "rose" },
-          { x: 242, y: 18, targetX: 248, targetY: 74, label: "Discordant T", tone: "sky" },
-        ],
-      },
-      {
-        lead: "Lead I",
-        findingEn: "Monophasic wide R wave; use Modified Sgarbossa if chest pain",
-        findingAr: "Monophasic wide R في Lead I؛ طبّق Sgarbossa لو فيه ألم صدر",
-        metricBadge: "Lateral Broad R",
-        cyclePath: CYCLE_LBBB_V6,
-        annotations: [
-          { x: 150, y: 16, targetX: 146, targetY: 32, label: "No Septal Q", tone: "slate" },
-        ],
-      },
-    ],
-  },
-  RBBB: {
-    key: "RBBB",
-    titleEn: "Right Bundle Branch Block (RBBB) — Key Lead Signatures",
-    titleAr: "RBBB — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1800,
-    leads: [
-      {
-        lead: "V1",
-        findingEn: "Classic rSR' ('rabbit ears') with QRS ≥120 ms & secondary TWI",
-        findingAr: "شكل rSR' (rabbit ears) في V1 مع QRS ≥120 ms وsecondary TWI",
-        metricBadge: "rSR' Pattern",
-        cyclePath: CYCLE_RBBB_V1,
-        annotations: [
-          { x: 144, y: 16, targetX: 142, targetY: 32, label: "rSR' Rabbit Ears", tone: "rose" },
-        ],
-      },
-      {
-        lead: "Lead I",
-        findingEn: "Wide slurred terminal S wave (>40 ms) from delayed RV activation",
-        findingAr: "Wide slurred S wave في Lead I نتيجة تأخر تنشيط الـ RV",
-        metricBadge: "Slurred S",
-        cyclePath: CYCLE_RBBB_SLURRED_S,
-        annotations: [
-          { x: 156, y: 18, targetX: 152, targetY: 78, label: "Slurred S Wave", tone: "amber" },
-        ],
-      },
-      {
-        lead: "V6",
-        findingEn: "Deep slurred terminal S wave mirroring V1 R' delay",
-        findingAr: "Slurred terminal S wave في V6 مكملة لـ rSR' في V1",
-        metricBadge: "V6 Slurred S",
-        cyclePath: CYCLE_RBBB_SLURRED_S,
-        annotations: [
-          { x: 156, y: 18, targetX: 152, targetY: 78, label: "Terminal S Delay", tone: "sky" },
-        ],
-      },
-    ],
-  },
-  HYPERKALEMIA: {
-    key: "HYPERKALEMIA",
-    titleEn: "Hyperkalemia — Key Lead Signatures",
-    titleAr: "Hyperkalemia — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1850,
-    leads: [
-      {
-        lead: "V2",
-        findingEn: "Tall, narrow-based symmetric peaked ('tented') T waves",
-        findingAr: "Peaked tented T waves حادة وضيقة القاعدة في V2–V4",
-        metricBadge: "Peaked T Waves",
-        cyclePath: CYCLE_HYPERK_PEAKED_T,
-        annotations: [
-          { x: 172, y: 16, targetX: 176, targetY: 30, label: "Tented Peaked T", tone: "rose" },
-        ],
-      },
-      {
-        lead: "V3",
-        findingEn: "Flattened/absent P wave & PR prolongation as K+ rises >6.5",
-        findingAr: "تسطّح أو اختفاء الـ P wave مع إطالة PR عند ارتفاع K+",
-        metricBadge: "Flat P / Wide QRS",
-        cyclePath: CYCLE_HYPERK_PEAKED_T,
-        annotations: [
-          { x: 74, y: 18, targetX: 66, targetY: 60, label: "Flattened P", tone: "amber" },
-          { x: 174, y: 16, targetX: 176, targetY: 30, label: "Peaked T", tone: "rose" },
-        ],
-      },
-      {
-        lead: "Lead II",
-        findingEn: "Progressive QRS widening warns of imminent sine-wave arrest",
-        findingAr: "اتساع الـ QRS علامة خطر تستدعي IV Calcium Gluconate فوراً",
-        metricBadge: "Check K+ Stat",
-        cyclePath: CYCLE_HYPERK_PEAKED_T,
-        annotations: [
-          { x: 146, y: 18, targetX: 148, targetY: 44, label: "Widening QRS", tone: "rose" },
-        ],
-      },
-    ],
-  },
-  HYPOKALEMIA: {
-    key: "HYPOKALEMIA",
-    titleEn: "Hypokalemia — Key Lead Signatures",
-    titleAr: "Hypokalemia — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1850,
-    leads: [
-      {
-        lead: "V2",
-        findingEn: "Flattened T wave followed by prominent U wave ('camel hump')",
-        findingAr: "تسطّح الـ T wave وظهور prominent U wave بعدها مباشرة",
-        metricBadge: "Prominent U Wave",
-        cyclePath: CYCLE_HYPOK_UWAVE,
-        annotations: [
-          { x: 174, y: 18, targetX: 178, targetY: 54, label: "Prominent U Wave", tone: "amber" },
-        ],
-      },
-      {
-        lead: "V3",
-        findingEn: "Apparent QU prolongation increases risk of Torsades de Pointes",
-        findingAr: "إطالة QU الظاهرية ترفع خطر Torsades de Pointes",
-        metricBadge: "Long QU Risk",
-        cyclePath: CYCLE_HYPOK_UWAVE,
-        annotations: [
-          { x: 158, y: 18, targetX: 162, targetY: 66, label: "ST-T Sag + U", tone: "rose" },
-        ],
-      },
-      {
-        lead: "Lead II",
-        findingEn: "Mild diffuse ST sagging with flattened T; replete K+ & Mg2+",
-        findingAr: "ST depression خفيف مع T مسطحة؛ عوّض K+ و Mg2+ معاً",
-        metricBadge: "Replete K+ & Mg2+",
-        cyclePath: CYCLE_HYPOK_UWAVE,
-        annotations: [
-          { x: 154, y: 18, targetX: 156, targetY: 68, label: "ST Sagging", tone: "sky" },
-        ],
-      },
-    ],
-  },
-  BRUGADA_TYPE_1: {
-    key: "BRUGADA_TYPE_1",
-    titleEn: "Brugada Pattern — Key Lead Signatures",
-    titleAr: "Brugada Pattern — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1800,
-    leads: [
-      {
-        lead: "V1",
-        findingEn: "Coved ST elevation ≥2 mm descending into a negative T wave",
-        findingAr: "Coved ST elevation ≥2 mm نازلة في negative T wave",
-        metricBadge: "Coved STE ≥2 mm",
-        cyclePath: CYCLE_BRUGADA_COVED,
-        annotations: [
-          { x: 150, y: 16, targetX: 146, targetY: 42, label: "Coved Type 1 STE", tone: "rose" },
-          { x: 244, y: 18, targetX: 246, targetY: 72, label: "Inverted T", tone: "amber" },
-        ],
-      },
-      {
-        lead: "V2",
-        findingEn: "High take-off J-point with coved/saddleback morphology (check 2nd ICS)",
-        findingAr: "High take-off J-point في V2 (تأكد من 2nd/3rd ICS لو مشتبه)",
-        metricBadge: "High J-Point",
-        cyclePath: CYCLE_BRUGADA_COVED,
-        annotations: [
-          { x: 154, y: 16, targetX: 148, targetY: 42, label: "J-Point ≥2 mm", tone: "rose" },
-        ],
-      },
-      {
-        lead: "V5",
-        findingEn: "Normal lateral leads — absence of reciprocal STD separates from STEMI",
-        findingAr: "الـ lateral leads طبيعية بدون reciprocal STD (يفرّقها عن STEMI)",
-        metricBadge: "No Reciprocal STD",
-        cyclePath: CYCLE_NSR,
-        annotations: [
-          { x: 160, y: 18, targetX: 156, targetY: 62, label: "Isoelectric ST", tone: "slate" },
-        ],
-      },
-    ],
-  },
-  WPW_PATTERN: {
-    key: "WPW_PATTERN",
-    titleEn: "WPW Pre-Excitation — Key Lead Signatures",
-    titleAr: "WPW Pre-Excitation — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1750,
-    leads: [
-      {
-        lead: "Lead II",
-        findingEn: "Short PR (<120 ms) with slurred upstroke (Delta wave) widening QRS",
-        findingAr: "Short PR (<120 ms) مع slurred upstroke (Delta wave) بتوسّع QRS",
-        metricBadge: "PR <120 ms + Delta",
-        cyclePath: CYCLE_WPW_DELTA,
-        annotations: [
-          { x: 112, y: 16, targetX: 132, targetY: 50, label: "Delta Wave", tone: "rose" },
-          { x: 224, y: 18, targetX: 228, targetY: 60, label: "Short PR", tone: "amber" },
-        ],
-      },
-      {
-        lead: "V4",
-        findingEn: "Prominent positive delta wave with secondary discordant ST-T changes",
-        findingAr: "Delta wave واضحة في V4 مع discordant ST-T (مش ischemia)",
-        metricBadge: "Accessory Pathway",
-        cyclePath: CYCLE_WPW_DELTA,
-        annotations: [
-          { x: 124, y: 16, targetX: 134, targetY: 48, label: "Slurred Upstroke", tone: "rose" },
-        ],
-      },
-      {
-        lead: "V5",
-        findingEn: "Avoid AV-nodal blockers if pre-excited AFib develops",
-        findingAr: "ممنوع AV-nodal blockers لو ظهر Pre-excited AFib",
-        metricBadge: "No AV Blockers in AF",
-        cyclePath: CYCLE_WPW_DELTA,
-        annotations: [
-          { x: 162, y: 18, targetX: 166, targetY: 72, label: "Discordant T", tone: "sky" },
-        ],
-      },
-    ],
-  },
-  LONG_QT: {
-    key: "LONG_QT",
-    titleEn: "Prolonged QT / QTc — Key Lead Signatures",
-    titleAr: "Prolonged QT / QTc — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1900,
-    leads: [
-      {
-        lead: "Lead II",
-        findingEn: "QT spans more than half the R-R interval — high Torsades risk if >500 ms",
-        findingAr: "الـ QT واخد أكتر من نص مسافة R-R — خطر Torsades لو QTc >500 ms",
-        metricBadge: "QT > ½ R-R",
-        cyclePath: CYCLE_LONG_QT,
-        annotations: [
-          { x: 164, y: 16, targetX: 168, targetY: 54, label: "Prolonged QT", tone: "rose" },
-        ],
-      },
-      {
-        lead: "V5",
-        findingEn: "Preferred precordial lead for manual tangent QT measurement",
-        findingAr: "أفضل precordial lead لقياس QT اليدوي بطريقة المماس",
-        metricBadge: "Measure in V5",
-        cyclePath: CYCLE_LONG_QT,
-        annotations: [
-          { x: 170, y: 16, targetX: 176, targetY: 52, label: "Delayed T End", tone: "amber" },
-        ],
-      },
-      {
-        lead: "V3",
-        findingEn: "Watch for notched T waves or T-wave alternans preceding TdP",
-        findingAr: "راقب أي T-wave alternans أو R-on-T PVCs قبل Torsades",
-        metricBadge: "Check K+/Mg2+/Drugs",
-        cyclePath: CYCLE_LONG_QT,
-        annotations: [
-          { x: 168, y: 18, targetX: 174, targetY: 52, label: "Late Repolarization", tone: "sky" },
-        ],
-      },
-    ],
-  },
-  ACUTE_PERICARDITIS: {
-    key: "ACUTE_PERICARDITIS",
-    titleEn: "Acute Pericarditis — Key Lead Signatures",
-    titleAr: "Acute Pericarditis — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1700,
-    leads: [
-      {
-        lead: "Lead II",
-        findingEn: "Diffuse concave-upward ('saddle') ST elevation with PR depression",
-        findingAr: "Concave ST elevation منتشرة مع PR depression في Lead II",
-        metricBadge: "Concave STE + PR Dep",
-        cyclePath: CYCLE_PERICARDITIS,
-        annotations: [
-          { x: 112, y: 18, targetX: 128, targetY: 66, label: "PR Depression", tone: "amber" },
-          { x: 248, y: 16, targetX: 256, targetY: 54, label: "Concave STE", tone: "rose" },
-        ],
-      },
-      {
-        lead: "V5",
-        findingEn: "Concave STE across multiple territories; ST/T ratio in V6 >0.25",
-        findingAr: "Concave STE في أكتر من territory بدون reciprocal STD",
-        metricBadge: "ST/T V6 >0.25",
-        cyclePath: CYCLE_PERICARDITIS,
-        annotations: [
-          { x: 158, y: 16, targetX: 162, targetY: 54, label: "Diffuse STE", tone: "rose" },
-        ],
-      },
-      {
-        lead: "aVR",
-        findingEn: "PR elevation & ST depression in aVR ('knuckle sign')",
-        findingAr: "PR elevation مع ST depression في aVR علامة كلاسيكية للـ Pericarditis",
-        metricBadge: "aVR PR Elevation",
-        cyclePath: CYCLE_STEMI_RECIPROCAL,
-        annotations: [
-          { x: 156, y: 18, targetX: 160, targetY: 72, label: "aVR STD / PR Elev", tone: "sky" },
-        ],
-      },
-    ],
-  },
-  WELLENS_SYNDROME: {
-    key: "WELLENS_SYNDROME",
-    titleEn: "Wellens Syndrome (Critical LAD) — Key Lead Signatures",
-    titleAr: "Wellens Syndrome — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1800,
-    leads: [
-      {
-        lead: "V2",
-        findingEn: "Biphasic (Type A) or deep symmetric TWI (Type B) in pain-free state",
-        findingAr: "Biphasic أو deep symmetric TWI في V2–V3 — مؤشر ضيق حرج في الـ LAD",
-        metricBadge: "Critical LAD",
-        cyclePath: CYCLE_WELLENS,
-        annotations: [
-          { x: 166, y: 16, targetX: 174, targetY: 78, label: "Biphasic / Deep TWI", tone: "rose" },
-        ],
-      },
-      {
-        lead: "V3",
-        findingEn: "Preserved R waves without pathologic Q waves; DO NOT stress test",
-        findingAr: "R waves سليمة بدون Q waves — ممنوع stress test نهائياً",
-        metricBadge: "No Stress Test",
-        cyclePath: CYCLE_WELLENS,
-        annotations: [
-          { x: 168, y: 16, targetX: 176, targetY: 78, label: "Wellens TWI", tone: "rose" },
-        ],
-      },
-      {
-        lead: "V4",
-        findingEn: "Deep symmetric T-wave inversion extending to mid-precordial leads",
-        findingAr: "امتداد الـ TWI المتماثل العميق في V4 يستدعي استشارة قسطرة عاجلة",
-        metricBadge: "Urgent Cath Consult",
-        cyclePath: CYCLE_WELLENS,
-        annotations: [
-          { x: 166, y: 18, targetX: 174, targetY: 78, label: "Deep TWI", tone: "amber" },
-        ],
-      },
-    ],
-  },
-  LVH: {
-    key: "LVH",
-    titleEn: "Left Ventricular Hypertrophy (LVH) — Key Lead Signatures",
-    titleAr: "LVH — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1850,
-    leads: [
-      {
-        lead: "V1",
-        findingEn: "Deep S wave in V1 (Sokolow-Lyon: S in V1 + R in V5/V6 ≥35 mm)",
-        findingAr: "Deep S wave في V1 (معيار Sokolow-Lyon: S V1 + R V5/V6 ≥35 mm)",
-        metricBadge: "Deep S (V1)",
-        cyclePath: CYCLE_LVH_DEEP_S,
-        annotations: [
-          { x: 148, y: 18, targetX: 142, targetY: 92, label: "Deep S Wave", tone: "amber" },
-        ],
-      },
-      {
-        lead: "V5",
-        findingEn: "Tall R wave with asymmetric downsloping ST-T ('LV strain')",
-        findingAr: "Tall R wave مع asymmetric ST-T depression (LV strain)",
-        metricBadge: "Tall R + Strain",
-        cyclePath: CYCLE_LVH_TALL_R,
-        annotations: [
-          { x: 132, y: 16, targetX: 138, targetY: 22, label: "Tall R Voltage", tone: "rose" },
-          { x: 246, y: 18, targetX: 252, targetY: 74, label: "LV Strain", tone: "sky" },
-        ],
-      },
-      {
-        lead: "aVL",
-        findingEn: "Tall R in aVL ≥11 mm (Cornell voltage criterion support)",
-        findingAr: "Tall R في aVL ≥11 mm يدعم تشخيص LVH مع Cornell criteria",
-        metricBadge: "R aVL ≥11 mm",
-        cyclePath: CYCLE_LVH_TALL_R,
-        annotations: [
-          { x: 140, y: 16, targetX: 138, targetY: 22, label: "R ≥11 mm", tone: "amber" },
-        ],
-      },
-    ],
-  },
-  COMPLETE_HEART_BLOCK: {
-    key: "COMPLETE_HEART_BLOCK",
-    titleEn: "Complete Heart Block (3rd-Degree AVB) — Key Lead Signatures",
-    titleAr: "Complete Heart Block — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 2400,
-    leads: [
-      {
-        lead: "Lead II",
-        findingEn: "Complete AV dissociation: P waves march independently of slow QRS",
-        findingAr: "AV dissociation كامل: الـ P waves ماشية لوحدها والـ QRS بطيء ومنتظم لوحده",
-        metricBadge: "AV Dissociation",
-        cyclePath: CYCLE_CHB,
-        annotations: [
-          { x: 54, y: 18, targetX: 46, targetY: 56, label: "Independent P", tone: "sky" },
-          { x: 162, y: 16, targetX: 162, targetY: 34, label: "Slow Escape QRS", tone: "rose" },
-        ],
-      },
-      {
-        lead: "V1",
-        findingEn: "Check escape QRS width: narrow (junctional) vs wide (ventricular)",
-        findingAr: "عرض الـ escape QRS يحدد مكانه: ضيق (junctional) ولا عريض (ventricular)",
-        metricBadge: "Escape Width",
-        cyclePath: CYCLE_CHB,
-        annotations: [
-          { x: 160, y: 16, targetX: 162, targetY: 36, label: "Escape Rhythm", tone: "amber" },
-        ],
-      },
-      {
-        lead: "Lead III",
-        findingEn: "Constant P-P & R-R intervals with totally variable PR intervals",
-        findingAr: "مسافات P-P و R-R ثابتة لكن الـ PR متغير عشوائياً — جهّز pacing",
-        metricBadge: "Prepare Pacing",
-        cyclePath: CYCLE_CHB,
-        annotations: [
-          { x: 110, y: 18, targetX: 108, targetY: 56, label: "Variable PR", tone: "rose" },
-        ],
-      },
-    ],
-  },
-  FIRST_DEGREE_AV_BLOCK: {
-    key: "FIRST_DEGREE_AV_BLOCK",
-    titleEn: "First-Degree AV Block — Key Lead Signatures",
-    titleAr: "First-Degree AV Block — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1900,
-    leads: [
-      {
-        lead: "Lead II",
-        findingEn: "Constant prolonged PR interval >200 ms; every P wave conducts",
-        findingAr: "PR interval ثابت وأطول من 200 ms وكل P wave وراها QRS",
-        metricBadge: "PR >200 ms",
-        cyclePath: CYCLE_AVB_1ST,
-        annotations: [
-          { x: 132, y: 16, targetX: 134, targetY: 60, label: "PR >200 ms (Fixed)", tone: "amber" },
-        ],
-      },
-      {
-        lead: "V1",
-        findingEn: "Verify no hidden non-conducted P wave inside T wave (rule out 2:1)",
-        findingAr: "تأكد مفيش P wave مستخبية جوه الـ T wave لاستبعاد 2:1 AV block",
-        metricBadge: "1:1 Conduction",
-        cyclePath: CYCLE_AVB_1ST,
-        annotations: [
-          { x: 134, y: 18, targetX: 136, targetY: 60, label: "1:1 P-to-QRS", tone: "sky" },
-        ],
-      },
-      {
-        lead: "V5",
-        findingEn: "Normal narrow QRS unless coexisting bundle branch block",
-        findingAr: "QRS طبيعي وضيق؛ راجع أدوية الـ AV node لو PR >300 ms",
-        metricBadge: "Check AV Drugs",
-        cyclePath: CYCLE_AVB_1ST,
-        annotations: [
-          { x: 158, y: 18, targetX: 154, targetY: 32, label: "Narrow QRS", tone: "slate" },
-        ],
-      },
-    ],
-  },
-  SINUS_BRADYCARDIA: {
-    key: "SINUS_BRADYCARDIA",
-    titleEn: "Sinus Bradycardia — Key Lead Signatures",
-    titleAr: "Sinus Bradycardia — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 2300,
-    leads: [
-      {
-        lead: "Lead II",
-        findingEn: "Upright sinus P wave before every narrow QRS; HR <60 bpm",
-        findingAr: "Sinus P wave إيجابية قبل كل QRS مع معدل أقل من 60 bpm",
-        metricBadge: "HR <60 bpm",
-        cyclePath: CYCLE_BRADY,
-        annotations: [
-          { x: 122, y: 18, targetX: 122, targetY: 56, label: "Sinus P", tone: "sky" },
-          { x: 244, y: 18, targetX: 244, targetY: 36, label: "Wide R-R (>5 boxes)", tone: "amber" },
-        ],
-      },
-      {
-        lead: "aVR",
-        findingEn: "Inverted P wave in aVR confirms true sinus node origin",
-        findingAr: "P wave مقلوبة في aVR تؤكد إن النبض طالع من الـ SA node",
-        metricBadge: "Sinus Origin",
-        cyclePath: CYCLE_BRADY,
-        annotations: [
-          { x: 146, y: 18, targetX: 146, targetY: 58, label: "Sinus Polarity", tone: "slate" },
-        ],
-      },
-      {
-        lead: "V5",
-        findingEn: "Check for beta-blockers, hypothyroidism, vagal tone, or ischemia",
-        findingAr: "راجع beta-blockers، الغدة الدرقية، أو أعراض هبوط الضغط",
-        metricBadge: "Assess Symptoms",
-        cyclePath: CYCLE_BRADY,
-        annotations: [
-          { x: 156, y: 18, targetX: 150, targetY: 34, label: "Normal QRS", tone: "slate" },
-        ],
-      },
-    ],
-  },
-  SINUS_TACHYCARDIA: {
-    key: "SINUS_TACHYCARDIA",
-    titleEn: "Sinus Tachycardia — Key Lead Signatures",
-    titleAr: "Sinus Tachycardia — التغيرات المميزة في أهم 3 Leads",
-    cycleMs: 1150,
-    leads: [
-      {
-        lead: "Lead II",
-        findingEn: "Regular narrow QRS at HR >100 bpm with upright P before each QRS",
-        findingAr: "نبض منتظم >100 bpm مع P wave إيجابية قبل كل QRS",
-        metricBadge: "HR >100 bpm",
-        cyclePath: CYCLE_TACHY,
-        annotations: [
-          { x: 118, y: 18, targetX: 118, targetY: 56, label: "Sinus P", tone: "sky" },
-          { x: 224, y: 18, targetX: 224, targetY: 34, label: "Short R-R (<3 boxes)", tone: "amber" },
-        ],
-      },
-      {
-        lead: "V1",
-        findingEn: "Rule out hidden flutter waves (rate ~150 bpm) or SVT",
-        findingAr: "تأكد مفيش Flutter مستخبية لو النبض ثابت عند ~150 bpm",
-        metricBadge: "Rule Out 2:1 Flutter",
-        cyclePath: CYCLE_TACHY,
-        annotations: [
-          { x: 152, y: 18, targetX: 152, targetY: 56, label: "1:1 Sinus P", tone: "slate" },
-        ],
-      },
-      {
-        lead: "V5",
-        findingEn: "Treat the underlying driver (fever, sepsis, hypoxia, pain, PE, anemia)",
-        findingAr: "عالج السبب الأساسي (sepsis، حمى، ألم، PE، dehydration، anemia)",
-        metricBadge: "Treat Underlying Cause",
-        cyclePath: CYCLE_TACHY,
-        annotations: [
-          { x: 156, y: 18, targetX: 156, targetY: 34, label: "Narrow QRS", tone: "slate" },
-        ],
-      },
-    ],
-  },
+
+  // --- Sinus Rhythms (1 Lead) ---
   NORMAL_SINUS_RHYTHM: {
     key: "NORMAL_SINUS_RHYTHM",
     titleEn: "Normal Sinus Rhythm — Key Lead Reference",
-    titleAr: "Normal Sinus Rhythm — المرجع الطبيعي في أهم 3 Leads",
-    cycleMs: 1750,
+    titleAr: "النظم الجيبي الطبيعي — الشريط المرجعي",
     leads: [
       {
         lead: "Lead II",
-        findingEn: "Upright P before every narrow QRS; PR 120–200 ms; HR 60–100 bpm",
-        findingAr: "P wave إيجابية قبل كل QRS، وPR بين 120–200 ms، ونبض 60–100 bpm",
-        metricBadge: "PR 120–200 ms",
-        cyclePath: CYCLE_NSR,
+        findingEn: "Regular upright P wave before every narrow QRS; normal PR (120–200 ms) and HR (60–100 bpm)",
+        findingAr: "موجة P موجبة منتظمة قبل كل QRS ضيق؛ مسافة PR طبيعية (120–200ms) ونبض 60–100",
+        metricBadge: "HR 60–100 bpm",
+        metricKey: "hr",
+        cyclePath: W_NSR,
         annotations: [
-          { x: 118, y: 18, targetX: 120, targetY: 56, label: "Normal P", tone: "sky" },
-          { x: 162, y: 16, targetX: 146, targetY: 30, label: "Narrow QRS", tone: "slate" },
-          { x: 256, y: 18, targetX: 258, targetY: 50, label: "Upright T", tone: "slate" },
+          { x: 52, y: 14, targetX: 13, targetY: 48, label: "Upright P", tone: "sky" },
+          { x: 148, y: 14, targetX: 132, targetY: 24, label: "Narrow QRS", tone: "slate" },
+          { x: 246, y: 14, targetX: 260, targetY: 44, label: "Upright T", tone: "slate" },
+        ],
+      },
+    ],
+  },
+
+  SINUS_BRADYCARDIA: {
+    key: "SINUS_BRADYCARDIA",
+    titleEn: "Sinus Bradycardia — Key Rhythm Strip",
+    titleAr: "بطء النبض الجيبي — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Regular sinus rhythm with upright P waves before every narrow QRS at ventricular rate < 60 bpm",
+        findingAr: "نظم جيبي منتظم بموجات P موجبة قبل كل QRS ضيق وبمعدل نبض أقل من 60/دقيقة",
+        metricBadge: "HR < 60 bpm",
+        metricKey: "hr",
+        cyclePath: W_BRADY,
+        annotations: [
+          { x: 76, y: 14, targetX: 15, targetY: 48, label: "Sinus P", tone: "sky" },
+          { x: 196, y: 14, targetX: 185, targetY: 54, label: "Wide R–R (<60 bpm)", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  SINUS_TACHYCARDIA: {
+    key: "SINUS_TACHYCARDIA",
+    titleEn: "Sinus Tachycardia — Key Rhythm Strip",
+    titleAr: "تسارع النبض الجيبي — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Regular narrow-complex rhythm > 100 bpm with distinct upright sinus P waves before every QRS",
+        findingAr: "نظم منتظم سريع (>100/دقيقة) بموجة P جيبية واضحة قبل كل QRS ضيق",
+        metricBadge: "HR > 100 bpm",
+        metricKey: "hr",
+        cyclePath: W_TACHY,
+        annotations: [
+          { x: 78, y: 14, targetX: 57, targetY: 49, label: "Upright P", tone: "sky" },
+          { x: 196, y: 14, targetX: 171, targetY: 26, label: "Short R–R (>100)", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  // --- Supraventricular & Ventricular Arrhythmias ---
+  ATRIAL_FIBRILLATION: {
+    key: "ATRIAL_FIBRILLATION",
+    titleEn: "Atrial Fibrillation — Key Rhythm Strip",
+    titleAr: "الرجفان الأذيني (AFib) — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Irregularly irregular R–R intervals with absent P waves and fine undulating fibrillatory baseline",
+        findingAr: "مسافات R–R غير منتظمة تماماً مع اختفاء موجات P وخط أساس مرتجف (f-waves)",
+        metricBadge: "Irregular R–R",
+        metricKey: "hr",
+        fullPath: FULL_AFIB,
+        annotations: [
+          {
+            x: 95,
+            y: 11,
+            targetX: 81,
+            targetY: 27,
+            label: "Irregular R–R (R–R₁ ≠ R–R₂)",
+            tone: "rose",
+            span: { x1: 24, x2: 81, x3: 167, y: 24 },
+          },
+          { x: 224, y: 14, targetX: 140, targetY: 54, label: "No P-wave (f-waves)", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  ATRIAL_FLUTTER: {
+    key: "ATRIAL_FLUTTER",
+    titleEn: "Atrial Flutter — Key Diagnostic Leads",
+    titleAr: "الرفرفة الأذينية — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Classic negative sawtooth flutter waves (~300/min) with no flat isoelectric baseline",
+        findingAr: "موجات رفرفة تشبه أسنان المنشار (~300/دقيقة) بدون خط أساس مستوٍ",
+        metricBadge: "Sawtooth ~300/m",
+        cyclePath: W_FLUTTER_II,
+        annotations: [
+          { x: 82, y: 14, targetX: 22, targetY: 46, label: "Sawtooth F", tone: "rose" },
+          { x: 204, y: 14, targetX: 143, targetY: 26, label: "AV Conduction", tone: "amber" },
         ],
       },
       {
         lead: "V1",
-        findingEn: "Normal rS complex with isoelectric ST segment",
-        findingAr: "شكل rS طبيعي في V1 مع isoelectric ST segment",
-        metricBadge: "Isoelectric ST",
-        cyclePath: CYCLE_NSR,
+        findingEn: "Discrete upright atrial deflections resembling rapid P waves in V1",
+        findingAr: "موجات أذينية موجبة ومنفصلة بوضوح في V1",
+        metricBadge: "Upright F in V1",
+        cyclePath: W_FLUTTER_V1,
         annotations: [
-          { x: 154, y: 18, targetX: 154, targetY: 62, label: "Isoelectric ST", tone: "slate" },
+          { x: 148, y: 14, targetX: 110, targetY: 47, label: "Positive F-wave", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  SVT_TACHYCARDIA: {
+    key: "SVT_TACHYCARDIA",
+    titleEn: "Supraventricular Tachycardia (SVT) — Key Rhythm Strip",
+    titleAr: "تسارع فوق البطينين (SVT) — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Very rapid regular narrow-complex tachycardia (150–250 bpm) with hidden or retrograde P waves",
+        findingAr: "تسارع منتظم وسريع جداً بمركبات QRS ضيقة (150–250/دقيقة) مع اختفاء موجات P",
+        metricBadge: "Narrow >150 bpm",
+        metricKey: "hr",
+        cyclePath: W_SVT,
+        annotations: [
+          { x: 96, y: 14, targetX: 59, targetY: 25, label: "Rapid Narrow QRS", tone: "rose" },
+          { x: 214, y: 14, targetX: 185, targetY: 54, label: "No Sinus P", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  JUNCTIONAL_RHYTHM: {
+    key: "JUNCTIONAL_RHYTHM",
+    titleEn: "Junctional Escape Rhythm — Key Rhythm Strip",
+    titleAr: "النظم الوصلي (Junctional) — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Regular narrow QRS at 40–60 bpm with absent or retrograde inverted P waves",
+        findingAr: "مركبات QRS ضيقة منتظمة بمعدل 40–60/دقيقة مع غياب موجة P أو انعكاسها",
+        metricBadge: "Escape 40–60 bpm",
+        metricKey: "hr",
+        cyclePath: W_JUNCTIONAL,
+        annotations: [
+          { x: 96, y: 14, targetX: 110, targetY: 54, label: "Absent P", tone: "amber" },
+          { x: 214, y: 14, targetX: 224, targetY: 25, label: "Narrow Escape", tone: "sky" },
+        ],
+      },
+    ],
+  },
+
+  VENTRICULAR_TACHYCARDIA: {
+    key: "VENTRICULAR_TACHYCARDIA",
+    titleEn: "Ventricular Tachycardia (VT) — Key Diagnostic Leads",
+    titleAr: "تسرع القلب البطيني (VT) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Rapid regular broad-complex tachycardia (QRS >120–140 ms) with AV dissociation",
+        findingAr: "تسارع منتظم بمركبات QRS عريضة جداً (>140ms) مع انفصال أذيني بطيني",
+        metricBadge: "Wide Complex VT",
+        metricKey: "qrs",
+        cyclePath: W_VT,
+        annotations: [
+          { x: 94, y: 14, targetX: 52, targetY: 24, label: "Broad QRS", tone: "rose" },
+          { x: 216, y: 14, targetX: 152, targetY: 24, label: "Monomorphic VT", tone: "rose" },
+        ],
+      },
+      {
+        lead: "V1",
+        findingEn: "Precordial concordance or wide atypical bundle morphology supporting ventricular origin",
+        findingAr: "توافق قطبي في الوصلات الصدرية يدعم المنشأ البطيني للتسارع",
+        metricBadge: "Check Brugada Criteria",
+        cyclePath: W_VT,
+        annotations: [
+          { x: 148, y: 14, targetX: 112, targetY: 24, label: "Concordant Broad", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  TORSADES_DE_POINTES: {
+    key: "TORSADES_DE_POINTES",
+    titleEn: "Torsades de Pointes — Key Rhythm Strip",
+    titleAr: "تورساد دي بوانت (TdP) — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Polymorphic VT with QRS complexes progressively twisting in amplitude around the isoelectric line",
+        findingAr: "تسرع بطيني متعدد الأشكال تلتف فيه قمم QRS حول خط الأساس بانتظام",
+        metricBadge: "Twisting Polymorphic",
+        fullPath: FULL_TDP,
+        annotations: [
+          { x: 92, y: 14, targetX: 60, targetY: 26, label: "Twisting Axis", tone: "rose" },
+          { x: 212, y: 14, targetX: 168, targetY: 28, label: "Polymorphic VT", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  VF_OR_POLYMORPHIC_VT: {
+    key: "VF_OR_POLYMORPHIC_VT",
+    titleEn: "Ventricular Fibrillation — Key Rhythm Strip",
+    titleAr: "الرجفان البطيني (VF) — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Completely chaotic, irregular undulations with no identifiable P waves, QRS complexes, or T waves",
+        findingAr: "تموجات عشوائية تماماً بدون أي موجات P أو QRS أو T واضحة — يتطلب صدمة كهربائية فورية",
+        metricBadge: "DEFIBRILLATE STAT",
+        fullPath: FULL_VF,
+        annotations: [
+          { x: 150, y: 14, targetX: 130, targetY: 36, label: "Chaotic VF — No QRS", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  // --- Pacemaker (2 Leads) ---
+  PACEMAKER_RHYTHM: {
+    key: "PACEMAKER_RHYTHM",
+    titleEn: "Ventricular Paced Rhythm — Key Diagnostic Leads",
+    titleAr: "نظم منظم ضربات القلب (Pacemaker) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Sharp vertical pacing spike preceding wide QRS with expected discordant ST–T segment",
+        findingAr: "شوكة تنبيه عمودية حادة تسبق QRS عريض مع انعكاس ST–T متوقع مع الـ Pacing",
+        metricBadge: "V-Paced Spike",
+        metricKey: "qrs",
+        cyclePath: W_PACED_II,
+        spikeXs: [26, 126, 226],
+        annotations: [
+          { x: 86, y: 14, targetX: 126, targetY: 32, label: "Pacing Spike", tone: "amber" },
+          { x: 212, y: 14, targetX: 256, targetY: 64, label: "Discordant T", tone: "sky" },
+        ],
+      },
+      {
+        lead: "V1",
+        findingEn: "LBBB-like negative QRS from RV apical pacing; evaluate ischemia with Modified Sgarbossa only",
+        findingAr: "شكل يشبه LBBB في V1 متوقع مع تنبيه البطين الأيمن؛ قيّم الجلطة بمعايير Sgarbossa فقط",
+        metricBadge: "RV Apical Pattern",
+        cyclePath: W_PACED_V1,
+        spikeXs: [26, 126, 226],
+        annotations: [
+          { x: 150, y: 14, targetX: 135, targetY: 80, label: "Deep Paced S", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  // --- AV Blocks (1 Lead Each) ---
+  FIRST_DEGREE_AV_BLOCK: {
+    key: "FIRST_DEGREE_AV_BLOCK",
+    titleEn: "First-Degree AV Block — Key Rhythm Strip",
+    titleAr: "إحصار أذيني بطيني درجة أولى — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Constant prolonged PR interval > 200 ms with 1:1 AV conduction (no dropped beats)",
+        findingAr: "إطالة ثابتة في مسافة PR (>200ms) مع توصيل كامل 1:1 بدون أي ضربات ساقطة",
+        metricBadge: "PR > 200 ms",
+        metricKey: "pr",
+        cyclePath: W_FIRST_AVB,
+        annotations: [
+          { x: 118, y: 14, targetX: 124, targetY: 54, label: "Prolonged PR >200ms", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  MOBITZ_I_AV_BLOCK: {
+    key: "MOBITZ_I_AV_BLOCK",
+    titleEn: "Mobitz Type I (Wenckebach) — Key Rhythm Strip",
+    titleAr: "إحصار درجة ثانية (Mobitz I / Wenckebach) — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Progressive PR prolongation across consecutive beats culminating in a non-conducted P wave",
+        findingAr: "إطالة تدريجية لمسافة PR مع كل ضربة حتى تسقط موجة QRS بعد موجة P غير موصّلة",
+        metricBadge: "Progressive PR",
+        fullPath: FULL_MOBITZ1,
+        annotations: [
+          { x: 84, y: 14, targetX: 86, targetY: 54, label: "PR Lengthens", tone: "amber" },
+          { x: 248, y: 14, targetX: 266, targetY: 49, label: "Dropped QRS", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  MOBITZ_II_AV_BLOCK: {
+    key: "MOBITZ_II_AV_BLOCK",
+    titleEn: "Mobitz Type II AV Block — Key Rhythm Strip",
+    titleAr: "إحصار درجة ثانية (Mobitz II) — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Constant PR interval on conducted beats with sudden, unexpected dropped QRS complexes",
+        findingAr: "مسافة PR ثابتة تماماً يليها سقوط مفاجئ وغير متوقع لمركب QRS — خطر التطور لإحصار كامل",
+        metricBadge: "Constant PR + Drop",
+        fullPath: FULL_MOBITZ2,
+        annotations: [
+          { x: 82, y: 14, targetX: 90, targetY: 54, label: "Constant PR", tone: "sky" },
+          { x: 186, y: 14, targetX: 162, targetY: 49, label: "Sudden Drop", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  COMPLETE_HEART_BLOCK: {
+    key: "COMPLETE_HEART_BLOCK",
+    titleEn: "Complete Heart Block (3rd-Degree AVB) — Key Rhythm Strip",
+    titleAr: "الإحصار القلبي الكامل (CHB) — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Complete AV dissociation: regular P waves march through independently of a slow escape QRS",
+        findingAr: "انفصال أذيني بطيني كامل: موجات P منتظمة ومستقلة تماماً عن النظم الهروبي البطيني البطيء",
+        metricBadge: "AV Dissociation",
+        metricKey: "hr",
+        fullPath: FULL_CHB,
+        annotations: [
+          { x: 88, y: 14, targetX: 88, targetY: 49, label: "Independent P", tone: "amber" },
+          { x: 204, y: 14, targetX: 182, targetY: 30, label: "Slow Escape QRS", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  // --- STEMI & Acute Coronary Syndromes (2–3 Leads) ---
+  ANTERIOR_SEPTAL_MI: {
+    key: "ANTERIOR_SEPTAL_MI",
+    titleEn: "Anterior STEMI — Key Territory & Reciprocal Leads",
+    titleAr: "جلطة أمامية حادة (Anterior STEMI) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V2",
+        findingEn: "Convex tombstone ST elevation ≥2 mm in anterior precordial territory (LAD)",
+        findingAr: "ارتفاع محدب لقطعة ST ≥2 مم في الوصلات الأمامية (الشريان الأمامي النازل LAD)",
+        metricBadge: "STE ≥ 2 mm",
+        cyclePath: W_STEMI_STE,
+        annotations: [
+          { x: 154, y: 14, targetX: 145, targetY: 34, label: "Tombstone STE", tone: "rose" },
+        ],
+      },
+      {
+        lead: "V3",
+        findingEn: "Contiguous anterior ST elevation merging into hyperacute T wave",
+        findingAr: "ارتفاع متجاور في ST يندمج مع موجة T حادة جداً",
+        metricBadge: "Contiguous STE",
+        cyclePath: W_STEMI_STE,
+        annotations: [
+          { x: 154, y: 14, targetX: 148, targetY: 34, label: "Coved STE", tone: "rose" },
+        ],
+      },
+      {
+        lead: "Lead III",
+        findingEn: "Reciprocal inferior ST depression confirming transmural occlusion",
+        findingAr: "انخفاض ST عكسي في الوصلات السفلية يؤكد الانسداد الشرياني الحاد",
+        metricBadge: "Reciprocal STD",
+        cyclePath: W_RECIP_STD,
+        annotations: [
+          { x: 154, y: 14, targetX: 150, targetY: 64, label: "Reciprocal STD", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  INFERIOR_POSTERIOR_MI: {
+    key: "INFERIOR_POSTERIOR_MI",
+    titleEn: "Inferior STEMI — Key Territory & Reciprocal Leads",
+    titleAr: "جلطة سفلية حادة (Inferior STEMI) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "Lead III",
+        findingEn: "Pronounced convex ST elevation (III > II strongly suggests RCA occlusion)",
+        findingAr: "ارتفاع واضح في ST (ارتفاع III أكبر من II يرجّح انسداد الشريان التاجي الأيمن RCA)",
+        metricBadge: "STE III > II",
+        cyclePath: W_STEMI_STE,
+        annotations: [
+          { x: 152, y: 14, targetX: 145, targetY: 34, label: "Inferior STE", tone: "rose" },
+        ],
+      },
+      {
+        lead: "Lead II",
+        findingEn: "Contiguous inferior ST elevation with hyperacute T-wave morphology",
+        findingAr: "ارتفاع متجاور لقطعة ST في الوصلة السفلية الثانية",
+        metricBadge: "Contiguous STE",
+        cyclePath: W_STEMI_STE,
+        annotations: [
+          { x: 152, y: 14, targetX: 145, targetY: 34, label: "Lead II STE", tone: "rose" },
+        ],
+      },
+      {
+        lead: "aVL",
+        findingEn: "Earliest and most sensitive reciprocal ST depression in inferior STEMI",
+        findingAr: "أبكر وأدق انخفاض عكسي لقطعة ST يؤكد الجلطة السفلية الحادة",
+        metricBadge: "Reciprocal STD",
+        cyclePath: W_RECIP_STD,
+        annotations: [
+          { x: 152, y: 14, targetX: 150, targetY: 64, label: "aVL Reciprocal", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  LATERAL_MI: {
+    key: "LATERAL_MI",
+    titleEn: "Lateral STEMI — Key Territory & Reciprocal Leads",
+    titleAr: "جلطة جانبية حادة (Lateral STEMI) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "aVL",
+        findingEn: "High-lateral ST elevation (LCx or first diagonal branch occlusion)",
+        findingAr: "ارتفاع ST في الوصلات الجانبية العليا (انسداد LCx أو الفرع القطري)",
+        metricBadge: "High Lateral STE",
+        cyclePath: W_STEMI_STE,
+        annotations: [
+          { x: 152, y: 14, targetX: 145, targetY: 34, label: "aVL STE", tone: "rose" },
+        ],
+      },
+      {
+        lead: "Lead I",
+        findingEn: "Contiguous lateral ST elevation pairing with aVL / V5–V6",
+        findingAr: "ارتفاع متجاور في ST بالوصلة الأولى يؤكد الامتداد الجانبي",
+        metricBadge: "Contiguous STE",
+        cyclePath: W_STEMI_STE,
+        annotations: [
+          { x: 152, y: 14, targetX: 145, targetY: 34, label: "Lead I STE", tone: "rose" },
+        ],
+      },
+      {
+        lead: "Lead III",
+        findingEn: "Reciprocal inferior ST depression mirroring high-lateral injury",
+        findingAr: "انخفاض ST عكسي في الوصلة الثالثة مقابل الجلطة الجانبية",
+        metricBadge: "Reciprocal STD",
+        cyclePath: W_RECIP_STD,
+        annotations: [
+          { x: 152, y: 14, targetX: 150, targetY: 64, label: "Reciprocal STD", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  POSTERIOR_STEMI: {
+    key: "POSTERIOR_STEMI",
+    titleEn: "Posterior STEMI — Mirror-Image Precordial Leads",
+    titleAr: "جلطة خلفية حادة (Posterior STEMI) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V2",
+        findingEn: "Horizontal ST depression with tall broad R wave and upright T wave (mirror of posterior STE)",
+        findingAr: "انخفاض أفقي في ST مع موجة R طويلة وعريضة وموجة T موجبة (انعكاس للجلطة الخلفية)",
+        metricBadge: "Horizontal STD + Tall R",
+        cyclePath: W_NSTEMI_STD,
+        annotations: [
+          { x: 152, y: 14, targetX: 146, targetY: 59, label: "Posterior Mirror STD", tone: "rose" },
+        ],
+      },
+      {
+        lead: "V3",
+        findingEn: "Contiguous anteroseptal ST depression — confirm with posterior leads V7–V9",
+        findingAr: "انخفاض متجاور في ST — يُنصح بتأكيده بوصلات خلفية V7–V9",
+        metricBadge: "Check V7–V9",
+        cyclePath: W_NSTEMI_STD,
+        annotations: [
+          { x: 152, y: 14, targetX: 146, targetY: 59, label: "Flat STD", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  RV_STEMI: {
+    key: "RV_STEMI",
+    titleEn: "Right Ventricular STEMI — Key Diagnostic Leads",
+    titleAr: "جلطة البطين الأيمن (RV STEMI) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V1",
+        findingEn: "ST elevation in V1 (and V4R) during inferior MI signals proximal RCA / RV infarction — avoid nitrates",
+        findingAr: "ارتفاع ST في V1 مع الجلطة السفلية يعني إصابة البطين الأيمن — تجنب النيترات",
+        metricBadge: "RV STE (Check V4R)",
+        cyclePath: W_STEMI_STE,
+        annotations: [
+          { x: 152, y: 14, targetX: 145, targetY: 34, label: "V1 STE", tone: "rose" },
+        ],
+      },
+      {
+        lead: "Lead III",
+        findingEn: "Inferior ST elevation greater in Lead III than Lead II",
+        findingAr: "ارتفاع ST سفلي في Lead III أكبر من Lead II",
+        metricBadge: "III > II STE",
+        cyclePath: W_STEMI_STE,
+        annotations: [
+          { x: 152, y: 14, targetX: 145, targetY: 34, label: "Inferior STE", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  LMCA_OCCLUSION: {
+    key: "LMCA_OCCLUSION",
+    titleEn: "Left Main / Multivessel Ischemia — Key Leads",
+    titleAr: "انسداد الشريان التاجي الرئيسي الأيسر (LMCA) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "aVR",
+        findingEn: "ST elevation ≥1 mm in aVR (typically aVR > V1) with widespread subendocardial ischemia",
+        findingAr: "ارتفاع ST ≥1 مم في aVR مع نقص تروية واسع في باقي الوصلات",
+        metricBadge: "aVR STE ≥ 1 mm",
+        cyclePath: W_STEMI_STE,
+        annotations: [
+          { x: 152, y: 14, targetX: 145, targetY: 34, label: "aVR STE", tone: "rose" },
+        ],
+      },
+      {
+        lead: "V4–V6",
+        findingEn: "Diffuse horizontal/downsloping ST depression across ≥6 precordial & limb leads",
+        findingAr: "انخفاض ST منتشر في 6 وصلات أو أكثر يدل على خطورة عالية",
+        metricBadge: "Diffuse STD",
+        cyclePath: W_NSTEMI_STD,
+        annotations: [
+          { x: 152, y: 14, targetX: 146, targetY: 59, label: "Diffuse STD", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  NSTEMI_ISCHEMIA: {
+    key: "NSTEMI_ISCHEMIA",
+    titleEn: "NSTEMI / Myocardial Ischemia — Key Diagnostic Leads",
+    titleAr: "نقص التروية القلبية / NSTEMI — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V4",
+        findingEn: "Horizontal or downsloping ST-segment depression ≥0.5 mm indicating subendocardial ischemia",
+        findingAr: "انخفاض أفقي أو مائل لأسفل في قطعة ST ≥0.5 مم يدل على نقص تروية",
+        metricBadge: "Horizontal STD",
+        cyclePath: W_NSTEMI_STD,
+        annotations: [
+          { x: 152, y: 14, targetX: 146, targetY: 59, label: "ST Depression", tone: "rose" },
         ],
       },
       {
         lead: "V5",
-        findingEn: "Normal R-wave progression and upright concordant T wave",
-        findingAr: "R-wave progression طبيعي مع T wave إيجابية منتظمة",
-        metricBadge: "Normal Repol",
-        cyclePath: CYCLE_NSR,
+        findingEn: "Dynamic symmetric T-wave inversion in contiguous ischemic territory",
+        findingAr: "انعكاس متماثل لموجة T في الوصلات المجاورة المصابة",
+        metricBadge: "Symmetric TWI",
+        cyclePath: W_DEEP_TWI,
         annotations: [
-          { x: 160, y: 18, targetX: 166, targetY: 50, label: "Normal ST-T", tone: "slate" },
+          { x: 154, y: 14, targetX: 155, targetY: 70, label: "Ischemic TWI", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  DE_WINTER_T_WAVES: {
+    key: "DE_WINTER_T_WAVES",
+    titleEn: "De Winter Pattern (LAD Occlusion Equivalent) — Key Leads",
+    titleAr: "نمط دي وينتر (مكافئ لانسداد LAD) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V2",
+        findingEn: "Upsloping J-point ST depression (1–3 mm) transitioning directly into tall symmetric hyperacute T waves",
+        findingAr: "انخفاض J-point مائل لأعلى (1–3 مم) يندمج مباشرة في موجة T عالية متماثلة",
+        metricBadge: "Upsloping STD + Tall T",
+        cyclePath: W_DE_WINTER,
+        annotations: [
+          { x: 152, y: 14, targetX: 154, targetY: 36, label: "De Winter T", tone: "rose" },
+        ],
+      },
+      {
+        lead: "V3",
+        findingEn: "Persistent De Winter morphology across V2–V4 — treat as anterior STEMI equivalent",
+        findingAr: "استمرار النمط في V2–V4 يُعامل كجلطة أمامية حادة تستلزم قسطرة فورية",
+        metricBadge: "STEMI Equivalent",
+        cyclePath: W_DE_WINTER,
+        annotations: [
+          { x: 152, y: 14, targetX: 138, targetY: 57, label: "J-Point STD", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  WELLENS_SYNDROME: {
+    key: "WELLENS_SYNDROME",
+    titleEn: "Wellens Syndrome (Critical LAD Stenosis) — Key Leads",
+    titleAr: "متلازمة ويلينز (تضيق حرج بـ LAD) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V2",
+        findingEn: "Type A: Biphasic T wave (initial positive deflection followed by steep terminal negativity)",
+        findingAr: "النوع A: موجة T ثنائية الطور (موجبة بالبداية ثم انعكاس حاد للأسفل)",
+        metricBadge: "Type A Biphasic",
+        cyclePath: W_WELLENS_BIPHASIC,
+        annotations: [
+          { x: 152, y: 14, targetX: 154, targetY: 66, label: "Biphasic T", tone: "rose" },
+        ],
+      },
+      {
+        lead: "V3",
+        findingEn: "Type B: Deep, symmetric T-wave inversion in pain-free state — do NOT stress test",
+        findingAr: "النوع B: انعكاس عميق ومتماثل في موجة T — ممنوع عمل اختبار مجهود",
+        metricBadge: "Type B Deep TWI",
+        cyclePath: W_DEEP_TWI,
+        annotations: [
+          { x: 152, y: 14, targetX: 155, targetY: 70, label: "Deep Sym TWI", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  SGARBOSSA_POSITIVE: {
+    key: "SGARBOSSA_POSITIVE",
+    titleEn: "Modified Sgarbossa Positive (LBBB / Paced MI) — Key Leads",
+    titleAr: "معايير Sgarbossa الإيجابية (جلطة مع LBBB/Pacemaker)",
+    leads: [
+      {
+        lead: "V5",
+        findingEn: "Concordant ST elevation ≥1 mm in a lead with a positive QRS (5 points — highly specific for MI)",
+        findingAr: "ارتفاع ST متوافق ≥1 مم في وصلة بها QRS موجب — علامة نوعية جداً للجلطة الحادة",
+        metricBadge: "Concordant STE",
+        cyclePath: W_SGARBOSSA_CONC,
+        annotations: [
+          { x: 152, y: 14, targetX: 148, targetY: 36, label: "Concordant STE", tone: "rose" },
+        ],
+      },
+      {
+        lead: "V2",
+        findingEn: "Excessive discordant ST elevation (ST/S ratio ≤ −0.25) exceeding normal LBBB/paced repolarization",
+        findingAr: "ارتفاع ST غير متوافق مبالغ فيه (نسبة ST/S ≤ -0.25) يتجاوز التغير المتوقع",
+        metricBadge: "ST/S ≤ −0.25",
+        cyclePath: W_LBBB_V1,
+        annotations: [
+          { x: 152, y: 14, targetX: 156, targetY: 44, label: "Excess Discordance", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  // --- Bundle Branch & Conduction Delays (2 Leads) ---
+  LBBB: {
+    key: "LBBB",
+    titleEn: "Left Bundle Branch Block (LBBB) — Key Diagnostic Leads",
+    titleAr: "إحصار الحزمة اليسرى (LBBB) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V1",
+        findingEn: "Broad deep dominant S wave (rS or QS) with QRS ≥120 ms and discordant upright T",
+        findingAr: "موجة S عميقة وعريضة (rS أو QS) مع QRS ≥120ms وموجة T موجبة معاكسة",
+        metricBadge: "Broad QS/rS",
+        metricKey: "qrs",
+        cyclePath: W_LBBB_V1,
+        annotations: [
+          { x: 150, y: 14, targetX: 132, targetY: 80, label: "Deep Broad S", tone: "amber" },
+        ],
+      },
+      {
+        lead: "V6",
+        findingEn: "Broad notched monophasic R wave (no septal Q) with discordant ST–T inversion",
+        findingAr: "موجة R عريضة ومشقوقة بدون موجة Q مع انعكاس ثانوي متوقع في ST–T",
+        metricBadge: "Notched Broad R",
+        cyclePath: W_LBBB_V6,
+        annotations: [
+          { x: 150, y: 14, targetX: 134, targetY: 28, label: "Notched R", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  RBBB: {
+    key: "RBBB",
+    titleEn: "Right Bundle Branch Block (RBBB) — Key Diagnostic Leads",
+    titleAr: "إحصار الحزمة اليمنى (RBBB) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V1",
+        findingEn: "Classic rsR' ('rabbit ears') with QRS ≥120 ms and secondary T-wave inversion",
+        findingAr: "شكل rsR' الكلاسيكي (أذني الأرنب) مع QRS ≥120ms وانعكاس ثانوي لموجة T",
+        metricBadge: "rsR' Pattern",
+        metricKey: "qrs",
+        cyclePath: W_RBBB_V1,
+        annotations: [
+          { x: 150, y: 14, targetX: 135, targetY: 32, label: "rsR' Rabbit Ears", tone: "amber" },
+        ],
+      },
+      {
+        lead: "V6",
+        findingEn: "Wide, slurred terminal S wave (>40 ms) in lateral leads I and V6",
+        findingAr: "موجة S عريضة وممطوطة في نهاية QRS في الوصلات الجانبية I و V6",
+        metricBadge: "Slurred S",
+        cyclePath: W_RBBB_V6,
+        annotations: [
+          { x: 154, y: 14, targetX: 140, targetY: 62, label: "Wide Slurred S", tone: "sky" },
+        ],
+      },
+    ],
+  },
+
+  LAFB: {
+    key: "LAFB",
+    titleEn: "Left Anterior Fascicular Block (LAFB) — Key Diagnostic Leads",
+    titleAr: "إحصار الحزمة الأمامية اليسرى (LAFB) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Marked left axis deviation (−45° to −90°) with deep rS complexes in II, III, and aVF",
+        findingAr: "انحراف شديد للمحور لليسار (-45° إلى -90°) مع موجة S عميقة في الوصلات السفلية",
+        metricBadge: "Axis < −45°",
+        metricKey: "axis",
+        cyclePath: W_LAFB_II,
+        annotations: [
+          { x: 150, y: 14, targetX: 132, targetY: 74, label: "Deep Inferior S", tone: "amber" },
+        ],
+      },
+      {
+        lead: "aVL",
+        findingEn: "Small qR complex in I and aVL with QRS duration <120 ms",
+        findingAr: "شكل qR صغير في I و aVL مع عرض QRS أقل من 120ms",
+        metricBadge: "qR in aVL",
+        cyclePath: W_NSR,
+        annotations: [
+          { x: 150, y: 14, targetX: 132, targetY: 24, label: "Tall R in aVL", tone: "sky" },
+        ],
+      },
+    ],
+  },
+
+  IVCD: {
+    key: "IVCD",
+    titleEn: "Intraventricular Conduction Delay (IVCD) — Key Leads",
+    titleAr: "تأخر التوصيل داخل البطين (IVCD) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V5",
+        findingEn: "Broadened QRS (≥110–120 ms) without classic LBBB or RBBB morphology",
+        findingAr: "اتساع في عرض QRS (≥110–120ms) لا يطابق الشكل الكلاسيكي لـ LBBB أو RBBB",
+        metricBadge: "Non-Specific Wide QRS",
+        metricKey: "qrs",
+        cyclePath: W_IVCD,
+        annotations: [
+          { x: 150, y: 14, targetX: 135, targetY: 28, label: "Wide QRS", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  // --- Hypertrophy (2 Leads) ---
+  LVH: {
+    key: "LVH",
+    titleEn: "Left Ventricular Hypertrophy (LVH) — Key Diagnostic Leads",
+    titleAr: "تضخم البطين الأيسر (LVH) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V1",
+        findingEn: "Deep S wave in V1 contributing to Sokolow-Lyon voltage (S_V1 + R_V5/V6 ≥35 mm)",
+        findingAr: "موجة S عميقة في V1 تحقق معيار الجهد الكهربائي (S في V1 + R في V5/V6 ≥35 مم)",
+        metricBadge: "Deep S in V1",
+        cyclePath: W_LVH_V1,
+        annotations: [
+          { x: 150, y: 14, targetX: 131, targetY: 82, label: "Deep S_V1", tone: "amber" },
+        ],
+      },
+      {
+        lead: "V5",
+        findingEn: "Tall R wave with asymmetric downsloping ST depression & T inversion (LV strain)",
+        findingAr: "موجة R عالية جداً مع انخفاض ST مائل وانعكاس T غير متماثل (إجهاد البطين الأيسر)",
+        metricBadge: "Tall R + Strain",
+        cyclePath: W_LVH_V5,
+        annotations: [
+          { x: 148, y: 14, targetX: 131, targetY: 16, label: "Tall R_V5", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  RVH: {
+    key: "RVH",
+    titleEn: "Right Ventricular Hypertrophy (RVH) — Key Diagnostic Leads",
+    titleAr: "تضخم البطين الأيمن (RVH) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V1",
+        findingEn: "Dominant tall R wave in V1 (R/S > 1) with right precordial strain ST–T inversion",
+        findingAr: "موجة R عالية سائدة في V1 (نسبة R/S أكبر من 1) مع انعكاس ST–T إجهادي",
+        metricBadge: "R/S > 1 in V1",
+        cyclePath: W_RVH_V1,
+        annotations: [
+          { x: 150, y: 14, targetX: 128, targetY: 21, label: "Dominant R_V1", tone: "amber" },
+        ],
+      },
+      {
+        lead: "V6",
+        findingEn: "Persistent deep S wave in V5–V6 with right axis deviation (> +90°)",
+        findingAr: "استمرار موجة S عميقة في V5–V6 مع انحراف المحور لليمين (> +90°)",
+        metricBadge: "RAD + Deep S_V6",
+        metricKey: "axis",
+        cyclePath: W_PE_S1,
+        annotations: [
+          { x: 150, y: 14, targetX: 133, targetY: 67, label: "Deep S_V6", tone: "sky" },
+        ],
+      },
+    ],
+  },
+
+  // --- Pre-excitation, QT & Channelopathies ---
+  WPW_PATTERN: {
+    key: "WPW_PATTERN",
+    titleEn: "WPW Pre-Excitation Pattern — Key Diagnostic Lead",
+    titleAr: "متلازمة وولف باركنسون وايت (WPW) — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Short PR interval (<120 ms), slurred QRS upstroke (Delta wave), and widened QRS (>110 ms)",
+        findingAr: "قصر مسافة PR (<120ms) مع صعود مائل في بداية QRS (موجة دلتا) واتساع QRS",
+        metricBadge: "Short PR + Delta",
+        metricKey: "pr",
+        cyclePath: W_WPW,
+        annotations: [
+          { x: 96, y: 14, targetX: 122, targetY: 44, label: "Delta Wave", tone: "rose" },
+          { x: 212, y: 14, targetX: 218, targetY: 54, label: "Short PR <120", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  LONG_QT: {
+    key: "LONG_QT",
+    titleEn: "Prolonged QT Interval — Key Diagnostic Lead",
+    titleAr: "إطالة فترة QT — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "V5",
+        findingEn: "Prolonged QT/QTc exceeding half the R–R interval; elevated risk of Torsades de Pointes if QTc >500 ms",
+        findingAr: "إطالة واضحة في فترة QT/QTc تتجاوز نصف مسافة R–R؛ خطر TdP يرتفع عند QTc >500ms",
+        metricBadge: "QTc Prolonged",
+        metricKey: "qtc",
+        cyclePath: W_LONG_QT,
+        annotations: [
+          { x: 154, y: 14, targetX: 152, targetY: 54, label: "Prolonged QT Segment", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  SHORT_QT: {
+    key: "SHORT_QT",
+    titleEn: "Short QT Interval — Key Diagnostic Lead",
+    titleAr: "قصر فترة QT — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "V5",
+        findingEn: "Shortened QT/QTc (<340–360 ms) with minimal ST segment and tall narrow peaked T wave",
+        findingAr: "قصر شديد في فترة QT (<340–360ms) مع اختفاء شبه تام لقطعة ST وموجة T ضيقة وحادة",
+        metricBadge: "Short QTc",
+        metricKey: "qtc",
+        cyclePath: W_SHORT_QT,
+        annotations: [
+          { x: 152, y: 14, targetX: 146, targetY: 42, label: "Short QT + Peaked T", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  BRUGADA_TYPE_1: {
+    key: "BRUGADA_TYPE_1",
+    titleEn: "Brugada Type 1 Pattern — Key Right Precordial Leads",
+    titleAr: "نمط بروجادا النوع الأول — الوصلات الصدرية اليمنى",
+    leads: [
+      {
+        lead: "V1",
+        findingEn: "Diagnostic coved ST elevation ≥2 mm descending into a negative T wave",
+        findingAr: "ارتفاع مقوس (Coved) في ST ≥2 مم ينحدر مباشرة لموجة T مقلوبة",
+        metricBadge: "Coved STE ≥2mm",
+        cyclePath: W_BRUGADA1,
+        annotations: [
+          { x: 152, y: 14, targetX: 138, targetY: 38, label: "Coved Type 1", tone: "rose" },
+        ],
+      },
+      {
+        lead: "V2",
+        findingEn: "High-takeoff coved ST elevation in V2 — evaluate syncope history & avoid sodium-channel blockers",
+        findingAr: "ارتفاع عالٍ مقوس في V2 — قيّم تاريخ الإغماء وتجنب حاصرات قنوات الصوديوم",
+        metricBadge: "High-Takeoff V2",
+        cyclePath: W_BRUGADA1,
+        annotations: [
+          { x: 152, y: 14, targetX: 138, targetY: 38, label: "Brugada V2", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  BRUGADA_TYPE_2: {
+    key: "BRUGADA_TYPE_2",
+    titleEn: "Brugada Type 2 (Saddleback) — Key Right Precordial Leads",
+    titleAr: "نمط بروجادا النوع الثاني (Saddleback) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V2",
+        findingEn: "Saddleback ST elevation ≥2 mm with positive or biphasic T wave (non-diagnostic alone)",
+        findingAr: "ارتفاع ST بشكل السرج (Saddleback) ≥2 مم مع موجة T موجبة أو ثنائية الطور",
+        metricBadge: "Saddleback STE",
+        cyclePath: W_BRUGADA2,
+        annotations: [
+          { x: 152, y: 14, targetX: 142, targetY: 42, label: "Saddleback ST", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  // --- Pericarditis, BER, PE, Tamponade, Takotsubo ---
+  ACUTE_PERICARDITIS: {
+    key: "ACUTE_PERICARDITIS",
+    titleEn: "Acute Pericarditis — Key Diagnostic Leads",
+    titleAr: "التهاب التامور الحاد — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Diffuse concave ('smiley-face') ST elevation paired with PR-segment depression",
+        findingAr: "ارتفاع ST مقعر منتشر مع انخفاض واضح في قطعة PR (PR depression)",
+        metricBadge: "Concave STE + PR↓",
+        cyclePath: W_PERICARD_II,
+        annotations: [
+          { x: 112, y: 14, targetX: 121, targetY: 57, label: "PR Depression", tone: "amber" },
+          { x: 222, y: 14, targetX: 252, targetY: 46, label: "Concave STE", tone: "sky" },
+        ],
+      },
+      {
+        lead: "aVR",
+        findingEn: "Classic reciprocal PR-segment elevation with mild ST depression in aVR",
+        findingAr: "علامة عكسية مميزة: ارتفاع قطعة PR مع انخفاض طفيف في ST في aVR",
+        metricBadge: "aVR PR↑ + STD",
+        cyclePath: W_PERICARD_AVR,
+        annotations: [
+          { x: 152, y: 14, targetX: 121, targetY: 51, label: "PR Elevation", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  EARLY_REPOLARIZATION: {
+    key: "EARLY_REPOLARIZATION",
+    titleEn: "Benign Early Repolarization — Key Precordial Leads",
+    titleAr: "الاستقطاب المبكر الحميد (BER) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V3",
+        findingEn: "Concave J-point ST elevation with classic fish-hook notching and tall concordant T wave",
+        findingAr: "ارتفاع ST مقعر مع ثلمة مميزة عند نقطة J (Fish-hook) وموجة T عالية متوافقة",
+        metricBadge: "J-Point Notch",
+        cyclePath: W_BER,
+        annotations: [
+          { x: 152, y: 14, targetX: 139, targetY: 48, label: "Fish-Hook J-Notch", tone: "sky" },
+        ],
+      },
+    ],
+  },
+
+  PULMONARY_EMBOLISM: {
+    key: "PULMONARY_EMBOLISM",
+    titleEn: "Pulmonary Embolism / RV Strain — Key Diagnostic Leads",
+    titleAr: "الجلطة الرئوية / إجهاد البطين الأيمن — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "Lead I",
+        findingEn: "Prominent S wave in Lead I (S1) reflecting acute rightward shift",
+        findingAr: "موجة S عميقة في Lead I (علامة S1) تعكس انحرافاً حاداً لليمين",
+        metricBadge: "S1 Wave",
+        cyclePath: W_PE_S1,
+        annotations: [
+          { x: 150, y: 14, targetX: 133, targetY: 67, label: "Deep S1", tone: "amber" },
+        ],
+      },
+      {
+        lead: "Lead III",
+        findingEn: "New Q wave and inverted T wave in Lead III (Q3T3)",
+        findingAr: "موجة Q جديدة مع انعكاس موجة T في Lead III (علامة Q3T3)",
+        metricBadge: "Q3 + T3",
+        cyclePath: W_PE_Q3T3,
+        annotations: [
+          { x: 152, y: 14, targetX: 155, targetY: 66, label: "Q3T3 Strain", tone: "rose" },
+        ],
+      },
+      {
+        lead: "V2",
+        findingEn: "Anterior T-wave inversions (V1–V4) — most specific ECG sign of acute RV strain",
+        findingAr: "انعكاس موجات T في V1–V4 — أدق علامة لإجهاد البطين الأيمن الحاد",
+        metricBadge: "RV Strain TWI",
+        cyclePath: W_DEEP_TWI,
+        annotations: [
+          { x: 152, y: 14, targetX: 155, targetY: 70, label: "Anterior TWI", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  CARDIAC_TAMPONADE_SUSPECTED: {
+    key: "CARDIAC_TAMPONADE_SUSPECTED",
+    titleEn: "Suspected Cardiac Tamponade — Key Diagnostic Leads",
+    titleAr: "اشتباه انصباب تاموري ضاغط — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: "Electrical alternans: beat-to-beat alternating QRS amplitude as the heart swings in fluid",
+        findingAr: "تناوب كهربائي في ارتفاع موجات QRS بين ضربة وأخرى نتيجة تأرجح القلب داخل السائل",
+        metricBadge: "Electrical Alternans",
+        fullPath: FULL_ALTERNANS,
+        annotations: [
+          { x: 86, y: 14, targetX: 25, targetY: 28, label: "Tall Beat", tone: "rose" },
+          { x: 186, y: 14, targetX: 99, targetY: 42, label: "Short Beat", tone: "amber" },
+        ],
+      },
+      {
+        lead: "V2",
+        findingEn: "Low QRS voltage (<5 mm limb / <10 mm precordial) accompanying sinus tachycardia",
+        findingAr: "انخفاض جهد QRS مع تسارع النبض الجيبي",
+        metricBadge: "Low Voltage",
+        cyclePath: W_LOW_VOLT,
+        annotations: [
+          { x: 152, y: 14, targetX: 129, targetY: 45, label: "Low Voltage QRS", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  TAKOTSUBO_CARDIOMYOPATHY: {
+    key: "TAKOTSUBO_CARDIOMYOPATHY",
+    titleEn: "Takotsubo Cardiomyopathy — Key Precordial Leads",
+    titleAr: "اعتلال تاكوتسوبو القلبي — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V3",
+        findingEn: "Deep, diffuse symmetric T-wave inversions across precordial leads (often with QTc prolongation)",
+        findingAr: "انعكاس عميق ومتماثل لموجات T في الوصلات الصدرية (غالباً مع إطالة QTc)",
+        metricBadge: "Deep Diffuse TWI",
+        metricKey: "qtc",
+        cyclePath: W_DEEP_TWI,
+        annotations: [
+          { x: 152, y: 14, targetX: 155, targetY: 70, label: "Deep Sym TWI", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  // --- Electrolytes, Toxins, Temperature & Technical ---
+  HYPERKALEMIA: {
+    key: "HYPERKALEMIA",
+    titleEn: "Hyperkalemia — Key Diagnostic Leads",
+    titleAr: "ارتفاع البوتاسيوم (Hyperkalemia) — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "V3",
+        findingEn: "Tall, narrow-based, symmetric peaked ('tented') T waves with flattened P and widening QRS",
+        findingAr: "موجات T عالية ومستدقة القمة بقاعدة ضيقة مع تسطح موجة P واتساع QRS",
+        metricBadge: "Peaked T + Wide QRS",
+        metricKey: "qrs",
+        cyclePath: W_HYPERK_T,
+        annotations: [
+          { x: 156, y: 14, targetX: 161, targetY: 24, label: "Tented Peaked T", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  HYPOKALEMIA: {
+    key: "HYPOKALEMIA",
+    titleEn: "Hypokalemia — Key Diagnostic Lead",
+    titleAr: "نقص البوتاسيوم (Hypokalemia) — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "V3",
+        findingEn: "Flattened T wave, mild ST depression, and prominent U wave mimicking QT prolongation (QU interval)",
+        findingAr: "تسطح موجة T مع ظهور موجة U بارزة بعدها تعطي انطباعاً كاذباً بإطالة QT",
+        metricBadge: "Flat T + U Wave",
+        cyclePath: W_HYPOK_U,
+        annotations: [
+          { x: 156, y: 14, targetX: 168, targetY: 45, label: "Prominent U Wave", tone: "amber" },
+        ],
+      },
+    ],
+  },
+
+  HYPOTHERMIA_OSBORN: {
+    key: "HYPOTHERMIA_OSBORN",
+    titleEn: "Hypothermia (Osborn J-Wave) — Key Diagnostic Lead",
+    titleAr: "انخفاض الحرارة (موجة أوزبورن J) — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "V4",
+        findingEn: "Distinct positive deflection at the J-point (Osborn wave) accompanied by bradycardia",
+        findingAr: "نتوء موجب مميز عند نقطة J (موجة Osborn) مصحوب ببطء في ضربات القلب",
+        metricBadge: "Osborn J-Wave",
+        metricKey: "hr",
+        cyclePath: W_OSBORN,
+        annotations: [
+          { x: 152, y: 14, targetX: 141, targetY: 41, label: "Osborn J-Wave", tone: "sky" },
+        ],
+      },
+    ],
+  },
+
+  TCA_SODIUM_BLOCKADE: {
+    key: "TCA_SODIUM_BLOCKADE",
+    titleEn: "Sodium-Channel Blocker / TCA Toxicity — Key Leads",
+    titleAr: "تسمم حاصرات الصوديوم / TCA — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "aVR",
+        findingEn: "Prominent terminal R wave in aVR (>3 mm; R/S >0.7) predicting seizures & ventricular arrhythmias",
+        findingAr: "موجة R نهائية بارزة في aVR (>3 مم) تنذر بخطر التشنجات واضطراب النظم البطيني",
+        metricBadge: "aVR R > 3 mm",
+        cyclePath: W_TCA_AVR,
+        annotations: [
+          { x: 150, y: 14, targetX: 131, targetY: 38, label: "Terminal R_aVR", tone: "rose" },
+        ],
+      },
+      {
+        lead: "Lead II",
+        findingEn: "Widened QRS (>100 ms) with sinus tachycardia — give IV sodium bicarbonate if QRS >100 ms",
+        findingAr: "اتساع QRS (>100ms) مع تسارع جيبي — مؤشر لإعطاء بيكربونات الصوديوم الوريدية",
+        metricBadge: "QRS > 100 ms",
+        metricKey: "qrs",
+        cyclePath: W_IVCD,
+        annotations: [
+          { x: 150, y: 14, targetX: 135, targetY: 28, label: "Wide QRS", tone: "rose" },
+        ],
+      },
+    ],
+  },
+
+  DIGITALIS_EFFECT: {
+    key: "DIGITALIS_EFFECT",
+    titleEn: "Digitalis Effect — Key Diagnostic Lead",
+    titleAr: "تأثير الديجوكسين (Digitalis Effect) — الشريط التشخيصي",
+    leads: [
+      {
+        lead: "V5",
+        findingEn: "Scooped downsloping ('Salvador Dali') ST depression with shortened QT — reflects digoxin use, not necessarily toxicity",
+        findingAr: "انخفاض ST مقعر بشكل الملعقة مع قصر QT — يعكس استخدام الديجوكسين ولا يعني وحده تسمماً",
+        metricBadge: "Scooped ST",
+        cyclePath: W_DIGOXIN,
+        annotations: [
+          { x: 154, y: 14, targetX: 152, targetY: 62, label: "Scooped ST", tone: "sky" },
+        ],
+      },
+    ],
+  },
+
+  DEXTROCARDIA_LEAD_REVERSAL: {
+    key: "DEXTROCARDIA_LEAD_REVERSAL",
+    titleEn: "RA–LA Limb Lead Reversal vs Dextrocardia — Key Leads",
+    titleAr: "تبديل وصلات الأطراف مقابل انعكاس القلب — الوصلات التشخيصية",
+    leads: [
+      {
+        lead: "Lead I",
+        findingEn: "Globally inverted P, QRS, and T waves in Lead I — repeat ECG after verifying limb electrodes",
+        findingAr: "انعكاس كامل لموجات P و QRS و T في Lead I — أعد التخطيط بعد التأكد من أماكن الوصلات",
+        metricBadge: "Inverted Lead I",
+        cyclePath: W_LEAD_REV_I,
+        annotations: [
+          { x: 150, y: 14, targetX: 132, targetY: 80, label: "Inverted P–QRS–T", tone: "amber" },
+        ],
+      },
+      {
+        lead: "aVR",
+        findingEn: "Unexpectedly upright P, QRS, and T waves in aVR (mirror image of Lead I)",
+        findingAr: "موجات P و QRS و T موجبة بشكل غير طبيعي في aVR",
+        metricBadge: "Upright aVR",
+        cyclePath: W_LEAD_REV_AVR,
+        annotations: [
+          { x: 150, y: 14, targetX: 132, targetY: 26, label: "Upright aVR", tone: "amber" },
         ],
       },
     ],
   },
 };
 
-function resolveProfile(primaryCode?: string | null): DiagnosisAnimationProfile {
-  const c = (primaryCode || "NORMAL_SINUS_RHYTHM").toUpperCase();
-  if (c.includes("PACEMAKER") || c.includes("PACED")) return DIAGNOSIS_ANIMATION_PROFILES.PACEMAKER_RHYTHM!;
-  if (c.includes("INFERIOR") || c.includes("POSTERIOR") || c.includes("RV_STEMI")) return DIAGNOSIS_ANIMATION_PROFILES.STEMI_INFERIOR!;
-  if (c.includes("ANTERIOR") || c.includes("LATERAL") || c.includes("STEMI") || c.includes("DE_WINTER") || c.includes("LMCA")) return DIAGNOSIS_ANIMATION_PROFILES.STEMI_ANTERIOR!;
-  if (c.includes("WELLENS")) return DIAGNOSIS_ANIMATION_PROFILES.WELLENS_SYNDROME!;
-  if (c.includes("ATRIAL_FIBRILLATION") || c.includes("AFIB")) return DIAGNOSIS_ANIMATION_PROFILES.ATRIAL_FIBRILLATION!;
-  if (c.includes("FLUTTER")) return DIAGNOSIS_ANIMATION_PROFILES.ATRIAL_FLUTTER!;
-  if (c.includes("VENTRICULAR_TACHYCARDIA") || c.includes("VT_") || c.includes("TORSADES")) return DIAGNOSIS_ANIMATION_PROFILES.VENTRICULAR_TACHYCARDIA!;
-  if (c.includes("LBBB")) return DIAGNOSIS_ANIMATION_PROFILES.LBBB!;
-  if (c.includes("RBBB")) return DIAGNOSIS_ANIMATION_PROFILES.RBBB!;
-  if (c.includes("HYPERKALEMIA")) return DIAGNOSIS_ANIMATION_PROFILES.HYPERKALEMIA!;
-  if (c.includes("HYPOKALEMIA")) return DIAGNOSIS_ANIMATION_PROFILES.HYPOKALEMIA!;
-  if (c.includes("BRUGADA")) return DIAGNOSIS_ANIMATION_PROFILES.BRUGADA_TYPE_1!;
-  if (c.includes("WPW") || c.includes("PREEXCIT") || c.includes("PRE_EXCIT")) return DIAGNOSIS_ANIMATION_PROFILES.WPW_PATTERN!;
-  if (c.includes("LONG_QT")) return DIAGNOSIS_ANIMATION_PROFILES.LONG_QT!;
-  if (c.includes("PERICARDITIS")) return DIAGNOSIS_ANIMATION_PROFILES.ACUTE_PERICARDITIS!;
-  if (c.includes("LVH") || c.includes("HCM")) return DIAGNOSIS_ANIMATION_PROFILES.LVH!;
-  if (c.includes("COMPLETE_HEART_BLOCK") || c.includes("THIRD_DEGREE") || c.includes("HIGH_GRADE") || c.includes("MOBITZ")) return DIAGNOSIS_ANIMATION_PROFILES.COMPLETE_HEART_BLOCK!;
-  if (c.includes("FIRST_DEGREE_AV")) return DIAGNOSIS_ANIMATION_PROFILES.FIRST_DEGREE_AV_BLOCK!;
-  if (c.includes("BRADY")) return DIAGNOSIS_ANIMATION_PROFILES.SINUS_BRADYCARDIA!;
-  if (c.includes("TACHY") || c.includes("SVT") || c.includes("PSVT")) return DIAGNOSIS_ANIMATION_PROFILES.SINUS_TACHYCARDIA!;
-  return DIAGNOSIS_ANIMATION_PROFILES.NORMAL_SINUS_RHYTHM!;
+// ============================================================================
+// Smart Canonical Code Resolver (Covers ALL 84 Engine & View Codes)
+// ============================================================================
+function resolveProfile(
+  primaryCode?: string | null,
+  primaryLabel?: string | null,
+  measurements?: KeyLeadsMeasurements | null
+): DiagnosisReferenceProfile | null {
+  const c = (primaryCode || "").trim().toUpperCase();
+  if (!c || c === "INSUFFICIENT_DATA" || c === "ARTIFACT_LEAD_FAULT") return null;
+
+  // Direct match
+  if (PROFILES[c]) return PROFILES[c];
+
+  // Explicit alias map covering every code in FULL_MED_TITLES & ecgHybridEngine
+  const ALIAS: Record<string, string> = {
+    NO_ABNORMALITY_IN_ASSESSED_PARAMETERS: "NORMAL_SINUS_RHYTHM",
+    NSR: "NORMAL_SINUS_RHYTHM",
+    VENTRICULAR_ECTOPY: "PVC_VENTRICULAR_ECTOPY",
+    PVC: "PVC_VENTRICULAR_ECTOPY",
+    PVCS: "PVC_VENTRICULAR_ECTOPY",
+    PVC_ECTOPY: "PVC_VENTRICULAR_ECTOPY",
+    ATRIAL_ECTOPY: "PAC_ATRIAL_ECTOPY",
+    PAC: "PAC_ATRIAL_ECTOPY",
+    PAC_ECTOPY: "PAC_ATRIAL_ECTOPY",
+    BRADYCARDIA: "SINUS_BRADYCARDIA",
+    MARKED_BRADYCARDIA: "SINUS_BRADYCARDIA",
+    TACHYCARDIA_UNSPECIFIED: "SINUS_TACHYCARDIA",
+    SVT_NARROW: "SVT_TACHYCARDIA",
+    SVT: "SVT_TACHYCARDIA",
+    MAT: "SINUS_TACHYCARDIA",
+    AFIB: "ATRIAL_FIBRILLATION",
+    AFLUTTER: "ATRIAL_FLUTTER",
+    VT_MONOMORPHIC: "VENTRICULAR_TACHYCARDIA",
+    VF_OR_ASYSTOLE: "VF_OR_POLYMORPHIC_VT",
+    STEMI: "ANTERIOR_SEPTAL_MI",
+    STEMI_ANTERIOR: "ANTERIOR_SEPTAL_MI",
+    STEMI_INFERIOR: "INFERIOR_POSTERIOR_MI",
+    STEMI_LATERAL: "LATERAL_MI",
+    POSTERIOR_MI: "POSTERIOR_STEMI",
+    OLD_MI: "NSTEMI_ISCHEMIA",
+    PACEMAKER_DEMAND_INHIBITION: "PACEMAKER_RHYTHM",
+    MOBITZ_TYPE_1_WENCKEBACH: "MOBITZ_I_AV_BLOCK",
+    VAGAL_AV_BLOCK_BENIGN: "MOBITZ_I_AV_BLOCK",
+    MOBITZ_TYPE_2_AV_BLOCK: "MOBITZ_II_AV_BLOCK",
+    HIGH_GRADE_AV_BLOCK: "MOBITZ_II_AV_BLOCK",
+    HIGH_GRADE_OR_2_TO_1_AV_BLOCK: "MOBITZ_II_AV_BLOCK",
+    THIRD_DEGREE_COMPLETE_AV_BLOCK: "COMPLETE_HEART_BLOCK",
+    ILBBB: "LBBB",
+    IRBBB: "RBBB",
+    FASCICULAR_BLOCK: "LAFB",
+    LPFB: "LAFB",
+    BIFASCICULAR_BLOCK: "RBBB",
+    TRIFASCICULAR_BLOCK_PATTERN: "RBBB",
+    LVH_STRAIN: "LVH",
+    HCM_PATTERN: "LVH",
+    PRE_EXCITED_AFIB: "WPW_PATTERN",
+    PREEXCITED_AF: "WPW_PATTERN",
+    LONG_QT_CRITICAL: "LONG_QT",
+    BRUGADA_PATTERN_DRUG_INDUCED: "BRUGADA_TYPE_1",
+    PULMONARY_EMBOLISM_S1Q3T3: "PULMONARY_EMBOLISM",
+    HYPERKALEMIA_SEVERE: "HYPERKALEMIA",
+    TCA_TOXICITY: "TCA_SODIUM_BLOCKADE",
+    LEAD_REVERSAL_RA_LA: "DEXTROCARDIA_LEAD_REVERSAL",
+  };
+  if (ALIAS[c] && PROFILES[ALIAS[c]]) return PROFILES[ALIAS[c]];
+
+  // Smart substring heuristics so newly added backend codes still match accurately
+  if (c.includes("BIGEMINY")) return PROFILES.PVC_BIGEMINY;
+  if (c.includes("PVC") || c.includes("VENTRICULAR_ECTOP")) return PROFILES.PVC_VENTRICULAR_ECTOPY;
+  if (c.includes("PAC") || c.includes("ATRIAL_ECTOP")) return PROFILES.PAC_ATRIAL_ECTOPY;
+  if (c.includes("PACED") || c.includes("PACEMAKER")) return PROFILES.PACEMAKER_RHYTHM;
+  if (c.includes("INFERIOR")) return PROFILES.INFERIOR_POSTERIOR_MI;
+  if (c.includes("LATERAL")) return PROFILES.LATERAL_MI;
+  if (c.includes("POSTERIOR")) return PROFILES.POSTERIOR_STEMI;
+  if (c.includes("STEMI") || c.includes("ANTERIOR")) return PROFILES.ANTERIOR_SEPTAL_MI;
+  if (c.includes("NSTEMI") || c.includes("ISCHEM")) return PROFILES.NSTEMI_ISCHEMIA;
+  if (c.includes("WELLENS")) return PROFILES.WELLENS_SYNDROME;
+  if (c.includes("WINTER")) return PROFILES.DE_WINTER_T_WAVES;
+  if (c.includes("SGARBOSSA")) return PROFILES.SGARBOSSA_POSITIVE;
+  if (c.includes("VF_OR_POLYMORPHIC") || c.includes("VENTRICULAR_FIBRILLATION") || c === "VFIB" || c === "VF" || c === "TORSADES_OR_VF") return PROFILES.VF_OR_POLYMORPHIC_VT;
+  if (c.includes("ASYSTOLE") || c.includes("SINUS_ARREST")) return PROFILES.ASYSTOLE_OR_SINUS_ARREST;
+  if (c.includes("AFIB") || c.includes("ATRIAL_FIBRILLATION") || c.includes("FIBRILLATION")) return PROFILES.ATRIAL_FIBRILLATION;
+  if (c.includes("FLUTTER")) return PROFILES.ATRIAL_FLUTTER;
+  if (c.includes("TORSADES")) return PROFILES.TORSADES_DE_POINTES;
+  if (c.includes("VENTRICULAR_TACH") || c.startsWith("VT")) return PROFILES.VENTRICULAR_TACHYCARDIA;
+  if (c.includes("SVT")) return PROFILES.SVT_TACHYCARDIA;
+  if (c.includes("COMPLETE") || c.includes("THIRD_DEGREE")) return PROFILES.COMPLETE_HEART_BLOCK;
+  if (c.includes("MOBITZ_II") || c.includes("MOBITZ_TYPE_2")) return PROFILES.MOBITZ_II_AV_BLOCK;
+  if (c.includes("MOBITZ") || c.includes("WENCKEBACH")) return PROFILES.MOBITZ_I_AV_BLOCK;
+  if (c.includes("FIRST_DEGREE")) return PROFILES.FIRST_DEGREE_AV_BLOCK;
+  if (c.includes("LBBB")) return PROFILES.LBBB;
+  if (c.includes("RBBB")) return PROFILES.RBBB;
+  if (c.includes("LAFB") || c.includes("LPFB") || c.includes("FASCICULAR")) return PROFILES.LAFB;
+  if (c.includes("IVCD")) return PROFILES.IVCD;
+  if (c.includes("LVH") || c.includes("HCM")) return PROFILES.LVH;
+  if (c.includes("RVH")) return PROFILES.RVH;
+  if (c.includes("WPW") || c.includes("PRE_EXCIT")) return PROFILES.WPW_PATTERN;
+  if (c.includes("LONG_QT") || c.includes("QT_PROLONG")) return PROFILES.LONG_QT;
+  if (c.includes("SHORT_QT")) return PROFILES.SHORT_QT;
+  if (c.includes("BRUGADA")) return PROFILES.BRUGADA_TYPE_1;
+  if (c.includes("PERICARD")) return PROFILES.ACUTE_PERICARDITIS;
+  if (c.includes("HYPERK")) return PROFILES.HYPERKALEMIA;
+  if (c.includes("HYPOK")) return PROFILES.HYPOKALEMIA;
+  if (c.includes("EMBOLISM") || c.includes("S1Q3T3")) return PROFILES.PULMONARY_EMBOLISM;
+  if (c.includes("TAMPONADE") || c.includes("LOW_VOLT")) return PROFILES.CARDIAC_TAMPONADE_SUSPECTED;
+  if (c.includes("BRADY")) return PROFILES.SINUS_BRADYCARDIA;
+  if (c.includes("TACHY")) return PROFILES.SINUS_TACHYCARDIA;
+
+  // NEVER fall back to "Normal Sinus Rhythm" for an unrecognized abnormal code!
+  const hr = measurements?.hr_bpm;
+  const qrs = measurements?.qrs_ms;
+  const wide = typeof qrs === "number" && qrs >= 120;
+  const label = primaryLabel || primaryCode || "ECG Finding";
+  return {
+    key: c,
+    titleEn: `${label} — Key Rhythm Reference`,
+    titleAr: `${label} — الشريط المرجعي للحالة`,
+    leads: [
+      {
+        lead: "Lead II",
+        findingEn: `Correlate rhythm morphology and intervals directly against the 12-lead ECG${
+          typeof hr === "number" ? ` (measured HR ${Math.round(hr)} bpm)` : ""
+        }`,
+        findingAr: `قارن شكل الموجات والمسافات مباشرة مع التخطيط الأصلي${
+          typeof hr === "number" ? ` (النبض المقاس ${Math.round(hr)}/دقيقة)` : ""
+        }`,
+        metricBadge: wide ? `QRS ${Math.round(qrs!)} ms` : typeof hr === "number" ? `HR ${Math.round(hr)} bpm` : "12-Lead Review",
+        cyclePath: wide ? W_IVCD : typeof hr === "number" && hr < 60 ? W_BRADY : typeof hr === "number" && hr > 100 ? W_TACHY : W_NSR,
+        annotations: [
+          {
+            x: 150,
+            y: 14,
+            targetX: 132,
+            targetY: 26,
+            label: wide ? "Wide QRS" : "Verify Morphology",
+            tone: "amber",
+          },
+        ],
+      },
+    ],
+  };
 }
 
-// High-contrast annotation pills tuned for authentic hospital orange-pink ECG thermal paper
+function formatSmartBadge(panel: KeyLeadPanelSpec, m?: KeyLeadsMeasurements | null): string {
+  if (!m || !panel.metricKey) return panel.metricBadge;
+  if (panel.metricKey === "hr" && typeof m.hr_bpm === "number" && m.hr_bpm > 0) {
+    return `HR ${Math.round(m.hr_bpm)} bpm`;
+  }
+  if (panel.metricKey === "pr" && typeof m.pr_ms === "number" && m.pr_ms > 0) {
+    return `PR ${Math.round(m.pr_ms)} ms`;
+  }
+  if (panel.metricKey === "qrs" && typeof m.qrs_ms === "number" && m.qrs_ms > 0) {
+    return `QRS ${Math.round(m.qrs_ms)} ms`;
+  }
+  if (panel.metricKey === "qtc" && typeof m.qtc_ms === "number" && m.qtc_ms > 0) {
+    return `QTc ${Math.round(m.qtc_ms)} ms`;
+  }
+  if (panel.metricKey === "axis" && typeof m.axis_deg === "number") {
+    return `Axis ${m.axis_deg > 0 ? `+${Math.round(m.axis_deg)}` : Math.round(m.axis_deg)}°`;
+  }
+  return panel.metricBadge;
+}
+
+/** Anti-collision placement for annotation pills so labels never overlap */
+function layoutAnnotations(annotations: KeyLeadAnnotation[]) {
+  const placed = annotations
+    .slice(0, 3)
+    .map((a) => {
+      const boxW = Math.max(46, a.label.length * 4.9 + 12);
+      const cx = Math.max(boxW / 2 + 3, Math.min(297 - boxW / 2, a.x));
+      return { ...a, boxW, cx };
+    })
+    .sort((a, b) => a.cx - b.cx);
+
+  for (let i = 1; i < placed.length; i++) {
+    const prev = placed[i - 1];
+    const curr = placed[i];
+    const minGap = (prev.boxW + curr.boxW) / 2 + 6;
+    if (curr.cx - prev.cx < minGap) {
+      curr.cx = Math.min(297 - curr.boxW / 2, prev.cx + minGap);
+    }
+  }
+  return placed;
+}
+
 const TONE_STYLES: Record<string, { bg: string; stroke: string; text: string }> = {
-  rose: { bg: "rgba(190,18,60,0.92)", stroke: "#9f1239", text: "#ffffff" },
-  amber: { bg: "rgba(180,83,9,0.92)", stroke: "#92400e", text: "#ffffff" },
-  sky: { bg: "rgba(3,105,161,0.92)", stroke: "#075985", text: "#ffffff" },
-  slate: { bg: "rgba(15,23,42,0.90)", stroke: "#334155", text: "#f8fafc" },
+  rose: { bg: "#9f1239", stroke: "#f43f5e", text: "#fff1f2" },
+  amber: { bg: "#92400e", stroke: "#f59e0b", text: "#fef3c7" },
+  sky: { bg: "#075985", stroke: "#0ea5e9", text: "#e0f2fe" },
+  slate: { bg: "#1e293b", stroke: "#475569", text: "#f8fafc" },
 };
+
+function urgencyContainerStyle(urgency: string | null | undefined, isLight: boolean) {
+  const u = (urgency || "").toUpperCase();
+  if (u === "CRITICAL") {
+    return isLight
+      ? {
+          outer: "bg-rose-50/80 border-rose-300/80 text-slate-900",
+          panel: "bg-white/95 border-rose-200/80",
+          accent: "text-rose-600",
+        }
+      : {
+          outer: "bg-[#1c0c10]/92 border-rose-500/35 text-slate-100",
+          panel: "bg-[#261116]/90 border-rose-500/22",
+          accent: "text-sky-400",
+        };
+  }
+  if (u === "URGENT") {
+    return isLight
+      ? {
+          outer: "bg-orange-50/80 border-orange-300/80 text-slate-900",
+          panel: "bg-white/95 border-orange-200/80",
+          accent: "text-orange-600",
+        }
+      : {
+          outer: "bg-[#1c130a]/92 border-orange-400/35 text-slate-100",
+          panel: "bg-[#261a0e]/90 border-orange-400/22",
+          accent: "text-orange-400",
+        };
+  }
+  if (u === "ABNORMAL") {
+    return isLight
+      ? {
+          outer: "bg-yellow-50/80 border-yellow-300/80 text-slate-900",
+          panel: "bg-white/95 border-yellow-200/80",
+          accent: "text-yellow-700",
+        }
+      : {
+          outer: "bg-[#19160b]/92 border-yellow-400/35 text-slate-100",
+          panel: "bg-[#221e0f]/90 border-yellow-400/22",
+          accent: "text-yellow-300",
+        };
+  }
+  if (u === "NORMAL") {
+    return isLight
+      ? {
+          outer: "bg-emerald-50/80 border-emerald-300/80 text-slate-900",
+          panel: "bg-white/95 border-emerald-200/80",
+          accent: "text-emerald-600",
+        }
+      : {
+          outer: "bg-[#0b1815]/92 border-emerald-500/30 text-slate-100",
+          panel: "bg-[#0f211c]/90 border-emerald-500/20",
+          accent: "text-emerald-400",
+        };
+  }
+  return isLight
+    ? {
+        outer: "bg-slate-50/90 border-slate-200 text-slate-900",
+        panel: "bg-white border-slate-200",
+        accent: "text-sky-600",
+      }
+    : {
+        outer: "bg-[#0e1525]/92 border-slate-800/90 text-slate-100",
+        panel: "bg-[#121a2d]/90 border-slate-800/80",
+        accent: "text-sky-400",
+      };
+}
 
 export function EcgKeyLeadsAnimator({
   primaryCode,
+  primaryLabel,
+  measurements,
+  urgency,
   isAr,
   isLight,
 }: {
   primaryCode?: string | null;
+  primaryLabel?: string | null;
+  measurements?: KeyLeadsMeasurements | null;
+  urgency?: string | null;
   isAr: boolean;
   isLight: boolean;
 }) {
-  const profile = useMemo(() => resolveProfile(primaryCode), [primaryCode]);
+  const profile = useMemo(
+    () => resolveProfile(primaryCode, primaryLabel, measurements),
+    [primaryCode, primaryLabel, measurements]
+  );
+
+  // ALL Hooks MUST be called unconditionally before any early return (fixes React Hook crash!)
+  const [zoomedIdx, setZoomedIdx] = useState<number | null>(null);
+  const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [slowMo, setSlowMo] = useState<boolean>(false);
+  const [activeAnnIdx, setActiveAnnIdx] = useState<number | null>(null);
+  const [mounted, setMounted] = useState<boolean>(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    setZoomedIdx(null);
+    setActiveAnnIdx(null);
+  }, [profile?.key]);
+
+  useEffect(() => {
+    if (zoomedIdx === null) return;
+    setActiveAnnIdx(null);
+    setIsPlaying(true);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setZoomedIdx(null);
+      if (profile && profile.leads.length > 1) {
+        if (e.key === "ArrowRight") {
+          setZoomedIdx((prev) => (prev === null ? 0 : (prev + 1) % profile.leads.length));
+        } else if (e.key === "ArrowLeft") {
+          setZoomedIdx((prev) => (prev === null ? 0 : (prev - 1 + profile.leads.length) % profile.leads.length));
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [zoomedIdx, profile]);
+
+  if (!profile || profile.leads.length === 0) return null;
+
+  const theme = urgencyContainerStyle(urgency, isLight);
+  const leadCount = profile.leads.length;
+  const gridCls =
+    leadCount === 1
+      ? "grid-cols-1 max-w-lg"
+      : leadCount === 2
+        ? "grid-cols-2"
+        : "grid-cols-3";
+
+  const zPanel = zoomedIdx !== null ? profile.leads[zoomedIdx] : null;
+  const sweepDuration = slowMo ? "6.4s" : "3.2s";
+
+  const zoomedModal =
+    mounted && zPanel && zoomedIdx !== null
+      ? (() => {
+          const zTracePath = zPanel.fullPath
+            ? zPanel.fullPath
+            : `M 0 54 ${zPanel.cyclePath || W_NSR} ${zPanel.cyclePath || W_NSR} ${zPanel.cyclePath || W_NSR}`;
+          const zSmartBadge = formatSmartBadge(zPanel, measurements);
+          const zPlacedAnn = layoutAnnotations(zPanel.annotations);
+
+          return createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${zPanel.lead} zoomed ECG view`}
+              onClick={() => setZoomedIdx(null)}
+              className="fixed inset-0 z-[9999] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-[cbModalFade_180ms_ease-out]"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className={`relative w-full max-w-4xl rounded-2xl border p-4 sm:p-5 shadow-2xl space-y-3.5 max-h-[92vh] overflow-y-auto animate-[cbModalPop_220ms_cubic-bezier(0.16,1,0.3,1)] ${
+                  isLight
+                    ? "bg-white border-slate-200 text-slate-900"
+                    : "bg-[#0d1526] border-slate-700/80 text-slate-100"
+                }`}
+              >
+                {/* Modal Header + Lead Tabs + Prominent Close (X) Button */}
+                <div className="flex items-start sm:items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <span className="px-2.5 py-1 rounded-md text-xs sm:text-sm font-mono font-extrabold bg-sky-500/15 text-sky-400 border border-sky-400/35 shrink-0">
+                      {zPanel.lead}
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold truncate">
+                      {isAr ? profile.titleAr : profile.titleEn}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold border ${
+                        isLight
+                          ? "bg-slate-100 border-slate-200 text-slate-700"
+                          : "bg-black/35 border-white/15 text-slate-200"
+                      }`}
+                    >
+                      {zSmartBadge}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setZoomedIdx(null)}
+                    aria-label={isAr ? "إغلاق التكبير" : "Close zoom"}
+                    title={isAr ? "إغلاق التكبير (Esc)" : "Close zoom (Esc)"}
+                    className={`w-9 h-9 rounded-full border flex items-center justify-center shrink-0 cursor-pointer transition ${
+                      isLight
+                        ? "bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700"
+                        : "bg-white/10 hover:bg-white/20 border-white/20 text-white"
+                    }`}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Controls Bar: Play/Pause + Speed + Lead Switcher */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setIsPlaying((p) => !p)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
+                        isLight
+                          ? "bg-sky-50 hover:bg-sky-100 border-sky-200 text-sky-700"
+                          : "bg-sky-500/15 hover:bg-sky-500/25 border-sky-400/30 text-sky-300"
+                      }`}
+                    >
+                      {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                      <span>{isPlaying ? (isAr ? "إيقاف المسح" : "Pause Sweep") : (isAr ? "تشغيل المسح" : "Play Sweep")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSlowMo((s) => !s)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
+                        slowMo
+                          ? "bg-amber-500/20 border-amber-400/45 text-amber-300"
+                          : isLight
+                            ? "bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700"
+                            : "bg-white/5 hover:bg-white/10 border-white/15 text-slate-300"
+                      }`}
+                    >
+                      <Gauge className="w-3.5 h-3.5" />
+                      <span>{slowMo ? "0.5× Slow-Mo" : "1× Live"}</span>
+                    </button>
+                  </div>
+
+                  {leadCount > 1 && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setZoomedIdx((zoomedIdx - 1 + leadCount) % leadCount)}
+                        aria-label="Previous lead"
+                        className={`p-1 rounded-lg border cursor-pointer transition ${
+                          isLight ? "bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200" : "bg-white/5 border-white/15 text-slate-200 hover:bg-white/15"
+                        }`}
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      {profile.leads.map((lp, idx) => (
+                        <button
+                          key={lp.lead}
+                          type="button"
+                          onClick={() => setZoomedIdx(idx)}
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border cursor-pointer transition ${
+                            idx === zoomedIdx
+                              ? "bg-sky-500 text-white border-sky-400"
+                              : isLight
+                                ? "bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200"
+                                : "bg-white/5 text-slate-300 border-white/15 hover:bg-white/15"
+                          }`}
+                        >
+                          {lp.lead}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setZoomedIdx((zoomedIdx + 1) % leadCount)}
+                        aria-label="Next lead"
+                        className={`p-1 rounded-lg border cursor-pointer transition ${
+                          isLight ? "bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200" : "bg-white/5 border-white/15 text-slate-200 hover:bg-white/15"
+                        }`}
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Large High-Clarity Animated Hospital Thermal-Paper ECG Strip */}
+                <div
+                  className="relative w-full aspect-[320/96] max-h-[300px] rounded-xl overflow-hidden border border-[#f2c4aa] shadow-inner"
+                  style={{ backgroundColor: "#fff1e8" }}
+                >
+                  <svg
+                    viewBox="-16 -4 322 94"
+                    preserveAspectRatio="xMidYMid meet"
+                    className="w-full h-full block"
+                    aria-label={`${zPanel.lead} enlarged animated ECG reference strip`}
+                  >
+                    <defs>
+                      <pattern
+                        id={`sm-grid-zoom-${zoomedIdx}-${profile.key}`}
+                        width="5"
+                        height="5"
+                        patternUnits="userSpaceOnUse"
+                      >
+                        <path d="M 5 0 L 0 0 0 5" fill="none" stroke="#f6c7b1" strokeWidth="0.4" />
+                      </pattern>
+                      <pattern
+                        id={`lg-grid-zoom-${zoomedIdx}-${profile.key}`}
+                        width="25"
+                        height="25"
+                        patternUnits="userSpaceOnUse"
+                      >
+                        <rect width="25" height="25" fill={`url(#sm-grid-zoom-${zoomedIdx}-${profile.key})`} />
+                        <path d="M 25 0 L 0 0 0 25" fill="none" stroke="#e9a48a" strokeWidth="0.8" />
+                      </pattern>
+                      <linearGradient id={`cb-sweep-grad-${zoomedIdx}`} x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor="#0284c7" stopOpacity="0" />
+                        <stop offset="78%" stopColor="#0284c7" stopOpacity="0.16" />
+                        <stop offset="100%" stopColor="#0284c7" stopOpacity="0.55" />
+                      </linearGradient>
+                      <clipPath id={`cb-zoom-reveal-${zoomedIdx}-${profile.key}`}>
+                        <g transform="translate(-16, 0)">
+                          <rect
+                            x="0"
+                            y="-4"
+                            width="322"
+                            height="94"
+                            style={{
+                              animation: isPlaying ? `cbEcgReveal ${sweepDuration} linear infinite` : "none",
+                            }}
+                          />
+                        </g>
+                      </clipPath>
+                    </defs>
+
+                    {/* Thermal Paper Grid */}
+                    <rect x="-16" y="-4" width="322" height="94" fill={`url(#lg-grid-zoom-${zoomedIdx}-${profile.key})`} />
+
+                    {/* Isoelectric Reference Line */}
+                    <line x1="-16" y1="54" x2="306" y2="54" stroke="#d98b73" strokeWidth="0.4" strokeDasharray="2 3" opacity="0.55" />
+
+                    {/* 1 mV Standard Calibration Pulse (10 mm height, 200 ms width) */}
+                    <path
+                      d="M -14 54 L -11 54 L -11 29 L -4 29 L -4 54 L -1 54"
+                      fill="none"
+                      stroke="#334155"
+                      strokeWidth="0.95"
+                      strokeLinejoin="miter"
+                    />
+                    <text x="-7.5" y="62.5" fill="#64748b" fontSize="4.6" fontWeight="700" textAnchor="middle">
+                      1mV
+                    </text>
+
+                    {/* Pacing Spikes if present */}
+                    {Array.isArray(zPanel.spikeXs) &&
+                      zPanel.spikeXs.map((sx, sIdx) => (
+                        <line
+                          key={sIdx}
+                          x1={sx}
+                          y1="26"
+                          x2={sx}
+                          y2="68"
+                          stroke="#0284c7"
+                          strokeWidth="0.9"
+                          strokeDasharray="1.6 1"
+                        />
+                      ))}
+
+                    {/* Base Crisp Ink Trace (only shown when paused; while scanning, trace reveals strictly behind the sweep) */}
+                    {!isPlaying && (
+                      <path
+                        d={zTracePath}
+                        fill="none"
+                        stroke="#0f172a"
+                        strokeWidth="1.3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    )}
+
+                    {/* Animated Live-Drawing Ink Trace */}
+                    {isPlaying && (
+                      <path
+                        d={zTracePath}
+                        fill="none"
+                        stroke="#0f172a"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        pathLength={1000}
+                        strokeDasharray="1000"
+                        strokeDashoffset="1000"
+                        style={{
+                          animation: `cbEcgDraw ${sweepDuration} linear infinite`,
+                        }}
+                      />
+                    )}
+
+                    {/* Animated Oscilloscope Sweep Beam */}
+                    {isPlaying && (
+                      <rect
+                        x="-26"
+                        y="-4"
+                        width="26"
+                        height="94"
+                        fill={`url(#cb-sweep-grad-${zoomedIdx})`}
+                        style={{
+                          animation: `cbEcgBeam ${sweepDuration} linear infinite`,
+                        }}
+                      />
+                    )}
+
+                    {/* Interactive Animated Diagnostic Callout Annotations (reveal with scan sweep) */}
+                    <g clipPath={isPlaying ? `url(#cb-zoom-reveal-${zoomedIdx}-${profile.key})` : undefined}>
+                    {zPlacedAnn.map((a, aIdx) => {
+                      const st = annToneStyle(a.tone);
+                      const isSpot = activeAnnIdx === aIdx;
+                      return (
+                        <g
+                          key={aIdx}
+                          className="cursor-pointer"
+                          onClick={() => setActiveAnnIdx((prev) => (prev === aIdx ? null : aIdx))}
+                          opacity={activeAnnIdx !== null && !isSpot ? 0.35 : 1}
+                        >
+                          {a.span ? (
+                            <>
+                              {/* Horizontal R–R Caliper Bracket showing unequal interval lengths */}
+                              <line x1={a.span.x1} y1={a.span.y} x2={a.span.x2} y2={a.span.y} stroke={st.line} strokeWidth="1.05" />
+                              <line x1={a.span.x1} y1={a.span.y - 2.5} x2={a.span.x1} y2={a.span.y + 4.5} stroke={st.line} strokeWidth="1.0" />
+                              <line x1={a.span.x2} y1={a.span.y - 2.5} x2={a.span.x2} y2={a.span.y + 4.5} stroke={st.line} strokeWidth="1.0" />
+                              {a.span.x3 != null && (
+                                <>
+                                  <line x1={a.span.x2} y1={a.span.y} x2={a.span.x3} y2={a.span.y} stroke={st.line} strokeWidth="1.05" strokeDasharray="3 1.5" />
+                                  <line x1={a.span.x3} y1={a.span.y - 2.5} x2={a.span.x3} y2={a.span.y + 4.5} stroke={st.line} strokeWidth="1.0" />
+                                </>
+                              )}
+                              <circle cx={a.span.x1} cy={a.span.y + 4} r="1.7" fill={st.dot} stroke="#fff" strokeWidth="0.5" />
+                              <circle cx={a.span.x2} cy={a.span.y + 4} r="1.7" fill={st.dot} stroke="#fff" strokeWidth="0.5" />
+                              {a.span.x3 != null && <circle cx={a.span.x3} cy={a.span.y + 4} r="1.7" fill={st.dot} stroke="#fff" strokeWidth="0.5" />}
+                            </>
+                          ) : (
+                            <>
+                              <line
+                                x1={a.cx}
+                                y1={a.y + 6.5}
+                                x2={a.targetX}
+                                y2={a.targetY}
+                                stroke={st.line}
+                                strokeWidth={isSpot ? "1.1" : "0.75"}
+                                strokeDasharray="1.8 1.4"
+                              />
+                              {/* Pulsing Concentric Target Ring */}
+                              <circle
+                                cx={a.targetX}
+                                cy={a.targetY}
+                                r={isSpot ? "5.2" : "3.6"}
+                                fill="none"
+                                stroke={st.dot}
+                                strokeWidth="0.75"
+                                opacity="0.75"
+                                style={{
+                                  transformOrigin: `${a.targetX}px ${a.targetY}px`,
+                                  animation: `cbPulseRing ${isSpot ? "1.1s" : "2.2s"} ease-out infinite`,
+                                }}
+                              />
+                              <circle
+                                cx={a.targetX}
+                                cy={a.targetY}
+                                r={isSpot ? "2.5" : "2.0"}
+                                fill={st.dot}
+                                stroke="#fff1e8"
+                                strokeWidth="0.6"
+                              />
+                            </>
+                          )}
+                          <rect
+                            x={a.cx - a.w / 2}
+                            y={a.y - 6.5}
+                            width={a.w}
+                            height="13"
+                            rx="3.2"
+                            fill={st.bg}
+                            stroke={isSpot ? "#0284c7" : st.stroke}
+                            strokeWidth={isSpot ? "1.15" : "0.7"}
+                          />
+                          <text
+                            x={a.cx}
+                            y={a.y + 2.5}
+                            fill={st.text}
+                            fontSize="7.0"
+                            fontWeight="700"
+                            textAnchor="middle"
+                          >
+                            {a.label}
+                          </text>
+                        </g>
+                      );
+                    })}
+                    </g>
+
+                    {/* Paper Speed Footer Stamp */}
+                    <text x="298" y="86" fill="#9a6b5a" fontSize="4.6" fontWeight="600" textAnchor="end">
+                      25 mm/s • 10 mm/mV
+                    </text>
+                  </svg>
+                </div>
+
+                {/* Interactive Feature Spotlight Pills */}
+                {zPlacedAnn.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-400 me-1">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      {isAr ? "اضغط على أي علامة للتركيز:" : "Click a feature to spotlight:"}
+                    </span>
+                    {zPlacedAnn.map((a, aIdx) => {
+                      const isSpot = activeAnnIdx === aIdx;
+                      return (
+                        <button
+                          key={aIdx}
+                          type="button"
+                          onClick={() => setActiveAnnIdx((prev) => (prev === aIdx ? null : aIdx))}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition ${
+                            isSpot
+                              ? "bg-sky-500 text-white border-sky-400 shadow-sm scale-[1.03]"
+                              : isLight
+                                ? "bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700"
+                                : "bg-white/5 hover:bg-white/15 border-white/15 text-slate-200"
+                          }`}
+                        >
+                          {a.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Animated Clinical Explanation Box */}
+                <div
+                  dir={isAr ? "rtl" : "ltr"}
+                  className={`rounded-xl border p-3 sm:p-3.5 transition ${
+                    isLight
+                      ? "bg-slate-50 border-slate-200 text-slate-700"
+                      : "bg-slate-900/75 border-slate-700/70 text-slate-200"
+                  }`}
+                >
+                  <p className="text-xs sm:text-sm leading-relaxed font-medium">
+                    {isAr ? zPanel.findingAr : zPanel.findingEn}
+                  </p>
+                </div>
+              </div>
+            </div>,
+            document.body
+          );
+        })()
+      : null;
 
   return (
-    <div
-      className={`rounded-2xl border p-2.5 sm:p-3 shadow-sm ${
-        isLight
-          ? "bg-white border-slate-200 text-slate-900"
-          : "bg-[#111827] border-[#1f2b44] text-slate-100"
-      }`}
-    >
-      {/* Clean Static Header */}
-      <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-500/20">
+    <div className={`rounded-2xl border p-2.5 space-y-2 ${theme.outer}`}>
+      {/* Inline Keyframes for Live Oscilloscope Sweep & Feature Spotlight */}
+      <style>{`
+        @keyframes cbEcgDraw {
+          0% { stroke-dashoffset: 1000; }
+          88% { stroke-dashoffset: 0; }
+          100% { stroke-dashoffset: 0; }
+        }
+        @keyframes cbEcgBeam {
+          0% { transform: translateX(0px); opacity: 0.9; }
+          88% { transform: translateX(322px); opacity: 0.9; }
+          100% { transform: translateX(322px); opacity: 0; }
+        }
+        @keyframes cbCardSweep {
+          0% { transform: translateX(-24px); opacity: 0.75; }
+          88% { transform: translateX(300px); opacity: 0.75; }
+          100% { transform: translateX(300px); opacity: 0; }
+        }
+        @keyframes cbEcgReveal {
+          0% { transform: scaleX(0); }
+          88% { transform: scaleX(1); }
+          100% { transform: scaleX(1); }
+        }
+        @keyframes cbPulseRing {
+          0% { transform: scale(0.75); opacity: 0.85; }
+          70% { transform: scale(1.65); opacity: 0.05; }
+          100% { transform: scale(1.75); opacity: 0; }
+        }
+        @keyframes cbModalFade {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes cbModalPop {
+          from { opacity: 0; transform: scale(0.95) translateY(6px); }
+          to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+      `}</style>
+
+      {/* Clean Single-Line Header */}
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          <Activity className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-          <h4 className="text-[11px] sm:text-xs font-bold truncate">
+          <Activity className={`w-3.5 h-3.5 shrink-0 ${theme.accent}`} />
+          <h4 className="text-[11px] sm:text-xs font-bold tracking-tight truncate">
             {isAr ? profile.titleAr : profile.titleEn}
           </h4>
         </div>
         <span
-          className={`rounded-md border px-1.5 py-0.5 font-mono text-[9px] font-semibold shrink-0 ${
+          className={`shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded border ${
             isLight
-              ? "bg-slate-100 border-slate-300 text-slate-600"
-              : "bg-slate-900 border-slate-700 text-slate-300"
+              ? "bg-white/80 border-slate-200 text-slate-600"
+              : "bg-black/25 border-white/10 text-slate-300"
           }`}
         >
-          {isAr ? "أهم 3 Leads" : "Top 3 Leads"}
+          {isAr
+            ? leadCount === 1
+              ? "ليد مرجعي"
+              : `${leadCount} ليدات مرجعية`
+            : `${leadCount} Key ${leadCount === 1 ? "Lead" : "Leads"}`}
         </span>
       </div>
 
-      {/* 3 Panels Always Side-by-Side (Desktop + Mobile full width) */}
-      <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
-        {profile.leads.map((panel) => {
-          // Exactly 3 complete waves (3 * 106 = 318px inside 320px viewBox)
-          const threeWavesPath = `M 1 62 ${panel.cyclePath} ${panel.cyclePath} ${panel.cyclePath}`;
-          const spikes: number[] = [];
-          if (panel.spikeOffsets && panel.spikeOffsets.length > 0) {
-            for (let c = 0; c < 3; c++) {
-              for (const off of panel.spikeOffsets) {
-                spikes.push(1 + c * 106 + off);
-              }
-            }
-          }
+      {/* Responsive Grid: 1–3 Compact Animated ECG Strips (Click to Zoom) */}
+      <div className={`grid gap-2 ${gridCls}`}>
+        {profile.leads.map((panel, pIdx) => {
+          const tracePath = panel.fullPath
+            ? panel.fullPath
+            : `M 0 54 ${panel.cyclePath || W_NSR} ${panel.cyclePath || W_NSR} ${panel.cyclePath || W_NSR}`;
+          const smartBadge = formatSmartBadge(panel, measurements);
+          const placedAnn = layoutAnnotations(panel.annotations);
+
           return (
             <div
-              key={panel.lead}
-              className={`rounded-xl border p-1.5 sm:p-2 flex flex-col ${
-                isLight
-                  ? "bg-slate-50 border-slate-200"
-                  : "bg-[#0d1424] border-slate-800/90"
-              }`}
+              key={`${profile.key}-${panel.lead}-${pIdx}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => setZoomedIdx(pIdx)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setZoomedIdx(pIdx);
+                }
+              }}
+              title={isAr ? "اضغط للتكبير والتركيز التفاعلي" : "Click to zoom & interactive study"}
+              className={`group rounded-xl border p-1.5 sm:p-2 flex flex-col justify-between min-w-0 cursor-zoom-in transition hover:ring-1 hover:ring-sky-400/50 ${theme.panel}`}
             >
-              {/* Top row: Lead + Metric */}
-              <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
-                <span className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold text-rose-500 dark:text-rose-200 leading-none">
+              {/* Panel Top Strip: Lead + Smart Measured Badge */}
+              <div className="flex items-center justify-between gap-1 mb-1">
+                <span className="px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-400/30 shrink-0">
                   {panel.lead}
                 </span>
-                <span
-                  className={`rounded border px-1 py-0.5 font-mono text-[8px] sm:text-[8.5px] font-semibold leading-none truncate max-w-full ${
-                    isLight
-                      ? "bg-white border-slate-300 text-slate-700"
-                      : "bg-slate-900/90 border-slate-700 text-slate-300"
-                  }`}
-                >
-                  {panel.metricBadge}
-                </span>
+                <div className="flex items-center gap-1 min-w-0">
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[8.5px] sm:text-[9.5px] font-mono font-semibold border truncate ${
+                      isLight
+                        ? "bg-slate-100 border-slate-200 text-slate-700"
+                        : "bg-black/30 border-white/10 text-slate-200"
+                    }`}
+                  >
+                    {smartBadge}
+                  </span>
+                  <Maximize2 className="w-2.5 h-2.5 shrink-0 opacity-55 group-hover:opacity-100 text-sky-400 transition" />
+                </div>
               </div>
 
-              {/* Authentic Hospital Orange-Pink Thermal ECG Paper + Crisp Black Ink (3 Static Waves) */}
+              {/* Tightly Cropped Hospital Thermal-Paper ECG Strip with Subtle Live Sweep */}
               <div
-                className="relative overflow-hidden rounded-lg border border-orange-300/75 shadow-inner"
-                style={{
-                  backgroundColor: "#fff1e8",
-                  backgroundImage:
-                    "linear-gradient(to right, rgba(224,88,48,0.34) 1px, transparent 1px), linear-gradient(to bottom, rgba(224,88,48,0.34) 1px, transparent 1px), linear-gradient(to right, rgba(224,88,48,0.13) 1px, transparent 1px), linear-gradient(to bottom, rgba(224,88,48,0.13) 1px, transparent 1px)",
-                  backgroundSize: "30px 30px, 30px 30px, 6px 6px, 6px 6px",
-                }}
+                className="relative w-full h-[64px] sm:h-[72px] rounded-lg overflow-hidden border border-[#f2c4aa]"
+                style={{ backgroundColor: "#fff1e8" }}
               >
                 <svg
-                  viewBox="0 0 320 96"
-                  className="w-full h-[64px] sm:h-[78px] block select-none"
-                  aria-label={`${panel.lead} 3-wave ECG signature`}
+                  viewBox="0 0 300 84"
+                  preserveAspectRatio="xMidYMid meet"
+                  className="w-full h-full block"
+                  aria-label={`${panel.lead} ECG reference strip`}
                 >
+                  <defs>
+                    <pattern id={`sm-grid-${pIdx}-${profile.key}`} width="5" height="5" patternUnits="userSpaceOnUse">
+                      <path d="M 5 0 L 0 0 0 5" fill="none" stroke="#f6c7b1" strokeWidth="0.45" />
+                    </pattern>
+                    <pattern id={`lg-grid-${pIdx}-${profile.key}`} width="25" height="25" patternUnits="userSpaceOnUse">
+                      <rect width="25" height="25" fill={`url(#sm-grid-${pIdx}-${profile.key})`} />
+                      <path d="M 25 0 L 0 0 0 25" fill="none" stroke="#e9a48a" strokeWidth="0.85" />
+                    </pattern>
+                    <linearGradient id={`card-sweep-${pIdx}-${profile.key}`} x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor="#0284c7" stopOpacity="0" />
+                      <stop offset="100%" stopColor="#0284c7" stopOpacity="0.22" />
+                    </linearGradient>
+                    <clipPath id={`cb-card-reveal-${pIdx}-${profile.key}`}>
+                      <rect
+                        x="0"
+                        y="0"
+                        width="300"
+                        height="84"
+                        style={{ animation: "cbEcgReveal 4.2s linear infinite" }}
+                      />
+                    </clipPath>
+                  </defs>
+
+                  <rect x="0" y="0" width="300" height="84" fill={`url(#lg-grid-${pIdx}-${profile.key})`} />
+                  <line x1="0" y1="54" x2="300" y2="54" stroke="#d98b73" strokeWidth="0.4" strokeDasharray="2 3" opacity="0.55" />
+
+                  {Array.isArray(panel.spikeXs) &&
+                    panel.spikeXs.map((sx, sIdx) => (
+                      <line key={sIdx} x1={sx} y1="28" x2={sx} y2="68" stroke="#0284c7" strokeWidth="0.85" strokeDasharray="1.5 1" />
+                    ))}
+
                   <path
-                    d={threeWavesPath}
+                    d={tracePath}
                     fill="none"
                     stroke="#0f172a"
-                    strokeWidth="2.1"
+                    strokeWidth="1.25"
                     strokeLinecap="round"
                     strokeLinejoin="round"
+                    pathLength={1000}
+                    strokeDasharray="1000"
+                    strokeDashoffset="1000"
+                    style={{ animation: "cbEcgDraw 4.2s linear infinite" }}
                   />
-                  {spikes.map((sx, idx) => (
-                    <line
-                      key={idx}
-                      x1={sx}
-                      y1={42}
-                      x2={sx}
-                      y2={76}
-                      stroke="#b91c1c"
-                      strokeWidth="1.5"
-                      strokeDasharray="2,1"
-                    />
-                  ))}
 
-                  {/* Static Annotations Always Visible */}
-                  {panel.annotations.map((a, idx) => {
-                    const st = TONE_STYLES[a.tone || "slate"]!;
-                    const boxW = Math.max(52, a.label.length * 5.8 + 14);
-                    const clampedX = Math.max(boxW / 2 + 4, Math.min(316 - boxW / 2, a.x));
+                  <rect
+                    x="0"
+                    y="0"
+                    width="22"
+                    height="84"
+                    fill={`url(#card-sweep-${pIdx}-${profile.key})`}
+                    style={{ animation: "cbCardSweep 4.2s linear infinite" }}
+                  />
+
+                  <g clipPath={`url(#cb-card-reveal-${pIdx}-${profile.key})`}>
+                  {placedAnn.map((a, aIdx) => {
+                    const st = annToneStyle(a.tone);
                     return (
-                      <g key={idx}>
-                        <line
-                          x1={clampedX}
-                          y1={a.y + 8}
-                          x2={a.targetX}
-                          y2={a.targetY}
-                          stroke={st.stroke}
-                          strokeWidth="1.1"
-                          strokeDasharray="2,2"
-                        />
-                        <circle
-                          cx={a.targetX}
-                          cy={a.targetY}
-                          r="2.6"
-                          fill={st.stroke}
-                          stroke="#ffffff"
-                          strokeWidth="0.9"
-                        />
-                        <rect
-                          x={clampedX - boxW / 2}
-                          y={a.y - 8}
-                          width={boxW}
-                          height={16}
-                          rx="4"
-                          fill={st.bg}
-                          stroke={st.stroke}
-                          strokeWidth="0.9"
-                        />
-                        <text
-                          x={clampedX}
-                          y={a.y + 3}
-                          fill={st.text}
-                          fontSize="8.8"
-                          fontWeight="700"
-                          textAnchor="middle"
-                        >
+                      <g key={aIdx}>
+                        {a.span ? (
+                          <>
+                            <line x1={a.span.x1} y1={a.span.y} x2={a.span.x2} y2={a.span.y} stroke={st.line} strokeWidth="1.0" />
+                            <line x1={a.span.x1} y1={a.span.y - 2.2} x2={a.span.x1} y2={a.span.y + 4.2} stroke={st.line} strokeWidth="0.95" />
+                            <line x1={a.span.x2} y1={a.span.y - 2.2} x2={a.span.x2} y2={a.span.y + 4.2} stroke={st.line} strokeWidth="0.95" />
+                            {a.span.x3 != null && (
+                              <>
+                                <line x1={a.span.x2} y1={a.span.y} x2={a.span.x3} y2={a.span.y} stroke={st.line} strokeWidth="1.0" strokeDasharray="2.8 1.4" />
+                                <line x1={a.span.x3} y1={a.span.y - 2.2} x2={a.span.x3} y2={a.span.y + 4.2} stroke={st.line} strokeWidth="0.95" />
+                              </>
+                            )}
+                            <circle cx={a.span.x1} cy={a.span.y + 3.8} r="1.6" fill={st.dot} stroke="#fff" strokeWidth="0.45" />
+                            <circle cx={a.span.x2} cy={a.span.y + 3.8} r="1.6" fill={st.dot} stroke="#fff" strokeWidth="0.45" />
+                            {a.span.x3 != null && <circle cx={a.span.x3} cy={a.span.y + 3.8} r="1.6" fill={st.dot} stroke="#fff" strokeWidth="0.45" />}
+                          </>
+                        ) : (
+                          <>
+                            <line x1={a.cx} y1={a.y + 6.5} x2={a.targetX} y2={a.targetY} stroke={st.line} strokeWidth="0.7" strokeDasharray="1.8 1.4" />
+                            <circle
+                              cx={a.targetX}
+                              cy={a.targetY}
+                              r="3.2"
+                              fill="none"
+                              stroke={st.dot}
+                              strokeWidth="0.65"
+                              style={{
+                                transformOrigin: `${a.targetX}px ${a.targetY}px`,
+                                animation: "cbPulseRing 2.6s ease-out infinite",
+                              }}
+                            />
+                            <circle cx={a.targetX} cy={a.targetY} r="1.9" fill={st.dot} stroke="#fff1e8" strokeWidth="0.55" />
+                          </>
+                        )}
+                        <rect x={a.cx - a.w / 2} y={a.y - 6.5} width={a.w} height="13" rx="3" fill={st.bg} stroke={st.stroke} strokeWidth="0.65" />
+                        <text x={a.cx} y={a.y + 2.5} fill={st.text} fontSize="7.0" fontWeight="700" textAnchor="middle">
                           {a.label}
                         </text>
                       </g>
                     );
                   })}
+                  </g>
                 </svg>
               </div>
 
-              {/* Concise bedside explanation below each trace */}
+              {/* Concise Clinical Caption */}
               <p
                 dir={isAr ? "rtl" : "ltr"}
-                className={`mt-1.5 text-[9.5px] sm:text-[10.5px] leading-snug ${
-                  isLight ? "text-slate-700" : "text-slate-300"
+                className={`mt-1 text-[10px] leading-snug line-clamp-2 ${
+                  isLight ? "text-slate-600" : "text-slate-300"
                 }`}
               >
                 {isAr ? panel.findingAr : panel.findingEn}
@@ -1115,6 +2494,8 @@ export function EcgKeyLeadsAnimator({
           );
         })}
       </div>
+
+      {zoomedModal}
     </div>
   );
 }
