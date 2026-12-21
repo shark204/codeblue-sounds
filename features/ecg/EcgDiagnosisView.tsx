@@ -70,6 +70,8 @@ interface Props {
   /** Evaluated V2 ONNX neural heads that fired on this ECG (surfaced transparently as model signals). */
   v2FiredSignals?: { head: string; code: string; label: string; prob: number; evaluated: boolean; reason?: string | null; source?: string }[] | null;
   onListenRhythm?: (rhythmId: RhythmId) => void;
+  /** Emergency Rapid-ER mode: displays prominent calibrated Confidence Level bar & per-finding % */
+  emergencyMode?: boolean;
 }
 
 /** Short, localized labels for the four engine urgency levels (display only — engine order untouched). */
@@ -549,6 +551,7 @@ export function EcgResultsPanel({
   paperScale = null,
   v2FiredSignals = null,
   onListenRhythm,
+  emergencyMode = false,
 }: Props) {
   const [exportingSlide, setExportingSlide] = useState(false);
   const [exportingLight, setExportingLight] = useState(false);
@@ -613,7 +616,7 @@ export function EcgResultsPanel({
           ))}
         </span>
         <span>{label}</span>
-        {showCalibratedPercent && pct !== null && <span className="font-mono opacity-85">({pct}%)</span>}
+        {(showCalibratedPercent || emergencyMode) && pct !== null && <span className="font-mono opacity-95">({pct}%)</span>}
       </span>
     );
   };
@@ -915,6 +918,60 @@ export function EcgResultsPanel({
                   </span>
                 </div>
                 )}
+                {/* Emergency Rapid-ER Mode: Prominent Calibrated Confidence Level Meter */}
+                {emergencyMode && !isInsufficient && primary && (() => {
+                  const rawFusion = "fusionConfidence" in primary && typeof primary.fusionConfidence === "number" && primary.fusionConfidence > 0
+                    ? primary.fusionConfidence
+                    : primary.confidence === "high" ? 0.9 : primary.confidence === "moderate" ? 0.72 : 0.55;
+                  const confPct = Math.max(1, Math.min(99, Math.round(rawFusion * 100)));
+                  const isVeryHigh = confPct >= 85;
+                  const isHigh = confPct >= 70 && confPct < 85;
+                  const tierLabel = isVeryHigh
+                    ? (isAr ? "ثقة عالية جداً" : "Very High Confidence")
+                    : isHigh
+                      ? (isAr ? "ثقة عالية" : "High Confidence")
+                      : (isAr ? "ثقة متوسطة — تأكيد سريري مطلوب" : "Moderate Confidence — Verify Clinically");
+                  const barCls = isVeryHigh
+                    ? "bg-gradient-to-r from-emerald-500 to-teal-400"
+                    : isHigh
+                      ? "bg-gradient-to-r from-sky-500 to-cyan-400"
+                      : "bg-gradient-to-r from-amber-500 to-orange-400";
+                  const badgeCls = isVeryHigh
+                    ? (isLight ? "bg-emerald-100 text-emerald-900 border-emerald-400" : "bg-emerald-500/20 text-emerald-200 border-emerald-400/50")
+                    : isHigh
+                      ? (isLight ? "bg-sky-100 text-sky-900 border-sky-400" : "bg-sky-500/20 text-sky-200 border-sky-400/50")
+                      : (isLight ? "bg-amber-100 text-amber-900 border-amber-400" : "bg-amber-500/20 text-amber-200 border-amber-400/50");
+                  const nSources = "nStrongSources" in primary && typeof primary.nStrongSources === "number" ? primary.nStrongSources : null;
+                  return (
+                    <div
+                      data-testid="emergency-confidence-meter"
+                      className={`mt-2.5 rounded-xl border px-3 py-2 space-y-1.5 max-w-md ${
+                        isLight ? "bg-white/85 border-rose-300/80" : "bg-black/40 border-rose-500/35"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="font-black flex items-center gap-1.5">
+                          <span>🚨</span>
+                          <span>{isAr ? "مستوى الثقة (Emergency Confidence)" : "Emergency Confidence Level"}</span>
+                        </span>
+                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10.5px] font-black ${badgeCls}`}>
+                          <span className="font-mono text-xs">{confPct}%</span>
+                          <span>· {tierLabel}</span>
+                        </span>
+                      </div>
+                      <div className={`w-full h-2 rounded-full overflow-hidden ${isLight ? "bg-slate-200" : "bg-white/15"}`}>
+                        <div className={`h-full rounded-full transition-all duration-500 ${barCls}`} style={{ width: `${confPct}%` }} />
+                      </div>
+                      {nSources !== null && nSources > 0 && (
+                        <div className={`text-[10px] font-semibold ${isLight ? "text-slate-600" : "text-slate-300"}`}>
+                          {isAr
+                            ? `مدعوم بعدد ${nSources} ${nSources >= 2 ? "مصادر متطابقة (ذكاء اصطناعي + قواعد طوارئ)" : "مصدر تشخيصي"}`
+                            : `Backed by ${nSources} ${nSources >= 2 ? "concordant sources (AI + ER rules)" : "diagnostic source"}`}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
@@ -1281,6 +1338,17 @@ export function EcgResultsPanel({
                           >
                             {isAr && dx.name_ar ? dx.name_ar : formatDxTitle(dx.code, dx.name_en)}
                           </span>
+                          {emergencyMode && certPct !== null && certPct > 0 && (
+                            <span className={`shrink-0 font-mono text-[10px] font-black px-1.5 py-0.5 rounded-full border ${
+                              certPct >= 85
+                                ? (isLight ? "bg-emerald-100 border-emerald-400 text-emerald-900" : "bg-emerald-500/20 border-emerald-400/50 text-emerald-200")
+                                : certPct >= 70
+                                  ? (isLight ? "bg-sky-100 border-sky-400 text-sky-900" : "bg-sky-500/20 border-sky-400/50 text-sky-200")
+                                  : (isLight ? "bg-amber-100 border-amber-400 text-amber-900" : "bg-amber-500/20 border-amber-400/50 text-amber-200")
+                            }`}>
+                              {certPct}%
+                            </span>
+                          )}
                         </button>
                         {(() => {
                           const dxSound = getHeartRhythmForEcgCode(dx.code);
