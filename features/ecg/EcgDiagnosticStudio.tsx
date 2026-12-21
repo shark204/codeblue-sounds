@@ -1753,6 +1753,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 leadReversalAlert={Boolean(features.lead_reversal_alert)}
                 leadReversalProb={features.lead_reversal_prob ?? 0}
                 qtcSource={remoteAnalysis?.qtc_source ?? null}
+                paperScale={remoteAnalysis?.paper_scale ?? null}
               />
             )}
             {showResults && hybridResult && hybridResult.aggregatedPitfalls.length > 0 && (

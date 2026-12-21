@@ -131,8 +131,8 @@ export const HEART_POINTS: AuscPoint[] = [
   {
     id: "axilla",
     order: "6",
-    x: 71,
-    y: 47,
+    x: 65,
+    y: 45,
     labelSide: "right",
     labelY: 65,
     color: "#ec4899",

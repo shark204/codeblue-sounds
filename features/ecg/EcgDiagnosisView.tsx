@@ -1664,6 +1664,7 @@ export function EcgMeasurementsPanel({
   leadReversalAlert = false,
   leadReversalProb = 0,
   qtcSource = null,
+  paperScale = null,
 }: Pick<
   Props,
   | "result"
@@ -1677,6 +1678,7 @@ export function EcgMeasurementsPanel({
   | "leadReversalAlert"
   | "leadReversalProb"
   | "qtcSource"
+  | "paperScale"
 >) {
   const m = result.rulesResult.measurements;
   const subCardCls = isLight
@@ -1699,6 +1701,13 @@ export function EcgMeasurementsPanel({
   const coExisting = isInsufficient
     ? []
     : activeOnly.slice(1).filter((f) => !("isConfirmed" in f) || f.isConfirmed).slice(0, 2);
+  const isAfibCase = [primary, ...coExisting].some(
+    (f) =>
+      f &&
+      ["ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SECONDARY_AFIB_RVR", "SECONDARY_AFIB_SEPSIS_FEVER"].includes(
+        f.code
+      )
+  );
   const hasLeadReversalRisk =
     Boolean(leadReversalAlert) || (typeof leadReversalProb === "number" && leadReversalProb >= 0.7);
   const isPacedCase = [primary, ...coExisting].some(
