@@ -2174,6 +2174,48 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     ) {
       return false;
     }
+    // v6.2 Guard E: Confirmed CRITICAL Cardiac Arrest (VF / PMVT or Asystole) precludes
+    // physiologically contradictory non-arrest rhythm/conduction noise labels (sinus, 1st-deg AVB,
+    // AFlutter/AFib, SVT, illusory Long QT) while PRESERVING underlying arrest etiologies
+    // (STEMI, Hyperkalemia, Torsades, Brugada) for immediate post-ROSC / reversible-cause care.
+    const arrestGuardBlockedByArtifact =
+      Boolean(f.tremor_or_nebulizer_or_loose_lead) && !Boolean(f.pulse_absent) && !Boolean(f.hemodynamic_unstable);
+    const hasConfirmedArrestActive =
+      !arrestGuardBlockedByArtifact &&
+      abnormalActive.some(
+        (a) =>
+          !isSuppressedAi2to1(a) &&
+          a.urgency === "CRITICAL" &&
+          !("isDemoted" in a && a.isDemoted) &&
+          !("isConfirmed" in a && a.isConfirmed === false) &&
+          (a.code === "VF_OR_POLYMORPHIC_VT" ||
+            a.code === "ASYSTOLE_OR_SINUS_ARREST" ||
+            a.code === "VENTRICULAR_FIBRILLATION" ||
+            a.code === "ASYSTOLE")
+      );
+    if (
+      hasConfirmedArrestActive &&
+      (x.code === "NORMAL_SINUS_RHYTHM" ||
+        x.code === "SINUS_TACHYCARDIA" ||
+        x.code === "SINUS_BRADYCARDIA" ||
+        x.code === "FIRST_DEGREE_AV_BLOCK" ||
+        x.code === "ATRIAL_FLUTTER" ||
+        x.code === "ATRIAL_FIBRILLATION" ||
+        x.code === "ATRIAL_FIBRILLATION_RVR" ||
+        x.code === "SVT_NARROW" ||
+        x.code === "SVT_TACHYCARDIA" ||
+        x.code === "LONG_QT" ||
+        x.code === "LONG_QT_CRITICAL")
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Suppressed contradictory rhythm/interval label during confirmed cardiac arrest (VF / Asystole) — prioritize immediate ACLS resuscitation; underlying causes such as STEMI or Hyperkalemia remain visible",
+          suppressedReasonAr: "تم كتم تشخيص إيقاع/فترة متعارض أثناء توقف القلب المؤكد (VF / Asystole) — الأولوية القصوى للإنعاش القلبي الفوري؛ مع إبقاء الأسباب الجذرية كـ STEMI أو فرط البوتاسيوم ظاهرة",
+        });
+      }
+      return false;
+    }
     // v6.1 Guard A & E: Ventricular Pacemaker naturally produces wide LBBB-like QRS & discordant ST-T —
     // suppress contradictory PVC_BIGEMINY / LBBB / IVCD mimics unless clinician explicitly confirmed bigeminy.
     const hasPacemakerActive =
@@ -2579,7 +2621,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const isPvcCode = (c: string) => c === "VENTRICULAR_ECTOPY" || c === "PVC_VENTRICULAR_ECTOPY";
   const isStemiRankCode = (c: string) =>
     c === "STEMI" || c === "ANTERIOR_SEPTAL_MI" || c === "INFERIOR_POSTERIOR_MI" || c === "LATERAL_MI" || c === "POSTERIOR_STEMI" || c === "RV_STEMI" ||
-    c === "STEMI_ANTERIOR" || c === "STEMI_INFERIOR" || c === "STEMI_LATERAL" || c === "STEMI_POSTERIOR" || c === "INFERIOR_POSTEROLATERAL_MI" || c === "DE_WINTER_STEMI" || c === "CARDIOGENIC_SHOCK_RV_MI" || c === "SGARBOSSA_POSITIVE";
+    c === "STEMI_ANTERIOR" || c === "STEMI_INFERIOR" || c === "STEMI_LATERAL" || c === "STEMI_POSTERIOR" || c === "INFERIOR_POSTEROLATERAL_MI" || c === "DE_WINTER_STEMI" || c === "DE_WINTER_T_WAVES" || c === "CARDIOGENIC_SHOCK_RV_MI" || c === "SGARBOSSA_POSITIVE";
   const isPacedCode = (c: string) => c === "PACEMAKER_RHYTHM" || c === "PACED_RHYTHM";
   // Safe Pacemaker allow-list: Paced rhythm ONLY outranks pacing-induced mimics & secondary findings,
   // NEVER overriding emergencies (STEMI, Sgarbossa, VT, VF, Torsades, CHB, Hyperkalemia, AFib RVR, SVT, Long QT Critical, Pericarditis).
@@ -2601,7 +2643,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES = new Set([
     "ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA",
     "PACEMAKER_RHYTHM", "PACED_RHYTHM", "LBBB", "ILBBB", "RBBB", "IRBBB", "IVCD", "LAFB", "LPFB", "WPW_PATTERN",
-    "FIRST_DEGREE_AV_BLOCK", "MOBITZ_I_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "COMPLETE_HEART_BLOCK",
+    "FIRST_DEGREE_AV_BLOCK", "MOBITZ_I_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "HIGH_GRADE_AV_BLOCK", "COMPLETE_HEART_BLOCK",
     "TRIFASCICULAR_BLOCK_PATTERN", "BIFASCICULAR_BLOCK",
     "SINUS_BRADYCARDIA", "SINUS_TACHYCARDIA", "PVC_BIGEMINY", "VENTRICULAR_TRIGEMINY",
     "VENTRICULAR_ECTOPY", "PVC_VENTRICULAR_ECTOPY", "ATRIAL_ECTOPY",
@@ -2697,6 +2739,15 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     }
     return false;
   };
+  const isHighGradeAvbCode = (c: string) =>
+    c === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" ||
+    c === "HIGH_GRADE_AV_BLOCK" ||
+    c === "COMPLETE_HEART_BLOCK" ||
+    c === "THIRD_DEGREE_COMPLETE_AV_BLOCK" ||
+    c === "MOBITZ_II_AV_BLOCK" ||
+    c === "MOBITZ_TYPE_2_AV_BLOCK";
+  const isGenericBradyCode = (c: string) =>
+    c === "BRADYCARDIA" || c === "SINUS_BRADYCARDIA" || c === "MARKED_BRADYCARDIA";
   rankedActive = [...rankedActive].sort((a, b) => {
     if (isConfirmedCardiacArrestTier0(a) && !isConfirmedCardiacArrestTier0(b)) return -1;
     if (isConfirmedCardiacArrestTier0(b) && !isConfirmedCardiacArrestTier0(a)) return 1;
@@ -2780,18 +2831,11 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
           ...rankedActive,
         ];
       }
-      const isHighGradeAvbCode = (c: string) =>
-        c === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" ||
-        c === "HIGH_GRADE_AV_BLOCK" ||
-        c === "COMPLETE_HEART_BLOCK" ||
-        c === "THIRD_DEGREE_COMPLETE_AV_BLOCK" ||
-        c === "MOBITZ_II_AV_BLOCK" ||
-        c === "MOBITZ_TYPE_2_AV_BLOCK";
-      const isGenericBradyCode = (c: string) =>
-        c === "BRADYCARDIA" || c === "SINUS_BRADYCARDIA" || c === "MARKED_BRADYCARDIA";
       rankedActive = [...rankedActive].sort((a, b) => {
         if (isConfirmedCardiacArrestTier0(a) && !isConfirmedCardiacArrestTier0(b)) return -1;
         if (isConfirmedCardiacArrestTier0(b) && !isConfirmedCardiacArrestTier0(a)) return 1;
+        if (isStemiRankCode(a.code) && b.code === "WELLENS_SYNDROME") return -1;
+        if (isStemiRankCode(b.code) && a.code === "WELLENS_SYNDROME") return 1;
         if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
         if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
         if (pacedOutranks(a.code, b.code, hasAcsClinicalCardPre)) return -1;
@@ -3046,6 +3090,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
     rankedActive.sort((a, b) => {
       if (isConfirmedCardiacArrestTier0(a) && !isConfirmedCardiacArrestTier0(b)) return -1;
       if (isConfirmedCardiacArrestTier0(b) && !isConfirmedCardiacArrestTier0(a)) return 1;
+      if (isStemiRankCode(a.code) && b.code === "WELLENS_SYNDROME") return -1;
+      if (isStemiRankCode(b.code) && a.code === "WELLENS_SYNDROME") return 1;
       if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
       if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
       if (pacedOutranks(a.code, b.code, hasAcsClinicalCard)) return -1;
@@ -3053,6 +3099,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       const pa = URGENCY_PRIORITY[a.urgency] ?? 9;
       const pb = URGENCY_PRIORITY[b.urgency] ?? 9;
       if (pa !== pb) return pa - pb;
+      if (isHighGradeAvbCode(a.code) && isGenericBradyCode(b.code)) return -1;
+      if (isHighGradeAvbCode(b.code) && isGenericBradyCode(a.code)) return 1;
       if (isSecondaryBlindNstemi) {
         const yieldsTo = (c: string) =>
           NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(c) ||
