@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Activity, ChevronLeft, ChevronRight, Gauge, Maximize2, Pause, Play, Sparkles, X } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
 
 export interface KeyLeadAnnotation {
   x: number; // 0..300 SVG coordinate
@@ -1815,9 +1815,6 @@ export function EcgKeyLeadsAnimator({
 
   // ALL Hooks MUST be called unconditionally before any early return (fixes React Hook crash!)
   const [zoomedIdx, setZoomedIdx] = useState<number | null>(null);
-  const [isPlaying, setIsPlaying] = useState<boolean>(true);
-  const [slowMo, setSlowMo] = useState<boolean>(false);
-  const [activeAnnIdx, setActiveAnnIdx] = useState<number | null>(null);
   const [mounted, setMounted] = useState<boolean>(false);
 
   useEffect(() => {
@@ -1826,13 +1823,10 @@ export function EcgKeyLeadsAnimator({
 
   useEffect(() => {
     setZoomedIdx(null);
-    setActiveAnnIdx(null);
   }, [profile?.key]);
 
   useEffect(() => {
     if (zoomedIdx === null) return;
-    setActiveAnnIdx(null);
-    setIsPlaying(true);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setZoomedIdx(null);
       if (profile && profile.leads.length > 1) {
@@ -1859,7 +1853,7 @@ export function EcgKeyLeadsAnimator({
         : "grid-cols-3";
 
   const zPanel = zoomedIdx !== null ? profile.leads[zoomedIdx] : null;
-  const sweepDuration = slowMo ? "6.4s" : "3.2s";
+  const sweepDuration = "3.8s";
 
   const zoomedModal =
     mounted && zPanel && zoomedIdx !== null
@@ -1920,38 +1914,10 @@ export function EcgKeyLeadsAnimator({
                   </button>
                 </div>
 
-                {/* Controls Bar: Play/Pause + Speed + Lead Switcher */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setIsPlaying((p) => !p)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
-                        isLight
-                          ? "bg-sky-50 hover:bg-sky-100 border-sky-200 text-sky-700"
-                          : "bg-sky-500/15 hover:bg-sky-500/25 border-sky-400/30 text-sky-300"
-                      }`}
-                    >
-                      {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                      <span>{isPlaying ? (isAr ? "إيقاف المسح" : "Pause Sweep") : (isAr ? "تشغيل المسح" : "Play Sweep")}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSlowMo((s) => !s)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
-                        slowMo
-                          ? "bg-amber-500/20 border-amber-400/45 text-amber-300"
-                          : isLight
-                            ? "bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700"
-                            : "bg-white/5 hover:bg-white/10 border-white/15 text-slate-300"
-                      }`}
-                    >
-                      <Gauge className="w-3.5 h-3.5" />
-                      <span>{slowMo ? "0.5× Slow-Mo" : "1× Live"}</span>
-                    </button>
-                  </div>
-
-                  {leadCount > 1 && (
+                {/* Lead Switcher (only when multiple key leads) */}
+                {leadCount > 1 && (
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {true && (
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
@@ -1992,17 +1958,19 @@ export function EcgKeyLeadsAnimator({
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* Large High-Clarity Animated Hospital Thermal-Paper ECG Strip */}
                 <div
                   className="relative w-full aspect-[320/96] max-h-[300px] rounded-xl overflow-hidden border border-[#f2c4aa] shadow-inner"
                   style={{ backgroundColor: "#fff1e8" }}
                 >
+                  {/* Base Layer: Thermal Paper Grid + Baseline + 1mV Calibration */}
                   <svg
                     viewBox="-16 -4 322 94"
                     preserveAspectRatio="xMidYMid meet"
                     className="w-full h-full block"
-                    aria-label={`${zPanel.lead} enlarged animated ECG reference strip`}
+                    aria-hidden="true"
                   >
                     <defs>
                       <pattern
@@ -2022,33 +1990,12 @@ export function EcgKeyLeadsAnimator({
                         <rect width="25" height="25" fill={`url(#sm-grid-zoom-${zoomedIdx}-${profile.key})`} />
                         <path d="M 25 0 L 0 0 0 25" fill="none" stroke="#e9a48a" strokeWidth="0.8" />
                       </pattern>
-                      <linearGradient id={`cb-sweep-grad-${zoomedIdx}`} x1="0" y1="0" x2="1" y2="0">
-                        <stop offset="0%" stopColor="#0284c7" stopOpacity="0" />
-                        <stop offset="78%" stopColor="#0284c7" stopOpacity="0.16" />
-                        <stop offset="100%" stopColor="#0284c7" stopOpacity="0.55" />
-                      </linearGradient>
-                      <clipPath id={`cb-zoom-reveal-${zoomedIdx}-${profile.key}`}>
-                        <g transform="translate(-16, 0)">
-                          <rect
-                            x="0"
-                            y="-4"
-                            width="322"
-                            height="94"
-                            style={{
-                              animation: isPlaying ? `cbEcgReveal ${sweepDuration} linear infinite` : "none",
-                            }}
-                          />
-                        </g>
-                      </clipPath>
                     </defs>
 
-                    {/* Thermal Paper Grid */}
                     <rect x="-16" y="-4" width="322" height="94" fill={`url(#lg-grid-zoom-${zoomedIdx}-${profile.key})`} />
-
-                    {/* Isoelectric Reference Line */}
                     <line x1="-16" y1="54" x2="306" y2="54" stroke="#d98b73" strokeWidth="0.4" strokeDasharray="2 3" opacity="0.55" />
 
-                    {/* 1 mV Standard Calibration Pulse (10 mm height, 200 ms width) */}
+                    {/* 1 mV Standard Calibration Pulse */}
                     <path
                       d="M -14 54 L -11 54 L -11 29 L -4 29 L -4 54 L -1 54"
                       fill="none"
@@ -2060,7 +2007,19 @@ export function EcgKeyLeadsAnimator({
                       1mV
                     </text>
 
-                    {/* Pacing Spikes if present */}
+                    <text x="298" y="86" fill="#9a6b5a" fontSize="4.6" fontWeight="600" textAnchor="end">
+                      25 mm/s • 10 mm/mV
+                    </text>
+                  </svg>
+
+                  {/* Unified Sweep-Revealed Layer: ECG Waveform + Callout Labels appear strictly together */}
+                  <svg
+                    viewBox="-16 -4 322 94"
+                    preserveAspectRatio="xMidYMid meet"
+                    className="absolute inset-0 w-full h-full block pointer-events-none"
+                    aria-label={`${zPanel.lead} enlarged animated ECG reference strip`}
+                    style={{ animation: `cbEcgClip ${sweepDuration} linear infinite` }}
+                  >
                     {Array.isArray(zPanel.spikeXs) &&
                       zPanel.spikeXs.map((sx, sIdx) => (
                         <line
@@ -2075,65 +2034,21 @@ export function EcgKeyLeadsAnimator({
                         />
                       ))}
 
-                    {/* Base Crisp Ink Trace (only shown when paused; while scanning, trace reveals strictly behind the sweep) */}
-                    {!isPlaying && (
-                      <path
-                        d={zTracePath}
-                        fill="none"
-                        stroke="#0f172a"
-                        strokeWidth="1.3"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    )}
+                    <path
+                      d={zTracePath}
+                      fill="none"
+                      stroke="#0f172a"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
 
-                    {/* Animated Live-Drawing Ink Trace */}
-                    {isPlaying && (
-                      <path
-                        d={zTracePath}
-                        fill="none"
-                        stroke="#0f172a"
-                        strokeWidth="1.4"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        pathLength={1000}
-                        strokeDasharray="1000"
-                        strokeDashoffset="1000"
-                        style={{
-                          animation: `cbEcgDraw ${sweepDuration} linear infinite`,
-                        }}
-                      />
-                    )}
-
-                    {/* Animated Oscilloscope Sweep Beam */}
-                    {isPlaying && (
-                      <rect
-                        x="-26"
-                        y="-4"
-                        width="26"
-                        height="94"
-                        fill={`url(#cb-sweep-grad-${zoomedIdx})`}
-                        style={{
-                          animation: `cbEcgBeam ${sweepDuration} linear infinite`,
-                        }}
-                      />
-                    )}
-
-                    {/* Interactive Animated Diagnostic Callout Annotations (reveal with scan sweep) */}
-                    <g clipPath={isPlaying ? `url(#cb-zoom-reveal-${zoomedIdx}-${profile.key})` : undefined}>
                     {zPlacedAnn.map((a, aIdx) => {
                       const st = annToneStyle(a.tone);
-                      const isSpot = activeAnnIdx === aIdx;
                       return (
-                        <g
-                          key={aIdx}
-                          className="cursor-pointer"
-                          onClick={() => setActiveAnnIdx((prev) => (prev === aIdx ? null : aIdx))}
-                          opacity={activeAnnIdx !== null && !isSpot ? 0.35 : 1}
-                        >
+                        <g key={aIdx}>
                           {a.span ? (
                             <>
-                              {/* Horizontal R–R Caliper Bracket showing unequal interval lengths */}
                               <line x1={a.span.x1} y1={a.span.y} x2={a.span.x2} y2={a.span.y} stroke={st.line} strokeWidth="1.05" />
                               <line x1={a.span.x1} y1={a.span.y - 2.5} x2={a.span.x1} y2={a.span.y + 4.5} stroke={st.line} strokeWidth="1.0" />
                               <line x1={a.span.x2} y1={a.span.y - 2.5} x2={a.span.x2} y2={a.span.y + 4.5} stroke={st.line} strokeWidth="1.0" />
@@ -2155,27 +2070,26 @@ export function EcgKeyLeadsAnimator({
                                 x2={a.targetX}
                                 y2={a.targetY}
                                 stroke={st.line}
-                                strokeWidth={isSpot ? "1.1" : "0.75"}
+                                strokeWidth="0.75"
                                 strokeDasharray="1.8 1.4"
                               />
-                              {/* Pulsing Concentric Target Ring */}
                               <circle
                                 cx={a.targetX}
                                 cy={a.targetY}
-                                r={isSpot ? "5.2" : "3.6"}
+                                r="3.6"
                                 fill="none"
                                 stroke={st.dot}
                                 strokeWidth="0.75"
                                 opacity="0.75"
                                 style={{
                                   transformOrigin: `${a.targetX}px ${a.targetY}px`,
-                                  animation: `cbPulseRing ${isSpot ? "1.1s" : "2.2s"} ease-out infinite`,
+                                  animation: "cbPulseRing 2.2s ease-out infinite",
                                 }}
                               />
                               <circle
                                 cx={a.targetX}
                                 cy={a.targetY}
-                                r={isSpot ? "2.5" : "2.0"}
+                                r="2.0"
                                 fill={st.dot}
                                 stroke="#fff1e8"
                                 strokeWidth="0.6"
@@ -2189,8 +2103,8 @@ export function EcgKeyLeadsAnimator({
                             height="13"
                             rx="3.2"
                             fill={st.bg}
-                            stroke={isSpot ? "#0284c7" : st.stroke}
-                            strokeWidth={isSpot ? "1.15" : "0.7"}
+                            stroke={st.stroke}
+                            strokeWidth="0.7"
                           />
                           <text
                             x={a.cx}
@@ -2205,43 +2119,19 @@ export function EcgKeyLeadsAnimator({
                         </g>
                       );
                     })}
-                    </g>
-
-                    {/* Paper Speed Footer Stamp */}
-                    <text x="298" y="86" fill="#9a6b5a" fontSize="4.6" fontWeight="600" textAnchor="end">
-                      25 mm/s • 10 mm/mV
-                    </text>
                   </svg>
-                </div>
 
-                {/* Interactive Feature Spotlight Pills */}
-                {zPlacedAnn.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-400 me-1">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      {isAr ? "اضغط على أي علامة للتركيز:" : "Click a feature to spotlight:"}
-                    </span>
-                    {zPlacedAnn.map((a, aIdx) => {
-                      const isSpot = activeAnnIdx === aIdx;
-                      return (
-                        <button
-                          key={aIdx}
-                          type="button"
-                          onClick={() => setActiveAnnIdx((prev) => (prev === aIdx ? null : aIdx))}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition ${
-                            isSpot
-                              ? "bg-sky-500 text-white border-sky-400 shadow-sm scale-[1.03]"
-                              : isLight
-                                ? "bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700"
-                                : "bg-white/5 hover:bg-white/15 border-white/15 text-slate-200"
-                          }`}
-                        >
-                          {a.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                  {/* Pixel-Locked Oscilloscope Sweep Beam */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 w-7"
+                    style={{
+                      marginLeft: "-28px",
+                      background: "linear-gradient(90deg, rgba(2,132,199,0) 0%, rgba(2,132,199,0.16) 75%, rgba(2,132,199,0.5) 100%)",
+                      animation: `cbBeamSlide ${sweepDuration} linear infinite`,
+                    }}
+                  />
+                </div>
 
                 {/* Animated Clinical Explanation Box */}
                 <div
@@ -2267,25 +2157,15 @@ export function EcgKeyLeadsAnimator({
     <div className={`rounded-2xl border p-2.5 space-y-2 ${theme.outer}`}>
       {/* Inline Keyframes for Live Oscilloscope Sweep & Feature Spotlight */}
       <style>{`
-        @keyframes cbEcgDraw {
-          0% { stroke-dashoffset: 1000; }
-          88% { stroke-dashoffset: 0; }
-          100% { stroke-dashoffset: 0; }
+        @keyframes cbEcgClip {
+          0% { clip-path: inset(0 100% 0 0); -webkit-clip-path: inset(0 100% 0 0); }
+          88% { clip-path: inset(0 0% 0 0); -webkit-clip-path: inset(0 0% 0 0); }
+          100% { clip-path: inset(0 0% 0 0); -webkit-clip-path: inset(0 0% 0 0); }
         }
-        @keyframes cbEcgBeam {
-          0% { transform: translateX(0px); opacity: 0.9; }
-          88% { transform: translateX(322px); opacity: 0.9; }
-          100% { transform: translateX(322px); opacity: 0; }
-        }
-        @keyframes cbCardSweep {
-          0% { transform: translateX(-24px); opacity: 0.75; }
-          88% { transform: translateX(300px); opacity: 0.75; }
-          100% { transform: translateX(300px); opacity: 0; }
-        }
-        @keyframes cbEcgReveal {
-          0% { transform: scaleX(0); }
-          88% { transform: scaleX(1); }
-          100% { transform: scaleX(1); }
+        @keyframes cbBeamSlide {
+          0% { left: 0%; opacity: 0.9; }
+          88% { left: 100%; opacity: 0.9; }
+          100% { left: 100%; opacity: 0; }
         }
         @keyframes cbPulseRing {
           0% { transform: scale(0.75); opacity: 0.85; }
@@ -2368,16 +2248,17 @@ export function EcgKeyLeadsAnimator({
                 </div>
               </div>
 
-              {/* Tightly Cropped Hospital Thermal-Paper ECG Strip with Subtle Live Sweep */}
+              {/* Tightly Cropped Hospital Thermal-Paper ECG Strip with Unified Sweep Reveal */}
               <div
                 className="relative w-full h-[64px] sm:h-[72px] rounded-lg overflow-hidden border border-[#f2c4aa]"
                 style={{ backgroundColor: "#fff1e8" }}
               >
+                {/* Base Layer: Thermal Paper Grid + Baseline */}
                 <svg
                   viewBox="0 0 300 84"
                   preserveAspectRatio="xMidYMid meet"
                   className="w-full h-full block"
-                  aria-label={`${panel.lead} ECG reference strip`}
+                  aria-hidden="true"
                 >
                   <defs>
                     <pattern id={`sm-grid-${pIdx}-${profile.key}`} width="5" height="5" patternUnits="userSpaceOnUse">
@@ -2387,24 +2268,19 @@ export function EcgKeyLeadsAnimator({
                       <rect width="25" height="25" fill={`url(#sm-grid-${pIdx}-${profile.key})`} />
                       <path d="M 25 0 L 0 0 0 25" fill="none" stroke="#e9a48a" strokeWidth="0.85" />
                     </pattern>
-                    <linearGradient id={`card-sweep-${pIdx}-${profile.key}`} x1="0" y1="0" x2="1" y2="0">
-                      <stop offset="0%" stopColor="#0284c7" stopOpacity="0" />
-                      <stop offset="100%" stopColor="#0284c7" stopOpacity="0.22" />
-                    </linearGradient>
-                    <clipPath id={`cb-card-reveal-${pIdx}-${profile.key}`}>
-                      <rect
-                        x="0"
-                        y="0"
-                        width="300"
-                        height="84"
-                        style={{ animation: "cbEcgReveal 4.2s linear infinite" }}
-                      />
-                    </clipPath>
                   </defs>
-
                   <rect x="0" y="0" width="300" height="84" fill={`url(#lg-grid-${pIdx}-${profile.key})`} />
                   <line x1="0" y1="54" x2="300" y2="54" stroke="#d98b73" strokeWidth="0.4" strokeDasharray="2 3" opacity="0.55" />
+                </svg>
 
+                {/* Unified Sweep-Revealed Layer: ECG Waveform + Callout Labels appear strictly together */}
+                <svg
+                  viewBox="0 0 300 84"
+                  preserveAspectRatio="xMidYMid meet"
+                  className="absolute inset-0 w-full h-full block pointer-events-none"
+                  aria-label={`${panel.lead} ECG reference strip`}
+                  style={{ animation: "cbEcgClip 4.2s linear infinite" }}
+                >
                   {Array.isArray(panel.spikeXs) &&
                     panel.spikeXs.map((sx, sIdx) => (
                       <line key={sIdx} x1={sx} y1="28" x2={sx} y2="68" stroke="#0284c7" strokeWidth="0.85" strokeDasharray="1.5 1" />
@@ -2417,22 +2293,8 @@ export function EcgKeyLeadsAnimator({
                     strokeWidth="1.25"
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    pathLength={1000}
-                    strokeDasharray="1000"
-                    strokeDashoffset="1000"
-                    style={{ animation: "cbEcgDraw 4.2s linear infinite" }}
                   />
 
-                  <rect
-                    x="0"
-                    y="0"
-                    width="22"
-                    height="84"
-                    fill={`url(#card-sweep-${pIdx}-${profile.key})`}
-                    style={{ animation: "cbCardSweep 4.2s linear infinite" }}
-                  />
-
-                  <g clipPath={`url(#cb-card-reveal-${pIdx}-${profile.key})`}>
                   {placedAnn.map((a, aIdx) => {
                     const st = annToneStyle(a.tone);
                     return (
@@ -2477,8 +2339,18 @@ export function EcgKeyLeadsAnimator({
                       </g>
                     );
                   })}
-                  </g>
                 </svg>
+
+                {/* Pixel-Locked Sweep Beam */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 w-5"
+                  style={{
+                    marginLeft: "-20px",
+                    background: "linear-gradient(90deg, rgba(2,132,199,0) 0%, rgba(2,132,199,0.28) 100%)",
+                    animation: "cbBeamSlide 4.2s linear infinite",
+                  }}
+                />
               </div>
 
               {/* Concise Clinical Caption */}
