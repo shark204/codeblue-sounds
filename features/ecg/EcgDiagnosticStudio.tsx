@@ -1640,7 +1640,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   }`}
                 >
                   <span className={`text-[9px] font-extrabold leading-tight text-center ${isLight ? "text-rose-600" : "text-rose-300"}`}>
-                    {isAr ? "أسرع وأدق لقرار عاجل" : "Most Rapid & Accurate · Urgent"}
+                    {isAr ? "أسرع وأدق لقرار عاجل" : "Most Rapid & Accurate for Urgent Decision"}
                   </span>
                   <span className="inline-flex items-center justify-center gap-1 font-black">
                     <span>🚨</span>
