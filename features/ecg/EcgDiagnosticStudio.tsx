@@ -348,6 +348,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   const [hemoPicked, setHemoPicked] = useState(false);
   const [medicalPicked, setMedicalPicked] = useState(false);
   const [validationAttempted, setValidationAttempted] = useState(false);
+  const [ecgMode, setEcgMode] = useState<"standard_12lead" | "emergency">("standard_12lead");
   /** Drops an upload whose analysis failed, so no broken or stale preview is left behind. */
   const dropImage = (id: string | null | undefined) => {
     if (!id) return;
@@ -956,7 +957,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   const missingStep2 = symptomChoice === null || !medicalPicked;
   const hasRequiredClinicalContext = !missingStep1 && !missingStep2;
   const requestShowResults = () => {
-    if (missingStep1 || missingStep2) {
+    if (ecgMode !== "emergency" && (missingStep1 || missingStep2)) {
       setValidationAttempted(true);
       if (missingStep1 && step !== 1) setStep(1);
       else if (!missingStep1 && missingStep2 && step !== 2) setStep(2);
@@ -1029,13 +1030,19 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   }, [hasAnalyzedImage, features]);
   useEffect(() => {
     if (!hasAnalyzedImage || showResults) return;
+    if (ecgMode === "emergency") {
+      setAwaitingImage(false);
+      setSmartConfirmOpen(false);
+      setShowResults(true);
+      return;
+    }
     if (!hasRequiredClinicalContext) return;
     if (ecgAutoDisablesCards && (awaitingImage || step === 3)) {
       setAwaitingImage(false);
       setSmartConfirmOpen(false);
       setShowResults(true);
     }
-  }, [hasAnalyzedImage, showResults, ecgAutoDisablesCards, hasRequiredClinicalContext, awaitingImage, step]);
+  }, [hasAnalyzedImage, showResults, ecgMode, ecgAutoDisablesCards, hasRequiredClinicalContext, awaitingImage, step]);
   // v5.9 Single-Source-of-Truth: whenever clinical cards change after /api/ecg-analyze returned,
   // recompute server-side hybrid_diagnosis in ~5ms via /api/ecg-recompute (zero AI cost, zero quota)
   // so network payload (cards_received, finalUrgency, cardWarningEn) and UI badge never diverge.
@@ -1089,7 +1096,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     if (!showResults) return null;
     const cm = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("cards") === "legacy" ? "legacy" : "scoped";
     let base: ReturnType<typeof runHybridEcgDiagnosis>;
-    try { base = runHybridEcgDiagnosis(features, { cardMode: cm }); } catch (err) { console.error("Hybrid ECG diagnosis error:", err); return null; }
+    try { base = runHybridEcgDiagnosis(features, { cardMode: cm, emergencyMode: ecgMode === "emergency" }); } catch (err) { console.error("Hybrid ECG diagnosis error:", err); return null; }
     // The engine reads the trace; only the server sees the interpretation printed on the record. Paper that
     // says "ST & T wave abnormality, consider lateral ischemia" is a diagnosis the device already made, so it
     // is shown as one, above the engine's own findings, and the urgency follows the words the paper printed.
@@ -1204,7 +1211,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     const printedWorst = printed.reduce<PrintedUrgency>((worst, p) => (URGENCY_ORDER[p.urgency] < URGENCY_ORDER[worst] ? p.urgency : worst), "NORMAL");
     const lifted = URGENCY_ORDER[printedWorst] < URGENCY_ORDER[recomputedBaseUrgency] ? printedWorst : recomputedBaseUrgency;
     return { ...base, finalUrgency: lifted as HybridDiagnosisResult["finalUrgency"], primaryFindings: [...printedFindings, ...syncedBaseFindings] };
-  }, [showResults, features, remoteAnalysis]);
+  }, [showResults, features, remoteAnalysis, ecgMode]);
   const cardCls = isLight
     ? "cb-glass-card text-slate-900"
     : "cb-glass-card text-slate-100";
@@ -1290,7 +1297,44 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
               {isAr ? "محرك تشخيص الـ ECG" : "ECG Diagnostic Engine"}
             </h1>
           </div>
-          <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-2">
+          <div className="w-full sm:w-auto flex flex-wrap items-center justify-between sm:justify-end gap-2">
+            {/* 12-Lead Clinical vs Emergency Rapid-ER Mode Toggle */}
+            <div className={`inline-flex items-center p-0.5 rounded-full border ${isLight ? "bg-slate-100 border-slate-300" : "bg-slate-900/80 border-white/15"}`}>
+              <button
+                type="button"
+                onClick={() => {
+                  setEcgMode("standard_12lead");
+                  if (hasAnalyzedImage && !hasRequiredClinicalContext) setShowResults(false);
+                }}
+                className={`min-h-[30px] px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-black cursor-pointer transition ${
+                  ecgMode === "standard_12lead"
+                    ? isLight ? "bg-white text-slate-900 shadow-sm" : "bg-white/15 text-white shadow-sm"
+                    : isLight ? "text-slate-600 hover:text-slate-900" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                12-Lead
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEcgMode("emergency");
+                  setValidationAttempted(false);
+                  if (hasAnalyzedImage) {
+                    setAwaitingImage(false);
+                    setSmartConfirmOpen(false);
+                    setShowResults(true);
+                  }
+                }}
+                className={`min-h-[30px] px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-black cursor-pointer transition flex items-center gap-1 ${
+                  ecgMode === "emergency"
+                    ? "bg-gradient-to-r from-rose-600 to-red-600 text-white shadow-[0_0_14px_rgba(225,29,72,0.55)]"
+                    : isLight ? "text-rose-700 hover:bg-rose-50" : "text-rose-300 hover:bg-rose-500/15"
+                }`}
+              >
+                <span>🚨</span>
+                <span>{isAr ? "طوارئ" : "Emergency"}</span>
+              </button>
+            </div>
             <div className={`inline-flex items-center gap-1.5 min-h-[34px] sm:min-h-[38px] px-3 py-1 rounded-full text-[11px] font-extrabold border truncate ${analysisPhase === "failed" ? (isLight ? "bg-rose-100 border-rose-400 text-rose-900" : "bg-rose-500/15 border-rose-400/45 text-rose-200") : analysisPhase === "analyzing" ? (isLight ? "bg-amber-100 border-amber-400 text-amber-900" : "bg-amber-500/15 border-amber-400/40 text-amber-200") : showResults ? (isLight ? "bg-emerald-100 border-emerald-400 text-emerald-900" : "bg-emerald-500/15 border-emerald-400/40 text-emerald-300") : analysisPhase === "ready" && hasAnalyzedImage ? (isLight ? "bg-teal-100 border-teal-400 text-teal-900" : "bg-teal-500/15 border-teal-400/40 text-teal-200") : (isLight ? "bg-slate-100 border-slate-300 text-slate-700" : "bg-white/5 border-white/10 text-slate-300")}`}>
               {analysisPhase === "analyzing" ? <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" /> : analysisPhase === "failed" ? <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> : <Activity className="w-3.5 h-3.5 shrink-0" />}
               <span className="truncate">{analysisPhase === "analyzing" ? (isAr ? "جاري التحليل..." : "Analyzing ECG...") : analysisPhase === "failed" ? (isAr ? "إعادة المحاولة مطلوبة" : "Retry Needed") : showResults ? (isAr ? "تم التشخيص" : "Diagnosis Ready") : hasAnalyzedImage ? (isAr ? "تمت القراءة — أكمل البطاقات" : "ECG Read — Complete Cards") : (isAr ? "بانتظار صورة الـ ECG" : "Awaiting ECG Image")}</span>
@@ -1856,6 +1900,43 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 </button>
               </div>
               )
+            ) : !showResults && !smartConfirmOpen && ecgMode === "emergency" ? (
+              <div className={`rounded-2xl border p-5 sm:p-6 space-y-4 ${isLight ? "bg-rose-50/70 border-rose-300" : "bg-rose-950/25 border-rose-500/35"}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-600 text-white text-base shadow-[0_0_16px_rgba(225,29,72,0.5)]">🚨</span>
+                    <div>
+                      <h2 className="text-base font-black text-rose-400">
+                        {isAr ? "وضع الطوارئ السريع (Emergency Mode — بدون بطاقات)" : "Emergency Rapid-ER Mode (No Clinical Cards)"}
+                      </h2>
+                      <p className={`text-xs ${isLight ? "text-slate-700" : "text-slate-300"}`}>
+                        {isAr
+                          ? "ارفع أو الصق صورة التخطيط مباشرةً — فحص فوري لتشخيصات الطوارئ الحرجة بدون أي بطاقات."
+                          : "Upload or paste the ECG image — instant screen for time-critical emergencies with zero cards."}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEcgMode("standard_12lead")}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${isLight ? "bg-white border-slate-300 text-slate-700" : "bg-white/5 border-white/15 text-slate-200 hover:bg-white/10"}`}
+                  >
+                    {isAr ? "تبديل لـ 12-Lead بالبطاقات" : "Switch to 12-Lead (Cards)"}
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  {([
+                    { ar: "السكتة القلبية: VF / PMVT / Torsades / Asystole", en: "Cardiac Arrest: VF / PMVT / Torsades / Asystole" },
+                    { ar: "الجلطات الحادة: STEMI / OMI / Wellens / De Winter", en: "Acute OMI: STEMI / Posterior / Wellens / De Winter" },
+                    { ar: "الإحصار القاتل: Complete HB / Mobitz II / High-Grade AVB", en: "Lethal Blocks: Complete HB / Mobitz II / High-Grade AVB" },
+                    { ar: "اضطرابات النظم الحرجة: VT / SVT / Pre-Excited AFib / HyperK", en: "Critical Arrhythmias: VT / SVT / Pre-Excited AFib / HyperK" },
+                  ] as const).map((item) => (
+                    <div key={item.en} className={`rounded-xl border px-3 py-2 font-bold ${isLight ? "bg-white/90 border-rose-200 text-rose-950" : "bg-slate-900/65 border-rose-500/25 text-rose-100"}`}>
+                      • {isAr ? item.ar : item.en}
+                    </div>
+                  ))}
+                </div>
+              </div>
             ) : !showResults && !smartConfirmOpen ? (
               <div className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${cardCls}`}>
                 {/* Adaptive Progress Bar — ONLY Vitals (Card 1) before ECG image analysis; relevant ordered cards after */}

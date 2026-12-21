@@ -1591,8 +1591,9 @@ function applyCardiologyCourseAndVitalsRules(
   return { findings: updated, warnings: outWarnings };
 }
 
-export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: CardMode }): HybridDiagnosisResult {
+export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: CardMode; emergencyMode?: boolean }): HybridDiagnosisResult {
   const cardMode: CardMode = options?.cardMode === "legacy" ? "legacy" : "scoped";
+  const emergencyMode: boolean = Boolean(options?.emergencyMode);
   const ecgInput = buildEcgInputFromWizard(f);
   const rulesResult = interpretECG(ecgInput);
   const matchedCases = matchCases(f, 3);
@@ -3490,6 +3491,51 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       }
       return x;
     });
+  }
+  // v6.2 Emergency Rapid-ER Mode (card-free, razor-sharp focus on time-critical ER killers)
+  if (emergencyMode) {
+    const EMERGENCY_CRITICAL_CODES = new Set([
+      "VFIB_PMVT", "VENTRICULAR_FIBRILLATION", "POLYMORPHIC_VT_TORSADES", "TORSADES_DE_POINTES",
+      "ASYSTOLE", "ASYSTOLE_OR_SINUS_ARREST", "VENTRICULAR_TACHYCARDIA", "VT_MONOMORPHIC",
+      "STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_MI", "POSTERIOR_STEMI",
+      "DE_WINTER_T_WAVES", "WELLENS_SYNDROME", "SGARBOSSA_POSITIVE", "HYPERACUTE_T_WAVES", "NSTEMI_ISCHEMIA",
+      "COMPLETE_HEART_BLOCK", "THIRD_DEGREE_COMPLETE_AV_BLOCK", "HIGH_GRADE_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+      "MOBITZ_II_AV_BLOCK", "MOBITZ_TYPE_2_AV_BLOCK", "SECOND_DEGREE_AV_BLOCK_MOBITZ_II", "TRIFASCICULAR_BLOCK_PATTERN", "MARKED_BRADYCARDIA",
+      "PRE_EXCITED_AFIB", "WPW_PATTERN", "WPW_PREEXCITATION", "SVT", "SVT_TACHYCARDIA", "AVNRT", "AFIB_RVR", "ATRIAL_FLUTTER",
+      "BRUGADA_TYPE_1", "LONG_QT_CRITICAL",
+      "HYPERKALEMIA", "HYPERKALEMIA_SEVERE", "PULMONARY_EMBOLISM", "ACUTE_PERICARDITIS", "ELECTRICAL_ALTERNANS",
+      "PACEMAKER_MALFUNCTION", "PACEMAKER_DEMAND_INHIBITION",
+    ]);
+    const isErKiller = (x: FusedECGFinding) =>
+      EMERGENCY_CRITICAL_CODES.has(x.code) || x.urgency === "CRITICAL" || isConfirmedCardiacArrestTier0(x);
+    const erKillers = rankedActive.filter(isErKiller);
+    const nonErFindings = rankedActive.filter((x) => !isErKiller(x));
+    if (erKillers.length > 0) {
+      // Focus 100% on ER killers at top; move incidental non-emergency findings to demotedMerged
+      rankedActive = [...erKillers].sort((a, b) => {
+        if (isConfirmedCardiacArrestTier0(a) && !isConfirmedCardiacArrestTier0(b)) return -1;
+        if (isConfirmedCardiacArrestTier0(b) && !isConfirmedCardiacArrestTier0(a)) return 1;
+        if (isStemiRankCode(a.code) && b.code === "WELLENS_SYNDROME") return -1;
+        if (isStemiRankCode(b.code) && a.code === "WELLENS_SYNDROME") return 1;
+        if (isStemiRankCode(a.code) && b.code === "NSTEMI_ISCHEMIA") return -1;
+        if (isStemiRankCode(b.code) && a.code === "NSTEMI_ISCHEMIA") return 1;
+        const uDiff = (urgRank[b.urgency] ?? 0) - (urgRank[a.urgency] ?? 0);
+        if (uDiff !== 0) return uDiff;
+        if (isHighGradeAvbCode(a.code) && !isHighGradeAvbCode(b.code)) return -1;
+        if (isHighGradeAvbCode(b.code) && !isHighGradeAvbCode(a.code)) return 1;
+        return (b.rankScore ?? 0) - (a.rankScore ?? 0);
+      });
+      demotedMerged.push(...nonErFindings.map((x) => ({ ...x, isDemoted: true, tier: 3 as const })));
+    } else {
+      scopedStandaloneWarnings = [
+        ...scopedStandaloneWarnings,
+        {
+          code: "EMERGENCY_SCREEN_CLEAR",
+          text_en: "Emergency Rapid-ER Screen: No immediate life-threatening ECG emergency (VF/VT, STEMI/OMI, High-Grade/Mobitz II AV Block, Hyperkalemia, Brugada) detected on this tracing — correlate clinically or switch to 12-Lead mode for full clinical cards.",
+          text_ar: "فحص الطوارئ السريع (Emergency Mode): لا توجد علامة طوارئ فورية حرجة (VF/VT، STEMI/OMI، إحصار قلب متقدم/Mobitz II، فرط بوتاسيوم، بروجادا) على هذا التخطيط — اربط بالحالة السريرية أو انتقل لوضع 12-Lead للبطاقات الكاملة.",
+        },
+      ];
+    }
   }
   const finalFindings = [...rankedActive, ...demotedMerged];
   const baseFinalUrgency: UrgencyLevel = rankedActive.length > 0 ? maxUrgencyOf(rankedActive) : "NORMAL";
