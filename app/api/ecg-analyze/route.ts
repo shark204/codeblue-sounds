@@ -1,3 +1,4 @@
+import { canonicalizeAiDiagnoses } from "@/lib/ecgCanonicalCodes";
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin, verifyBearerUser } from "@/lib/supabaseAdmin";
 import { acquireEcgSlot, releaseEcgSlot, type AcquiredEcgSlot } from "@/lib/ecgSlotGate";
@@ -315,7 +316,7 @@ export function parseCardsFromForm(raw: FormDataEntryValue | null): { cards: Par
 }
 
 export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, cards: Partial<WizardFeatures>, cardMode: CardMode) {
-  if (modalData.invalid_ecg_image || modalData.layout_mode === "single_lead") return null;
+  if (modalData.invalid_ecg_image) return null;
   const isCjkHeader = modalData.header_script === "cjk";
   const ocr = (isCjkHeader ? {} : (modalData.measurements || {})) as Record<string, number | null | undefined>;
   const eff = (modalData.effective_measurements || {}) as Record<string, unknown>;
@@ -466,6 +467,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     : [];
   const v2HasSt = v2StEntries.length > 0;
 
+  if (Array.isArray(modalData.ai_diagnoses)) canonicalizeAiDiagnoses(modalData.ai_diagnoses as { code?: string | null; raw_class?: string | null }[]);
   const rawAiListPre = Array.isArray(modalData.ai_diagnoses) ? (modalData.ai_diagnoses as { code?: string | null; prob?: number }[]) : [];
   const v3FiredRawPre = Array.isArray((modalData.v3_unified as { fired?: unknown[] } | undefined)?.fired)
     ? ((modalData.v3_unified as { fired: unknown[] }).fired.map((x) => String(x)))
@@ -1044,6 +1046,34 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       }
       if (h === "LOW_VOLTAGE" && pr < 0.55) continue;
       upsertV4Ai(info.code, info.label, pr, "v5_chamber_voltage_specialist");
+    }
+  }
+
+  // --- AUTHORITATIVE V4.1 ARREST SPECIALIST PRECEDENCE GUARD ---
+  // Prevent v2_onnx (y_AFLT) or v4_rhythm (ATRIAL_FLUTTER) from re-injecting non-arrest mimics
+  // after backend V4.1 Arrest Specialist promoted VF_OR_POLYMORPHIC_VT / VT_MONOMORPHIC / ASYSTOLE.
+  {
+    const ac = (modalData as Record<string, unknown>)?.arrest_crosscheck as Record<string, unknown> | null | undefined;
+    const promoted = typeof ac?.promoted === "string" ? ac.promoted : "";
+    if (promoted === "VF_OR_POLYMORPHIC_VT" || promoted === "ASYSTOLE_OR_SINUS_ARREST") {
+      const blocked = new Set([
+        "ATRIAL_FLUTTER", "ATRIAL_FIBRILLATION", "SVT_NARROW", "SVT_TACHYCARDIA",
+        "NORMAL_SINUS_RHYTHM", "SINUS_BRADYCARDIA", "SINUS_TACHYCARDIA", "BRADYCARDIA",
+        "FIRST_DEGREE_AV_BLOCK", "MOBITZ_I_AV_BLOCK", "EARLY_REPOLARIZATION",
+        "VENTRICULAR_ECTOPY", "PVC_VENTRICULAR_ECTOPY", "PAC_ATRIAL_ECTOPY",
+      ]);
+      for (let idx = aiList.length - 1; idx >= 0; idx--) {
+        const c = String(aiList[idx]?.code ?? "").toUpperCase();
+        if (blocked.has(c)) aiList.splice(idx, 1);
+      }
+      canonicalizeAiDiagnoses(aiList as { code?: string | null; raw_class?: string | null }[]);
+    } else if (promoted === "VT_MONOMORPHIC") {
+      const blockedVt = new Set(["ATRIAL_FLUTTER", "SVT_NARROW", "SVT_TACHYCARDIA", "NORMAL_SINUS_RHYTHM"]);
+      for (let idx = aiList.length - 1; idx >= 0; idx--) {
+        const c = String(aiList[idx]?.code ?? "").toUpperCase();
+        if (blockedVt.has(c)) aiList.splice(idx, 1);
+      }
+      canonicalizeAiDiagnoses(aiList as { code?: string | null; raw_class?: string | null }[]);
     }
   }
 

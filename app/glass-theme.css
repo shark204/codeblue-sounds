@@ -78,7 +78,7 @@ html.dark .cb-glass [class~="bg-gray-900"][class*="rounded-3xl"],
 html.dark .cb-glass [class~="bg-gray-800"][class*="rounded-2xl"],
 html.dark .cb-glass [class~="bg-gray-800"][class*="rounded-3xl"],
 html.dark .cb-glass [class~="bg-gray-950"][class*="rounded-2xl"],
-html.dark .cb-glass [class~="bg-gray-950"][class*="rounded-3xl"]{backdrop-filter:blur(16px) saturate(110%);-webkit-backdrop-filter:blur(16px) saturate(110%);box-shadow:var(--cbg-shadow),inset 0 1px 0 rgba(255,255,255,.05)}
+html.dark .cb-glass [class~="bg-gray-950"][class*="rounded-3xl"]{backdrop-filter:blur(8px) saturate(110%);-webkit-backdrop-filter:blur(8px) saturate(110%);box-shadow:var(--cbg-shadow),inset 0 1px 0 rgba(255,255,255,.05)}
 
 /* ---- DARK: light gradients become flat glass ---- */
 html.dark .cb-glass [class~="from-white"],
@@ -1007,3 +1007,67 @@ html:not(.dark) .cb-glass :is(button, a)[class*="bg-[#3a1622]"],
 html:not(.dark) .cb-glass :is(button, a)[class*="bg-[#3a1622]"] *,
 html:not(.dark) .cb-glass :is(button, a)[class*="bg-[#133326]"],
 html:not(.dark) .cb-glass :is(button, a)[class*="bg-[#133326]"] * { color: #ffffff !important; }
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Code Blue Theme Completeness & GPU Blur Optimization (2026-12-20)
+   Covers remaining dark hex surfaces/text across Sounds, ECG, /pricing,
+   /contact, /privacy, and /validations in Light Mode, while protecting
+   hospital ECG thermal paper (#fff1e8) and reducing mobile GPU blur cost.
+   ═══════════════════════════════════════════════════════════════════════════ */
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-[#090e1a]"],
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-[#111827]"],
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-[#242120]"],
+html:not(.dark) .cb-glass :is(div, section, article, aside, ul, li, header, footer, nav)[class*="bg-[#2a2624]"] {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+  border-color: rgba(148, 163, 184, 0.45) !important;
+  color: #0f172a !important;
+}
+
+html:not(.dark) .cb-glass :is(button, a, span)[class*="bg-[#242120]"],
+html:not(.dark) .cb-glass :is(button, a, span)[class*="bg-[#2a2624]"] {
+  background-color: rgba(241, 245, 249, 0.94) !important;
+  border-color: rgba(148, 163, 184, 0.55) !important;
+  color: #0f172a !important;
+}
+
+html:not(.dark) .cb-glass [class*="text-[#ece7e0]"],
+html:not(.dark) .cb-glass [class*="text-[#f1f5f9]"],
+html:not(.dark) .cb-glass [class*="text-[#e2e8f0]"] {
+  color: #0f172a !important;
+}
+
+html:not(.dark) .cb-glass [class*="text-[#a39b90]"] {
+  color: #475569 !important;
+}
+
+html:not(.dark) .cb-glass [class*="border-[#38342f]"],
+html:not(.dark) .cb-glass [class*="border-[#26324d]"],
+html:not(.dark) .cb-glass [class*="border-[#575047]"] {
+  border-color: rgba(148, 163, 184, 0.42) !important;
+}
+
+/* Light-mode contrast for /privacy & /validations amber callouts and white headings */
+html:not(.dark) .cb-glass section[class*="bg-amber-500/12"],
+html:not(.dark) .cb-glass div[class*="bg-amber-500/12"] {
+  background-color: rgba(254, 243, 199, 0.92) !important;
+  border-color: rgba(217, 119, 6, 0.45) !important;
+  color: #78350f !important;
+}
+html:not(.dark) .cb-glass section[class*="bg-amber-500/12"] *,
+html:not(.dark) .cb-glass div[class*="bg-amber-500/12"] * {
+  color: #78350f !important;
+}
+
+/* Protect authentic hospital orange-pink ECG paper in both Dark and Light modes */
+.cb-glass [class*="bg-[#fff1e8]"] {
+  background-color: #fff1e8 !important;
+}
+
+/* Lighter GPU backdrop blur on mobile viewports to eliminate scroll/3D stutter */
+@media (max-width: 768px) {
+  .cb-glass [class*="backdrop-blur"] {
+    backdrop-filter: blur(4px) !important;
+    -webkit-backdrop-filter: blur(4px) !important;
+  }
+}

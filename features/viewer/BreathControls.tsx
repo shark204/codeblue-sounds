@@ -15,6 +15,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "
 
 import { useBreathStore } from "@/stores/breathStore";
 import { useSceneStore } from "@/stores/sceneStore";
+import type { SelectedSpotPayload } from "./SoundsSpecimenCanvas";
 
 import { BREATH_NOW } from "./BreathDriver";
 import {
@@ -341,7 +342,15 @@ function warmBreathAudioCache(): void {
   loadNext(0);
 }
 
-export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
+export function BreathControls({
+  onClose,
+  selectedSpot,
+  onClearSpot,
+}: {
+  onClose?: () => void;
+  selectedSpot?: SelectedSpotPayload | null;
+  onClearSpot?: () => void;
+} = {}) {
   const { isAr, at } = useAtlasLocale();
   const enabled = useBreathStore((s) => s.enabled);
   const sound = useBreathStore((s) => s.sound);
@@ -569,6 +578,45 @@ export function BreathControls({ onClose }: { onClose?: () => void } = {}) {
               </button>
             </div>
           </div>
+
+          {selectedSpot && (
+            <div className="mt-2 rounded-xl border border-sky-400/40 bg-[#0b1120]/95 p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="inline-flex items-center justify-center h-5 min-w-[22px] px-1.5 rounded-full border border-sky-400/70 bg-sky-500/15 text-[10px] font-black text-sky-300 shrink-0">
+                    {selectedSpot.code}
+                  </span>
+                  <span className="text-[11px] font-extrabold text-[#f1f5f9] truncate">
+                    {isAr ? selectedSpot.point.nameAr : selectedSpot.point.nameEn}
+                  </span>
+                </div>
+                {onClearSpot && (
+                  <button
+                    type="button"
+                    onClick={onClearSpot}
+                    className="p-0.5 rounded text-[#94a3b8] hover:text-[#f1f5f9] transition cursor-pointer shrink-0"
+                    title={at("إخفاء معلومات النقطة", "Dismiss point details")}
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
+              <div className="space-y-1 text-[10px] leading-snug text-[#cbd5e1]">
+                <div>
+                  <span className="font-bold text-[#94a3b8]">{at("الموقع: ", "Site: ")}</span>
+                  <span>{isAr ? selectedSpot.point.landmarkAr : selectedSpot.point.landmarkEn}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-[#94a3b8]">{at("ما يُسمع هنا: ", "Best heard: ")}</span>
+                  <span className="text-sky-300 font-semibold">{isAr ? selectedSpot.point.bestHeardAr : selectedSpot.point.bestHeardEn}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-[#94a3b8]">{at("وضعية الفحص: ", "Position: ")}</span>
+                  <span>{isAr ? selectedSpot.point.positionAr : selectedSpot.point.positionEn}</span>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Active Pattern Card */}
           <div className="rounded-xl border border-[#26324d] bg-[#0b1120] p-2.5">

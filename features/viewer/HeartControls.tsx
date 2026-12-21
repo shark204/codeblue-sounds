@@ -24,6 +24,7 @@ import {
 import { OVERLAY_CHIP, OVERLAY_CHIP_ACTION } from "./overlayChrome";
 import { RHYTHM_GROUPS, RHYTHMS, RhythmPlayer, rhythm } from "./rhythms";
 import { breathNote } from "./sinusArrhythmia";
+import type { SelectedSpotPayload } from "./SoundsSpecimenCanvas";
 
 /**
  * Full Heartbeat & Auscultation (Heart Sounds) Panel (`HeartControls.tsx`).
@@ -348,7 +349,15 @@ const HEART_CLINICAL_INFO: Record<string, HeartClinicalCard> = {
   },
 };
 
-export function HeartControls({ onClose }: { onClose?: () => void } = {}) {
+export function HeartControls({
+  onClose,
+  selectedSpot,
+  onClearSpot,
+}: {
+  onClose?: () => void;
+  selectedSpot?: SelectedSpotPayload | null;
+  onClearSpot?: () => void;
+} = {}) {
   const { isAr, at } = useAtlasLocale();
   const enabled = useHeartStore((s) => s.enabled);
   const sound = useHeartStore((s) => s.sound);
@@ -568,6 +577,44 @@ export function HeartControls({ onClose }: { onClose?: () => void } = {}) {
           >
             <span>{at("🩺 امتحان OSCE المجهول للتسمّع (اختبر نفسك)", "🩺 Blind Auscultation OSCE Exam")}</span>
           </button>
+          {selectedSpot && (
+            <div className="mt-2 rounded-xl border border-[#e11d48]/40 bg-[#0b1120]/95 p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="inline-flex items-center justify-center h-5 min-w-[22px] px-1.5 rounded-full border border-[#e11d48]/70 bg-[#e11d48]/15 text-[10px] font-black text-[#fda4af] shrink-0">
+                    {selectedSpot.code}
+                  </span>
+                  <span className="text-[11px] font-extrabold text-[#f1f5f9] truncate">
+                    {isAr ? selectedSpot.point.nameAr : selectedSpot.point.nameEn}
+                  </span>
+                </div>
+                {onClearSpot && (
+                  <button
+                    type="button"
+                    onClick={onClearSpot}
+                    className="p-0.5 rounded text-[#94a3b8] hover:text-[#f1f5f9] transition cursor-pointer shrink-0"
+                    title={at("إخفاء معلومات النقطة", "Dismiss point details")}
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
+              <div className="space-y-1 text-[10px] leading-snug text-[#cbd5e1]">
+                <div>
+                  <span className="font-bold text-[#94a3b8]">{at("الموقع: ", "Site: ")}</span>
+                  <span>{isAr ? selectedSpot.point.landmarkAr : selectedSpot.point.landmarkEn}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-[#94a3b8]">{at("ما يُسمع هنا: ", "Best heard: ")}</span>
+                  <span className="text-[#fda4af] font-semibold">{isAr ? selectedSpot.point.bestHeardAr : selectedSpot.point.bestHeardEn}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-[#94a3b8]">{at("وضعية الفحص: ", "Position: ")}</span>
+                  <span>{isAr ? selectedSpot.point.positionAr : selectedSpot.point.positionEn}</span>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Direct Complete List of all 8 Heart Rhythms & Valvular Murmurs */}
           <div className="mt-2.5">

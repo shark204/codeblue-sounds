@@ -217,9 +217,9 @@ function createDaySky(canvas) {
   }
   function frame(now) {
     raf = requestAnimationFrame(frame);
-    if (document.hidden) return;
+    if ((document.hidden || document.documentElement.dataset.cbWorkspace === '1')) return;
     const dt = now - last;
-    if (dt < 33) return;
+    if (dt < 45) return;
     if (last && ++frames > 15) {
       slow = dt > 55 ? slow + 1 : Math.max(0, slow - 1);
       if (slow > 12 && scale > 0.2) { scale = Math.max(0.2, scale - 0.07); steps = Math.max(14, steps - 4); slow = 0; resize(); }
@@ -422,7 +422,7 @@ function createNightSky(canvas, { cometEveryMs = 15 * 1000 } = {}) {
   }
 
   function frame(t) {
-    if (document.hidden) {
+    if ((document.hidden || document.documentElement.dataset.cbWorkspace === '1')) {
       raf = requestAnimationFrame(frame);
       return;
     }
@@ -589,7 +589,7 @@ function createRain(canvas) {
   }
   const WIND = 0.2, BUCKETS = [[0, 0.65], [0.65, 0.82], [0.82, 1.01]];
   function frame(now) {
-    if (document.hidden) {
+    if ((document.hidden || document.documentElement.dataset.cbWorkspace === '1')) {
       raf = requestAnimationFrame(frame);
       return;
     }

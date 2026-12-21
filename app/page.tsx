@@ -20,6 +20,7 @@ import { useBreathStore } from "@/stores/breathStore";
 import { useUIStore } from "@/stores/uiStore";
 import { primeHeartSound } from "@/features/viewer/heartSound";
 import { useAtlasLocale } from "@/lib/atlasI18n";
+import type { SelectedSpotPayload } from "@/features/viewer/SoundsSpecimenCanvas";
 import { isInsideAndroidApp } from "@/lib/revenuecatNative";
 
 const SoundsLoadingFallback = () => (
@@ -60,6 +61,7 @@ export default function SoundsLabPage() {
   const [isNativeAndroid, setIsNativeAndroid] = useState(false);
   const [view, setView] = useState<"landing" | "workspace">("landing");
   const [mode, setMode] = useState<"heart" | "breath" | "ecg-ai">("heart");
+  const [selectedSpot, setSelectedSpot] = useState<SelectedSpotPayload | null>(null);
 
   const heartEnabled = useHeartStore((s) => s.enabled);
   const toggleHeart = useHeartStore((s) => s.toggle);
@@ -83,8 +85,16 @@ export default function SoundsLabPage() {
     const warm = () => {
       try {
         // Warm lightweight WebP + Sounds Lab chunks during idle time on BOTH mobile and desktop
-        fetch("/holo-chest-lungs.webp", { cache: "force-cache" }).catch(() => {});
-        fetch("/holo-chest-heart.webp", { cache: "force-cache" }).catch(() => {});
+        [
+          "/holo-chest-lungs.webp",
+          "/holo-chest-heart.webp",
+          "/holo-chest-lungs-post.webp",
+          "/holo-chest-lungs-lat.webp",
+        ].forEach((src) => {
+          const img = new window.Image();
+          img.decoding = "async";
+          img.src = src;
+        });
         import("@/features/viewer/SoundsSpecimenCanvas").catch(() => {});
         import("@/features/viewer/BreathControls").catch(() => {});
       } catch {}
@@ -103,6 +113,13 @@ export default function SoundsLabPage() {
     hydrateUI();
     setIsNativeAndroid(isInsideAndroidApp());
   }, [hydrateUI]);
+
+  useEffect(() => {
+    document.documentElement.dataset.cbWorkspace = view === "workspace" ? "1" : "0";
+    return () => {
+      document.documentElement.dataset.cbWorkspace = "0";
+    };
+  }, [view]);
 
   useEffect(() => {
     if (view !== "workspace") return;
@@ -457,10 +474,10 @@ export default function SoundsLabPage() {
           <EcgDiagnosticStudio />
         ) : (
           <div className="flex flex-col items-center md:block pb-12 md:pb-0">
-            <SoundsSpecimenCanvas mode={mode} />
+            <SoundsSpecimenCanvas mode={mode} onSpotSelect={setSelectedSpot} />
             <div className="pointer-events-none relative md:fixed md:inset-x-0 md:top-16 md:bottom-3 z-20 w-full flex items-start justify-center md:justify-start px-3 lg:px-12 xl:px-20 mt-1 md:mt-0">
               <div className="pointer-events-none w-full max-w-[380px] md:max-w-[340px]">
-                {mode === "heart" ? <HeartControls onClose={() => setView("landing")} /> : <BreathControls onClose={() => setView("landing")} />}
+                {mode === "heart" ? <HeartControls onClose={() => setView("landing")} selectedSpot={selectedSpot} onClearSpot={() => setSelectedSpot(null)} /> : <BreathControls onClose={() => setView("landing")} selectedSpot={selectedSpot} onClearSpot={() => setSelectedSpot(null)} />}
               </div>
             </div>
           </div>

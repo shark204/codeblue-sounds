@@ -1,3 +1,4 @@
+import { canonicalizeEcgCode } from "./ecgCanonicalCodes";
 import { mergeCompositeFindings } from "@/lib/ecgCompositeRules";
 import { maxUrgencyOf } from "@/lib/ecgGuards";
 import { applyContext, collectStandaloneCardWarnings, CONTEXT_ONLY_CODES, ecgFindingsNeedClinicalCards, type CardMode, type ScopedFinding, type StandaloneCardWarning } from "@/lib/ecgScopedCards";
@@ -321,6 +322,11 @@ const DIAGNOSIS_CLINICAL_PITFALLS: Record<string, CasePitfall[]> = {
       trap: "Missing 2:1 Atrial Flutter when the ventricular rate sits right around 150 bpm",
       why_it_misleads: "The second flutter wave hides inside the T wave or QRS, mimicking Sinus Tachycardia or SVT.",
       how_to_avoid: "Any regular narrow-complex tachycardia at ~150 bpm is 2:1 Atrial Flutter until proven otherwise — inspect II, III, aVF, and V1 carefully.",
+    },
+    {
+      trap: "Mistaking Coarse Ventricular Fibrillation / Ventricular Flutter for Atrial Flutter on a 12-lead ECG",
+      why_it_misleads: "Coarse VF and ventricular flutter produce rapid undulating waves across all 12 leads without discrete QRS complexes, mimicking sawtooth flutter waves.",
+      how_to_avoid: "Always confirm discrete, regular QRS complexes and check the patient's pulse immediately — if pulseless or chaotic without clear QRS, deliver immediate UNSYNCHRONIZED defibrillation + CPR rather than synchronized cardioversion.",
     },
   ],
   PSVT: [
@@ -1280,7 +1286,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   const aiCodes = new Set<string>(
     aiPreds
       .filter((p) => p && typeof p.prob === "number" && p.prob >= FUSION_CONSTANTS.MIN_AI_PROB && p.code)
-      .map((p) => String(p.code))
+      .map((p) => canonicalizeEcgCode(String(p.code)))
   );
   const hasAnyCode = (...codes: string[]) => codes.some((c) => ruleCodes.has(c) || aiCodes.has(c));
 
@@ -1703,7 +1709,7 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   }
 
   // Stream C: DenseNet121 v2 Visual AI Predictions with MC Dropout Availability (A_ai = 1 - u)
-  const criticalAiCodes = new Set(["STEMI", "POSTERIOR_STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "VENTRICULAR_TACHYCARDIA", "VENTRICULAR_FIBRILLATION", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_AV_BLOCK", "HYPERKALEMIA", "TORSADES_DE_POINTES", "WELLENS_SYNDROME", "DE_WINTER_T_WAVES"]);
+  const criticalAiCodes = new Set(["STEMI", "POSTERIOR_STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "VENTRICULAR_TACHYCARDIA", "VT_MONOMORPHIC", "VENTRICULAR_FIBRILLATION", "VF_OR_POLYMORPHIC_VT", "ASYSTOLE_OR_SINUS_ARREST", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_AV_BLOCK", "HYPERKALEMIA", "TORSADES_DE_POINTES", "WELLENS_SYNDROME", "DE_WINTER_T_WAVES"]);
   const urgentAiCodes = new Set(["NSTEMI_ISCHEMIA", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "SVT_NARROW", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "MOBITZ_I_AV_BLOCK", "BRUGADA_TYPE_1", "ACUTE_PERICARDITIS", "WPW_PATTERN"]);
   const normalAiCodes = new Set(["NORMAL_SINUS_RHYTHM"]);
 
@@ -1884,7 +1890,8 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
       if (c.includes("ATRIAL_FIBRILLATION") || c.includes("AFIB")) out.push("ATRIAL_FIBRILLATION");
       if (c.includes("BRUGADA")) out.push("BRUGADA_TYPE_1");
       if (c.includes("WPW") || c.includes("PREEXCIT")) out.push("WPW_PATTERN");
-      if (c.includes("VENTRICULAR_TACHYCARDIA")) out.push("VENTRICULAR_TACHYCARDIA");
+      if (c.includes("VENTRICULAR_TACHYCARDIA") || c === "VT_MONOMORPHIC") out.push("VENTRICULAR_TACHYCARDIA");
+      if (c === "VF_OR_POLYMORPHIC_VT" || c === "ASYSTOLE_OR_SINUS_ARREST") out.push("VF_OR_ASYSTOLE");
       if (c.includes("PACEMAKER") || c.includes("PACED")) out.push("PACEMAKER_RHYTHM");
       return out;
     })
@@ -3068,6 +3075,44 @@ export function runHybridEcgDiagnosis(f: WizardFeatures, options?: { cardMode?: 
   // Defect 5: Conditional pitfall checks strictly read the finalized primary findings
   const activePrimaryCodes = new Set(rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code));
   const conditionalChecks = buildConditionalChecks(f, activePrimaryCodes);
+
+  // ACLS Safety Guard: 12-lead classifiers lack a dedicated VFIB class and can map coarse VF / V-Flutter
+  // onto ATRIAL_FLUTTER with a wide QRS estimate (>= 120 ms). Never recommend synchronized cardioversion
+  // alone when unstable + wide/undulating QRS — mandate immediate pulse check & unsynchronized defibrillation if pulseless.
+  const hasAtrialTachyLabel =
+    activePrimaryCodes.has("ATRIAL_FLUTTER") ||
+    activePrimaryCodes.has("ATRIAL_FIBRILLATION") ||
+    activePrimaryCodes.has("ATRIAL_FIBRILLATION_RVR") ||
+    activePrimaryCodes.has("SVT_NARROW") ||
+    activePrimaryCodes.has("SVT_TACHYCARDIA");
+  const effectiveQrsMs =
+    typeof f.qrs_ms === "number" && Number.isFinite(f.qrs_ms)
+      ? f.qrs_ms
+      : typeof rulesResult.measurements?.qrs_ms === "number"
+        ? rulesResult.measurements.qrs_ms
+        : null;
+  if (
+    f.hemodynamic_unstable &&
+    hasAtrialTachyLabel &&
+    effectiveQrsMs != null &&
+    effectiveQrsMs >= 120 &&
+    !activePrimaryCodes.has("VF_OR_POLYMORPHIC_VT")
+  ) {
+    adjustments.unshift({
+      code: "WIDE_UNSTABLE_RULE_OUT_VF_VT",
+      urgency: "CRITICAL",
+      title_en: "ACLS Safety Guard — Rule Out Coarse VF / Polymorphic VT Before Synchronized Cardioversion",
+      title_ar: "تنبيه أمان ACLS — استبعد الرجفان البطيني (VF) / VT قبل الصدمة المتزامنة",
+      reason_en:
+        "Coarse Ventricular Fibrillation or Ventricular Flutter on a 12-lead ECG can mimic rapid Atrial Flutter waves while producing a wide/undulating QRS estimate (>= 120 ms). Attempting synchronized cardioversion on chaotic VF fails to sync and delays defibrillation.",
+      reason_ar:
+        "الرجفان البطيني الخشن (Coarse VF) أو الرفرفة البطينية على تخطيط 12-lead قد يشبه موجات الـ Atrial Flutter السريعة مع تقدير QRS عريض (>= 120 ms). محاولة الصدمة المتزامنة على VF تفشل وتؤخر إزالة الرجفان.",
+      action_en:
+        "CHECK PULSE IMMEDIATELY: If pulseless or no discrete regular QRS complexes (chaotic VF / polymorphic VT), perform immediate UNSYNCHRONIZED defibrillation + high-quality CPR. If pulse is present with discrete wide QRS, proceed with immediate synchronized cardioversion (treat as VT until proven otherwise).",
+      action_ar:
+        "افحص النبض فوراً: لو مفيش نبض أو مفيش مركبات QRS واضحة ومنتظمة (VF / Polymorphic VT)، ابدأ فوراً بصدمة غير متزامنة (Unsynchronized Defibrillation) + إنعاش قلبي رئوي (CPR). ولو فيه نبض مع QRS عريض واضح، قم بصدمة متزامنة فورية وتعامل معها كـ VT حتى يثبت العكس.",
+    });
+  }
 
   // Defect 3 (Round 5): Explicit first-class "ST not measurable" state whenever per-lead ST map is empty on a 12-lead
   const hasMeasuredSt = (f.st_elevation_mm && Object.keys(f.st_elevation_mm).length > 0) || f.st_elevation_leads.length > 0;
