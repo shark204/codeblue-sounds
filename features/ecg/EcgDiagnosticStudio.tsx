@@ -1669,7 +1669,18 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   className={`flex flex-col items-center justify-center gap-2 min-h-[112px] py-5 px-4 rounded-2xl border-2 border-dashed cursor-pointer transition-all duration-200 ${isDragging ? "cb-dropzone-active" : isLight ? "border-slate-300 hover:border-teal-500/70 bg-white/45" : "border-white/20 hover:border-teal-400/60 bg-white/[0.03]"}`}
                 >
                   <ImagePlus className="cb-drop-icon w-7 h-7 text-rose-400" />
-                  <div className="text-xs font-bold text-center">{isAr ? "اسحب صورة الـ ECG هنا أو اضغط للرفع — أو كليك يمين للصق" : "Drop ECG image(s) here, click to upload, or right-click to Paste"}</div>
+                  {isEmergencyCentered ? (
+                    <div className="text-center space-y-1">
+                      <div className="text-sm font-black">
+                        {isAr ? "ارفع أو الصق شريط الـ ECG — والتشخيص هيطلعلك في ثواني" : "Drop or paste the ECG strip — diagnosis in seconds"}
+                      </div>
+                      <div className={`text-[11px] font-semibold ${isLight ? "text-rose-600/85" : "text-rose-300/80"}`}>
+                        {isAr ? "مخصص لحالات الطوارئ فقط" : "Dedicated to emergency cases only"}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-xs font-bold text-center">{isAr ? "اسحب صورة الـ ECG هنا أو اضغط للرفع — أو كليك يمين للصق" : "Drop ECG image(s) here, click to upload, or right-click to Paste"}</div>
+                  )}
                   <input type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={(e) => addFiles(e.target.files)} />
                 </label>
               )}
