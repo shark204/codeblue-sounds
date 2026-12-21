@@ -149,7 +149,14 @@ interface RemoteAnalysisSummary {
   printed_statements?: { code: string; urgency: PrintedUrgency; label: string }[] | null;
   printed_abnormal?: boolean;
   /** The paper scale the analysis ran on, and where the gain came from: printed, the service, or a default. */
-  paper_scale?: { speed_mm_s?: number | null; gain_mm_mv?: number | null; gain_source?: string | null; gain_assumed_default?: boolean } | null;
+  paper_scale?: {
+    speed_mm_s?: number | null;
+    speed_source?: string | null;
+    speed_assumed_default?: boolean;
+    gain_mm_mv?: number | null;
+    gain_source?: string | null;
+    gain_assumed_default?: boolean;
+  } | null;
   v2_fired_signals?: { head: string; code: string; label: string; prob: number; evaluated: boolean; reason?: string | null; source?: string }[] | null;
   nsr_suppression?: { blocked: boolean; reason: string | null } | null;
 }
@@ -426,7 +433,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     clearDerivedNumbers();
     if (dropImageId) dropImage(dropImageId);
   };
-  const runImageExtraction = async (dataUrl: string, rawFile?: File, imageId?: string, reqSeq?: number, kind: "image" | "pdf" = "image", retryAttempt = 0) => {
+  const runImageExtraction = async (dataUrl: string, rawFile?: File, imageId?: string, reqSeq?: number, kind: "image" | "pdf" = "image", retryAttempt = 0, manualScale?: { speedMmS?: number | null; gainMmMv?: number | null }) => {
     const mySeq = reqSeq ?? ++uploadSeqRef.current;
     queuePendingRef.current = null; setQueueRetrySec(0); if (retryAttempt === 0) setQueueAttempt(0); rawServerModalDataRef.current = null; lastRecomputeCardSigRef.current = ""; setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setAnalysisPhase("analyzing"); setAnalysisError(null); setAnalysisBackendState(null);
     try {
@@ -436,6 +443,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
         const uploadName = blob !== rawBlob ? (rawFile?.name?.replace(/\.[^.]+$/, "") || "ecg") + ".jpg" : (rawFile?.name || "ecg.png");
         const fd = new FormData();
         fd.append("file", blob, uploadName); fd.append("layout_hint", ecgModeRef.current === "emergency" ? "emergency_12_lead" : "12_lead");
+        if (manualScale?.speedMmS != null) fd.append("manual_speed_mm_s", String(manualScale.speedMmS));
+        if (manualScale?.gainMmMv != null) fd.append("manual_gain_mm_mv", String(manualScale.gainMmMv));
         const cf = featuresRef.current; const cardPayload: Record<string, unknown> = {};
         (["age","age_band","sex","bp_status","glucose_status","spo2_status","temp_status","symptom_onset","chest_pain_or_shock","pleuritic_or_dehydration_or_bleed","palpitations","pain_free_window","hemodynamic_unstable","dka_ckd_or_high_k","on_digoxin","hypo_k_or_diuretics","fever_or_cocaine_or_sodium_blocker","has_pacemaker","tremor_or_nebulizer_or_loose_lead","syncope_or_family_scd","post_emotional_stress","is_competitive_athlete","asymptomatic_nocturnal"] as const).forEach((k) => { const v = cf[k]; if (v != null && v !== false && v !== "unknown" && v !== "normal" && !(k === "symptom_onset" && v === "acute")) cardPayload[k] = v; });
         if (ecgModeRef.current !== "emergency" && Object.keys(cardPayload).length > 0) fd.append("cards", JSON.stringify(cardPayload));
@@ -1856,6 +1865,10 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 leadReversalProb={features.lead_reversal_prob ?? 0}
                 qtcSource={remoteAnalysis?.qtc_source ?? null}
                 paperScale={remoteAnalysis?.paper_scale ?? null}
+                reanalyzingPaperScale={analyzingImg}
+                onOverridePaperScale={activeImage ? (spd, gn) => {
+                  void runImageExtraction(activeImage.dataUrl, undefined, activeImage.id, undefined, activeImage.kind, 0, { speedMmS: spd, gainMmMv: gn });
+                } : undefined}
               />
             )}
           </div>

@@ -66,7 +66,17 @@ interface Props {
   headerPrintState?: Record<string, "printed_and_read" | "printed_but_unreadable" | "not_printed"> | null;
   /** The paper scale the analysis ran on. A page read at the wrong gain puts every millivolt on it out by that
    *  factor, so the card says which gain it used and whether the record actually printed one. */
-  paperScale?: { speed_mm_s?: number | null; gain_mm_mv?: number | null; gain_source?: string | null; gain_assumed_default?: boolean } | null;
+  paperScale?: {
+    speed_mm_s?: number | null;
+    speed_source?: string | null;
+    speed_assumed_default?: boolean;
+    gain_mm_mv?: number | null;
+    gain_source?: string | null;
+    gain_assumed_default?: boolean;
+  } | null;
+  /** Optional callback triggered ONLY when paper margins are cropped and scale fell back to assumed_default. */
+  onOverridePaperScale?: (speedMmS: 12.5 | 25 | 50, gainMmMv: 5 | 10 | 20) => void;
+  reanalyzingPaperScale?: boolean;
   /** Evaluated V2 ONNX neural heads that fired on this ECG (surfaced transparently as model signals). */
   v2FiredSignals?: { head: string; code: string; label: string; prob: number; evaluated: boolean; reason?: string | null; source?: string }[] | null;
   onListenRhythm?: (rhythmId: RhythmId) => void;
@@ -1744,6 +1754,8 @@ export function EcgMeasurementsPanel({
   leadReversalProb = 0,
   qtcSource = null,
   paperScale = null,
+  onOverridePaperScale,
+  reanalyzingPaperScale = false,
 }: Pick<
   Props,
   | "result"
@@ -1758,7 +1770,20 @@ export function EcgMeasurementsPanel({
   | "leadReversalProb"
   | "qtcSource"
   | "paperScale"
+  | "onOverridePaperScale"
+  | "reanalyzingPaperScale"
 >) {
+  const [overrideSpeed, setOverrideSpeed] = useState<12.5 | 25 | 50>(
+    paperScale?.speed_mm_s === 50 ? 50 : paperScale?.speed_mm_s === 12.5 ? 12.5 : 25
+  );
+  const [overrideGain, setOverrideGain] = useState<5 | 10 | 20>(
+    paperScale?.gain_mm_mv === 5 ? 5 : paperScale?.gain_mm_mv === 20 ? 20 : 10
+  );
+  const needsScaleOverride = Boolean(
+    onOverridePaperScale &&
+    paperScale &&
+    (paperScale.speed_assumed_default === true || paperScale.gain_assumed_default === true)
+  );
   const m = result.rulesResult.measurements;
   const subCardCls = isLight
     ? "border-slate-200/90 bg-white/75 text-slate-900"
@@ -1933,6 +1958,70 @@ export function EcgMeasurementsPanel({
                   </div>
                 ))}
               </div>
+
+              {needsScaleOverride && (
+                <div className={`mt-2.5 rounded-xl border p-3 space-y-2.5 ${isLight ? "bg-amber-50/90 border-amber-300 text-amber-950" : "bg-amber-500/10 border-amber-400/35 text-amber-100"}`}>
+                  <p className="text-[11px] font-bold leading-relaxed">
+                    {isAr
+                      ? "⚠️ حواف الورقة مقصوصة — تم التحليل على المقياس القياسي افتراضياً (25 mm/s، 10 mm/mV). إذا كان التخطيط بسرعة أو فولتية مختلفة، حدّدها هنا:"
+                      : "⚠️ Paper margins cropped — analyzed using standard defaults (25 mm/s, 10 mm/mV). If recorded at a different speed or gain, select below:"}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-1.5">
+                      <span className={`text-[10px] font-extrabold ${isLight ? "text-amber-900" : "text-amber-200"}`}>
+                        {isAr ? "السرعة:" : "Speed:"}
+                      </span>
+                      {([25, 50, 12.5] as const).map((spd) => (
+                        <button
+                          key={spd}
+                          type="button"
+                          onClick={() => setOverrideSpeed(spd)}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-extrabold font-mono border transition cursor-pointer ${
+                            overrideSpeed === spd
+                              ? (isLight ? "bg-amber-600 text-white border-amber-700" : "bg-amber-400 text-slate-950 border-amber-300")
+                              : (isLight ? "bg-white text-amber-900 border-amber-300 hover:bg-amber-100" : "bg-slate-900/60 text-amber-200 border-amber-400/30 hover:bg-amber-500/20")
+                          }`}
+                        >
+                          {spd} mm/s
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`text-[10px] font-extrabold ${isLight ? "text-amber-900" : "text-amber-200"}`}>
+                        {isAr ? "الفولتية:" : "Gain:"}
+                      </span>
+                      {([10, 5, 20] as const).map((gn) => (
+                        <button
+                          key={gn}
+                          type="button"
+                          onClick={() => setOverrideGain(gn)}
+                          className={`px-2 py-1 rounded-lg text-[10px] font-extrabold font-mono border transition cursor-pointer ${
+                            overrideGain === gn
+                              ? (isLight ? "bg-amber-600 text-white border-amber-700" : "bg-amber-400 text-slate-950 border-amber-300")
+                              : (isLight ? "bg-white text-amber-900 border-amber-300 hover:bg-amber-100" : "bg-slate-900/60 text-amber-200 border-amber-400/30 hover:bg-amber-500/20")
+                          }`}
+                        >
+                          {gn} mm/mV
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={reanalyzingPaperScale}
+                    onClick={() => onOverridePaperScale?.(overrideSpeed, overrideGain)}
+                    className={`w-full sm:w-auto px-3 py-1.5 rounded-lg text-[11px] font-black border transition cursor-pointer disabled:opacity-50 ${
+                      isLight
+                        ? "bg-amber-700 hover:bg-amber-800 text-white border-amber-800"
+                        : "bg-amber-400/20 hover:bg-amber-400/30 text-amber-100 border-amber-400/50"
+                    }`}
+                  >
+                    {reanalyzingPaperScale
+                      ? (isAr ? "جاري إعادة التحليل..." : "Re-analyzing...")
+                      : (isAr ? "إعادة التحليل بالمقياس المحدد" : "Re-analyze with selected scale")}
+                  </button>
+                </div>
+              )}
             </>
           );
         })()}

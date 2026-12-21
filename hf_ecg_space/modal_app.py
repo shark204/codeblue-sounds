@@ -4253,7 +4253,9 @@ def fastapi_app():
 
     @api.post("/analyze-ecg")
     async def analyze_ecg(file: UploadFile = File(...), layout_hint: str = Form("auto"),
-                          rhythm_mode: str = Form("auto")):
+                          rhythm_mode: str = Form("auto"),
+                          manual_speed_mm_s: Optional[float] = Form(None),
+                          manual_gain_mm_mv: Optional[float] = Form(None)):
         t0 = time.time()
         if _INFLIGHT_STATE["count"] >= _MAX_INFLIGHT_QUEUE:
             return _JSONResponse(
@@ -4281,12 +4283,12 @@ def fastapi_app():
         _INFLIGHT_STATE["count"] += 1
         try:
             async with _INFER_SEM:
-                return await _asyncio.to_thread(_analyze_ecg_sync, raw, fname, ctype, layout_hint, rhythm_mode, t0)
+                return await _asyncio.to_thread(_analyze_ecg_sync, raw, fname, ctype, layout_hint, rhythm_mode, t0, manual_speed_mm_s, manual_gain_mm_mv)
         finally:
             _INFLIGHT_STATE["count"] = max(0, _INFLIGHT_STATE["count"] - 1)
             _reclaim_memory()
 
-    def _analyze_ecg_sync(raw: bytes, fname: str, ctype: str, layout_hint: str, rhythm_mode: str, t0: float):
+    def _analyze_ecg_sync(raw: bytes, fname: str, ctype: str, layout_hint: str, rhythm_mode: str, t0: float, manual_speed_mm_s: Optional[float] = None, manual_gain_mm_mv: Optional[float] = None):
         is_emergency_fast = (str(layout_hint or '').strip().lower() == 'emergency_12_lead')
         if is_emergency_fast:
             layout_hint = '12_lead'
@@ -4434,6 +4436,17 @@ def fastapi_app():
             o["gain_source"] = _scale["gain_source"]
             o["speed_assumed_default"] = _scale["speed_assumed_default"]
             o["gain_assumed_default"] = _scale["gain_assumed_default"]
+            if manual_speed_mm_s is not None and float(manual_speed_mm_s) in (12.5, 25.0, 50.0):
+                _ms = float(manual_speed_mm_s)
+                o["speed_mm_s"] = _ms
+                o["rhythm_speed_mm_s"] = _ms
+                o["speed_source"] = "manual_override"
+                o["speed_assumed_default"] = False
+                o["speed_printed"] = True
+            if manual_gain_mm_mv is not None and float(manual_gain_mm_mv) in (5.0, 10.0, 20.0):
+                o["gain_mm_mv"] = float(manual_gain_mm_mv)
+                o["gain_source"] = "manual_override"
+                o["gain_assumed_default"] = False
             o["calibration_pulse"] = _cal
             o["px_per_mm_global"] = (round(float(_ppm_global), 3) if _ppm_global else None)
             lr_p = 0.0
@@ -4703,6 +4716,15 @@ def fastapi_app():
             lead_rev_prob = max(float(lead_rev_prob), float(_v3_live["lead_reversal_prob"]))
             if lead_rev_prob >= 0.70:
                 lead_rev_alert = True
+        if isinstance(ai_intervals, dict) and ocr_info.get("speed_source") == "manual_override" and float(ocr_info.get("speed_mm_s") or 25.0) != 25.0:
+            _m_sp = float(ocr_info["speed_mm_s"])
+            _hr_mul = _m_sp / 25.0
+            _iv_mul = 25.0 / _m_sp
+            if ai_intervals.get("hr_bpm") is not None:
+                ai_intervals["hr_bpm"] = int(round(max(25.0, min(260.0, float(ai_intervals["hr_bpm"]) * _hr_mul))))
+            for _mk in ("pr_ms", "qrs_ms", "qt_ms", "qtc_ms"):
+                if ai_intervals.get(_mk) is not None:
+                    ai_intervals[_mk] = int(round(float(ai_intervals[_mk]) * _iv_mul))
 
         # Strict precedence: Printed Header OCR > Local Grid Physics > MODEL_INT (cross-check >10% flags disagreement)
         interval_disagreement_flags: List[str] = []
@@ -5418,7 +5440,7 @@ def fastapi_app():
             # reporting the 25 mm/s textbook default over a rate computed at another scale.
             "detected_speed_mm_s": (
                 ocr_info["speed_mm_s"]
-                if (ocr_info.get("speed_printed") or ocr_info.get("speed_source") in ("header_ocr", "cal_pulse"))
+                if (ocr_info.get("speed_printed") or ocr_info.get("speed_source") in ("header_ocr", "cal_pulse", "manual_override"))
                 else ((grid_measurements or {}).get("hr_speed_mm_s") or ocr_info["speed_mm_s"])
             ),
             "detected_gain_mm_mv": ocr_info["gain_mm_mv"],

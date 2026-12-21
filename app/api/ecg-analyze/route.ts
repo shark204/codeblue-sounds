@@ -1229,9 +1229,38 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     ?? rawHeaderText.match(/1\s*m\s*v\s*=\s*(\d{1,2}(?:\.\d)?)\s*mm\b/i);
   const gainPrinted = gainHeaderHit ? normaliseGain(gainHeaderHit[1]) : null;
   const gainFromService = normaliseGain(modalData.detected_gain_mm_mv);
-  const gainValue: 5 | 10 | 20 = gainPrinted ?? gainFromService ?? 10;
-  const gainSource: "printed_header" | "analysis_service" | "assumed_default" =
-    gainPrinted != null ? "printed_header" : gainFromService != null ? "analysis_service" : "assumed_default";
+  const rawGainSrc = typeof modalData.gain_source === "string" ? modalData.gain_source : null;
+  const rawSpeedSrc = typeof modalData.speed_source === "string" ? modalData.speed_source : null;
+  const backendGainAssumed = modalData.gain_assumed_default === true || rawGainSrc === "assumed_default";
+  const backendSpeedAssumed = modalData.speed_assumed_default === true || rawSpeedSrc === "assumed_default";
+  const gainValue: 5 | 10 | 20 =
+    rawGainSrc === "manual_override"
+      ? (gainFromService ?? 10)
+      : (gainPrinted ?? gainFromService ?? 10);
+  const gainSource: "manual_override" | "printed_header" | "header_ocr" | "cal_pulse" | "analysis_service" | "assumed_default" =
+    rawGainSrc === "manual_override"
+      ? "manual_override"
+      : gainPrinted != null
+        ? "printed_header"
+        : rawGainSrc === "header_ocr" || rawGainSrc === "cal_pulse"
+          ? rawGainSrc
+          : backendGainAssumed
+            ? "assumed_default"
+            : gainFromService != null
+              ? "analysis_service"
+              : "assumed_default";
+  const rawDetSpeed = Number(modalData.detected_speed_mm_s);
+  const speedValue: 12.5 | 25 | 50 = rawDetSpeed === 50 ? 50 : rawDetSpeed === 12.5 ? 12.5 : 25;
+  const speedSource: "manual_override" | "header_ocr" | "cal_pulse" | "analysis_service" | "assumed_default" =
+    rawSpeedSrc === "manual_override"
+      ? "manual_override"
+      : rawSpeedSrc === "header_ocr" || rawSpeedSrc === "cal_pulse"
+        ? rawSpeedSrc
+        : backendSpeedAssumed
+          ? "assumed_default"
+          : "analysis_service";
+  const speedAssumedDefault = speedSource === "assumed_default";
+  const gainAssumedDefault = gainSource === "assumed_default";
   if (gainPrinted != null && gainPrinted !== gainFromService) headerBridgeFilled.push("gain_mm_mv");
   // Pixel-waveform ectopy guard: on phone photos with desk shadows/baseline drift, the ink digitizer can
   // emit false wide premature-beat patterns (ectopy_pattern) even when every neural rhythm/ectopy specialist
@@ -1628,10 +1657,12 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
           : null,
       },
       paper_scale: {
-        speed_mm_s: features.paper_speed_mm_s,
+        speed_mm_s: speedValue,
+        speed_source: speedSource,
+        speed_assumed_default: speedAssumedDefault,
         gain_mm_mv: gainValue,
         gain_source: gainSource,
-        gain_assumed_default: gainSource === "assumed_default",
+        gain_assumed_default: gainAssumedDefault,
         gain_printed_raw: gainHeaderHit ? gainHeaderHit[0] : null,
       },
       v4_sync: {
@@ -1695,7 +1726,9 @@ async function callModalWithRetry(
   fileName: string,
   fileType: string,
   layoutHint: string | null,
-  startedAt: number
+  startedAt: number,
+  manualSpeedMmS?: number | null,
+  manualGainMmMv?: number | null
 ): Promise<{ resp: Response; attempts: number }> {
   const deadline = startedAt + BACKEND_DEADLINE_MS;
   const remaining = () => deadline - Date.now();
@@ -1716,6 +1749,8 @@ async function callModalWithRetry(
       const blob = new Blob([fileBytes], { type: fileType || "image/png" });
       outForm.append("file", blob, fileName);
       if (layoutHint) outForm.append("layout_hint", layoutHint);
+      if (manualSpeedMmS != null) outForm.append("manual_speed_mm_s", String(manualSpeedMmS));
+      if (manualGainMmMv != null) outForm.append("manual_gain_mm_mv", String(manualGainMmMv));
 
       const resp = await fetch(`${DENSENET_BACKEND_URL}/analyze-ecg`, {
         method: "POST",
@@ -2119,6 +2154,10 @@ export async function POST(req: NextRequest) {
 
     const layoutHintRaw = form.get("layout_hint");
     const layoutHint = typeof layoutHintRaw === "string" && layoutHintRaw ? layoutHintRaw : null;
+    const rawManSpd = Number(form.get("manual_speed_mm_s"));
+    const manualSpeedMmS: number | null = rawManSpd === 12.5 || rawManSpd === 25 || rawManSpd === 50 ? rawManSpd : null;
+    const rawManGain = Number(form.get("manual_gain_mm_mv"));
+    const manualGainMmMv: number | null = rawManGain === 5 || rawManGain === 10 || rawManGain === 20 ? rawManGain : null;
     const cardMode: CardMode = req.nextUrl.searchParams.get("cards") === "legacy" ? "legacy" : "scoped";
     const { cards: cardsParsed, ignored: ignoredCardTokens } = parseCardsFromForm(form.get("cards"));
 
@@ -2135,7 +2174,7 @@ export async function POST(req: NextRequest) {
     }
     acquiredSlot = slotRes.slot;
 
-    const { resp, attempts } = await callModalWithRetry(fileBuf, fileName, declaredType, layoutHint, startedAt);
+    const { resp, attempts } = await callModalWithRetry(fileBuf, fileName, declaredType, layoutHint, startedAt, manualSpeedMmS, manualGainMmMv);
     const elapsedMs = Date.now() - startedAt;
 
     if (!resp.ok) {
