@@ -3117,15 +3117,9 @@ def fastapi_app():
                     if sorted_all:
                         lines.append(" ".join(str(it[1]) for it in sorted_all if len(it) >= 2 and it[1]))
                     _cur_txt = " ".join(lines)
-                    # Scan top header if missing header keywords OR missing printed scale
-                    if w >= h and not re.search(r"(?:[QO]RS|P-?R|QTC|BPM|VENT)", _cur_txt, re.I):
-                        _scan_crop(0, 0, w, max(80, int(h * 0.26)))
-                    # Most hospital/textbook ECGs print speed & gain (25mm/s 10mm/mV) in the bottom footer
-                    _cur_txt2 = " ".join(lines)
-                    if not (re.search(r"mm\s*[/|]\s*s", _cur_txt2, re.I) and re.search(r"mm\s*[/|]\s*m[vV]", _cur_txt2, re.I)):
-                        _scan_crop(0, max(0, int(h * 0.78)), w, h)
-                        if not re.search(r"mm\s*[/|]\s*s", " ".join(lines), re.I):
-                            _scan_crop(0, 0, w, max(80, int(h * 0.18)))
+                    # At most ONE lightweight extra crop (bottom 16% footer for 25mm/s 10mm/mV) to keep RAM & latency tight
+                    if not (re.search(r"mm\s*[/|]\s*[sS5]", _cur_txt, re.I) and re.search(r"mm\s*[/|]\s*m[vVwW]", _cur_txt, re.I)):
+                        _scan_crop(0, max(0, int(h * 0.84)), w, h)
                 else:
                     for spec in primary_crops:
                         _scan_crop(*spec)
