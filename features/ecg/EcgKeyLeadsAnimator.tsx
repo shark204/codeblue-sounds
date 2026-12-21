@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Activity, AlertCircle, ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, HelpCircle, Maximize2, X } from "lucide-react";
 
 export interface KeyLeadAnnotation {
   x: number; // 0..300 SVG coordinate
@@ -2391,7 +2391,7 @@ export function EcgKeyLeadsAnimator({
                           : "bg-white/[0.06] text-rose-200 border-white/15 hover:bg-white/[0.15]"
                     }`}
                   >
-                    <AlertCircle className="w-2.5 h-2.5" />
+                    <HelpCircle className="w-2.5 h-2.5" />
                   </button>
                 </div>
 

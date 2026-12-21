@@ -1062,21 +1062,40 @@ def _segment_coherence_stats(arr: np.ndarray, fs: float) -> Optional[Dict[str, f
 
 
 def _is_coarse_vf_seg(s: Dict[str, float], strict: bool = False) -> bool:
+    # Amplitude-modulated Coarse VF / Torsades (waxing/waning spindle) can have quiet_frac up to 0.52
+    # while keeping very low crest (<= 2.35) and high oscillation frequency (zc >= 3.8 Hz), which is
+    # physically impossible for discrete-QRS rhythms (NSR/AFlutter/AFib).
     if strict:
-        return (
+        steady = (
             s["crest"] <= 2.38
             and s["quiet"] <= 0.42
             and s["zc"] >= 3.0
             and s["rms"] >= 1.0
             and s["p98"] >= 2.4
         )
-    return (
+        modulated = (
+            s["crest"] <= 2.35
+            and s["quiet"] <= 0.52
+            and s["zc"] >= 3.8
+            and s["rms"] >= 1.0
+            and s["p98"] >= 2.4
+        )
+        return steady or modulated
+    steady = (
         s["crest"] <= 2.45
         and s["quiet"] <= 0.42
         and s["zc"] >= 2.8
         and s["rms"] >= 0.9
         and s["p98"] >= 2.2
     )
+    modulated = (
+        s["crest"] <= 2.38
+        and s["quiet"] <= 0.52
+        and s["zc"] >= 3.6
+        and s["rms"] >= 0.9
+        and s["p98"] >= 2.2
+    )
+    return steady or modulated
 
 
 def _is_fine_vf_seg(s: Dict[str, float]) -> bool:
@@ -1193,7 +1212,11 @@ def assess_rhythm_coherence(
         col_med_crest = float(np.median([s["crest"] for s in col_stats]))
         col_med_quiet = float(np.median([s["quiet"] for s in col_stats]))
         col_med_zc = float(np.median([s["zc"] for s in col_stats]))
-        if vf_onset_column is None and coarse_hits >= 2 and col_med_crest <= 2.42 and col_med_quiet <= 0.43 and col_med_zc >= 2.9:
+        _col_vf_ok = (
+            (col_med_crest <= 2.42 and col_med_quiet <= 0.43 and col_med_zc >= 2.9)
+            or (col_med_crest <= 2.35 and col_med_quiet <= 0.52 and col_med_zc >= 3.8)
+        )
+        if vf_onset_column is None and coarse_hits >= 2 and _col_vf_ok:
             vf_onset_column = col_label
         if fine_vf_col is None and fine_hits >= 2 and col_med_crest <= 2.40 and col_med_quiet <= 0.42 and col_med_zc >= 3.0:
             fine_vf_col = col_label
@@ -1209,13 +1232,15 @@ def assess_rhythm_coherence(
         if n_r >= 120:
             for win_label, s0, s1 in (
                 ("right", int(n_r * 0.60), n_r),
+                ("right_tail", int(n_r * 0.72), n_r),
                 ("mid", int(n_r * 0.30), int(n_r * 0.70)),
                 ("left", 0, int(n_r * 0.40)),
+                ("left_head", 0, int(n_r * 0.28)),
             ):
                 ws = _segment_coherence_stats(r_arr[s0:s1], fs)
                 if ws is None:
                     continue
-                if vf_strip_window is None and ws["crest"] <= 2.35 and ws["quiet"] <= 0.40 and ws["zc"] >= 3.0 and ws["rms"] >= 1.0 and ws["p98"] >= 2.5:
+                if vf_strip_window is None and _is_coarse_vf_seg(ws, strict=True):
                     vf_strip_window = win_label
                 if _is_fine_vf_seg(ws):
                     fine_vf_strip = True

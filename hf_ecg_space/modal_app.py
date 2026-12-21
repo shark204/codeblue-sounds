@@ -4865,9 +4865,11 @@ def fastapi_app():
                     if V4_ARREST_ONNX_SESS is not None and _iw >= 120:
                         _win_slices = (
                             (img_bgr[:, int(_iw * 0.50):], 2),                # Right 50% (V1-V6)
-                            (img_bgr[:, int(_iw * 0.66):], 3),                # Right 34% (Col 4: V4-V6)
+                            (img_bgr[:, int(_iw * 0.66):], 3),                # Right 34% (Col 4 + transition)
+                            (img_bgr[:, int(_iw * 0.73):int(_iw * 0.99)], 4), # Pure Col 4 tail (V4-V6, last 26%)
                             (img_bgr[:, int(_iw * 0.25):int(_iw * 0.75)], 2), # Middle 50% (aVR-V3 / mid-strip TdP)
                             (img_bgr[:, :int(_iw * 0.50)], 2),                # Left 50% (I-aVF / early VF)
+                            (img_bgr[:, int(_iw * 0.02):int(_iw * 0.28)], 4), # Pure Col 1 head (I-III, first 26%)
                         )
                         for _sl_img, _rep in _win_slices:
                             if _sl_img.size > 0 and _sl_img.shape[1] >= 40:
@@ -4883,13 +4885,15 @@ def fastapi_app():
                                     _v4a_win_shock = _wvf + _wvt
                     if MODEL_SL is not None and SL_CLASSES and _strip_bgr is not None and _strip_bgr.shape[1] >= 120:
                         _sw = _strip_bgr.shape[1]
-                        for _sub in (
-                            _strip_bgr[:, int(_sw * 0.52):],
-                            _strip_bgr[:, int(_sw * 0.26):int(_sw * 0.74)],
-                            _strip_bgr[:, :int(_sw * 0.48)],
+                        for _sub, _srep in (
+                            (_strip_bgr[:, int(_sw * 0.52):], 2),
+                            (_strip_bgr[:, int(_sw * 0.72):], 3),
+                            (_strip_bgr[:, int(_sw * 0.26):int(_sw * 0.74)], 2),
+                            (_strip_bgr[:, :int(_sw * 0.48)], 2),
+                            (_strip_bgr[:, :int(_sw * 0.28)], 3),
                         ):
                             if _sub.size > 0 and _sub.shape[1] >= 40:
-                                _sub_tiled = np.concatenate([_sub, _sub], axis=1)
+                                _sub_tiled = np.concatenate([_sub] * _srep, axis=1)
                                 _svf, _svt, _sasy = _run_sl_probs(_sub_tiled)
                                 if _svf > _sl_win_vf:
                                     _sl_win_vf = _svf
@@ -4899,9 +4903,11 @@ def fastapi_app():
                                     _sl_win_asy = _sasy
 
                     _any_vf_onset_sig = _vf_onset_suspect or _vf_suspect or _fine_vf_suspect
+                    _dual_vf_sig = bool(_vf_onset_col is not None and _vf_strip_win is not None)
                     _promote_vf_onset = (
                         (_v4a_ran and _v4a_win_vf >= 0.82 and _v4a_win_shock >= 0.88)
                         or (_v4a_ran and _v4a_win_vf >= 0.65 and (_sl_win_vf >= 0.50 or _any_vf_onset_sig))
+                        or (_dual_vf_sig and ((_v4a_ran and _v4a_win_shock >= 0.35) or _sl_win_vf >= 0.40))
                         or (_sl_win_vf >= 0.78 and _any_vf_onset_sig)
                     )
                     _promote_vt_onset = (
@@ -5064,11 +5070,12 @@ def fastapi_app():
         # (STEMI territory, Posterior MI, De Winter, Wellens, NSTEMI ST-T, or Hyperkalemia), anchor the
         # heatmap and focus label directly onto the detected lead boxes with actual ST/T deviation so the
         # visual overlay never points at Limb Leads during an Anterior STEMI (or vice versa).
-        if ENABLE_GRADCAM and isinstance(v4_specialists_result, dict):
+        if ENABLE_GRADCAM:
             try:
-                _v4st = v4_specialists_result.get("stemi") or {}
-                _v4re = v4_specialists_result.get("rare_er") or {}
-                _v4rh = v4_specialists_result.get("rhythm") or {}
+                _v4_res_gc = v4_specialists_result if isinstance(v4_specialists_result, dict) else {}
+                _v4st = _v4_res_gc.get("stemi") or {}
+                _v4re = _v4_res_gc.get("rare_er") or {}
+                _v4rh = _v4_res_gc.get("rhythm") or {}
                 _st_fired = set(_v4st.get("fired_v4_stemi") or [])
                 _re_fired = set(_v4re.get("fired_v5_rare_er") or [])
                 _rh_fired = set(_v4rh.get("fired_v4_rhythm") or [])
@@ -5079,11 +5086,33 @@ def fastapi_app():
                 _terr_label = ""
                 _diag_cls_name = ""
                 _include_rhythm_strip = False
-                _top_code = str((diagnoses[0].get("code") if diagnoses else "") or "").upper()
-                _top2_codes = {str(d.get("code") or "").upper() for d in (diagnoses[:2] if diagnoses else [])}
+                _top_code = str((ai_diagnoses[0].get("code") if ai_diagnoses else "") or "").upper()
+                _top2_codes = {str(d.get("code") or "").upper() for d in (ai_diagnoses[:2] if ai_diagnoses else [])}
 
+                # Priority 0: Cardiac Arrest / Shockable & Non-Shockable Life-Threatening Rhythms
+                if _top_code in ("VF_OR_POLYMORPHIC_VT", "ASYSTOLE_OR_SINUS_ARREST"):
+                    _is_asy_top = (_top_code == "ASYSTOLE_OR_SINUS_ARREST")
+                    _onset_col_gc = _asy_onset_col if _is_asy_top else _vf_onset_col
+                    _arrest_desc = "Asystole / Ventricular Standstill" if _is_asy_top else "Ventricular Fibrillation / Polymorphic VT"
+                    if _onset_col_gc == "col4_V4_V6":
+                        _lead_weights = {"V4": 1.0, "V5": 1.0, "V6": 0.95}
+                        _terr_label = f"Precordial Leads (V4–V6) + Rhythm Strip — {_arrest_desc}"
+                    elif _onset_col_gc == "col3_V1_V3":
+                        _lead_weights = {"V1": 1.0, "V2": 1.0, "V3": 0.95}
+                        _terr_label = f"Precordial Leads (V1–V3) + Rhythm Strip — {_arrest_desc}"
+                    elif _onset_col_gc == "col2_aVR_aVF":
+                        _lead_weights = {"aVR": 0.90, "aVL": 0.95, "aVF": 1.0}
+                        _terr_label = f"Augmented Limb Leads (aVR–aVF) + Rhythm Strip — {_arrest_desc}"
+                    elif _onset_col_gc == "col1_I_III":
+                        _lead_weights = {"I": 0.95, "II": 1.0, "III": 0.95}
+                        _terr_label = f"Limb Leads (I–III) + Rhythm Strip — {_arrest_desc}"
+                    else:
+                        _lead_weights = {"II": 1.0, "V2": 0.92, "V4": 0.95, "V5": 1.0, "V6": 0.95}
+                        _terr_label = f"Global 12-Lead & Rhythm Strip — {_arrest_desc}"
+                    _include_rhythm_strip = True
+                    _diag_cls_name = _top_code
                 # Priority 1: Acute STEMI / Occlusion MI emergencies
-                if "ACUTE_STEMI_ANTERIOR" in _st_fired or "DE_WINTER_T_WAVES" in _re_fired or "WELLENS_SYNDROME" in _re_fired or _top_code in ("ANTERIOR_SEPTAL_MI", "DE_WINTER_T_WAVES", "WELLENS_SYNDROME"):
+                elif "ACUTE_STEMI_ANTERIOR" in _st_fired or "DE_WINTER_T_WAVES" in _re_fired or "WELLENS_SYNDROME" in _re_fired or _top_code in ("ANTERIOR_SEPTAL_MI", "DE_WINTER_T_WAVES", "WELLENS_SYNDROME"):
                     _cands = ["V1", "V2", "V3", "V4"]
                     for _ld in _cands:
                         _sv = float(_st_j60.get(_ld) or 0.0)
@@ -5273,7 +5302,8 @@ def fastapi_app():
         eff_rev_thr = REV_V3_THR if (MODEL_REV_V3 is not None or REV_V4_ONNX_SESS is not None) else 0.50
         _timings["total"] = round(time.time() - t0, 2)
         logger.info(f"ECG analyze timings_sec={_timings}")
-        lead_rev_alert = bool(lead_rev_prob >= eff_rev_thr and not (eff_axis is not None and -15 <= float(eff_axis) <= 80))
+        _arrest_promoted = isinstance(arrest_crosscheck, dict) and arrest_crosscheck.get("promoted") in ("VF_OR_POLYMORPHIC_VT", "ASYSTOLE_OR_SINUS_ARREST")
+        lead_rev_alert = bool((not _arrest_promoted) and lead_rev_prob >= eff_rev_thr and not (eff_axis is not None and -15 <= float(eff_axis) <= 80))
 
         return {
             "ok": True,
