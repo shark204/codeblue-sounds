@@ -3,7 +3,7 @@ import { postEcgAnalyze, formatUtcResetCountdown } from "@/lib/ecgApiClient";
 import { useAppAuth } from "@/components/AuthGate";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
-  AlertTriangle, ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, FileText, GitCompareArrows, HeartPulse, History, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, ZoomIn, ZoomOut, Crop, Columns2, X } from "lucide-react";
+  AlertTriangle, ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, FileText, GitCompareArrows, HeartPulse, History, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, Crop, Columns2, X } from "lucide-react";
 import { INITIAL_WIZARD_FEATURES, WizardFeatures, HybridDiagnosisResult, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
@@ -172,7 +172,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   // Multi-image & auto-analysis state
   const [images, setImages] = useState<UploadedImage[]>([]);
   const [activeImgIdx, setActiveImgIdx] = useState<number>(0);
-  const [zoom, setZoom] = useState<number>(1);
   const [highContrast, setHighContrast] = useState<boolean>(false);
   const [gradcamUrl, setGradcamUrl] = useState<string | null>(null);
   const [gradcamFocusRegion, setGradcamFocusRegion] = useState<string | null>(null); const perImgRef = useRef<Record<string, PerImageAnalysis>>({}); const uploadSeqRef = useRef(0); const manualIvRef = useRef<Partial<Record<"hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg", number>>>({});
@@ -1562,17 +1561,45 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   )}
                 </div>
                 {activeImage && activeImage.kind !== "pdf" && (
-                  <div className="flex items-center gap-1">
-                    <button type="button" onClick={() => setZoom((z) => Math.max(1, Number((z - 0.5).toFixed(1))))} className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 cursor-pointer">
-                      <ZoomOut className="w-3.5 h-3.5" />
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setHighContrast((v) => !v)}
+                      className={`p-1.5 rounded-lg border transition cursor-pointer ${
+                        highContrast
+                          ? (isLight ? "bg-cyan-100 text-cyan-900 border-cyan-400" : "bg-cyan-500/30 text-cyan-200 border-cyan-400/50")
+                          : (isLight ? "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300" : "bg-slate-800/80 hover:bg-slate-700 text-slate-200 border-white/10")
+                      }`}
+                      title={isAr ? "تباين عالٍ" : "High Contrast"}
+                    >
+                      <Eye className="w-3.5 h-3.5" />
                     </button>
-                    <span className="text-[11px] font-mono px-1.5">{Math.round(zoom * 100)}%</span>
-                    <button type="button" onClick={() => setZoom((z) => Math.min(3, Number((z + 0.5).toFixed(1))))} className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 cursor-pointer">
-                      <ZoomIn className="w-3.5 h-3.5" />
+                    <button
+                      type="button"
+                      onClick={() => setCropOpen(true)}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition cursor-pointer ${
+                        isLight
+                          ? "bg-cyan-50 hover:bg-cyan-100 text-cyan-900 border-cyan-300"
+                          : "bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border-cyan-400/40"
+                      }`}
+                      title={isAr ? "قصّ الصورة" : "Crop ECG"}
+                    >
+                      <Crop className="w-3 h-3" />
+                      <span>{isAr ? "قصّ" : "Crop"}</span>
                     </button>
-                    <button type="button" onClick={() => setHighContrast((v) => !v)} className={`p-1.5 rounded-lg cursor-pointer ${highContrast ? "bg-cyan-500/30 text-cyan-200" : "bg-slate-800/80 text-slate-300"}`} title={isAr ? "تباين عالٍ" : "High Contrast"}><Eye className="w-3.5 h-3.5" /></button>
-                    <button type="button" onClick={() => setCropOpen(true)} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/40 text-[10px] font-bold cursor-pointer" title={isAr ? "قصّ الصورة" : "Crop ECG"}><Crop className="w-3 h-3" /><span>{isAr ? "قصّ" : "Crop"}</span></button>
-                    <button type="button" onClick={() => setCompareOpen(true)} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 text-[10px] font-bold cursor-pointer" title={isAr ? "مقارنة بتخطيط قديم" : "Compare Prior ECG"}><Columns2 className="w-3 h-3" /><span>{isAr ? "مقارنة" : "Compare"}</span></button>
+                    <button
+                      type="button"
+                      onClick={() => setCompareOpen(true)}
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition cursor-pointer ${
+                        isLight
+                          ? "bg-rose-50 hover:bg-rose-100 text-rose-900 border-rose-300"
+                          : "bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border-rose-400/40"
+                      }`}
+                      title={isAr ? "مقارنة بتخطيط قديم" : "Compare Prior ECG"}
+                    >
+                      <Columns2 className="w-3 h-3" />
+                      <span>{isAr ? "مقارنة" : "Compare"}</span>
+                    </button>
                   </div>
                 )}
               </div>
@@ -1630,7 +1657,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                       <img
                         src={activeImage.dataUrl}
                         alt={activeImage.name}
-                        style={{ transform: `scale(${zoom})`, transformOrigin: "top left", filter: highContrast ? "contrast(1.45) saturate(1.2)" : undefined }}
+                        style={{ filter: highContrast ? "contrast(1.45) saturate(1.2)" : undefined }}
                         className="w-full h-auto transition-transform duration-150"
                       />
                     )}

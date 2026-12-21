@@ -864,10 +864,7 @@ export function EcgResultsPanel({
                     <span className="font-mono">{allDemoted ? (isAr ? "محبوس" : "WITHHELD") : result.finalUrgency}</span>
                     <span className="font-bold normal-case tracking-normal">· {allDemoted ? (isAr ? "لا تشخيص مؤكد" : "no confirmed finding") : urgencyShortLabel(result.finalUrgency, isAr)}</span>
                   </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white/15 whitespace-nowrap">
-                    {sourceLabel(primary.source)}
-                  </span>
-                  {!isInsufficient && renderEvidenceMeter(primary)}
+
                 </div>
                 {isAr && primary.name_ar ? (
                   <>
@@ -928,60 +925,7 @@ export function EcgResultsPanel({
                   </span>
                 </div>
                 )}
-                {/* Emergency Rapid-ER Mode: Prominent Calibrated Confidence Level Meter */}
-                {emergencyMode && !isInsufficient && primary && (() => {
-                  const rawFusion = "fusionConfidence" in primary && typeof primary.fusionConfidence === "number" && primary.fusionConfidence > 0
-                    ? primary.fusionConfidence
-                    : primary.confidence === "high" ? 0.9 : primary.confidence === "moderate" ? 0.72 : 0.55;
-                  const confPct = Math.max(1, Math.min(99, Math.round(rawFusion * 100)));
-                  const isVeryHigh = confPct >= 85;
-                  const isHigh = confPct >= 70 && confPct < 85;
-                  const tierLabel = isVeryHigh
-                    ? (isAr ? "ثقة عالية جداً" : "Very High Confidence")
-                    : isHigh
-                      ? (isAr ? "ثقة عالية" : "High Confidence")
-                      : (isAr ? "ثقة متوسطة — تأكيد سريري مطلوب" : "Moderate Confidence — Verify Clinically");
-                  const barCls = isVeryHigh
-                    ? "bg-gradient-to-r from-emerald-500 to-teal-400"
-                    : isHigh
-                      ? "bg-gradient-to-r from-sky-500 to-cyan-400"
-                      : "bg-gradient-to-r from-amber-500 to-orange-400";
-                  const badgeCls = isVeryHigh
-                    ? (isLight ? "bg-emerald-100 text-emerald-900 border-emerald-400" : "bg-emerald-500/20 text-emerald-200 border-emerald-400/50")
-                    : isHigh
-                      ? (isLight ? "bg-sky-100 text-sky-900 border-sky-400" : "bg-sky-500/20 text-sky-200 border-sky-400/50")
-                      : (isLight ? "bg-amber-100 text-amber-900 border-amber-400" : "bg-amber-500/20 text-amber-200 border-amber-400/50");
-                  const nSources = "nStrongSources" in primary && typeof primary.nStrongSources === "number" ? primary.nStrongSources : null;
-                  return (
-                    <div
-                      data-testid="emergency-confidence-meter"
-                      className={`mt-2.5 rounded-xl border px-3 py-2 space-y-1.5 max-w-md ${
-                        isLight ? "bg-white/85 border-rose-300/80" : "bg-black/40 border-rose-500/35"
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <span className="font-black flex items-center gap-1.5">
-                          <span>🚨</span>
-                          <span>{isAr ? "مستوى الثقة (Emergency Confidence)" : "Emergency Confidence Level"}</span>
-                        </span>
-                        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[10.5px] font-black ${badgeCls}`}>
-                          <span className="font-mono text-xs">{confPct}%</span>
-                          <span>· {tierLabel}</span>
-                        </span>
-                      </div>
-                      <div className={`w-full h-2 rounded-full overflow-hidden ${isLight ? "bg-slate-200" : "bg-white/15"}`}>
-                        <div className={`h-full rounded-full transition-all duration-500 ${barCls}`} style={{ width: `${confPct}%` }} />
-                      </div>
-                      {nSources !== null && nSources > 0 && (
-                        <div className={`text-[10px] font-semibold ${isLight ? "text-slate-600" : "text-slate-300"}`}>
-                          {isAr
-                            ? `مدعوم بعدد ${nSources} ${nSources >= 2 ? "مصادر متطابقة (ذكاء اصطناعي + قواعد طوارئ)" : "مصدر تشخيصي"}`
-                            : `Backed by ${nSources} ${nSources >= 2 ? "concordant sources (AI + ER rules)" : "diagnostic source"}`}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
+
               </div>
             </div>
 
@@ -1212,6 +1156,63 @@ export function EcgResultsPanel({
             </div>
           )}
 
+          {/* Emergency Rapid-ER Mode: Full-Width Sleek Calibrated Confidence Strip */}
+          {emergencyMode && !isInsufficient && primary && (() => {
+            const rawFusion = "fusionConfidence" in primary && typeof primary.fusionConfidence === "number" && primary.fusionConfidence > 0
+              ? primary.fusionConfidence
+              : primary.confidence === "high" ? 0.9 : primary.confidence === "moderate" ? 0.72 : 0.55;
+            const confPct = Math.max(1, Math.min(99, Math.round(rawFusion * 100)));
+            const isVeryHigh = confPct >= 85;
+            const isHigh = confPct >= 70 && confPct < 85;
+            const tierLabel = isVeryHigh
+              ? (isAr ? "ثقة عالية جداً" : "Very High Confidence")
+              : isHigh
+                ? (isAr ? "ثقة عالية" : "High Confidence")
+                : (isAr ? "ثقة متوسطة — تأكيد سريري مطلوب" : "Moderate Confidence — Verify Clinically");
+            const barCls = isVeryHigh
+              ? "bg-gradient-to-r from-emerald-500 to-teal-400"
+              : isHigh
+                ? "bg-gradient-to-r from-sky-500 to-cyan-400"
+                : "bg-gradient-to-r from-amber-500 to-orange-400";
+            const badgeCls = isVeryHigh
+              ? (isLight ? "bg-emerald-50 text-emerald-800 border-emerald-300" : "bg-emerald-500/20 text-emerald-200 border-emerald-400/50")
+              : isHigh
+                ? (isLight ? "bg-sky-50 text-sky-800 border-sky-300" : "bg-sky-500/20 text-sky-200 border-sky-400/50")
+                : (isLight ? "bg-amber-50 text-amber-800 border-amber-300" : "bg-amber-500/20 text-amber-200 border-amber-400/50");
+            const nSources = "nStrongSources" in primary && typeof primary.nStrongSources === "number" ? primary.nStrongSources : null;
+            return (
+              <div
+                data-testid="emergency-confidence-meter"
+                className={`relative z-10 w-full rounded-xl border px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2.5 ${
+                  isLight ? "bg-white/90 border-slate-200/90 shadow-xs" : "bg-black/35 border-white/12"
+                }`}
+              >
+                <div className="flex items-center justify-between sm:justify-start gap-2 shrink-0">
+                  <span className={`text-[11px] font-black flex items-center gap-1.5 ${isLight ? "text-slate-900" : "text-slate-100"}`}>
+                    <Activity className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                    <span>{isAr ? "مستوى الثقة" : "Emergency Confidence"}</span>
+                  </span>
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10.5px] font-black whitespace-nowrap ${badgeCls}`}>
+                    <span className="font-mono">{confPct}%</span>
+                    <span>· {tierLabel}</span>
+                  </span>
+                </div>
+                <div className="flex-1 flex flex-col gap-1 min-w-0">
+                  <div className={`w-full h-1.5 rounded-full overflow-hidden ${isLight ? "bg-slate-200" : "bg-white/15"}`}>
+                    <div className={`h-full rounded-full transition-all duration-500 ${barCls}`} style={{ width: `${confPct}%` }} />
+                  </div>
+                  {nSources !== null && nSources > 0 && (
+                    <div className={`text-[10px] font-semibold ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                      {isAr
+                        ? `مدعوم بعدد ${nSources} ${nSources >= 2 ? "مصادر متطابقة (ذكاء اصطناعي + قواعد طوارئ)" : "مصدر تشخيصي"}`
+                        : `Backed by ${nSources} ${nSources >= 2 ? "concordant sources (AI + ER rules)" : "diagnostic source"}`}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Case-Specific "Why Diagnosed" Reasoning + Clean Caveats (Zero Debug Tokens) */}
           {!isInsufficient && (() => {
             const cleanExpl = sanitizeClinicalText(isAr ? primary.explanation_ar : primary.explanation_en);
@@ -1238,17 +1239,49 @@ export function EcgResultsPanel({
             const whyTitle = isAr
               ? `لماذا تم تشخيص ${primary.name_ar || formatDxTitle(primary.code, primary.name_en)}:`
               : `Why ${formatDxTitle(primary.code, primary.name_en)}:`;
+            const rawStMap = (m as unknown as { st_elevation_mm?: Record<string, number> }).st_elevation_mm;
+            const stMmEntries: [string, number][] = rawStMap && typeof rawStMap === "object"
+              ? Object.entries(rawStMap)
+                  .filter(([, v]) => typeof v === "number" && Number.isFinite(v) && v >= 0.5)
+                  .sort((a, b) => b[1] - a[1])
+              : Array.from(cleanExpl.matchAll(/(I|II|III|aVR|aVL|aVF|V[1-6])\s*\(\s*([0-9]+(?:\.[0-9]+)?)\s*mm\s*\)/g))
+                  .map((mt) => [mt[1], Number(mt[2])] as [string, number])
+                  .filter(([, v]) => Number.isFinite(v) && v >= 0.5);
             return (
-              <div className={`rounded-xl border px-3.5 py-2.5 space-y-1.5 text-xs sm:text-[12.5px] leading-relaxed ${isLight ? "bg-white/75 border-slate-300/80 text-slate-800" : "bg-black/25 border-white/15 text-slate-100"}`}>
+              <div className={`rounded-xl border px-3.5 py-2.5 space-y-2 text-xs sm:text-[12.5px] leading-relaxed ${isLight ? "bg-white/85 border-slate-200/90 text-slate-800" : "bg-black/25 border-white/15 text-slate-100"}`}>
                 <div>
                   <span className={`font-black ${isLight ? "text-[#881337]" : "text-rose-200"}`}>{whyTitle} </span>
                   <span className="opacity-95">{cleanExpl}</span>
-                  {metricBits.length > 0 && (
-                    <span className={`ms-1.5 inline-flex items-center font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded ${isLight ? "bg-slate-200/80 text-slate-800" : "bg-white/10 text-slate-200"}`}>
-                      {metricBits.join(" · ")}
-                    </span>
-                  )}
                 </div>
+                {(metricBits.length > 0 || stMmEntries.length > 0) && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {metricBits.map((bit) => (
+                      <span
+                        key={bit}
+                        className={`inline-flex items-center font-mono text-[10.5px] font-bold px-2 py-0.5 rounded-lg border ${
+                          isLight
+                            ? "bg-slate-100 border-slate-300/90 text-slate-800"
+                            : "bg-white/8 border-white/15 text-slate-200"
+                        }`}
+                      >
+                        {bit}
+                      </span>
+                    ))}
+                    {stMmEntries.map(([ld, mm]) => (
+                      <span
+                        key={ld}
+                        className={`inline-flex items-center gap-1 font-mono text-[10.5px] font-extrabold px-2 py-0.5 rounded-lg border ${
+                          isLight
+                            ? "bg-rose-50 border-rose-300 text-[#881337]"
+                            : "bg-rose-500/15 border-rose-400/40 text-rose-200"
+                        }`}
+                      >
+                        <span>{ld}</span>
+                        <span>+{mm.toFixed(1)} mm</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {caveats.length > 0 && (
                   <ul className={`space-y-0.5 pt-1 border-t text-[11.5px] ${isLight ? "border-slate-200 text-amber-900" : "border-white/10 text-amber-200/95"}`}>
                     {caveats.map((c, idx) => (
@@ -1907,12 +1940,7 @@ export function EcgMeasurementsPanel({
               normal: "-30° to +90°",
               flag: axisFlag,
             },
-            {
-              label: "ST-T",
-              value: stText,
-              normal: isAr ? "خط مستوٍ" : "Isoelectric",
-              flag: hasLeadReversalRisk ? "warn" : "none",
-            },
+
           ];
 
 
