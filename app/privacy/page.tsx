@@ -171,7 +171,7 @@ export default function PrivacyAndTermsPage() {
               </a>
             </li>
             <li>
-              <strong>MIT-BIH Arrhythmia &amp; Supraventricular Databases</strong> — Moody GB, Mark RG. PhysioNet.{" "}
+              <strong>MIT-BIH Arrhythmia, Malignant Ventricular Ectopy (VFDB), Supraventricular &amp; CU Ventricular Tachyarrhythmia (CUDB) Databases</strong> — Moody GB, Mark RG, Greenwald SD, Nolle FM. PhysioNet.{" "}
               <a href="https://physionet.org/content/mitdb/1.0.0/" target="_blank" rel="noopener noreferrer" className="text-rose-300 underline">
                 PhysioNet MIT-BIH
               </a>{" "}

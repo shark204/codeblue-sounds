@@ -59,9 +59,12 @@ function BurgundyCrystalEmblem({
     <div className="relative flex items-center justify-center w-full max-w-[148px] aspect-square sm:max-w-none sm:w-[285px] sm:h-[285px] md:w-[345px] md:h-[345px] lg:w-[385px] lg:h-[385px] group">
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-4 rounded-full blur-3xl transition-opacity duration-500 ${
-          isLight ? "bg-[#be123c]/14 group-hover:bg-[#be123c]/20" : "bg-[#9f1239]/30 group-hover:bg-[#be123c]/40"
-        }`}
+        style={{
+          background: isLight
+            ? "radial-gradient(circle, rgba(190,18,60,0.14) 0%, transparent 68%)"
+            : "radial-gradient(circle, rgba(159,18,57,0.28) 0%, transparent 68%)",
+        }}
+        className="pointer-events-none absolute inset-2 rounded-full"
       />
       <div className="relative w-full h-full sm:transition-transform sm:duration-500 sm:group-hover:-translate-y-1.5 sm:group-hover:scale-[1.03]">
         <img
@@ -79,7 +82,7 @@ function BurgundyCrystalEmblem({
         <div
           aria-hidden="true"
           style={maskStyle}
-          className="cb-emblem-impulse pointer-events-none absolute inset-0 mix-blend-screen drop-shadow-[0_0_12px_rgba(251,113,133,0.9)]"
+          className="hidden sm:block cb-emblem-impulse pointer-events-none absolute inset-0 mix-blend-screen"
         />
       </div>
     </div>
@@ -115,28 +118,28 @@ export function CloudDiagnosticFlow({
       guideHeadingAr: "التقاط واقعي لأي تخطيط مع معايرة ملليمترية دقيقة للشبكة",
       paragraphsEn: [
         "Snap tilted paper strips, dark ICU monitors, or drop in a PDF.",
-        "The preprocessing pipeline dewarps phone photos, inverts dark screens, detects LA–RA limb-lead reversals automatically, and locks millimeter scale with grid-consensus-v5 while extracting HR, PR, QRS, QT/QTc, and electrical axis from machine headers or calibrated waveforms at 25 or 50 mm/s.",
+        "The preprocessing pipeline dewarps phone photos, inverts dark screens, detects LA–RA limb-lead reversals automatically, and locks millimeter scale with automated grid calibration while extracting HR, PR, QRS, QT/QTc, and electrical axis from machine headers or calibrated waveforms at 25 or 50 mm/s.",
       ],
       paragraphsAr: [
         "صوّر أي ورقة رسم قلب مايلة أو شاشة مونيتور داكنة أو ارفع ملف PDF فوراً.",
-        "تقوم مرحلة التجهيز بفرد الورق المائل، عكس شاشات العناية، كشف تبديل أقطاب الأطراف (LA–RA) تلقائياً، وضبط مقياس الملليمتر عبر grid-consensus-v5 مع قراءة HR وPR وQRS وQT/QTc والمحور الكهربائي من الهيدر أو قياسها آلياً مع مراعاة سرعة 25 أو 50 مم/ثانية.",
+        "تقوم مرحلة التجهيز بفرد الورق المائل، عكس شاشات العناية، كشف تبديل أقطاب الأطراف (LA–RA) تلقائياً، وضبط مقياس الملليمتر بمعايرة الشبكة التلقائية مع قراءة HR وPR وQRS وQT/QTc والمحور الكهربائي من الهيدر أو قياسها آلياً مع مراعاة سرعة 25 أو 50 مم/ثانية.",
       ],
     },
     {
       id: "step2-four-models",
       visualKind: "icon",
       artworkSrc: "/flow-step-2.webp",
-      guideTagEn: "02 · 5-MODEL SPECIALIST ENSEMBLE",
-      guideTagAr: "02 · منظومة الـ 5 نماذج المتخصصة",
-      guideHeadingEn: "Five coordinated neural modules mapped to 37+ diagnostic codes",
-      guideHeadingAr: "خمسة نماذج متخصصة تعمل بالتوازي لتغطية 37+ كوداً تشخيصياً",
+      guideTagEn: "02 · 6-MODEL SPECIALIST ENSEMBLE",
+      guideTagAr: "02 · منظومة الـ 6 نماذج المتخصصة",
+      guideHeadingEn: "Six coordinated neural modules mapped to 37+ diagnostic codes",
+      guideHeadingAr: "ستة نماذج متخصصة تعمل بالتوازي لتغطية 37+ كوداً تشخيصياً",
       paragraphsEn: [
         "No single model is asked to do everything alone.",
-        "Code Blue runs five specialized neural diagnostic modules in parallel—a Core Multi-Label Engine, a Broad-Spectrum Morphology Classifier, a Rhythm & Conduction Specialist (trained on 45,000+ multi-center ECGs), an Acute Coronary & ST-Mimic Specialist, and a Rare Emergency & Channelopathy Specialist—unified into 37 canonical diagnostic codes and 45 clinical display forms.",
+        "Code Blue runs six specialized neural diagnostic modules in parallel—a Core Multi-Label Engine, a Broad-Spectrum Morphology Classifier, a Rhythm & Conduction Specialist (trained on 45,000+ multi-center ECGs), an Acute Coronary & ST-Mimic Specialist, a Rare Emergency & Channelopathy Specialist, and a 12-Lead Cardiac Arrest Specialist (VF, Torsades, VT & Asystole)—unified into 37 canonical diagnostic codes and 45 clinical display forms.",
       ],
       paragraphsAr: [
         "لا نعتمد على نموذج واحد يحاول قراءة كل شيء بمفرده.",
-        "يشغّل Code Blue خمسة نماذج تشخيصية متخصصة بالتوازي: محرك التشخيص الأساسي متعدد الفئات، ومصنّف المورفولوجيا الواسع، ومتخصص النظم والتوصيل القلبي (مُدرّب على +45,000 تخطيط متعدد المراكز)، ومتخصص الجلطات الحادة والمتشابهات، ومتخصص الطوارئ النادرة والـ Channelopathies — لتخرج موحّدة في 37 كوداً تشخيصياً و45 صيغة سريرية.",
+        "يشغّل Code Blue ستة نماذج تشخيصية متخصصة بالتوازي: محرك التشخيص الأساسي متعدد الفئات، ومصنّف المورفولوجيا الواسع، ومتخصص النظم والتوصيل القلبي (مُدرّب على +45,000 تخطيط متعدد المراكز)، ومتخصص الجلطات الحادة والمتشابهات، ومتخصص الطوارئ النادرة والـ Channelopathies، ومتخصص توقف القلب والرجفان البطيني (VF / Torsades / VT / Asystole) — لتخرج موحّدة في 37 كوداً تشخيصياً و45 صيغة سريرية.",
       ],
     },
     {
@@ -149,11 +152,11 @@ export function CloudDiagnosticFlow({
       guideHeadingAr: "سياق إكلينيكي تكيفي وقواعد طوارئ حتمية مع خريطة Grad-CAM",
       paragraphsEn: [
         "Patterns alone can mislead without the patient in front of you.",
-        "Scoped clinical cards activate only when vitals or symptoms change management—resolving look-alikes such as Pericarditis vs STEMI, pain-free Wellens, and Hyperkalemia—while deterministic emergency rules enforce STEMI-over-NSTEMI precedence and active Grad-CAM pinpoints the top-3 culprit leads on your tracing.",
+        "Scoped clinical cards activate only when vitals or symptoms change management—resolving look-alikes such as Pericarditis vs STEMI, pain-free Wellens, and Hyperkalemia—while deterministic emergency rules enforce STEMI-over-NSTEMI precedence and active Grad-CAM highlights the diagnostic culprit leads with interactive lead-by-lead wave inspection.",
       ],
       paragraphsAr: [
         "الشكل وحده قد يخدع العين بدون السياق السريري للمريض.",
-        "تُستخدم البطاقات السريرية التكيفية عندما تؤثر الأعراض أو العلامات الحيوية على القرار لحسم المتشابهات مثل Pericarditis مقابل STEMI وWellens وHyperkalemia، بينما تفرض قواعد الطوارئ الحتمية أولوية STEMI فوق NSTEMI وتحدد خريطة Grad-CAM أعلى 3 أقطاب مسؤولة عن التشخيص.",
+        "تُستخدم البطاقات السريرية التكيفية عندما تؤثر الأعراض أو العلامات الحيوية على القرار لحسم المتشابهات مثل Pericarditis مقابل STEMI وWellens وHyperkalemia، بينما تفرض قواعد الطوارئ الحتمية أولوية STEMI فوق NSTEMI وتحدد خريطة Grad-CAM الأقطاب المسؤولة عن التشخيص مع عرض تفاعلي لموجات كل قطب.",
       ],
     },
     {

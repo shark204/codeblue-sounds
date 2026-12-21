@@ -482,7 +482,7 @@ export function PricingModal({
               </li>
               <li className="flex items-start gap-2">
                 <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                <span>{isAr ? "أولوية في التحديثات القادمة" : "All future v5/v6 model updates"}</span>
+                <span>{isAr ? "أولوية في التحديثات القادمة" : "All future AI model & engine updates"}</span>
               </li>
             </ul>
           </div>

@@ -428,8 +428,8 @@ export default function ValidationsPage() {
                         </td>
                         <td className="px-4 py-3 text-slate-100">
                           {isAr
-                            ? "اختبار خارجي أعمى (مجدول بعد تجميد v5.11)"
-                            : "Blinded External Lockbox (Scheduled Post-v5.11 Freeze)"}
+                            ? "اختبار خارجي أعمى (مكتمل — التقرير 05: SPHDB و CODE-test)"
+                            : "Blinded External Lockbox (Completed — Report 05: SPHDB & CODE-test)"}
                         </td>
                       </tr>
                     </tbody>
@@ -613,7 +613,7 @@ export default function ValidationsPage() {
                       <tr>
                         <td className="px-4 py-3">
                           <div className="font-medium text-slate-100">
-                            MIT-BIH Arrhythmia &amp; SVDB
+                            MIT-BIH Arrhythmia, SVDB, VFDB &amp; CUDB
                           </div>
                           <div className="text-[11px] text-slate-500">Moody GB, Mark RG · PhysioNet</div>
                         </td>

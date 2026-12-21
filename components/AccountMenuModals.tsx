@@ -152,7 +152,7 @@ export function AccountMenuModals({
         },
         {
           q: "كيف يعمل محرك تحليل الـ ECG في Code Blue؟",
-          a: "يعمل المحرك بمنظومة هجينة متعددة المتخصصين (5 وحدات عصبية متخصصة + معايرة شبكية + خرائط Grad-CAM + قواعد طوارئ حتمية) مدربة على قواعد بيانات سريرية مفتوحة مرخّصة للاستخدام التجاري (PTB-XL وChapman–Shaoxing–Ningbo وPhysioNet Challenge 2021 وMIT-BIH وMIMIC-IV-ECG). يمكنك مراجعة تفاصيل التدقيق والرخص كاملة في صفحة التحقق العلمي (/validations).",
+          a: "يعمل المحرك بمنظومة هجينة متعددة المتخصصين (6 وحدات عصبية متخصصة تشمل متخصص توقف القلب والرجفان البطيني + معايرة شبكية + خرائط Grad-CAM + قواعد طوارئ حتمية) مدربة على قواعد بيانات سريرية مفتوحة مرخّصة للاستخدام التجاري (PTB-XL وChapman–Shaoxing–Ningbo وPhysioNet Challenge 2021 وMIT-BIH/VFDB/CUDB وMIMIC-IV-ECG). يمكنك مراجعة تفاصيل التدقيق والرخص كاملة في صفحة التحقق العلمي (/validations).",
         },
         {
           q: "كيف ألتقط أفضل صورة لورقة رسم القلب (12-Lead)؟",
@@ -162,7 +162,7 @@ export function AccountMenuModals({
           q: isInsideAndroidApp() ? "كيف تتم الاشتراكات داخل التطبيق؟" : "ما هي طرق الدفع المتاحة في مصر وخارجها؟",
           a: isInsideAndroidApp()
             ? "داخل تطبيق أندرويد تتم جميع الاشتراكات وإدارتها وإلغاؤها حصريًا وبأمان عبر Google Play Billing."
-            : "على الويب عبر InstaPay، وداخل تطبيق أندرويد حصريًا عبر Google Play Billing.",
+            : "تتم جميع الاشتراكات حصريًا وبأمان عبر تطبيق Code Blue على Google Play، ويتفعّل اشتراك Pro تلقائيًا على حسابك في الموقع والتطبيق معًا.",
         },
         {
           q: "ما هي سياسة الإلغاء والاسترجاع؟",
@@ -180,7 +180,7 @@ export function AccountMenuModals({
         },
         {
           q: "How does the Code Blue 12-Lead ECG Engine work?",
-          a: "It uses a multi-specialist hybrid architecture (5 specialized neural modules, grid-physics calibration, Grad-CAM localization, and deterministic clinical rules) trained on open commercially permissive datasets (PTB-XL, Chapman–Shaoxing–Ningbo, PhysioNet Challenge 2021, MIT-BIH, and MIMIC-IV-ECG). Full technical audits and dataset licenses are published at /validations.",
+          a: "It uses a multi-specialist hybrid architecture (6 specialized neural modules including a dedicated 12-lead Cardiac Arrest specialist, grid-physics calibration, Grad-CAM localization, and deterministic clinical rules) trained on open commercially permissive datasets (PTB-XL, Chapman–Shaoxing–Ningbo, PhysioNet Challenge 2021, MIT-BIH/VFDB/CUDB, and MIMIC-IV-ECG). Full technical audits and dataset licenses are published at /validations.",
         },
         {
           q: "How do I capture the cleanest ECG photo?",
@@ -190,7 +190,7 @@ export function AccountMenuModals({
           q: isInsideAndroidApp() ? "How are in-app subscriptions billed?" : "What payment methods are supported?",
           a: isInsideAndroidApp()
             ? "Inside the Android app, all subscriptions, renewals, and cancellations are managed exclusively and securely through Google Play Billing."
-            : "Web subscriptions are processed via InstaPay, and Android in-app subscriptions are processed exclusively via Google Play Billing.",
+            : "All subscriptions are processed exclusively and securely via the Code Blue Android app on Google Play, and your Pro access syncs automatically to your account across web and mobile.",
         },
         {
           q: "What is the cancellation and refund policy?",
@@ -364,8 +364,8 @@ export function AccountMenuModals({
                   <div className="space-y-2 text-[11px] text-rose-200">
                     <p className="leading-relaxed">
                       {isAr
-                        ? "سيتم حذف حسابك وسجل الاستخدام نهائيًا (صور الـ ECG لا تُخزن لدينا أبدًا). تنبيه: حذف الحساب لا يلغي اشتراك Google Play/App Store تلقائيًا — يرجى إلغاؤه من المتجر لإيقاف التجديد. هل أنت متأكد؟"
-                        : "This permanently deletes your account and usage history (ECG images are never stored). Note: deleting your account does not auto-cancel Google Play / App Store subscriptions—please cancel in your store settings. Are you sure?"}
+                        ? "سيتم حذف حسابك وسجل الاستخدام نهائيًا (صور الـ ECG لا تُخزن لدينا أبدًا). تنبيه: حذف الحساب لا يلغي اشتراك Google Play تلقائيًا — يرجى إلغاؤه من إعدادات Google Play لإيقاف التجديد. هل أنت متأكد؟"
+                        : "This permanently deletes your account and usage history (ECG images are never stored). Note: deleting your account does not auto-cancel Google Play subscriptions—please cancel in Google Play Account Settings. Are you sure?"}
                     </p>
                     <div className="flex items-center gap-2">
                       <button
@@ -492,7 +492,7 @@ export function AccountMenuModals({
                   {isAr ? "مركز المساعدة" : "Help Center"}
                 </h3>
                 <p className="text-xs text-slate-400">
-                  {isAr ? "كل ما تحتاج معرفته عن التطبيق والاشتراكات" : "Everything about Fine-Tuned ECG Model, Auscultation & Billing"}
+                  {isAr ? "كل ما تحتاج معرفته عن التطبيق والاشتراكات" : "Everything about Code Blue ECG Engine, Auscultation & Billing"}
                 </p>
               </div>
             </div>
