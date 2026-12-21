@@ -485,8 +485,8 @@ export const RHYTHMS: readonly RhythmDefinition[] = [
     quiver: NO_QUIVER,
     followsBreath: 1,
     plan: sinusWith({ s2: 0.55, strength: 0.8 }, (beat, out) => {
-      const at = beat.s1 + 0.04;
-      out.murmurs.push({ at, length: beat.s2 - 0.03 - at, shape: "diamond", pitch: 220, q: 0.9, level: 0.6 });
+      const at = beat.s1 + 0.065;
+      out.murmurs.push({ at, length: Math.max(0.14, beat.s2 - 0.055 - at), shape: "diamond", pitch: 220, q: 0.9, level: 0.42 });
     }),
   },
   {
@@ -501,12 +501,12 @@ export const RHYTHMS: readonly RhythmDefinition[] = [
     followsBreath: 1,
     plan: sinusWith({ s1: 0.55, strength: 0.85 }, (beat, out) => {
       out.murmurs.push({
-        at: beat.s1 + 0.01,
-        length: beat.s2 - beat.s1,
+        at: beat.s1,
+        length: beat.s2 - beat.s1 + 0.015,
         shape: "plateau",
         pitch: 380,
         q: 1.2,
-        level: 0.45,
+        level: 0.36,
       });
     }),
   },
@@ -521,7 +521,7 @@ export const RHYTHMS: readonly RhythmDefinition[] = [
     quiver: NO_QUIVER,
     followsBreath: 1,
     plan: sinusWith({}, (beat, out) => {
-      out.murmurs.push({ at: beat.s2 + 0.01, length: 0.34, shape: "decrescendo", pitch: 520, q: 1.5, level: 0.4 });
+      out.murmurs.push({ at: beat.s2 + 0.01, length: 0.38, shape: "decrescendo", pitch: 520, q: 1.5, level: 0.34 });
     }),
   },
   {
@@ -537,7 +537,7 @@ export const RHYTHMS: readonly RhythmDefinition[] = [
     plan: sinusWith({ s1: 1 }, (beat, out) => {
       out.extras.push({ at: beat.s2 + 0.08, kind: "snap" });
       const at = beat.s2 + 0.13;
-      out.murmurs.push({ at, length: beat.nextS1 - 0.02 - at, shape: "rumble", pitch: 110, q: 1, level: 0.65 });
+      out.murmurs.push({ at, length: beat.nextS1 - 0.02 - at, shape: "rumble", pitch: 110, q: 1, level: 0.48 });
     }),
   },
   {
@@ -566,7 +566,7 @@ export const RHYTHMS: readonly RhythmDefinition[] = [
     quiver: NO_QUIVER,
     followsBreath: 1,
     plan: sinusWith({}, (beat, out) => {
-      out.extras.push({ at: beat.s1 - 0.07, kind: "s4" });
+      out.extras.push({ at: beat.s1 - 0.085, kind: "s4" });
     }),
   },
 ];
