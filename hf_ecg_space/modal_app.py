@@ -2253,7 +2253,7 @@ def fastapi_app():
         img_bgr: np.ndarray,
         px_per_mm: Optional[float],
         lead_boxes: Optional[Dict[str, Tuple[int, int, int, int]]] = None,
-        window_mm: float = 30.0,
+        window_mm: float = 42.0,
     ) -> Dict[str, Any]:
         """Paper speed and gain from the 1 mV x 0.20 s calibration pulse printed at the start of each row.
 
@@ -2306,9 +2306,9 @@ def fastapi_app():
             ink = np.clip(bg - ng, 0.0, 255.0)
             rows = _cal_pulse_rows(lead_boxes or {}, paper=_paper_bbox, img_h=H, img_w=W)
             if not rows:
-                y0 = int(H * 0.14)
-                band = max(30, int((H - y0) / 3.0))
-                rows = [(int(W * 0.04), y0 + i * band, int(W * 0.96), y0 + (i + 1) * band, y0 + i * band + band // 2) for i in range(3)]
+                y0 = int(H * 0.12)
+                band = max(30, int((H - y0) / 4.0))
+                rows = [(int(W * 0.02), y0 + i * band, int(W * 0.98), y0 + (i + 1) * band, y0 + i * band + band // 2) for i in range(4)]
             win = max(10, int(round(float(window_mm) * ppm)))
 
             def _one_segment(x1: int, x2: int, y1: int, y2: int, yc: int) -> Optional[Dict[str, Any]]:
@@ -2316,8 +2316,8 @@ def fastapi_app():
                 y1, y2 = max(0, int(y1)), min(H, int(y2))
                 if (x2 - x1) < 12 or (y2 - y1) < 24:
                     return None
-                patch = ink[y1:y2, x1:x2]
-                thr = max(18.0, float(np.percentile(patch, 98.5)) * 0.38)
+                patch = cv2.GaussianBlur(ink[y1:y2, x1:x2], (1, 3), 0)
+                thr = max(13.0, float(np.percentile(patch, 98.5)) * 0.42)
                 n_rows, n_cols = patch.shape
                 mask_full = patch > thr
                 _row_ink = np.sum(mask_full, axis=1)
@@ -2325,20 +2325,20 @@ def fastapi_app():
                 _edge_m = max(0, int(n_rows * 0.08))
                 _search_ink = _row_ink[: max(1, n_rows - _edge_m)] if n_rows > 24 else _row_ink
                 guess = float(int(np.argmax(_search_ink))) if _search_ink.size else float(yc) - float(y1)
-                # Isolate vertical band [guess - 23 mm, guess + 4.5 mm] so adjacent rows/labels never pollute centroid
+                # Isolate vertical band [guess - 23 mm, guess + 4.5 mm] so adjacent rows/labels never pollute trace
                 _vy0 = max(0, int(round(guess - 23.0 * ppm)))
                 _vy1 = min(n_rows, int(round(guess + 4.5 * ppm)))
-                mask = np.zeros_like(mask_full)
-                mask[_vy0:_vy1, :] = mask_full[_vy0:_vy1, :]
+                _sub = patch[_vy0:_vy1, :]
                 _eff_h = max(24, _vy1 - _vy0)
                 cap = max(20, int(_eff_h * 0.45))
-                counts = np.sum(mask, axis=0)
-                ok = (counts > 0) & (counts <= cap)
-                if int(np.sum(ok)) < max(10, n_cols // 4):
+                # Peak-ink tracking per column ignores faint gray horizontal grid lines on B&W laser prints
+                _col_max = np.max(_sub, axis=0)
+                _col_arg = np.argmax(_sub, axis=0) + _vy0
+                counts = np.sum(_sub > np.maximum(thr, _col_max[None, :] * 0.55), axis=0)
+                ok = (_col_max > thr) & (counts <= cap)
+                if int(np.sum(ok)) < max(10, n_cols // 6):
                     return None
-                rows_idx = np.arange(n_rows, dtype=np.float32)[:, None]
-                cent = np.sum(rows_idx * mask, axis=0) / np.maximum(counts, 1).astype(np.float32)
-                sig = np.where(ok, cent, np.nan).astype(np.float64)
+                sig = np.where(ok, _col_arg.astype(np.float64), np.nan)
                 xs = np.where(np.isfinite(sig))[0]
                 if xs.size < 12:
                     return None
@@ -3145,14 +3145,14 @@ def fastapi_app():
                     # so BOTH top-header and bottom-footer machines are read in ONE lightweight OCR call.
                     if not (re.search(r"(?<!\d)(?:12[.,]5|25|5[0oO])(?:[.,]0)?\s*(?:mm|rn[mn]|nm)\s*[/|lIi1]?\s*[sS5](?:ec)?(?![a-zA-Z])", _cur_txt, re.I) and re.search(r"(?<!\d)(?:5|1[0oO]|2[0oO])(?:[.,]0)?\s*(?:mm|rn[mn]|nm)\s*[/|lIi1]?\s*(?:(?:m|rn)[vVwWyYnN]|[vV])(?![a-zA-Z])", _cur_txt)):
                         _top_strip = np.array(pil_img.crop((0, 0, w, max(48, int(h * 0.18)))))
-                        _bot_strip = np.array(pil_img.crop((0, max(0, int(h * 0.84)), w, h)))
+                        _bot_strip = np.array(pil_img.crop((0, max(0, int(h * 0.74)), w, h)))
                         _gap = np.full((16, _top_strip.shape[1], _top_strip.shape[2]) if _top_strip.ndim == 3 else (16, _top_strip.shape[1]), 255, dtype=np.uint8)
                         _stitched = np.vstack([_top_strip, _gap, _bot_strip])
-                        if _stitched.shape[1] > 1280:
-                            _sc_s = 1280.0 / float(_stitched.shape[1])
+                        if _stitched.shape[1] > 1500:
+                            _sc_s = 1500.0 / float(_stitched.shape[1])
                             _stitched = cv2.resize(_stitched, None, fx=_sc_s, fy=_sc_s, interpolation=cv2.INTER_AREA)
-                        elif _stitched.shape[1] < 1000:
-                            _sc_s = min(2.0, 1280.0 / max(1.0, float(_stitched.shape[1])))
+                        elif _stitched.shape[1] < 1200:
+                            _sc_s = min(2.0, 1500.0 / max(1.0, float(_stitched.shape[1])))
                             _stitched = cv2.resize(_stitched, None, fx=_sc_s, fy=_sc_s, interpolation=cv2.INTER_CUBIC)
                         if _stitched.ndim == 3:
                             _rs, _gs, _bs = _stitched[:, :, 0].astype(np.float32), _stitched[:, :, 1].astype(np.float32), _stitched[:, :, 2].astype(np.float32)
