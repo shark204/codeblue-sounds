@@ -349,6 +349,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   const [medicalPicked, setMedicalPicked] = useState(false);
   const [validationAttempted, setValidationAttempted] = useState(false);
   const [ecgMode, setEcgMode] = useState<"standard_12lead" | "emergency">("standard_12lead");
+  const ecgModeRef = useRef<"standard_12lead" | "emergency">("standard_12lead");
+  useEffect(() => { ecgModeRef.current = ecgMode; }, [ecgMode]);
   /** Drops an upload whose analysis failed, so no broken or stale preview is left behind. */
   const dropImage = (id: string | null | undefined) => {
     if (!id) return;
@@ -433,7 +435,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
         const blob = kind === "image" ? await compressImageForUpload(rawBlob) : rawBlob; if (mySeq !== uploadSeqRef.current) return;
         const uploadName = blob !== rawBlob ? (rawFile?.name?.replace(/\.[^.]+$/, "") || "ecg") + ".jpg" : (rawFile?.name || "ecg.png");
         const fd = new FormData();
-        fd.append("file", blob, uploadName); fd.append("layout_hint", "12_lead");
+        fd.append("file", blob, uploadName); fd.append("layout_hint", ecgModeRef.current === "emergency" ? "emergency_12_lead" : "12_lead");
         const cf = featuresRef.current; const cardPayload: Record<string, unknown> = {};
         (["age","age_band","sex","bp_status","glucose_status","spo2_status","temp_status","symptom_onset","chest_pain_or_shock","pleuritic_or_dehydration_or_bleed","palpitations","pain_free_window","hemodynamic_unstable","dka_ckd_or_high_k","on_digoxin","hypo_k_or_diuretics","fever_or_cocaine_or_sodium_blocker","has_pacemaker","tremor_or_nebulizer_or_loose_lead","syncope_or_family_scd","post_emotional_stress","is_competitive_athlete","asymptomatic_nocturnal"] as const).forEach((k) => { const v = cf[k]; if (v != null && v !== false && v !== "unknown" && v !== "normal" && !(k === "symptom_onset" && v === "acute")) cardPayload[k] = v; });
         if (Object.keys(cardPayload).length > 0) fd.append("cards", JSON.stringify(cardPayload));
@@ -1565,15 +1567,27 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
           />
         )}
 
-        {/* Main 2-Column Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-          {/* LEFT: Auto-Analyzing ECG Image Uploader + Grad-CAM (moves below Diagnosis on mobile) */}
-          <div className={`lg:col-span-4 space-y-2.5 ${showResults ? "order-2 lg:order-1" : ""}`}>
-            <div className={`${showResults ? "hidden " : ""}rounded-2xl border p-3 space-y-2 ${cardCls}`}>
+        {/* Main Layout: Unified Centered Panel in Emergency Mode (before results) | 2-Column in 12-Lead */}
+        {(() => {
+          const isEmergencyCentered = ecgMode === "emergency" && !showResults && !smartConfirmOpen;
+          return (
+        <div className={isEmergencyCentered ? "max-w-xl mx-auto w-full" : "grid grid-cols-1 lg:grid-cols-12 gap-3 items-start"}>
+          {/* LEFT (or Unified Centered Panel in Emergency Mode): Auto-Analyzing ECG Image Uploader + Grad-CAM */}
+          <div className={isEmergencyCentered ? "space-y-2.5 w-full" : `lg:col-span-4 space-y-2.5 ${showResults ? "order-2 lg:order-1" : ""}`}>
+            <div className={`${showResults ? "hidden " : ""}rounded-2xl border ${isEmergencyCentered ? (isLight ? "p-5 space-y-3.5 bg-white/95 border-rose-200/80 shadow-sm text-slate-900" : "p-5 space-y-3.5 bg-slate-900/50 border-rose-300/20 shadow-sm text-slate-100") : `p-3 space-y-2 ${cardCls}`}`}>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-extrabold">
-                  <Layers className="w-4 h-4 text-cyan-400" />
-                  <span>{isAr ? "صورة تخطيط القلب" : "ECG Image"}</span>
+                  {isEmergencyCentered ? (
+                    <>
+                      <span className={`inline-flex h-6 w-6 items-center justify-center rounded-lg text-xs ${isLight ? "bg-rose-50 text-rose-600" : "bg-rose-400/15 text-rose-300"}`}>🚨</span>
+                      <span className="text-sm font-black">{isAr ? "طوارئ" : "Emergency"}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Layers className="w-4 h-4 text-cyan-400" />
+                      <span>{isAr ? "صورة تخطيط القلب" : "ECG Image"}</span>
+                    </>
+                  )}
                 </div>
                 {activeImage && activeImage.kind !== "pdf" && (
                   <div className="flex items-center gap-1">
@@ -1667,23 +1681,27 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 <Camera className="w-4 h-4" />
                 <span>{isAr ? "مسح الـ ECG بالكاميرا الذكية (حتى 4 صور)" : "Smart Camera ECG Scan (Up to 4 Shots)"}</span>
               </button>
-              <div className={`rounded-xl border px-3 py-2 text-[11px] font-semibold leading-relaxed flex items-start gap-2 ${isLight ? "bg-sky-50/90 border-sky-200 text-sky-900" : "bg-sky-500/10 border-sky-400/25 text-sky-200/95"}`}>
-                <span className="shrink-0">💡</span>
-                <span>
-                  {isAr
-                    ? "لأدق نتيجة: صوّر التخطيط مستقيماً بإضاءة جيدة بدون فلاش أو اهتزاز. وفي شرائط المستشفيات الطويلة بالعرض (مثل أجهزة الـ 3-channel)، لف الموبايل بالعرض وصوّره على لقطتين أو 3 بالكتير (مثلاً لقطة لـ I–aVF ولقطة لـ V1–V6) — بحد أقصى 4 صور وبإجمالي لا يتعدى 20 ميجا، والنظام يدمجهم معاً لدعم التشخيص."
-                    : "For best accuracy: keep the ECG upright, well-lit, flash off, and steady. For long horizontal hospital strips (e.g., 3-channel), rotate your phone to landscape and take 2–3 shots max (Limb I–aVF, then Precordial V1–V6) — max 4 images (≤ 20 MB total); all shots fuse together to strengthen the diagnosis."}
-                </span>
-              </div>
-              {/* Zero-Retention Privacy Badge */}
-              <div className={`rounded-xl border px-3 py-2 text-[11px] font-semibold leading-relaxed flex items-start gap-2 ${isLight ? "bg-emerald-50/90 border-emerald-200 text-emerald-950" : "bg-emerald-500/10 border-emerald-400/30 text-emerald-200/95"}`}>
-                <ShieldCheck className={`w-4 h-4 shrink-0 mt-0.5 ${isLight ? "text-emerald-600" : "text-emerald-400"}`} />
-                <span>
-                  {isAr
-                    ? "تُعالج صور التخطيط لحظياً في الذاكرة ولا يتم حفظ أي صور مرضى أو بيانات تعريفية على السيرفر."
-                    : "ECG images are processed transiently in memory — no patient images or personally identifiable data are stored on our servers."}
-                </span>
-              </div>
+              {!isEmergencyCentered && (
+                <>
+                  <div className={`rounded-xl border px-3 py-2 text-[11px] font-semibold leading-relaxed flex items-start gap-2 ${isLight ? "bg-sky-50/90 border-sky-200 text-sky-900" : "bg-sky-500/10 border-sky-400/25 text-sky-200/95"}`}>
+                    <span className="shrink-0">💡</span>
+                    <span>
+                      {isAr
+                        ? "لأدق نتيجة: صوّر التخطيط مستقيماً بإضاءة جيدة بدون فلاش أو اهتزاز. وفي شرائط المستشفيات الطويلة بالعرض (مثل أجهزة الـ 3-channel)، لف الموبايل بالعرض وصوّره على لقطتين أو 3 بالكتير (مثلاً لقطة لـ I–aVF ولقطة لـ V1–V6) — بحد أقصى 4 صور وبإجمالي لا يتعدى 20 ميجا، والنظام يدمجهم معاً لدعم التشخيص."
+                        : "For best accuracy: keep the ECG upright, well-lit, flash off, and steady. For long horizontal hospital strips (e.g., 3-channel), rotate your phone to landscape and take 2–3 shots max (Limb I–aVF, then Precordial V1–V6) — max 4 images (≤ 20 MB total); all shots fuse together to strengthen the diagnosis."}
+                    </span>
+                  </div>
+                  {/* Zero-Retention Privacy Badge */}
+                  <div className={`rounded-xl border px-3 py-2 text-[11px] font-semibold leading-relaxed flex items-start gap-2 ${isLight ? "bg-emerald-50/90 border-emerald-200 text-emerald-950" : "bg-emerald-500/10 border-emerald-400/30 text-emerald-200/95"}`}>
+                    <ShieldCheck className={`w-4 h-4 shrink-0 mt-0.5 ${isLight ? "text-emerald-600" : "text-emerald-400"}`} />
+                    <span>
+                      {isAr
+                        ? "تُعالج صور التخطيط لحظياً في الذاكرة ولا يتم حفظ أي صور مرضى أو بيانات تعريفية على السيرفر."
+                        : "ECG images are processed transiently in memory — no patient images or personally identifiable data are stored on our servers."}
+                    </span>
+                  </div>
+                </>
+              )}
               {/* Live Auto-Extraction Status Banner (100% Automatic from Image) */}
               {activeImage && analyzingImg && (
                 <div className="rounded-xl bg-cyan-500/10 border border-cyan-400/30 px-3 py-2 text-xs text-cyan-200 flex items-center gap-2">
@@ -1830,7 +1848,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
               />
             )}
           </div>
-          {/* RIGHT: Patient Clinical Context Cards OR Hybrid Results (shown FIRST on mobile when results are ready) */}
+          {/* RIGHT: Patient Clinical Context Cards OR Hybrid Results (hidden in unified centered Emergency upload view) */}
+          {!isEmergencyCentered && (
           <div ref={cardsSectionRef} className={`lg:col-span-8 space-y-3 ${showResults ? "order-1 lg:order-2" : ""}`}>
             {!showResults && !smartConfirmOpen && awaitingImage ? (
               analysisPhase === "failed" ? (
@@ -1900,43 +1919,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 </button>
               </div>
               )
-            ) : !showResults && !smartConfirmOpen && ecgMode === "emergency" ? (
-              <div className={`rounded-2xl border p-5 sm:p-6 space-y-4 ${isLight ? "bg-rose-50/70 border-rose-300" : "bg-rose-950/25 border-rose-500/35"}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-600 text-white text-base shadow-[0_0_16px_rgba(225,29,72,0.5)]">🚨</span>
-                    <div>
-                      <h2 className="text-base font-black text-rose-400">
-                        {isAr ? "وضع الطوارئ السريع (Emergency Mode — بدون بطاقات)" : "Emergency Rapid-ER Mode (No Clinical Cards)"}
-                      </h2>
-                      <p className={`text-xs ${isLight ? "text-slate-700" : "text-slate-300"}`}>
-                        {isAr
-                          ? "ارفع أو الصق صورة التخطيط مباشرةً — فحص فوري لتشخيصات الطوارئ الحرجة بدون أي بطاقات."
-                          : "Upload or paste the ECG image — instant screen for time-critical emergencies with zero cards."}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setEcgMode("standard_12lead")}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition ${isLight ? "bg-white border-slate-300 text-slate-700" : "bg-white/5 border-white/15 text-slate-200 hover:bg-white/10"}`}
-                  >
-                    {isAr ? "تبديل لـ 12-Lead بالبطاقات" : "Switch to 12-Lead (Cards)"}
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  {([
-                    { ar: "السكتة القلبية: VF / PMVT / Torsades / Asystole", en: "Cardiac Arrest: VF / PMVT / Torsades / Asystole" },
-                    { ar: "الجلطات الحادة: STEMI / OMI / Wellens / De Winter", en: "Acute OMI: STEMI / Posterior / Wellens / De Winter" },
-                    { ar: "الإحصار القاتل: Complete HB / Mobitz II / High-Grade AVB", en: "Lethal Blocks: Complete HB / Mobitz II / High-Grade AVB" },
-                    { ar: "اضطرابات النظم الحرجة: VT / SVT / Pre-Excited AFib / HyperK", en: "Critical Arrhythmias: VT / SVT / Pre-Excited AFib / HyperK" },
-                  ] as const).map((item) => (
-                    <div key={item.en} className={`rounded-xl border px-3 py-2 font-bold ${isLight ? "bg-white/90 border-rose-200 text-rose-950" : "bg-slate-900/65 border-rose-500/25 text-rose-100"}`}>
-                      • {isAr ? item.ar : item.en}
-                    </div>
-                  ))}
-                </div>
-              </div>
             ) : !showResults && !smartConfirmOpen ? (
               <div className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${cardCls}`}>
                 {/* Adaptive Progress Bar — ONLY Vitals (Card 1) before ECG image analysis; relevant ordered cards after */}
@@ -2356,13 +2338,16 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
               hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => { userEditingInputsRef.current = true; setShowResults(false); }} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} v2FiredSignals={remoteAnalysis?.v2_fired_signals ?? null} onListenRhythm={onOpenHeartRhythm} emergencyMode={ecgMode === "emergency"} showCalibratedPercent={ecgMode === "emergency"} />
             )}
           </div>
+          )}
         </div>
+          );
+        })()}
 
       </div>
       <EcgSmartCameraModal isOpen={cameraOpen} isAr={isAr} maxImages={MAX_MULTI_IMAGES} existingCount={images.length} existingBytes={images.reduce((acc, im) => acc + (im.sizeBytes ?? 0), 0)} onClose={() => setCameraOpen(false)} onCapture={(files) => { if (!files.length) return; const dt = new DataTransfer(); files.forEach((f) => dt.items.add(f)); addFiles(dt.files, { append: images.length > 0 }); }} />
       {activeImage && <EcgQuickCropModal isOpen={cropOpen} isAr={isAr} imageDataUrl={activeImage.dataUrl} onClose={() => setCropOpen(false)} onApplyCrop={(url, file) => { setImages((prev) => prev.map((im, i) => (i === activeImgIdx ? { ...im, dataUrl: url, name: file.name } : im))); void runImageExtraction(url, file); }} />}
       {activeImage && <EcgCompareModal isOpen={compareOpen} isAr={isAr} currentImageUrl={activeImage.dataUrl} onClose={() => setCompareOpen(false)} />}
-      {activeImage && !showResults && !cardsInView && !cameraOpen && (
+      {activeImage && !showResults && !cardsInView && !cameraOpen && ecgMode !== "emergency" && (
         <button type="button" onClick={() => cardsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} className={`lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 min-h-[44px] px-5 py-2.5 rounded-full border text-xs font-extrabold flex items-center justify-center gap-2 whitespace-nowrap shadow-2xl backdrop-blur-xl cursor-pointer transition active:scale-95 ${isLight ? "border-cyan-600 bg-cyan-600/95 hover:bg-cyan-700 text-white shadow-cyan-900/25" : "border-cyan-400/60 bg-slate-900/90 hover:bg-slate-800/95 text-cyan-100 shadow-cyan-950/60"}`}>
           <ArrowDown className="w-4 h-4 animate-bounce shrink-0" />
           <span>{isAr ? `انتقل للبطاقة ${step} (${step === 1 ? "العلامات الحيوية" : step === 2 ? "الأعراض" : "المتابعة السريرية"})` : `Go to Card ${step} (${step === 1 ? "Vitals" : step === 2 ? "Symptoms" : "Clinical Follow-up"})`}</span>

@@ -3428,9 +3428,9 @@ def fastapi_app():
         _arr = (_arr - np.array([0.485, 0.456, 0.406], dtype=np.float32)) / np.array([0.229, 0.224, 0.225], dtype=np.float32)
         return torch.from_numpy(_arr.transpose(2, 0, 1))
 
-    def run_mc_and_gradcam(img_bgr: np.ndarray, n_passes: int = 1, precomputed_v3: Optional[Dict[str, Any]] = None):
+    def run_mc_and_gradcam(img_bgr: np.ndarray, n_passes: int = 1, precomputed_v3: Optional[Dict[str, Any]] = None, skip_gradcam: bool = False):
         _v3_res = precomputed_v3 if precomputed_v3 is not None else _run_v3_unified(img_bgr)
-        _need_densenet = (_v3_res is None) or (ENABLE_GRADCAM and MODEL is not None)
+        _need_densenet = (_v3_res is None) or (ENABLE_GRADCAM and not skip_gradcam and MODEL is not None)
         x_single = None
         x = None
         if _need_densenet:
@@ -3600,7 +3600,7 @@ def fastapi_app():
             "resolution": f"{IMG_H}x{IMG_W}",
             "v2_onnx_ready": V2_ENGINE is not None,
             "v4_specialists_ready": V4_ENGINE.status() if V4_ENGINE is not None else None,
-            "arrest_12lead_v41": bool(V4_ARREST_SESS is not None),
+            "arrest_12lead_v41": bool(V4_ARREST_ONNX_SESS is not None),
         }
 
     def analyze_single_lead_deep(img_bgr: np.ndarray, t0: float, ocr_info: Dict[str, Any]) -> Dict[str, Any]:
@@ -4205,6 +4205,9 @@ def fastapi_app():
             _reclaim_memory()
 
     def _analyze_ecg_sync(raw: bytes, fname: str, ctype: str, layout_hint: str, rhythm_mode: str, t0: float):
+        is_emergency_fast = (str(layout_hint or '').strip().lower() == 'emergency_12_lead')
+        if is_emergency_fast:
+            layout_hint = '12_lead'
         pdf_text = ""
 
         def _invalid_response(reason_code: str, mode: str = "12_lead"):
@@ -4449,7 +4452,7 @@ def fastapi_app():
         _pipe_workers = int(os.environ.get("PIPELINE_WORKERS", "1" if CPU_THREADS <= 2 else "2"))
         if _pipe_workers <= 1:
             _ts = time.time()
-            mean_p, std_p, gradcam_url, focus_region, _x_clean_shared, gradcam_diag = run_mc_and_gradcam(img_bgr, n_passes=1, precomputed_v3=_v3_shared)
+            mean_p, std_p, gradcam_url, focus_region, _x_clean_shared, gradcam_diag = run_mc_and_gradcam(img_bgr, n_passes=1, precomputed_v3=_v3_shared, skip_gradcam=is_emergency_fast)
             _timings["gradcam"] = round(time.time() - _ts, 2)
             _ts = time.time()
             ocr_info, lead_rev_prob, lead_rev_alert, st_elevation_mm, st_depression_leads, t_wave_inversion_leads, st_lead_confidence, st_measurable, limb_lead_amplitudes, grid_measurements, ocr_lead_anchors = _ocr_and_rev()
@@ -4466,7 +4469,7 @@ def fastapi_app():
                 fut_aux = pool.submit(_ocr_and_rev)
                 fut_v2 = pool.submit(_run_v2_safe, img_bgr, rhythm_mode)
                 fut_v4 = pool.submit(_run_v4_safe, img_bgr)
-                mean_p, std_p, gradcam_url, focus_region, _x_clean_shared, gradcam_diag = run_mc_and_gradcam(img_bgr, n_passes=1, precomputed_v3=_v3_shared)
+                mean_p, std_p, gradcam_url, focus_region, _x_clean_shared, gradcam_diag = run_mc_and_gradcam(img_bgr, n_passes=1, precomputed_v3=_v3_shared, skip_gradcam=is_emergency_fast)
                 ocr_info, lead_rev_prob, lead_rev_alert, st_elevation_mm, st_depression_leads, t_wave_inversion_leads, st_lead_confidence, st_measurable, limb_lead_amplitudes, grid_measurements, ocr_lead_anchors = fut_aux.result()
                 v2_onnx_result = fut_v2.result()
                 v4_specialists_result = fut_v4.result()
@@ -5088,7 +5091,7 @@ def fastapi_app():
         # (STEMI territory, Posterior MI, De Winter, Wellens, NSTEMI ST-T, or Hyperkalemia), anchor the
         # heatmap and focus label directly onto the detected lead boxes with actual ST/T deviation so the
         # visual overlay never points at Limb Leads during an Anterior STEMI (or vice versa).
-        if ENABLE_GRADCAM:
+        if ENABLE_GRADCAM and not is_emergency_fast:
             try:
                 _v4_res_gc = v4_specialists_result if isinstance(v4_specialists_result, dict) else {}
                 _v4st = _v4_res_gc.get("stemi") or {}
