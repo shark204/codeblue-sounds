@@ -1038,12 +1038,19 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     const rareProbs = v4.rare_er.probs_v5_rare_er ?? {};
     const rareFired = new Set(Array.isArray(v4.rare_er.fired_v5_rare_er) ? v4.rare_er.fired_v5_rare_er : []);
     const V5_RARE_ER_MAP: Record<string, { code: string; label: string }> = {
-      DE_WINTER_T_WAVES: { code: "DE_WINTER_T_WAVES", label: "De Winter T-Wave Pattern (v5 Rare-ER Specialist)" },
-      HYPERKALEMIA: { code: "HYPERKALEMIA", label: "Hyperkalemia (v5 Rare-ER Specialist)" },
-      ACUTE_PERICARDITIS: { code: "ACUTE_PERICARDITIS", label: "Acute Pericarditis (v5 Rare-ER Specialist)" },
+      DE_WINTER_T_WAVES: { code: "DE_WINTER_T_WAVES", label: "De Winter T-Wave Pattern (v5.3 Specialist)" },
+      HYPERKALEMIA: { code: "HYPERKALEMIA", label: "Hyperkalemia (v5.3 Specialist)" },
+      HYPERKALEMIA_SEVERE: { code: "HYPERKALEMIA_SEVERE", label: "Severe Hyperkalemia / Wide-QRS Sine-Wave Pattern (v5.3 Specialist)" },
+      HYPERACUTE_T_WAVES: { code: "HYPERACUTE_T_WAVES", label: "Hyperacute T-Waves / Early OMI (v5.3 Specialist)" },
+      LMCA_OCCLUSION: { code: "LMCA_OCCLUSION", label: "aVR / Left Main / 3-Vessel OMI Pattern (v5.3 Specialist)" },
+      SGARBOSSA_POSITIVE: { code: "SGARBOSSA_POSITIVE", label: "Modified Sgarbossa-Positive OMI in LBBB (v5.3 Specialist)" },
+      BRUGADA_TYPE_1: { code: "BRUGADA_TYPE_1", label: "Brugada Type 1 Pattern (v5.3 Specialist)" },
+      ACUTE_PERICARDITIS: { code: "ACUTE_PERICARDITIS", label: "Acute Pericarditis (v5.3 Specialist)" },
       VENTRICULAR_TACHYCARDIA: { code: "VENTRICULAR_TACHYCARDIA", label: "Ventricular Tachycardia (v5 Rare-ER Specialist)" },
-      WELLENS_SYNDROME: { code: "WELLENS_SYNDROME", label: "Wellens Syndrome (v5 Rare-ER Specialist)" },
-      ACUTE_STEMI_POSTERIOR: { code: "POSTERIOR_STEMI", label: "Acute Posterior STEMI (v5 Rare-ER Specialist)" },
+      WELLENS_SYNDROME: { code: "WELLENS_SYNDROME", label: "Wellens Syndrome (v5.3 Specialist)" },
+      ACUTE_STEMI_POSTERIOR: { code: "POSTERIOR_STEMI", label: "Acute Posterior STEMI / OMI (v5.3 Specialist)" },
+      HIGH_GRADE_OR_2_TO_1_AV_BLOCK: { code: "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", label: "High-Grade / Mobitz II / 2:1 AV Block (v5.3 Specialist)" },
+      COMPLETE_HEART_BLOCK: { code: "COMPLETE_HEART_BLOCK", label: "Complete Heart Block / AV Dissociation (v5.3 Specialist)" },
       SINUS_BRADYCARDIA: { code: "SINUS_BRADYCARDIA", label: "Sinus Bradycardia (v5 Rare-ER Specialist)" },
       PVC_ECTOPY: { code: "VENTRICULAR_ECTOPY", label: "Premature Ventricular Contractions (PVCs, v5 Rare-ER Specialist)" },
     };
@@ -1051,9 +1058,16 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       WELLENS_SYNDROME: 0.60,
       DE_WINTER_T_WAVES: 0.55,
       HYPERKALEMIA: 0.55,
+      HYPERKALEMIA_SEVERE: 0.62,
+      HYPERACUTE_T_WAVES: 0.60,
+      LMCA_OCCLUSION: 0.60,
+      SGARBOSSA_POSITIVE: 0.60,
+      BRUGADA_TYPE_1: 0.60,
       ACUTE_PERICARDITIS: 0.55,
       VENTRICULAR_TACHYCARDIA: 0.58,
       ACUTE_STEMI_POSTERIOR: 0.55,
+      HIGH_GRADE_OR_2_TO_1_AV_BLOCK: 0.62,
+      COMPLETE_HEART_BLOCK: 0.65,
     };
     const effHrForRare = pickNum("hr_bpm");
     for (const h of rareFired) {

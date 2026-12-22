@@ -3557,13 +3557,26 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       });
       demotedMerged.push(...nonErFindings.map((x) => ({ ...x, isDemoted: true, tier: 3 as const })));
     } else {
+      const qrsMsGuard = Number(f.qrs_ms ?? rulesResult?.measurements?.qrs_ms ?? 0);
+      const wideQrsOrConductionRisk =
+        (Number.isFinite(qrsMsGuard) && qrsMsGuard >= 140) ||
+        nonErFindings.some((x) =>
+          ["LBBB", "IVCD", "RBBB", "ATRIAL_FIBRILLATION", "HIGH_GRADE_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "COMPLETE_HEART_BLOCK"].includes(String(x.code)) &&
+          Number.isFinite(qrsMsGuard) && qrsMsGuard >= 135
+        );
       scopedStandaloneWarnings = [
         ...scopedStandaloneWarnings,
-        {
-          code: "EMERGENCY_SCREEN_CLEAR",
-          text_en: "Emergency Rapid-ER Screen: No immediate life-threatening ECG emergency (VF/VT, STEMI/OMI, High-Grade/Mobitz II AV Block, Hyperkalemia, Brugada) detected on this tracing — correlate clinically or switch to 12-Lead mode for full clinical cards.",
-          text_ar: "فحص الطوارئ السريع (Emergency Mode): لا توجد علامة طوارئ فورية حرجة (VF/VT، STEMI/OMI، إحصار قلب متقدم/Mobitz II، فرط بوتاسيوم، بروجادا) على هذا التخطيط — اربط بالحالة السريرية أو انتقل لوضع 12-Lead للبطاقات الكاملة.",
-        },
+        wideQrsOrConductionRisk
+          ? {
+              code: "WIDE_QRS_HYPERK_GUARD",
+              text_en: `Emergency Rapid-ER Caution (Wide QRS ${Math.round(qrsMsGuard)} ms): Wide-complex conduction delay can mask severe Hyperkalemia, sodium-channel toxicity, or acute OMI — never rule out Hyperkalemia on ECG alone; check STAT VBG/K+ and correlate clinically.`,
+              text_ar: `تنبيه طوارئ (QRS عريض ${Math.round(qrsMsGuard)} ms): اتساع مركب QRS قد يخفي فرط بوتاسيوم شديد أو تسمم قنوات الصوديوم أو OMI حاد — لا تستبعد فرط البوتاسيوم من التخطيط وحده واطلب تحليل بوتاسيوم/VBG فوري.`,
+            }
+          : {
+              code: "EMERGENCY_SCREEN_CLEAR",
+              text_en: "Emergency Rapid-ER Screen: No immediate life-threatening ECG emergency (VF/VT, STEMI/OMI, High-Grade/Mobitz II AV Block, Hyperkalemia, Brugada) detected on this tracing — correlate clinically or switch to 12-Lead mode for full clinical cards.",
+              text_ar: "فحص الطوارئ السريع (Emergency Mode): لا توجد علامة طوارئ فورية حرجة (VF/VT، STEMI/OMI، إحصار قلب متقدم/Mobitz II، فرط بوتاسيوم، بروجادا) على هذا التخطيط — اربط بالحالة السريرية أو انتقل لوضع 12-Lead للبطاقات الكاملة.",
+            },
       ];
     }
   }

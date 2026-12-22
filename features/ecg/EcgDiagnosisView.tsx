@@ -353,7 +353,7 @@ function getGuidelineCitation(code: string): GuidelineCitation | null {
       ar: "إرشادات ESC 2015 لأمراض التامور · توصيات AHA/ACCF/HRS لتوحيد تفسير التخطيط (الجزء السادس · 2009)",
     };
   }
-  if (c === "HYPERKALEMIA") {
+  if (c === "HYPERKALEMIA" || c === "HYPERKALEMIA_SEVERE") {
     return {
       en: "2020 AHA Guidelines for CPR & ECC (Hyperkalemia) · KDIGO Clinical Practice Consensus on Dyskalemias",
       ar: "إرشادات AHA 2020 للطوارئ والإنعاش القلبي (فرط بوتاسيوم الدم) · توافق KDIGO السريري",
@@ -737,6 +737,7 @@ export function EcgResultsPanel({
     DE_WINTER_T_WAVES: "De Winter T-Wave Pattern (Proximal LAD Occlusion)",
     WELLENS_SYNDROME: "Wellens Syndrome (Critical Proximal LAD Stenosis)",
     SGARBOSSA_POSITIVE: "Sgarbossa-Positive Acute Myocardial Infarction (LBBB / Paced STEMI Equivalent)",
+    HYPERACUTE_T_WAVES: "Hyperacute T-Waves (Early Occlusion Myocardial Infarction / OMI)",
     ATRIAL_FIBRILLATION: "Atrial Fibrillation (AFib)",
     ATRIAL_FLUTTER: "Atrial Flutter (AFlutter)",
     SVT_TACHYCARDIA: "Supraventricular Tachycardia (SVT)",

@@ -518,35 +518,55 @@ def fastapi_app():
             logger.warning(f"V5 STEMI Territory Specialist ONNX skipped: {_te}")
             V5_STEMI_TERR_SESS = None
 
-    # --- CODE BLUE v5.2 CAMERA-ROBUST MODULAR SPECIALISTS (75-85% Camera/Moire/Contrast Trained) ---
+    # --- CODE BLUE v5.3 / v5.2 CAMERA-ROBUST MODULAR SPECIALISTS (5-Layout + 85% Camera/Moire Trained) ---
     V52_SUBTLE_OMI_SESS = None
+    V52_SUBTLE_OMI_VERSION = "v5.2"
     V52_SUBTLE_OMI_CLASSES = [
         "PURE_NSR", "WELLENS_TYPE_A", "WELLENS_TYPE_B", "DE_WINTER_T_WAVES",
         "BRUGADA_TYPE_1", "HYPERKALEMIA_PEAKED_T", "SUBTLE_OMI",
         "HIDDEN_P_WAVE_FLUTTER_2TO1", "HIDDEN_P_WAVE_AV_DISSOCIATION",
     ]
     V52_SUBTLE_OMI_THRS = {
-        "PURE_NSR": 0.72, "WELLENS_TYPE_A": 0.80, "WELLENS_TYPE_B": 0.78,
-        "DE_WINTER_T_WAVES": 0.78, "BRUGADA_TYPE_1": 0.82,
-        "HYPERKALEMIA_PEAKED_T": 0.82, "SUBTLE_OMI": 0.80,
-        "HIDDEN_P_WAVE_FLUTTER_2TO1": 0.82, "HIDDEN_P_WAVE_AV_DISSOCIATION": 0.84,
+        "PURE_NSR": 0.76, "WELLENS_TYPE_A": 0.78, "WELLENS_TYPE_B": 0.76,
+        "DE_WINTER_T_WAVES": 0.76, "BRUGADA_TYPE_1": 0.78,
+        "HYPERKALEMIA_PEAKED_T": 0.76, "HYPERKALEMIA_SEVERE_WIDE_SINE": 0.72,
+        "HYPERACUTE_T_WAVES_EARLY_OMI": 0.76, "SUBTLE_OMI": 0.78,
+        "POSTERIOR_OMI": 0.76, "AVR_LMCA_3VD_OMI": 0.76,
+        "SGARBOSSA_OMI_IN_LBBB": 0.76, "ACUTE_PERICARDITIS_SPODICK": 0.76,
+        "HIDDEN_P_WAVE_FLUTTER_2TO1": 0.80, "HIDDEN_P_WAVE_AV_DISSOCIATION": 0.88,
+        "HIGH_GRADE_OR_MOBITZ_II_AVB": 0.78,
     }
+    _V53_SUBTLE_CLASSES_DEFAULT = [
+        "PURE_NSR", "WELLENS_TYPE_A", "WELLENS_TYPE_B", "DE_WINTER_T_WAVES",
+        "BRUGADA_TYPE_1", "HYPERKALEMIA_PEAKED_T", "HYPERKALEMIA_SEVERE_WIDE_SINE",
+        "HYPERACUTE_T_WAVES_EARLY_OMI", "SUBTLE_OMI", "POSTERIOR_OMI",
+        "AVR_LMCA_3VD_OMI", "SGARBOSSA_OMI_IN_LBBB", "ACUTE_PERICARDITIS_SPODICK",
+        "HIDDEN_P_WAVE_FLUTTER_2TO1", "HIDDEN_P_WAVE_AV_DISSOCIATION",
+        "HIGH_GRADE_OR_MOBITZ_II_AVB",
+    ]
+    _V53_SUBTLE_PATH = "/vol/models_v4/subtle_omi_camera_v53_int8.onnx"
+    _V53_SUBTLE_META = "/vol/models_v4/subtle_omi_camera_v53_meta.json"
     _V52_SUBTLE_PATH = "/vol/models_v4/subtle_omi_camera_v52.onnx"
     _V52_SUBTLE_META = "/vol/models_v4/subtle_omi_camera_v52_meta.json"
-    if os.path.exists(_V52_SUBTLE_PATH):
+    if os.path.exists(_V53_SUBTLE_PATH):
+        _chosen_omi_path, _chosen_omi_meta, V52_SUBTLE_OMI_VERSION = _V53_SUBTLE_PATH, _V53_SUBTLE_META, "v5.3"
+        V52_SUBTLE_OMI_CLASSES = list(_V53_SUBTLE_CLASSES_DEFAULT)
+    else:
+        _chosen_omi_path, _chosen_omi_meta, V52_SUBTLE_OMI_VERSION = _V52_SUBTLE_PATH, _V52_SUBTLE_META, "v5.2"
+    if os.path.exists(_chosen_omi_path):
         try:
-            V52_SUBTLE_OMI_SESS = _load_aux_ort(_V52_SUBTLE_PATH)
-            if os.path.exists(_V52_SUBTLE_META):
-                with open(_V52_SUBTLE_META, "r", encoding="utf-8") as _mf:
+            V52_SUBTLE_OMI_SESS = _load_aux_ort(_chosen_omi_path)
+            if os.path.exists(_chosen_omi_meta):
+                with open(_chosen_omi_meta, "r", encoding="utf-8") as _mf:
                     _sm = json.load(_mf)
                 if isinstance(_sm.get("classes"), list) and _sm["classes"]:
                     V52_SUBTLE_OMI_CLASSES = list(_sm["classes"])
                 if isinstance(_sm.get("thresholds"), dict):
                     for _k, _v in _sm["thresholds"].items():
-                        V52_SUBTLE_OMI_THRS[_k] = max(float(_v), V52_SUBTLE_OMI_THRS.get(_k, 0.78))
-            logger.info(f"Loaded v5.2 Subtle OMI/Camera Specialist ONNX ({len(V52_SUBTLE_OMI_CLASSES)} classes)")
+                        V52_SUBTLE_OMI_THRS[_k] = max(float(_v), V52_SUBTLE_OMI_THRS.get(_k, 0.76))
+            logger.info(f"Loaded {V52_SUBTLE_OMI_VERSION} Subtle OMI/HyperK/Camera Specialist ONNX ({len(V52_SUBTLE_OMI_CLASSES)} classes)")
         except Exception as _e52:
-            logger.warning(f"v5.2 Subtle OMI Specialist skipped: {_e52}")
+            logger.warning(f"{V52_SUBTLE_OMI_VERSION} Subtle OMI Specialist skipped: {_e52}")
             V52_SUBTLE_OMI_SESS = None
 
     V52_RHYTHM_AVB_SESS = None
@@ -3973,6 +3993,7 @@ def fastapi_app():
             "arrest_12lead_v41": bool(V4_ARREST_ONNX_SESS is not None),
             "stemi_territory_v5": bool(V5_STEMI_TERR_SESS is not None),
             "subtle_omi_camera_v52": bool(V52_SUBTLE_OMI_SESS is not None),
+            "subtle_omi_camera_v53": bool(V52_SUBTLE_OMI_SESS is not None and V52_SUBTLE_OMI_VERSION == "v5.3"),
             "rhythm_avb_pwave_v52": bool(V52_RHYTHM_AVB_SESS is not None),
             "placement_artifact_v52": bool(V52_PLACEMENT_SESS is not None),
         }
@@ -5642,37 +5663,57 @@ def fastapi_app():
                             _v52_out["subtle_omi"]["from_aspect_fallback"] = True
 
                     if _so_fired and _nsr_p < 0.72:
+                        _omi_src_tag = "subtle_omi_camera_v53" if V52_SUBTLE_OMI_VERSION == "v5.3" else "subtle_omi_camera_v52"
                         _re_dict = v4_specialists_result.setdefault("rare_er", {})
                         _re_list = list(_re_dict.get("fired_v5_rare_er") or [])
                         _re_probs = dict(_re_dict.get("probs_v5_rare_er") or {})
+                        def _push_rare(_rk: str, _rp: float):
+                            _re_probs[_rk] = round(max(float(_re_probs.get(_rk) or 0.0), _rp), 4)
+                            if _rk not in _re_list:
+                                _re_list.append(_rk)
                         for _fk in _so_fired:
                             _fp = _so_map[_fk]
                             if _fk in ("WELLENS_TYPE_A", "WELLENS_TYPE_B"):
-                                _upsert_v52_dx("WELLENS_SYNDROME", _fp, "subtle_omi_camera_v52", promote_top=True)
-                                _re_probs["WELLENS_SYNDROME"] = round(max(float(_re_probs.get("WELLENS_SYNDROME") or 0.0), _fp), 4)
-                                if "WELLENS_SYNDROME" not in _re_list:
-                                    _re_list.append("WELLENS_SYNDROME")
+                                _upsert_v52_dx("WELLENS_SYNDROME", _fp, _omi_src_tag, promote_top=True)
+                                _push_rare("WELLENS_SYNDROME", _fp)
                             elif _fk == "DE_WINTER_T_WAVES":
-                                _upsert_v52_dx("DE_WINTER_T_WAVES", _fp, "subtle_omi_camera_v52", promote_top=True)
-                                _re_probs["DE_WINTER_T_WAVES"] = round(max(float(_re_probs.get("DE_WINTER_T_WAVES") or 0.0), _fp), 4)
-                                if "DE_WINTER_T_WAVES" not in _re_list:
-                                    _re_list.append("DE_WINTER_T_WAVES")
+                                _upsert_v52_dx("DE_WINTER_T_WAVES", _fp, _omi_src_tag, promote_top=True)
+                                _push_rare("DE_WINTER_T_WAVES", _fp)
                             elif _fk == "BRUGADA_TYPE_1":
-                                _upsert_v52_dx("BRUGADA_TYPE_1", _fp, "subtle_omi_camera_v52", promote_top=True)
-                                _re_probs["BRUGADA_TYPE_1"] = round(max(float(_re_probs.get("BRUGADA_TYPE_1") or 0.0), _fp), 4)
-                                if "BRUGADA_TYPE_1" not in _re_list:
-                                    _re_list.append("BRUGADA_TYPE_1")
+                                _upsert_v52_dx("BRUGADA_TYPE_1", _fp, _omi_src_tag, promote_top=True)
+                                _push_rare("BRUGADA_TYPE_1", _fp)
                             elif _fk == "HYPERKALEMIA_PEAKED_T":
-                                _upsert_v52_dx("HYPERKALEMIA", _fp, "subtle_omi_camera_v52", promote_top=True)
-                                _re_probs["HYPERKALEMIA"] = round(max(float(_re_probs.get("HYPERKALEMIA") or 0.0), _fp), 4)
-                                if "HYPERKALEMIA" not in _re_list:
-                                    _re_list.append("HYPERKALEMIA")
+                                _upsert_v52_dx("HYPERKALEMIA", _fp, _omi_src_tag, promote_top=True)
+                                _push_rare("HYPERKALEMIA", _fp)
+                            elif _fk == "HYPERKALEMIA_SEVERE_WIDE_SINE":
+                                _upsert_v52_dx("HYPERKALEMIA_SEVERE", _fp, _omi_src_tag, promote_top=True)
+                                _push_rare("HYPERKALEMIA_SEVERE", _fp)
+                                _push_rare("HYPERKALEMIA", _fp)
+                            elif _fk == "HYPERACUTE_T_WAVES_EARLY_OMI":
+                                _upsert_v52_dx("HYPERACUTE_T_WAVES", _fp, _omi_src_tag, promote_top=True)
+                                _push_rare("HYPERACUTE_T_WAVES", _fp)
                             elif _fk == "SUBTLE_OMI":
-                                _upsert_v52_dx("NSTEMI_ISCHEMIA", _fp, "subtle_omi_camera_v52", promote_top=True)
+                                _upsert_v52_dx("NSTEMI_ISCHEMIA", _fp, _omi_src_tag, promote_top=True)
+                            elif _fk == "POSTERIOR_OMI":
+                                _upsert_v52_dx("POSTERIOR_STEMI", _fp, _omi_src_tag, promote_top=True)
+                                _push_rare("ACUTE_STEMI_POSTERIOR", _fp)
+                            elif _fk == "AVR_LMCA_3VD_OMI":
+                                _upsert_v52_dx("LMCA_OCCLUSION", _fp, _omi_src_tag, promote_top=True)
+                                _push_rare("LMCA_OCCLUSION", _fp)
+                            elif _fk == "SGARBOSSA_OMI_IN_LBBB":
+                                _upsert_v52_dx("SGARBOSSA_POSITIVE", _fp, _omi_src_tag, promote_top=True)
+                                _push_rare("SGARBOSSA_POSITIVE", _fp)
+                            elif _fk == "ACUTE_PERICARDITIS_SPODICK":
+                                _upsert_v52_dx("ACUTE_PERICARDITIS", _fp, _omi_src_tag, promote_top=True)
+                                _push_rare("ACUTE_PERICARDITIS", _fp)
                             elif _fk == "HIDDEN_P_WAVE_FLUTTER_2TO1":
-                                _upsert_v52_dx("ATRIAL_FLUTTER", _fp, "subtle_omi_camera_v52", promote_top=False)
+                                _upsert_v52_dx("ATRIAL_FLUTTER", _fp, _omi_src_tag, promote_top=False)
                             elif _fk == "HIDDEN_P_WAVE_AV_DISSOCIATION":
-                                _upsert_v52_dx("HIGH_GRADE_AV_BLOCK", _fp, "subtle_omi_camera_v52", promote_top=True)
+                                _upsert_v52_dx("COMPLETE_HEART_BLOCK", _fp, _omi_src_tag, promote_top=True)
+                                _push_rare("COMPLETE_HEART_BLOCK", _fp)
+                            elif _fk == "HIGH_GRADE_OR_MOBITZ_II_AVB":
+                                _upsert_v52_dx("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", _fp, _omi_src_tag, promote_top=True)
+                                _push_rare("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", _fp)
                         _re_dict["fired_v5_rare_er"] = _re_list
                         _re_dict["probs_v5_rare_er"] = _re_probs
 
