@@ -2154,6 +2154,132 @@ def fastapi_app():
         except Exception:
             return 0.01, False
 
+    def classify_lead_placement_physics(img_bgr: np.ndarray, neural_rev_alert: bool = False) -> Dict[str, Any]:
+        """Distinguish LA-RA limb lead reversal vs true Dextrocardia vs precordial V1-V6 swap.
+        Uses deterministic Einthoven + precordial R-wave progression polarities on 3x4 or 6x2 layouts.
+        """
+        default_res = {
+            "placement_subtype": "NONE",
+            "dextrocardia_suspect": False,
+            "precordial_swap_alert": False,
+            "limb_swap_suspect": False,
+            "precordial_v1_v6_polarity": {},
+            "limb_polarity": {},
+            "clinical_note": None,
+        }
+        try:
+            rs = cv2.resize(img_bgr, (640, 420), interpolation=cv2.INTER_AREA)
+            b, g, r = cv2.split(rs.astype(np.float32))
+            pink = np.clip((r - np.minimum(g, b)) - 12.0, 0.0, 255.0)
+            luma = 0.55 * r + 0.35 * g + 0.10 * b
+            ng = np.clip(luma + pink * 0.95, 0.0, 255.0)
+            bg = cv2.GaussianBlur(ng, (31, 31), 0)
+            ink = np.clip(bg - ng, 0.0, 255.0)
+            p99 = float(np.percentile(ink, 99.0))
+            if p99 < 15.0:
+                return default_res
+            H, W = ink.shape
+            bin_ink = (ink > max(20.0, p99 * 0.35)).astype(np.float32)
+            row_prof = np.convolve(np.mean(bin_ink[:, 30:W - 30], axis=1), np.ones(11) / 11.0, mode="same")
+            peaks = []
+            r_thr = max(0.008, float(np.max(row_prof)) * 0.30)
+            last_y = -99
+            for y in range(20, H - 15):
+                if row_prof[y] >= r_thr and row_prof[y] >= row_prof[y - 1] and row_prof[y] >= row_prof[y + 1] and (y - last_y) >= 42:
+                    peaks.append(y)
+                    last_y = y
+            is_6x2 = len(peaks) >= 6
+            if len(peaks) < 3:
+                return default_res
+            col_prof = np.mean(bin_ink[max(0, peaks[0] - 28):min(H, peaks[min(2, len(peaks) - 1)] + 28), :], axis=0)
+            xs_active = np.where(col_prof > 0.005)[0]
+            if len(xs_active) < 100:
+                return default_res
+            x_lo, x_hi = int(xs_active[0]), int(xs_active[-1])
+            span_w = max(80, x_hi - x_lo)
+            row_half = int(min(44, max(22, (peaks[1] - peaks[0]) * 0.40)))
+
+            def _lead_pol(row_i: int, col_i: int, ncols: int) -> float:
+                if row_i >= len(peaks):
+                    return 0.0
+                yc = peaks[row_i]
+                y1, y2 = max(0, yc - row_half), min(H, yc + row_half)
+                cw = span_w / float(ncols)
+                x1 = int(x_lo + col_i * cw + cw * 0.22)
+                x2 = int(x_lo + (col_i + 1) * cw - cw * 0.05)
+                patch = ink[y1:y2, x1:x2]
+                if patch.size == 0 or patch.shape[1] < 20:
+                    return 0.0
+                thr = max(18.0, float(np.percentile(patch, 98.0)) * 0.40)
+                row_counts = np.sum(patch > thr, axis=1)
+                c_lo, c_hi = max(0, patch.shape[0] // 4), min(patch.shape[0], (3 * patch.shape[0]) // 4)
+                y_base = float(c_lo + int(np.argmax(row_counts[c_lo:c_hi])))
+                ys_list = []
+                for cx in range(patch.shape[1]):
+                    col_v = patch[:, cx]
+                    idx = np.where(col_v > thr)[0]
+                    idx = idx[np.abs(idx - y_base) <= 32]
+                    if len(idx) == 0 or len(idx) > 28:
+                        continue
+                    w_v = col_v[idx]
+                    ys_list.append(float(np.sum(idx * w_v) / np.sum(w_v)))
+                if len(ys_list) < 18:
+                    return 0.0
+                y_arr = np.array(ys_list, dtype=np.float32)
+                y_med = float(np.median(y_arr))
+                up_amp = float(np.percentile(np.clip(y_med - y_arr, 0, None), 98.0))
+                dn_amp = float(np.percentile(np.clip(y_arr - y_med, 0, None), 98.0))
+                if (up_amp + dn_amp) < 4.0:
+                    return 0.0
+                return round(float((up_amp - dn_amp) / (up_amp + dn_amp + 1e-5)), 3)
+
+            if is_6x2:
+                pol_I, pol_II, pol_aVR = _lead_pol(0, 0, 2), _lead_pol(1, 0, 2), _lead_pol(3, 0, 2)
+                v_pol = {
+                    "V1": _lead_pol(0, 1, 2), "V2": _lead_pol(1, 1, 2), "V3": _lead_pol(2, 1, 2),
+                    "V4": _lead_pol(3, 1, 2), "V5": _lead_pol(4, 1, 2), "V6": _lead_pol(5, 1, 2),
+                }
+            else:
+                pol_I, pol_II, pol_aVR = _lead_pol(0, 0, 4), _lead_pol(1, 0, 4), _lead_pol(0, 1, 4)
+                v_pol = {
+                    "V1": _lead_pol(0, 2, 4), "V2": _lead_pol(1, 2, 4), "V3": _lead_pol(2, 2, 4),
+                    "V4": _lead_pol(0, 3, 4), "V5": _lead_pol(1, 3, 4), "V6": _lead_pol(2, 3, 4),
+                }
+
+            ra_la_ok = (pol_aVR >= 0.20) and (pol_I <= -0.20)
+            ra_ll_ok = (pol_aVR >= 0.20) and (pol_II <= -0.20)
+            rev_r_prog = (v_pol["V5"] <= -0.15) and (v_pol["V6"] <= -0.15) and (v_pol["V1"] >= v_pol["V6"] + 0.15)
+            norm_v56 = (v_pol["V5"] >= 0.15) or (v_pol["V6"] >= 0.15)
+
+            res = dict(default_res)
+            res["precordial_v1_v6_polarity"] = v_pol
+            res["limb_polarity"] = {"I": pol_I, "II": pol_II, "aVR": pol_aVR}
+
+            if (ra_la_ok or neural_rev_alert) and rev_r_prog:
+                res["placement_subtype"] = "DEXTROCARDIA_SUSPECT"
+                res["dextrocardia_suspect"] = True
+                res["clinical_note"] = "Inverted Lead I + positive aVR with reverse precordial R-wave progression (V5-V6 negative) — suspect true Dextrocardia rather than arm-lead swap; repeat with right-sided precordial leads (V3R-V6R)."
+            elif ra_la_ok or (neural_rev_alert and norm_v56):
+                res["placement_subtype"] = "LIMB_LA_RA_REVERSAL"
+                res["limb_swap_suspect"] = True
+                res["clinical_note"] = "Inverted Lead I + positive aVR with preserved upright V5-V6 R-wave progression — classic LA-RA arm-lead reversal (rules out dextrocardia). Repeat ECG with verified limb electrodes."
+            elif ra_ll_ok:
+                res["placement_subtype"] = "LIMB_RA_LL_REVERSAL"
+                res["limb_swap_suspect"] = True
+                res["clinical_note"] = "Positive aVR with inverted Lead II — suspect RA-LL limb lead reversal. Repeat ECG with verified limb electrodes."
+            elif (pol_I >= 0.15) and (pol_aVR <= -0.15):
+                # Check sharp non-monotonic precordial polarity flip (e.g., V1/V2 or V2/V3 electrode swap)
+                v12_swap = (v_pol["V1"] >= 0.30) and (v_pol["V2"] <= -0.25) and (v_pol["V3"] >= 0.25)
+                v23_swap = (v_pol["V2"] >= 0.35) and (v_pol["V3"] <= -0.25) and (v_pol["V4"] >= 0.30)
+                v34_swap = (v_pol["V3"] >= 0.35) and (v_pol["V4"] <= -0.25) and (v_pol["V5"] >= 0.30)
+                if v12_swap or v23_swap or v34_swap:
+                    res["placement_subtype"] = "PRECORDIAL_SWAP_SUSPECT"
+                    res["precordial_swap_alert"] = True
+                    res["clinical_note"] = "Non-monotonic precordial polarity jump across V1-V5 — verify precordial electrode placement before diagnosing septal/anterior MI or poor R-wave progression."
+            return res
+        except Exception:
+            return default_res
+
     def _find_ecg_paper_bbox(small_bgr: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
         """The printed ECG sheet inside a phone photo: the largest bright, compact region of the frame.
 
@@ -4932,6 +5058,7 @@ def fastapi_app():
         arrest_crosscheck: Optional[Dict[str, Any]] = None
         _wf_coh = (waveform_metrics or {}).get("rhythm_coherence") if isinstance(waveform_metrics, dict) else None
         _vf_suspect = bool(isinstance(_wf_coh, dict) and _wf_coh.get("vf_suspect"))
+        lead_placement_check = classify_lead_placement_physics(img_bgr, neural_rev_alert=bool(lead_rev_alert))
         tremor_artifact_detected, tremor_artifact_meta = _detect_muscle_tremor_artifact(img_bgr)
         _fine_vf_suspect = bool(isinstance(_wf_coh, dict) and _wf_coh.get("fine_vf_suspect")) and (not tremor_artifact_detected)
         if tremor_artifact_detected and "ATRIAL_FLUTTER" not in _v4_rhy_fired:
@@ -5639,6 +5766,7 @@ def fastapi_app():
             "gradcam_focus_region": focus_region,
             "lead_reversal_prob": round(lead_rev_prob, 4),
             "lead_reversal_alert": bool(lead_rev_alert),
+            "lead_placement_check": lead_placement_check,
             "limb_lead_amplitudes": ({**limb_lead_amplitudes, "axis_deg": eff_axis} if isinstance(limb_lead_amplitudes, dict) else ({"axis_deg": eff_axis} if eff_axis is not None else None)),
             "effective_measurements": (lambda _hr, _qt, _o_qtc, _m_qtc: {
                 "hr_bpm": _hr,

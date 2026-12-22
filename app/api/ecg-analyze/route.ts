@@ -1207,6 +1207,30 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
 
   // --- BOGOSSIAN QTc CORRECTION FOR WIDE QRS (LBBB / Pacemaker / QRS >= 120 ms) ---
   // Prevents false Long-QT alarms in LBBB/Paced rhythms using QTm = QT - 0.485 * QRS (Fridericia corrected).
+  const leadPlacementCheck = (modalData.lead_placement_check && typeof modalData.lead_placement_check === "object")
+    ? (modalData.lead_placement_check as {
+        placement_subtype?: string;
+        dextrocardia_suspect?: boolean;
+        precordial_swap_alert?: boolean;
+        limb_swap_suspect?: boolean;
+        precordial_v1_v6_polarity?: Record<string, number>;
+        limb_polarity?: Record<string, number>;
+        clinical_note?: string | null;
+      })
+    : null;
+  const dextrocardiaSuspect = Boolean(leadPlacementCheck?.dextrocardia_suspect);
+  const hasArrestForPlacement = aiList.some((x) =>
+    ["VF_OR_POLYMORPHIC_VT", "VT_MONOMORPHIC", "ASYSTOLE_OR_SINUS_ARREST", "VENTRICULAR_FIBRILLATION", "VENTRICULAR_TACHYCARDIA"].includes(String(x.code))
+  );
+  if (dextrocardiaSuspect && !hasArrestForPlacement) {
+    upsertV4Ai(
+      "DEXTROCARDIA_LEAD_REVERSAL",
+      "True Dextrocardia Suspected (Inverted Lead I + Positive aVR + Reverse V1-V6 Progression — Repeat with V3R-V6R)",
+      0.84,
+      "lead_placement_physics"
+    );
+  }
+
   let qtcBogossianMs: number | null = null;
   {
     const qtForBog = pickNum("qt_ms");
@@ -1660,7 +1684,21 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       : qtcAlertSuppressed
         ? `AI Long-QT alert suppressed (${aiSuppressedReason ?? "wide QRS / HR mismatch"})`
         : null;
-    const isWithheld = (code: string) => qtcWithheld && QTC_DERIVED_CODES.has(code);
+    const LIMB_REVERSAL_COMPROMISED_CODES = new Set([
+      "LAFB", "LPFB", "LEFT_AXIS_DEVIATION", "RIGHT_AXIS_DEVIATION", "EXTREME_AXIS_DEVIATION", "FASCICULAR_BLOCK",
+    ]);
+    const limbSwapActive = Boolean(
+      (Boolean(modalData.lead_reversal_alert) || Boolean(leadPlacementCheck?.limb_swap_suspect)) && !dextrocardiaSuspect
+    );
+    const limbSwapWithheldReason = limbSwapActive
+      ? "Limb lead reversal suspected (LA-RA / RA-LL swap) — frontal axis and fascicular block findings are unreliable until ECG is repeated with verified limb electrodes"
+      : null;
+    const getWithheldReason = (code: string): string | null => {
+      if (qtcWithheld && QTC_DERIVED_CODES.has(code)) return qtcWithheldReason;
+      if (limbSwapActive && LIMB_REVERSAL_COMPROMISED_CODES.has(code)) return limbSwapWithheldReason;
+      return null;
+    };
+    const isWithheld = (code: string) => getWithheldReason(code) !== null;
     const qtcUpperLimit = qtcSource === "ai_intervals" ? Math.max(upperUsed, 480) : upperUsed;
     const qtcNearThreshold = Boolean(
       !hrSourceMismatch &&
@@ -1695,6 +1733,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       cardsAutoDisabled: Boolean(res.cardsAutoDisabled),
       sgarbossa_criteria: sgarbossaResult.positive ? sgarbossaResult : null,
       qtc_bogossian_ms: qtcBogossianMs,
+      lead_placement_check: leadPlacementCheck,
       finalUrgency: computedFinalUrgency,
       measurement_provenance: reportProvenance,
       rules_qtc: {
@@ -1748,7 +1787,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         ...(nsrBlocked && NSR_CODES.has(f.code)
           ? { demotionReason: `Normal Sinus Rhythm withheld: ${nsrSuppressionReason}` }
           : isWithheld(String(f.code))
-            ? { demotionReason: qtcWithheldReason }
+            ? { demotionReason: getWithheldReason(String(f.code)) }
             : {}),
         ...(v2SignalCodes.has(String(f.code))
           ? { signal_only: true, requires_confirmation: true, source: "v2_onnx_head", prob: (aiList.find((d) => d.code === f.code)?.prob ?? null) }
@@ -1760,7 +1799,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       // their probability and source, and never as a verdict.
       withheld_findings: (res.unverifiedSignals ?? [])
         .filter((f) => isWithheld(String(f.code)))
-        .map((f) => ({ code: f.code, name_en: f.name_en, name_ar: f.name_ar, reason: qtcWithheldReason })),
+        .map((f) => ({ code: f.code, name_en: f.name_en, name_ar: f.name_ar, reason: getWithheldReason(String(f.code)) })),
       unverified_signals: (res.unverifiedSignals ?? []).filter((f) => !isWithheld(String(f.code))).map((f) => ({
         code: f.code,
         urgency: f.urgency,
