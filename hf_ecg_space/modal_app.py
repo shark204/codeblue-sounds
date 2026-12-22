@@ -518,6 +518,89 @@ def fastapi_app():
             logger.warning(f"V5 STEMI Territory Specialist ONNX skipped: {_te}")
             V5_STEMI_TERR_SESS = None
 
+    # --- CODE BLUE v5.2 CAMERA-ROBUST MODULAR SPECIALISTS (75-85% Camera/Moire/Contrast Trained) ---
+    V52_SUBTLE_OMI_SESS = None
+    V52_SUBTLE_OMI_CLASSES = [
+        "PURE_NSR", "WELLENS_TYPE_A", "WELLENS_TYPE_B", "DE_WINTER_T_WAVES",
+        "BRUGADA_TYPE_1", "HYPERKALEMIA_PEAKED_T", "SUBTLE_OMI",
+        "HIDDEN_P_WAVE_FLUTTER_2TO1", "HIDDEN_P_WAVE_AV_DISSOCIATION",
+    ]
+    V52_SUBTLE_OMI_THRS = {
+        "PURE_NSR": 0.72, "WELLENS_TYPE_A": 0.80, "WELLENS_TYPE_B": 0.78,
+        "DE_WINTER_T_WAVES": 0.78, "BRUGADA_TYPE_1": 0.82,
+        "HYPERKALEMIA_PEAKED_T": 0.82, "SUBTLE_OMI": 0.80,
+        "HIDDEN_P_WAVE_FLUTTER_2TO1": 0.82, "HIDDEN_P_WAVE_AV_DISSOCIATION": 0.84,
+    }
+    _V52_SUBTLE_PATH = "/vol/models_v4/subtle_omi_camera_v52.onnx"
+    _V52_SUBTLE_META = "/vol/models_v4/subtle_omi_camera_v52_meta.json"
+    if os.path.exists(_V52_SUBTLE_PATH):
+        try:
+            V52_SUBTLE_OMI_SESS = _load_aux_ort(_V52_SUBTLE_PATH)
+            if os.path.exists(_V52_SUBTLE_META):
+                with open(_V52_SUBTLE_META, "r", encoding="utf-8") as _mf:
+                    _sm = json.load(_mf)
+                if isinstance(_sm.get("classes"), list) and _sm["classes"]:
+                    V52_SUBTLE_OMI_CLASSES = list(_sm["classes"])
+                if isinstance(_sm.get("thresholds"), dict):
+                    for _k, _v in _sm["thresholds"].items():
+                        V52_SUBTLE_OMI_THRS[_k] = max(float(_v), V52_SUBTLE_OMI_THRS.get(_k, 0.78))
+            logger.info(f"Loaded v5.2 Subtle OMI/Camera Specialist ONNX ({len(V52_SUBTLE_OMI_CLASSES)} classes)")
+        except Exception as _e52:
+            logger.warning(f"v5.2 Subtle OMI Specialist skipped: {_e52}")
+            V52_SUBTLE_OMI_SESS = None
+
+    V52_RHYTHM_AVB_SESS = None
+    V52_RHYTHM_AVB_CLASSES = [
+        "NORMAL_SINUS_RHYTHM", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_NARROW",
+        "SINUS_BRADYCARDIA", "SINUS_TACHYCARDIA", "FIRST_DEGREE_AV_BLOCK", "MOBITZ_I_AV_BLOCK",
+        "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "COMPLETE_HEART_BLOCK", "PVC_ECTOPY", "PAC_ECTOPY",
+        "RBBB", "LBBB",
+    ]
+    # Only promote verified high-AUROC classes (>=0.95); weak classes (HIGH_GRADE 0.54, LBBB 0.77) remain on v3/v4!
+    V52_RHYTHM_PROMOTE_THRS = {
+        "ATRIAL_FLUTTER": 0.86,
+        "PVC_ECTOPY": 0.80,
+        "RBBB": 0.78,
+        "FIRST_DEGREE_AV_BLOCK": 0.82,
+        "ATRIAL_FIBRILLATION": 0.78,
+        "COMPLETE_HEART_BLOCK": 0.85,
+    }
+    _V52_RHY_PATH = "/vol/models_v4/rhythm_avb_pwave_v52.onnx"
+    _V52_RHY_META = "/vol/models_v4/rhythm_avb_pwave_v52_meta.json"
+    if os.path.exists(_V52_RHY_PATH):
+        try:
+            V52_RHYTHM_AVB_SESS = _load_aux_ort(_V52_RHY_PATH)
+            if os.path.exists(_V52_RHY_META):
+                with open(_V52_RHY_META, "r", encoding="utf-8") as _mf:
+                    _rm = json.load(_mf)
+                if isinstance(_rm.get("classes"), list) and _rm["classes"]:
+                    V52_RHYTHM_AVB_CLASSES = list(_rm["classes"])
+            logger.info(f"Loaded v5.2 Rhythm/AVB/P-Wave Specialist ONNX ({len(V52_RHYTHM_AVB_CLASSES)} classes)")
+        except Exception as _e52:
+            logger.warning(f"v5.2 Rhythm/AVB Specialist skipped: {_e52}")
+            V52_RHYTHM_AVB_SESS = None
+
+    V52_PLACEMENT_SESS = None
+    V52_PLACEMENT_CLASSES = [
+        "CLEAN_CORRECT_PLACEMENT", "LIMB_LA_RA_REVERSAL", "LIMB_RA_LL_REVERSAL",
+        "LIMB_LA_LL_REVERSAL", "TRUE_DEXTROCARDIA", "PRECORDIAL_SWAP_V1_V4",
+        "MUSCLE_TREMOR_PARKINSON", "AC_50_60HZ_OR_BASELINE_WANDER",
+    ]
+    _V52_PLC_PATH = "/vol/models_v4/placement_artifact_v52.onnx"
+    _V52_PLC_META = "/vol/models_v4/placement_artifact_v52_meta.json"
+    if os.path.exists(_V52_PLC_PATH):
+        try:
+            V52_PLACEMENT_SESS = _load_aux_ort(_V52_PLC_PATH)
+            if os.path.exists(_V52_PLC_META):
+                with open(_V52_PLC_META, "r", encoding="utf-8") as _mf:
+                    _pm = json.load(_mf)
+                if isinstance(_pm.get("classes"), list) and _pm["classes"]:
+                    V52_PLACEMENT_CLASSES = list(_pm["classes"])
+            logger.info(f"Loaded v5.2 Placement/Dextrocardia/Artifact Specialist ONNX ({len(V52_PLACEMENT_CLASSES)} classes)")
+        except Exception as _e52:
+            logger.warning(f"v5.2 Placement/Artifact Specialist skipped: {_e52}")
+            V52_PLACEMENT_SESS = None
+
     # --- CODE BLUE v3 UNIFIED MULTI-TASK INT8 ONNX ENGINE (4.3s CPU, 25 cls + HR/QRS + LeadRev + Subset) ---
     V3_ONNX_SESS = None
     V3_CAL = {"temperature_T": 1.0, "abn_score_threshold": 0.67, "class_thresholds": {}}
@@ -3889,6 +3972,9 @@ def fastapi_app():
             "v4_specialists_ready": V4_ENGINE.status() if V4_ENGINE is not None else None,
             "arrest_12lead_v41": bool(V4_ARREST_ONNX_SESS is not None),
             "stemi_territory_v5": bool(V5_STEMI_TERR_SESS is not None),
+            "subtle_omi_camera_v52": bool(V52_SUBTLE_OMI_SESS is not None),
+            "rhythm_avb_pwave_v52": bool(V52_RHYTHM_AVB_SESS is not None),
+            "placement_artifact_v52": bool(V52_PLACEMENT_SESS is not None),
         }
 
     def analyze_single_lead_deep(img_bgr: np.ndarray, t0: float, ocr_info: Dict[str, Any]) -> Dict[str, Any]:
@@ -5407,6 +5493,149 @@ def fastapi_app():
                         for k in ("ectopy_type", "hr_bpm", "qrs_ms", "hr_lead_spread_bpm", "hr_leads_agree")
                     },
                 })
+
+        # --- CODE BLUE v5.2 CAMERA-ROBUST SPECIALISTS INFERENCE (Subtle OMI + Rhythm/AVB + Placement/Artifact) ---
+        if any(s is not None for s in (V52_SUBTLE_OMI_SESS, V52_RHYTHM_AVB_SESS, V52_PLACEMENT_SESS)):
+            try:
+                _ts_v52 = time.time()
+                _mean_52 = np.array([0.485, 0.456, 0.406], dtype=np.float32).reshape(1, 3, 1, 1)
+                _std_52 = np.array([0.229, 0.224, 0.225], dtype=np.float32).reshape(1, 3, 1, 1)
+                _rgb_52 = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+                _res_52 = cv2.resize(_rgb_52, (768, 512), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+                _x_v52 = (_res_52.transpose(2, 0, 1)[None] - _mean_52) / _std_52
+
+                if not isinstance(v4_specialists_result, dict):
+                    v4_specialists_result = {}
+                _v52_out: Dict[str, Any] = {}
+                _is_arrest_now = any(str(d.get("code") or "").upper() in ("VF_OR_POLYMORPHIC_VT", "ASYSTOLE_OR_SINUS_ARREST") for d in (ai_diagnoses or []))
+
+                def _upsert_v52_dx(code: str, prob: float, source_tag: str, promote_top: bool = False):
+                    nonlocal ai_diagnoses
+                    if not isinstance(ai_diagnoses, list):
+                        ai_diagnoses = []
+                    _hit = next((d for d in ai_diagnoses if str(d.get("code") or "").upper() == code), None)
+                    if _hit is not None:
+                        _hit["prob"] = round(max(float(_hit.get("prob") or 0.0), float(prob)), 4)
+                        _hit["v52_corroborated"] = source_tag
+                    else:
+                        _new_item = {
+                            "code": code,
+                            "prob": round(float(prob), 4),
+                            "source": source_tag,
+                            "v52_corroborated": source_tag,
+                        }
+                        if promote_top:
+                            ai_diagnoses.insert(0, _new_item)
+                        else:
+                            ai_diagnoses.append(_new_item)
+                    if promote_top and len(ai_diagnoses) > 1:
+                        ai_diagnoses.sort(
+                            key=lambda d: (
+                                1 if str(d.get("code") or "").upper() == code else 0,
+                                float(d.get("prob") or 0.0),
+                            ),
+                            reverse=True,
+                        )
+
+                # (A) Subtle OMI / Wellens / De Winter / Brugada / HyperK / Hidden P-Wave (9 classes, sigmoid)
+                if V52_SUBTLE_OMI_SESS is not None and not _is_arrest_now:
+                    _in_name = V52_SUBTLE_OMI_SESS.get_inputs()[0].name
+                    _logits_so = V52_SUBTLE_OMI_SESS.run(None, {_in_name: _x_v52})[0][0]
+                    _probs_so = 1.0 / (1.0 + np.exp(-np.clip(_logits_so, -30, 30)))
+                    _so_map = {
+                        V52_SUBTLE_OMI_CLASSES[i]: round(float(_probs_so[i]), 4)
+                        for i in range(min(len(V52_SUBTLE_OMI_CLASSES), len(_probs_so)))
+                    }
+                    _nsr_p = _so_map.get("PURE_NSR", 0.0)
+                    _so_fired = [
+                        k for k, v in _so_map.items()
+                        if k != "PURE_NSR" and v >= V52_SUBTLE_OMI_THRS.get(k, 0.80)
+                    ]
+                    _so_fired.sort(key=lambda k: _so_map[k], reverse=True)
+                    _v52_out["subtle_omi"] = {"probs": _so_map, "fired": _so_fired, "pure_nsr_prob": _nsr_p}
+
+                    if _so_fired and _nsr_p < 0.72:
+                        _re_dict = v4_specialists_result.setdefault("rare_er", {})
+                        _re_list = list(_re_dict.get("fired_v5_rare_er") or [])
+                        for _fk in _so_fired:
+                            _fp = _so_map[_fk]
+                            if _fk in ("WELLENS_TYPE_A", "WELLENS_TYPE_B"):
+                                _upsert_v52_dx("WELLENS_SYNDROME", _fp, "subtle_omi_camera_v52", promote_top=True)
+                                if "WELLENS_SYNDROME" not in _re_list:
+                                    _re_list.append("WELLENS_SYNDROME")
+                            elif _fk == "DE_WINTER_T_WAVES":
+                                _upsert_v52_dx("DE_WINTER_T_WAVES", _fp, "subtle_omi_camera_v52", promote_top=True)
+                                if "DE_WINTER_T_WAVES" not in _re_list:
+                                    _re_list.append("DE_WINTER_T_WAVES")
+                            elif _fk == "BRUGADA_TYPE_1":
+                                _upsert_v52_dx("BRUGADA_TYPE_1", _fp, "subtle_omi_camera_v52", promote_top=True)
+                                if "BRUGADA_TYPE_1" not in _re_list:
+                                    _re_list.append("BRUGADA_TYPE_1")
+                            elif _fk == "HYPERKALEMIA_PEAKED_T":
+                                _upsert_v52_dx("HYPERKALEMIA", _fp, "subtle_omi_camera_v52", promote_top=True)
+                                if "HYPERKALEMIA" not in _re_list:
+                                    _re_list.append("HYPERKALEMIA")
+                            elif _fk == "SUBTLE_OMI":
+                                _upsert_v52_dx("NSTEMI_ISCHEMIA", _fp, "subtle_omi_camera_v52", promote_top=True)
+                            elif _fk == "HIDDEN_P_WAVE_FLUTTER_2TO1":
+                                _upsert_v52_dx("ATRIAL_FLUTTER", _fp, "subtle_omi_camera_v52", promote_top=False)
+                            elif _fk == "HIDDEN_P_WAVE_AV_DISSOCIATION":
+                                _upsert_v52_dx("HIGH_GRADE_AV_BLOCK", _fp, "subtle_omi_camera_v52", promote_top=True)
+                        _re_dict["fired_v5_rare_er"] = _re_list
+
+                # (B) Rhythm / AVB / Hidden P-Wave (14 classes, sigmoid — only high-AUROC classes promoted)
+                if V52_RHYTHM_AVB_SESS is not None and not _is_arrest_now:
+                    _in_name = V52_RHYTHM_AVB_SESS.get_inputs()[0].name
+                    _logits_rh = V52_RHYTHM_AVB_SESS.run(None, {_in_name: _x_v52})[0][0]
+                    _probs_rh = 1.0 / (1.0 + np.exp(-np.clip(_logits_rh, -30, 30)))
+                    _rh_map = {
+                        V52_RHYTHM_AVB_CLASSES[i]: round(float(_probs_rh[i]), 4)
+                        for i in range(min(len(V52_RHYTHM_AVB_CLASSES), len(_probs_rh)))
+                    }
+                    _rh_fired = [
+                        k for k, thr in V52_RHYTHM_PROMOTE_THRS.items()
+                        if _rh_map.get(k, 0.0) >= thr
+                    ]
+                    _v52_out["rhythm_avb"] = {"probs": _rh_map, "fired": _rh_fired}
+                    _has_omi_top = any(
+                        str(d.get("code") or "").upper() in (
+                            "STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI",
+                            "POSTERIOR_STEMI", "WELLENS_SYNDROME", "DE_WINTER_T_WAVES"
+                        )
+                        for d in (ai_diagnoses[:2] if ai_diagnoses else [])
+                    )
+                    for _rk in _rh_fired:
+                        _rp = _rh_map[_rk]
+                        if _rk == "ATRIAL_FLUTTER":
+                            _upsert_v52_dx("ATRIAL_FLUTTER", _rp, "rhythm_avb_pwave_v52", promote_top=(not _has_omi_top))
+                        elif _rk == "COMPLETE_HEART_BLOCK":
+                            _upsert_v52_dx("HIGH_GRADE_AV_BLOCK", _rp, "rhythm_avb_pwave_v52", promote_top=True)
+                        elif _rk in ("ATRIAL_FIBRILLATION", "FIRST_DEGREE_AV_BLOCK", "RBBB", "PVC_ECTOPY"):
+                            _upsert_v52_dx(_rk, _rp, "rhythm_avb_pwave_v52", promote_top=False)
+
+                # (C) Lead Placement / Dextrocardia / Tremor / Artifact (8 classes, softmax, 98.38% F1)
+                if V52_PLACEMENT_SESS is not None and not _is_arrest_now:
+                    _in_name = V52_PLACEMENT_SESS.get_inputs()[0].name
+                    _logits_pl = V52_PLACEMENT_SESS.run(None, {_in_name: _x_v52})[0][0]
+                    _ex_pl = np.exp(_logits_pl - float(np.max(_logits_pl)))
+                    _probs_pl = _ex_pl / (float(np.sum(_ex_pl)) + 1e-8)
+                    _pl_map = {
+                        V52_PLACEMENT_CLASSES[i]: round(float(_probs_pl[i]), 4)
+                        for i in range(min(len(V52_PLACEMENT_CLASSES), len(_probs_pl)))
+                    }
+                    _top_pl = max(_pl_map.items(), key=lambda kv: kv[1])
+                    _v52_out["placement_artifact"] = {
+                        "top_class": _top_pl[0],
+                        "top_prob": _top_pl[1],
+                        "probs": _pl_map,
+                    }
+                    if _top_pl[0] in ("LIMB_LA_RA_REVERSAL", "LIMB_RA_LL_REVERSAL", "LIMB_LA_LL_REVERSAL") and _top_pl[1] >= 0.82:
+                        lead_rev_prob = max(float(lead_rev_prob or 0.0), float(_top_pl[1]))
+
+                v4_specialists_result["v52_specialists"] = _v52_out
+                _timings["v52_specialists"] = round(time.time() - _ts_v52, 3)
+            except Exception as _e52_run:
+                logger.warning(f"v5.2 Specialists runtime skipped: {_e52_run}")
 
         # Territory-grounded Grad-CAM alignment: when v4 specialists fire a localized anatomical finding
         # (STEMI territory, Posterior MI, De Winter, Wellens, NSTEMI ST-T, or Hyperkalemia), anchor the
