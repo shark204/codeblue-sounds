@@ -694,6 +694,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   if (v4StemiPresent && !v4StemiHasAcute && v4StemiHasMimicOrOld) {
     for (let idx = aiList.length - 1; idx >= 0; idx--) {
       const c = String(aiList[idx]?.code ?? "");
+      const src = String((aiList[idx] as { source?: string })?.source ?? "");
+      if (src === "subtle_omi_camera_v53" || src === "subtle_omi_camera_v52") continue;
       if (c === "STEMI" || c === "POSTERIOR_STEMI" || c === "ANTERIOR_SEPTAL_MI" || c === "INFERIOR_POSTERIOR_MI" || c === "LATERAL_MI") aiList.splice(idx, 1);
     }
   }
@@ -709,6 +711,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   // Commercial compliance & zero-hijack: strip legacy neural BRUGADA_TYPE_1 predictions;
   // Type-1 Brugada is emitted strictly via textbook clinical morphology criteria (or explicit clinician card).
   for (let idx = aiList.length - 1; idx >= 0; idx--) {
+    const src = String((aiList[idx] as { source?: string })?.source ?? "");
+    if (src === "subtle_omi_camera_v53") continue;
     if (String(aiList[idx]?.code ?? "") === "BRUGADA_TYPE_1") aiList.splice(idx, 1);
   }
   if (v3?.enabled) {
@@ -1078,7 +1082,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       const minFloor = V5_RARE_ER_MIN_PROB[h] ?? 0;
       if (pr < minFloor) continue;
       if (h === "VENTRICULAR_TACHYCARDIA" && effHrForRare != null && effHrForRare < 105 && pr < 0.78) continue;
-      upsertV4Ai(info.code, info.label, pr, "v5_rare_er_specialist");
+      upsertV4Ai(info.code, info.label, pr, "v5_rare_er_specialist", { v4_corroborated: true });
     }
   }
 
@@ -1265,7 +1269,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     }
     if (pPrecSwap >= 0.85) {
       upsertV4Ai(
-        "LEAD_REVERSAL",
+        "LEAD_REVERSAL_RA_LA",
         "Precordial Lead Swap Suspected (V1–V4 Reversal — Verify Chest Electrode Placement)",
         Math.min(0.96, pPrecSwap),
         "placement_artifact_v52"
@@ -1273,14 +1277,14 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     }
     if (pTremor >= 0.85) {
       upsertV4Ai(
-        "ARTIFACT_NOISE",
+        "ARTIFACT_LEAD_FAULT",
         "Muscle Tremor / Parkinsonian Artifact Detected (May Mimic Atrial Flutter — Repeat Tracing)",
         Math.min(0.96, pTremor),
         "placement_artifact_v52"
       );
     } else if (pAcNoise >= 0.88) {
       upsertV4Ai(
-        "ARTIFACT_NOISE",
+        "ARTIFACT_LEAD_FAULT",
         "50/60 Hz AC Interference or Baseline Wander Detected (Verify Grounding / Repeat Tracing)",
         Math.min(0.95, pAcNoise),
         "placement_artifact_v52"
@@ -1340,9 +1344,17 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         if (c === "SVT_NARROW" || c === "SVT_TACHYCARDIA") aiList.splice(idx, 1);
       }
     }
+    const v52SpecPre = (v4 as Record<string, unknown> | null)?.v52_specialists as {
+      subtle_omi?: { fired?: string[] };
+      rhythm_avb?: { fired?: string[] };
+    } | undefined;
+    const v52OmiFiredArr = Array.isArray(v52SpecPre?.subtle_omi?.fired) ? v52SpecPre!.subtle_omi!.fired! : [];
+    const v52RhyFiredSet = new Set(Array.isArray(v52SpecPre?.rhythm_avb?.fired) ? v52SpecPre!.rhythm_avb!.fired! : []);
+    const v52OmiNonNsrFired = v52OmiFiredArr.some((k) => k !== "PURE_NSR");
+    const v52RhyNonNsrFired = Array.from(v52RhyFiredSet).some((k) => k !== "PURE_NSR" && k !== "NORMAL_SINUS_RHYTHM");
     if (effQrsPre != null && effQrsPre < 105) {
-      const rbbbConfirmed = v4RhythmFiredSet.has("RBBB") || v2FiredHeads.has("y_CRBBB");
-      const lbbbConfirmed = v4RhythmFiredSet.has("LBBB") || v2FiredHeads.has("y_CLBBB");
+      const rbbbConfirmed = v4RhythmFiredSet.has("RBBB") || v2FiredHeads.has("y_CRBBB") || v52RhyFiredSet.has("RBBB");
+      const lbbbConfirmed = v4RhythmFiredSet.has("LBBB") || v2FiredHeads.has("y_CLBBB") || v52RhyFiredSet.has("LBBB");
       for (let idx = aiList.length - 1; idx >= 0; idx--) {
         const c = String(aiList[idx]?.code ?? "");
         if ((c === "RBBB" && !rbbbConfirmed) || (c === "LBBB" && !lbbbConfirmed)) {
@@ -1362,6 +1374,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       !v4StemiFiredSet.has("NSTEMI_STD_TWI") &&
       !v4RhythmNonNsrFired &&
       !v5RareNonNsrFired &&
+      !v52OmiNonNsrFired &&
+      !v52RhyNonNsrFired &&
       !v2FiredHeads.has("y_LVH") &&
       !wfHasLvh;
     if (v4PureNsrConsensus) {
@@ -1406,17 +1420,15 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   const aiHrMismatch = qtcSource === "ai_intervals" && hdrHrForCheck != null && qtcHrMs != null && Math.abs(qtcHrMs - hdrHrForCheck) > 15;
   const aiWideQrsSuppressed = qtcSource === "ai_intervals" && qtcQrsMs != null && qtcQrsMs >= 120;
   const v4QtUnreliable = qtcSource === "ai_intervals" && v4?.qt != null && v4.qt.qtc_reliable === false;
-  // When no printed header QT exists (qtcSource === "ai_intervals") and the dedicated v4_qt_specialist
-  // ran reliably and explicitly cleared Long QT (neither 480 nor 500 head fired, low probabilities),
-  // do NOT let a noisy regressed QT number alone trigger a false-positive Long QT diagnosis on normal tracings.
+  // When no printed header QT exists (qtcSource === "ai_intervals") and ZERO neural QT specialists
+  // corroborated LONG_QT (v4_qt_specialist, v5_chamber_voltage, etc. all stayed below promotion threshold),
+  // do NOT let a noisy regressed/pixel-estimated QT (±210 ms uncertainty) alone flag a normal tracing as Long QT.
+  const neuralCorroboratesLongQt = aiList.some(
+    (x) => x.code === "LONG_QT" || x.code === "LONG_QT_CRITICAL"
+  );
   const v4QtClearedLongQt = Boolean(
     qtcSource === "ai_intervals" &&
-    v4?.qt != null &&
-    v4.qt.qtc_reliable === true &&
-    !v4.qt.long_qt_480_fired &&
-    !v4.qt.long_qt_500_fired &&
-    (typeof v4.qt.p_long_qt_480 !== "number" || v4.qt.p_long_qt_480 < 0.45) &&
-    (typeof v4.qt.p_long_qt_500 !== "number" || v4.qt.p_long_qt_500 < 0.35)
+    !neuralCorroboratesLongQt
   );
   const aiSuppressedReason = aiWideQrsSuppressed
     ? `QRS ${Math.round(qtcQrsMs!)} ms >= 120`

@@ -5032,8 +5032,11 @@ def fastapi_app():
             if ai_intervals is None:
                 ai_intervals = {"hr_bpm": _v3_live["hr_bpm"], "pr_ms": None, "qrs_ms": _v3_live["qrs_ms"], "qt_ms": None, "qtc_ms": None, "axis_deg": None}
             else:
-                ai_intervals["hr_bpm"] = _v3_live["hr_bpm"]
-                ai_intervals["qrs_ms"] = _v3_live["qrs_ms"]
+                # Preserve v5.3-real INT_ONNX_SESS cross-machine HR/QRS; only fall back to legacy _v3_live if missing
+                if ai_intervals.get("hr_bpm") is None:
+                    ai_intervals["hr_bpm"] = _v3_live["hr_bpm"]
+                if ai_intervals.get("qrs_ms") is None:
+                    ai_intervals["qrs_ms"] = _v3_live["qrs_ms"]
             lead_rev_prob = max(float(lead_rev_prob), float(_v3_live["lead_reversal_prob"]))
             if lead_rev_prob >= 0.70:
                 lead_rev_alert = True
@@ -5539,17 +5542,27 @@ def fastapi_app():
                 _is_arrest_now = any(str(d.get("code") or "").upper() in ("VF_OR_POLYMORPHIC_VT", "ASYSTOLE_OR_SINUS_ARREST") for d in (ai_diagnoses or []))
 
                 _V52_DX_LABELS = {
-                    "WELLENS_SYNDROME": "Wellens Syndrome (v5.2 OMI/Camera Specialist)",
-                    "DE_WINTER_T_WAVES": "De Winter T-Wave Pattern (v5.2 OMI/Camera Specialist)",
-                    "BRUGADA_TYPE_1": "Brugada Pattern Type 1 (v5.2 OMI/Camera Specialist)",
-                    "HYPERKALEMIA": "Hyperkalemia / Peaked T-Waves (v5.2 OMI/Camera Specialist)",
-                    "NSTEMI_ISCHEMIA": "Subtle OMI / Myocardial Ischemia (v5.2 OMI/Camera Specialist)",
-                    "ATRIAL_FLUTTER": "Atrial Flutter (v5.2 Rhythm/P-Wave Specialist)",
-                    "HIGH_GRADE_AV_BLOCK": "High-Grade / Complete AV Block (v5.2 Rhythm/AVB Specialist)",
-                    "ATRIAL_FIBRILLATION": "Atrial Fibrillation (v5.2 Rhythm Specialist)",
-                    "FIRST_DEGREE_AV_BLOCK": "First-Degree AV Block (v5.2 Rhythm Specialist)",
-                    "RBBB": "Right Bundle Branch Block (v5.2 Rhythm Specialist)",
-                    "PVC_ECTOPY": "Premature Ventricular Contractions (PVCs, v5.2 Rhythm Specialist)",
+                    "WELLENS_SYNDROME": "Wellens Syndrome (v5.3-real OMI/Camera Specialist)",
+                    "DE_WINTER_T_WAVES": "De Winter T-Wave Pattern (v5.3-real OMI/Camera Specialist)",
+                    "BRUGADA_TYPE_1": "Brugada Pattern Type 1 (v5.3-real OMI/Camera Specialist)",
+                    "HYPERKALEMIA": "Hyperkalemia / Peaked T-Waves (v5.3-real Specialist)",
+                    "HYPERKALEMIA_SEVERE": "Severe Hyperkalemia / Wide-QRS Sine-Wave Pattern (v5.3-real Specialist)",
+                    "HYPERACUTE_T_WAVES": "Hyperacute T-Waves / Early OMI (v5.3-real Specialist)",
+                    "POSTERIOR_STEMI": "Acute Posterior STEMI / OMI (v5.3-real Specialist)",
+                    "LMCA_OCCLUSION": "aVR / Left Main / 3-Vessel OMI Pattern (v5.3-real Specialist)",
+                    "SGARBOSSA_POSITIVE": "Modified Sgarbossa-Positive OMI in LBBB (v5.3-real Specialist)",
+                    "ACUTE_PERICARDITIS": "Acute Pericarditis / Spodick Sign (v5.3-real Specialist)",
+                    "NSTEMI_ISCHEMIA": "Subtle OMI / Myocardial Ischemia (v5.3-real Specialist)",
+                    "ATRIAL_FLUTTER": "Atrial Flutter (v5.3-real Rhythm/P-Wave Specialist)",
+                    "SVT_NARROW": "Supraventricular Tachycardia (SVT, v5.3-real Specialist)",
+                    "COMPLETE_HEART_BLOCK": "Complete Heart Block / 3rd-Degree AV Block (v5.3-real Specialist)",
+                    "HIGH_GRADE_OR_2_TO_1_AV_BLOCK": "High-Grade / Mobitz II / 2:1 AV Block (v5.3-real Specialist)",
+                    "HIGH_GRADE_AV_BLOCK": "High-Grade / Complete AV Block (v5.3-real Specialist)",
+                    "ATRIAL_FIBRILLATION": "Atrial Fibrillation (v5.3-real Rhythm Specialist)",
+                    "FIRST_DEGREE_AV_BLOCK": "First-Degree AV Block (v5.3-real Rhythm Specialist)",
+                    "RBBB": "Right Bundle Branch Block (v5.3-real Rhythm Specialist)",
+                    "LBBB": "Left Bundle Branch Block (v5.3-real Rhythm Specialist)",
+                    "VENTRICULAR_ECTOPY": "Premature Ventricular Contractions (PVCs, v5.3-real Specialist)",
                 }
 
                 def _upsert_v52_dx(code: str, prob: float, source_tag: str, promote_top: bool = False):
@@ -5562,6 +5575,7 @@ def fastapi_app():
                         if not _hit.get("label"):
                             _hit["label"] = _V52_DX_LABELS.get(code, code)
                         _hit["v52_corroborated"] = source_tag
+                        _hit["v4_corroborated"] = True
                     else:
                         _new_item = {
                             "code": code,
@@ -5569,6 +5583,7 @@ def fastapi_app():
                             "prob": round(float(prob), 4),
                             "source": source_tag,
                             "v52_corroborated": source_tag,
+                            "v4_corroborated": True,
                         }
                         if promote_top:
                             ai_diagnoses.insert(0, _new_item)
@@ -5755,8 +5770,10 @@ def fastapi_app():
                         elif _rk == "HIGH_GRADE_OR_2_TO_1_AV_BLOCK":
                             _upsert_v52_dx("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", _rp, "rhythm_avb_pwave_v52", promote_top=(not _has_omi_top))
                         elif _rk == "COMPLETE_HEART_BLOCK":
-                            _upsert_v52_dx("HIGH_GRADE_AV_BLOCK", _rp, "rhythm_avb_pwave_v52", promote_top=True)
-                        elif _rk in ("ATRIAL_FIBRILLATION", "FIRST_DEGREE_AV_BLOCK", "RBBB", "LBBB", "PVC_ECTOPY"):
+                            _upsert_v52_dx("COMPLETE_HEART_BLOCK", _rp, "rhythm_avb_pwave_v52", promote_top=True)
+                        elif _rk == "PVC_ECTOPY":
+                            _upsert_v52_dx("VENTRICULAR_ECTOPY", _rp, "rhythm_avb_pwave_v52", promote_top=False)
+                        elif _rk in ("ATRIAL_FIBRILLATION", "FIRST_DEGREE_AV_BLOCK", "RBBB", "LBBB"):
                             _upsert_v52_dx(_rk, _rp, "rhythm_avb_pwave_v52", promote_top=False)
 
                 # (C) Lead Placement / Dextrocardia / Tremor / Artifact (8 classes, sigmoid v5.3-real, 0.993-1.000 AUROC)
@@ -6043,8 +6060,10 @@ def fastapi_app():
                 _v4_st_f = set((v4_specialists_result.get("stemi") or {}).get("fired_v4_stemi") or [])
                 _has_v4_acute_stemi = bool(_v4_st_f & {"ACUTE_STEMI_ANTERIOR", "ACUTE_STEMI_INFERIOR", "ACUTE_STEMI_LATERAL", "ACUTE_STEMI_POSTERIOR"})
                 _has_v4_mimic_only = (not _has_v4_acute_stemi) and bool(_v4_st_f & {"MIMIC_LBBB", "MIMIC_RBBB", "MIMIC_LVH_STRAIN", "OLD_Q_WAVE_MI", "PURE_NSR"})
+                _v53_omi_fired = set(((v4_specialists_result.get("v52_specialists") or {}).get("subtle_omi") or {}).get("fired") or [])
+                _has_v53_omi = bool(_v53_omi_fired & {"POSTERIOR_OMI", "HYPERACUTE_T_WAVES_EARLY_OMI", "DE_WINTER_T_WAVES", "AVR_LMCA_3VD_OMI", "SGARBOSSA_OMI_IN_LBBB"})
                 _has_ai_stemi = any(d.get("code") in ("STEMI", "POSTERIOR_STEMI") for d in ai_diagnoses)
-                if _has_v4_acute_stemi or (_has_ai_stemi and not _has_v4_mimic_only):
+                if _has_v4_acute_stemi or _has_v53_omi or (_has_ai_stemi and not _has_v4_mimic_only):
                     _ts_terr = time.time()
                     _mean_t5 = np.array([0.485, 0.456, 0.406], dtype=np.float32).reshape(1, 3, 1, 1)
                     _std_t5 = np.array([0.229, 0.224, 0.225], dtype=np.float32).reshape(1, 3, 1, 1)
