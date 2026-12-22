@@ -133,29 +133,29 @@ export function EcgQuickCropModal({ isOpen, isAr, imageDataUrl, onClose, onApply
         <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
           <div className="flex items-center gap-2 text-xs sm:text-sm font-black">
             <Crop className="w-4 h-4 text-cyan-400" />
-            <span>{isAr ? "قصّ صورة الـ ECG (لعزل شريط واحد أو إزالة الحواف)" : "Quick Crop ECG (Isolate Strip or Trim Borders)"}</span>
+            <span>{isAr ? "قصّ صورة الـ ECG (تحديد الشبكة وإزالة الحواف)" : "Crop ECG Image (Trim Margins & Background)"}</span>
           </div>
           <button type="button" onClick={onClose} className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Preset Aspect Ratios */}
+        {/* Quick 12-Lead Crop Presets */}
         <div className="px-4 py-2 bg-slate-900/70 border-b border-white/10 flex flex-wrap items-center gap-2 text-[11px]">
           <span className="text-slate-400 font-semibold">{isAr ? "قوالب سريعة:" : "Quick Presets:"}</span>
-          <button
-            type="button"
-            onClick={() => setBox({ x: 0.04, y: 0.32, w: 0.92, h: 0.34 })}
-            className="px-2.5 py-1 rounded-lg border border-cyan-400/40 bg-cyan-500/15 text-cyan-200 font-bold cursor-pointer hover:bg-cyan-500/25"
-          >
-            {isAr ? "شريط ليد واحد (عريض)" : "Single-Lead Strip (Wide)"}
-          </button>
           <button
             type="button"
             onClick={() => setBox({ x: 0.04, y: 0.08, w: 0.92, h: 0.84 })}
             className="px-2.5 py-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 text-emerald-200 font-bold cursor-pointer hover:bg-emerald-500/25"
           >
             {isAr ? "شيت 12-Lead كامل" : "Full 12-Lead Sheet"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setBox({ x: 0.06, y: 0.14, w: 0.88, h: 0.74 })}
+            className="px-2.5 py-1 rounded-lg border border-cyan-400/40 bg-cyan-500/15 text-cyan-200 font-bold cursor-pointer hover:bg-cyan-500/25"
+          >
+            {isAr ? "شبكة التخطيط فقط (قصّ الحواف)" : "ECG Grid Only (Trim Margins)"}
           </button>
           <button
             type="button"
@@ -226,7 +226,7 @@ export function EcgQuickCropModal({ isOpen, isAr, imageDataUrl, onClose, onApply
 
         <div className="px-4 py-3 border-t border-white/10 bg-slate-950/90 flex items-center justify-between gap-2">
           <span className="text-[11px] text-slate-400">
-            {isAr ? "اسحب الإطار أو الزوايا الزرقاء لتحديد الشريط المطلوب بدقة." : "Drag the frame or blue corner handles to isolate the exact ECG region."}
+            {isAr ? "اسحب الإطار أو الزوايا لإبقاء شبكة الـ 12-Lead كاملة وإزالة الحواف والخلفية." : "Drag the frame or corner handles to keep the full 12-lead ECG grid and trim desk borders."}
           </span>
           <div className="flex items-center gap-2 shrink-0">
             <button type="button" onClick={onClose} className="px-3.5 py-2 rounded-xl border border-white/15 text-xs font-bold cursor-pointer hover:bg-white/10">

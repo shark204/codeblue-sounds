@@ -1406,13 +1406,27 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   const aiHrMismatch = qtcSource === "ai_intervals" && hdrHrForCheck != null && qtcHrMs != null && Math.abs(qtcHrMs - hdrHrForCheck) > 15;
   const aiWideQrsSuppressed = qtcSource === "ai_intervals" && qtcQrsMs != null && qtcQrsMs >= 120;
   const v4QtUnreliable = qtcSource === "ai_intervals" && v4?.qt != null && v4.qt.qtc_reliable === false;
+  // When no printed header QT exists (qtcSource === "ai_intervals") and the dedicated v4_qt_specialist
+  // ran reliably and explicitly cleared Long QT (neither 480 nor 500 head fired, low probabilities),
+  // do NOT let a noisy regressed QT number alone trigger a false-positive Long QT diagnosis on normal tracings.
+  const v4QtClearedLongQt = Boolean(
+    qtcSource === "ai_intervals" &&
+    v4?.qt != null &&
+    v4.qt.qtc_reliable === true &&
+    !v4.qt.long_qt_480_fired &&
+    !v4.qt.long_qt_500_fired &&
+    (typeof v4.qt.p_long_qt_480 !== "number" || v4.qt.p_long_qt_480 < 0.45) &&
+    (typeof v4.qt.p_long_qt_500 !== "number" || v4.qt.p_long_qt_500 < 0.35)
+  );
   const aiSuppressedReason = aiWideQrsSuppressed
     ? `QRS ${Math.round(qtcQrsMs!)} ms >= 120`
     : (aiHrMismatch
       ? `HR diff ${Math.round(Math.abs(qtcHrMs! - hdrHrForCheck!))} bpm vs header`
       : (v4QtUnreliable
         ? `v4_qt_specialist qtc_reliable=false (sigma ${Math.round(Number(v4?.qt?.qtc_sigma_ms ?? 0))} ms)`
-        : null));
+        : (v4QtClearedLongQt
+          ? `v4_qt_specialist cleared Long QT (p480=${Number(v4?.qt?.p_long_qt_480 ?? 0).toFixed(2)}, p500=${Number(v4?.qt?.p_long_qt_500 ?? 0).toFixed(2)})`
+          : null)));
   const safeQtMs = hasPrintedQtHr
     ? (ocr.qt_ms as number)
     : (v4Qt ? (v4Qt.qt_ms as number) : (hasAiQtHr ? (aiIv.qt_ms as number) : null));
@@ -1515,7 +1529,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     qtc_hr_bpm: qtcHrMs,
     qtc_qrs_ms: qtcQrsMs,
     qtc_source: qtcSource,
-    qtc_ai_unreliable: aiHrMismatch || aiWideQrsSuppressed || v4QtUnreliable,
+    qtc_ai_unreliable: aiHrMismatch || aiWideQrsSuppressed || v4QtUnreliable || v4QtClearedLongQt,
     qtc_ai_suppressed_reason: aiSuppressedReason,
     axis_deg: pickNum("axis_deg"),
     ...(v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK") ? { av_block_type: "complete" } : {}),
@@ -1734,7 +1748,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     // QTc is demoted for the same reason. The list is mechanical: it is every code the rules build from
     // the QTc, not a judgement about which findings matter.
     const QTC_DERIVED_CODES = new Set(["LONG_QT", "LONG_QT_CRITICAL", "SHORT_QT", "AI_SHORT_QT"]);
-    const qtcAlertSuppressed = Boolean(aiHrMismatch || aiWideQrsSuppressed);
+    const qtcAlertSuppressed = Boolean(aiHrMismatch || aiWideQrsSuppressed || v4QtUnreliable || v4QtClearedLongQt);
     const qtcWithheld = (hrSourceMismatch && rm.qtc_primary_ms != null) || qtcAlertSuppressed;
     const qtcWithheldReason = hrSourceMismatch && rm.qtc_primary_ms != null
       ? `QTc withheld (computed on HR ${Math.round(qtcHrMs as number)} from ${qtcSourceLabel}, shown rate ${hrBpmDisplay != null ? Math.round(hrBpmDisplay) : "absent"} bpm), so a finding built on it is withheld too`
