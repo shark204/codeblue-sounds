@@ -519,26 +519,53 @@ function getDifferentialGuidance(
       };
 }
 
-function shortRhythmLabel(code: string | undefined, isAr: boolean): string {
-  if (!code) return "—";
-  const map: Record<string, { en: string; ar: string }> = {
-    ATRIAL_FLUTTER: { en: "Atrial Flutter", ar: "رفرفة أذينية (AFlutter)" },
-    ATRIAL_FIBRILLATION: { en: "Atrial Fibrillation", ar: "رجفان أذيني (AFib)" },
-    ATRIAL_FIBRILLATION_RVR: { en: "AFib w/ RVR", ar: "رجفان أذيني سريع" },
-    NORMAL_SINUS_RHYTHM: { en: "Sinus Rhythm", ar: "إيقاع جيبي طبيعي" },
-    NO_ABNORMALITY_IN_ASSESSED_PARAMETERS: { en: "Sinus Rhythm", ar: "إيقاع جيبي طبيعي" },
-    SINUS_TACHYCARDIA: { en: "Sinus Tach", ar: "تسارع جيبي" },
-    SINUS_BRADYCARDIA: { en: "Sinus Brady", ar: "تباطؤ جيبي" },
-    SVT_TACHYCARDIA: { en: "SVT", ar: "تسارع فوق بطيني (SVT)" },
-    SVT_NARROW: { en: "Narrow SVT", ar: "تسارع فوق بطيني" },
-    VENTRICULAR_TACHYCARDIA: { en: "Ventricular Tach", ar: "تسارع بطيني (VT)" },
-    VT_MONOMORPHIC: { en: "Monomorphic VT", ar: "تسارع بطيني" },
-    PACEMAKER_RHYTHM: { en: "Paced Rhythm", ar: "إيقاع منظم ضربات" },
-    JUNCTIONAL_RHYTHM: { en: "Junctional", ar: "إيقاع وصلي" },
-  };
-  const hit = map[code];
-  if (hit) return isAr ? hit.ar : hit.en;
-  return code.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+function shortRhythmLabel(
+  code: string | undefined,
+  isAr: boolean,
+  allCodes?: string[],
+  hrBpm?: number | null
+): string {
+  const codes = new Set<string>([
+    ...(code ? [String(code).toUpperCase()] : []),
+    ...((allCodes || []).map((c) => String(c || "").toUpperCase())),
+  ]);
+  const pick = (en: string, ar: string) => (isAr ? ar : en);
+
+  // 1) Arrest / Chaotic rhythms
+  if (codes.has("VF_OR_POLYMORPHIC_VT")) return pick("VF / PMVT · Irregular", "رجفان بطيني · غير منتظم");
+  if (codes.has("ASYSTOLE_OR_SINUS_ARREST")) return pick("Asystole · Absent", "توقف قلبي · غائب");
+
+  // 2) True primary arrhythmias with explicit regularity
+  if (codes.has("ATRIAL_FIBRILLATION_RVR")) return pick("AFib RVR · Irregular", "رجفان أذيني سريع · غير منتظم");
+  if (codes.has("ATRIAL_FIBRILLATION")) return pick("AFib · Irregular", "رجفان أذيني · غير منتظم");
+  if (codes.has("ATRIAL_FLUTTER")) return pick("Atrial Flutter · Regular", "رفرفة أذينية · منتظم");
+  if (codes.has("VENTRICULAR_TACHYCARDIA") || codes.has("VT_MONOMORPHIC")) return pick("VT · Regular", "تسارع بطيني · منتظم");
+  if (codes.has("SVT_TACHYCARDIA") || codes.has("SVT_NARROW")) return pick("SVT · Regular", "تسارع فوق بطيني · منتظم");
+  if (codes.has("PACEMAKER_RHYTHM")) return pick("Paced · Regular", "منظّم ضربات · منتظم");
+  if (codes.has("JUNCTIONAL_RHYTHM")) return pick("Junctional · Regular", "إيقاع وصلي · منتظم");
+  if (codes.has("COMPLETE_HEART_BLOCK") || codes.has("HIGH_GRADE_AV_BLOCK") || codes.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK")) {
+    return pick("AV Block · Regular/Escape", "إحصار أذيني بطيني");
+  }
+
+  // 3) Ectopy on top of underlying sinus rhythm
+  if (codes.has("VENTRICULAR_ECTOPY") || codes.has("PVC_ECTOPY") || codes.has("PVC_BIGEMINY")) {
+    return pick("Sinus + PVCs · Irregular", "جيبي + ضربات بطينية · غير منتظم");
+  }
+  if (codes.has("ATRIAL_ECTOPY") || codes.has("PAC_ECTOPY")) {
+    return pick("Sinus + PACs · Irregular", "جيبي + ضربات أذينية · غير منتظم");
+  }
+
+  // 4) Sinus rhythm (even when primary dx is morphological like Wellens, STEMI, RBBB, LVH, Hyperkalemia)
+  if (codes.has("SINUS_TACHYCARDIA") || (typeof hrBpm === "number" && hrBpm > 100)) {
+    return pick("Sinus Tach · Regular", "تسارع جيبي · منتظم");
+  }
+  if (codes.has("SINUS_BRADYCARDIA") || (typeof hrBpm === "number" && hrBpm > 0 && hrBpm < 60)) {
+    return pick("Sinus Brady · Regular", "تباطؤ جيبي · منتظم");
+  }
+  if (codes.size > 0 || (typeof hrBpm === "number" && hrBpm > 0)) {
+    return pick("Sinus · Regular", "إيقاع جيبي · منتظم");
+  }
+  return "—";
 }
 
 export function EcgResultsPanel({
@@ -1550,43 +1577,14 @@ export function EcgResultsPanel({
         </div>
       )}
 
-      {/* Conditional 1-Tap Pitfall Verification Cards */}
-      {result.conditionalChecks.length > 0 && (
-        <div className="space-y-2">
-          {result.conditionalChecks.map((chk) => (
-            <div
-              key={chk.id}
-              className="rounded-xl border border-amber-400/45 bg-amber-500/12 backdrop-blur-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-            >
-              <div className="space-y-0.5">
-                <div className="text-xs font-extrabold text-amber-200 flex items-center gap-1.5">
-                  <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>{isAr ? chk.question_ar : chk.question_en}</span>
-                </div>
-                <div className="text-[11px] text-amber-100/80">
-                  {isAr ? chk.why_ar : chk.why_en}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => onApplyCheck(chk.id, chk.flagKey)}
-                className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer"
-              >
-                {isAr ? "نعم — عدّل التشخيص" : "Yes — Update"}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Case-Specific Clinical Pitfalls — directly beneath Pitfall Check cards */}
-      {result.aggregatedPitfalls.length > 0 && (
-        <EcgClinicalPitfallsPanel
-          pitfalls={result.aggregatedPitfalls}
+      {/* In Emergency Rapid-ER Mode, Pitfall Check + Case-Specific Clinical Pitfalls render under Measurements on the left */}
+      {!emergencyMode && (
+        <EcgPitfallsStack
+          result={result}
           isAr={isAr}
           isLight={isLight}
           cardCls={cardCls}
-          urgency={primary?.urgency ?? null}
+          onApplyCheck={onApplyCheck}
         />
       )}
 
@@ -1635,6 +1633,64 @@ export function EcgResultsPanel({
 /**
  * Compact Grad-CAM Visual Attention Panel directly beneath the ECG Image inside the scrollable column.
  */
+export function EcgPitfallsStack({
+  result,
+  isAr,
+  isLight,
+  cardCls,
+  onApplyCheck,
+}: {
+  result: HybridDiagnosisResult;
+  isAr: boolean;
+  isLight: boolean;
+  cardCls: string;
+  onApplyCheck: (checkId: string, flagKey: keyof WizardFeatures) => void;
+}) {
+  const primary = result.findings[0];
+  if (result.conditionalChecks.length === 0 && result.aggregatedPitfalls.length === 0) return null;
+  return (
+    <div className="space-y-2.5">
+      {result.conditionalChecks.length > 0 && (
+        <div className="space-y-2">
+          {result.conditionalChecks.map((chk) => (
+            <div
+              key={chk.id}
+              className="rounded-xl border border-amber-400/45 bg-amber-500/12 backdrop-blur-xl p-3 flex flex-col gap-2.5"
+            >
+              <div className="space-y-0.5">
+                <div className="text-xs font-extrabold text-amber-200 flex items-start gap-1.5">
+                  <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <span>{isAr ? chk.question_ar : chk.question_en}</span>
+                </div>
+                <div className="text-[11px] text-amber-100/80 leading-relaxed">
+                  {isAr ? chk.why_ar : chk.why_en}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onApplyCheck(chk.id, chk.flagKey)}
+                className="self-start px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer"
+              >
+                {isAr ? "نعم — عدّل التشخيص" : "Yes — Update"}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {result.aggregatedPitfalls.length > 0 && (
+        <EcgClinicalPitfallsPanel
+          pitfalls={result.aggregatedPitfalls}
+          isAr={isAr}
+          isLight={isLight}
+          cardCls={cardCls}
+          urgency={primary?.urgency ?? null}
+        />
+      )}
+    </div>
+  );
+}
+
 export function EcgGradCamPanel({
   isAr,
   isLight,
@@ -1887,7 +1943,8 @@ export function EcgMeasurementsPanel({
                   : axisNum > 90
                     ? "high"
                     : "ok";
-          const rhythmText = shortRhythmLabel(primary?.code, isAr);
+          const allFindingCodes = (result.findings || []).map((f) => String(f.code || ""));
+          const rhythmText = shortRhythmLabel(primary?.code, isAr, allFindingCodes, m.hr_bpm);
           const stText = hasLeadReversalRisk
             ? isAr ? "غير موثوق (عكس أقطاب)" : "Unreliable (Lead Swap)"
             : result.stEstimatePrompt

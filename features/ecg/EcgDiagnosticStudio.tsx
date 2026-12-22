@@ -7,7 +7,7 @@ import {
 import { INITIAL_WIZARD_FEATURES, WizardFeatures, HybridDiagnosisResult, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
-import { EcgResultsPanel, EcgGradCamPanel, EcgMeasurementsPanel } from "@/features/ecg/EcgDiagnosisView";
+import { EcgResultsPanel, EcgGradCamPanel, EcgMeasurementsPanel, EcgPitfallsStack } from "@/features/ecg/EcgDiagnosisView";
 import { EcgSerialCompareView } from "@/features/ecg/EcgSerialCompareView";
 import { assessEcgImageQuality, type EcgImageQualityReport } from "@/lib/ecgImageQuality";
 import {
@@ -1904,6 +1904,15 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 onOverridePaperScale={activeImage ? (spd, gn) => {
                   void runImageExtraction(activeImage.dataUrl, undefined, activeImage.id, undefined, activeImage.kind, 0, { speedMmS: spd, gainMmMv: gn });
                 } : undefined}
+              />
+            )}
+            {showResults && hybridResult && ecgMode === "emergency" && (
+              <EcgPitfallsStack
+                result={hybridResult}
+                isAr={isAr}
+                isLight={isLight}
+                cardCls={cardCls}
+                onApplyCheck={handleApplyCheck}
               />
             )}
           </div>
