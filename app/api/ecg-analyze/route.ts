@@ -971,8 +971,10 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     const V4_RHYTHM_MIN_PROB: Partial<Record<string, number>> = {
       PVC_ECTOPY: 0.45,
       EARLY_REPOLARIZATION: 0.45,
-      VENTRICULAR_TACHYCARDIA: 0.45,
+      COMPLETE_HEART_BLOCK: 0.55,
+      VENTRICULAR_TACHYCARDIA: 0.55,
     };
+    const effHrForRhy = pickNum("hr_bpm");
     for (const h of rFired) {
       const info = V4_RHYTHM_MAP[h];
       if (!info) continue;
@@ -980,6 +982,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       if (pr <= 0) continue;
       const minFloor = V4_RHYTHM_MIN_PROB[h] ?? 0;
       if (pr < minFloor) continue;
+      if (h === "COMPLETE_HEART_BLOCK" && effHrForRhy != null && effHrForRhy >= 75 && pr < 0.75) continue;
+      if (h === "VENTRICULAR_TACHYCARDIA" && effHrForRhy != null && effHrForRhy < 105 && pr < 0.78) continue;
       const effPr = (h === "COMPLETE_HEART_BLOCK" || h === "VENTRICULAR_TACHYCARDIA") ? Math.max(pr, 0.78) : pr;
       upsertV4Ai(info.code, info.label, effPr, "v4_rhythm_specialist");
     }
@@ -1009,7 +1013,10 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       DE_WINTER_T_WAVES: 0.55,
       HYPERKALEMIA: 0.55,
       ACUTE_PERICARDITIS: 0.55,
+      VENTRICULAR_TACHYCARDIA: 0.58,
+      ACUTE_STEMI_POSTERIOR: 0.55,
     };
+    const effHrForRare = pickNum("hr_bpm");
     for (const h of rareFired) {
       const info = V5_RARE_ER_MAP[h];
       if (!info) continue;
@@ -1017,6 +1024,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       if (pr <= 0) continue;
       const minFloor = V5_RARE_ER_MIN_PROB[h] ?? 0;
       if (pr < minFloor) continue;
+      if (h === "VENTRICULAR_TACHYCARDIA" && effHrForRare != null && effHrForRare < 105 && pr < 0.78) continue;
       upsertV4Ai(info.code, info.label, pr, "v5_rare_er_specialist");
     }
   }

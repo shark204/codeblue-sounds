@@ -4942,20 +4942,21 @@ def fastapi_app():
                     or (_p_vf >= 0.72 and (not _v4a_ran or _v4a_vf >= 0.45 or _vf_suspect))
                     or (_p_vf >= 0.45 and _vf_suspect)
                 )
+                _hr_allows_vt = (eff_hr is None or eff_hr >= 115)
                 _promote_vt_full = (
                     (not _promote_vf_full)
                     and (not _vf_suspect)
                     and (
-                        (_v4a_ran and _v4a_shock >= 0.80 and _v4a_vt > _v4a_vf)
-                        or (_v4a_ran and _v4a_shock >= 0.65 and ((eff_qrs is not None and eff_qrs >= 120) or _p_vt >= 0.55))
-                        or (_p_vt >= 0.75 and ((eff_qrs is not None and eff_qrs >= 120) or (eff_hr is not None and eff_hr >= 125)) and _p_vf < 0.45)
+                        (_v4a_ran and _v4a_vt >= 0.55 and _v4a_shock >= 0.80 and _v4a_vt > _v4a_vf)
+                        or (_v4a_ran and _v4a_vt >= 0.55 and _v4a_vt >= _v4a_vf and _v4a_shock >= 0.68 and ((eff_qrs is not None and eff_qrs >= 120 and _hr_allows_vt) or _p_vt >= 0.55))
+                        or (_p_vt >= 0.75 and (not _v4a_ran or _v4a_vt >= 0.40) and _hr_allows_vt and ((eff_qrs is not None and eff_qrs >= 120) or (eff_hr is not None and eff_hr >= 125)) and _p_vf < 0.45)
                     )
                 )
                 _promote_asy_full = (
                     (not _promote_vf_full)
                     and (not _promote_vt_full)
                     and _asy_suspect
-                    and ((_v4a_ran and _v4a_asy >= 0.80) or _p_asy >= 0.75)
+                    and ((_v4a_ran and _v4a_asy >= 0.80) or (_p_asy >= 0.75 and (not _v4a_ran or _v4a_asy >= 0.45)))
                 )
 
                 # --- GENERALIZED SCALE-PRESERVING PAROXYSMAL / ONSET ARREST SCAN ---
@@ -5055,7 +5056,7 @@ def fastapi_app():
                         (not _promote_vf_onset)
                         and (not _promote_vt_onset)
                         and (_asy_onset_suspect or _asy_suspect)
-                        and ((_v4a_ran and _v4a_win_asy >= 0.80) or _sl_win_asy >= 0.75)
+                        and ((_v4a_ran and _v4a_win_asy >= 0.80) or (_sl_win_asy >= 0.75 and (not _v4a_ran or _v4a_win_asy >= 0.45 or _v4a_asy >= 0.45)))
                     )
 
                 arrest_crosscheck = {
@@ -5093,7 +5094,8 @@ def fastapi_app():
 
                 _best_vf_cand = max(_v4a_vf, _v4a_shock if _vf_suspect else _v4a_vf, _p_vf, _v4a_win_vf, _sl_win_vf)
                 _promote_vf = (_promote_vf_full or _promote_vf_onset) and (_best_vf_cand >= 0.55 or (_vf_suspect and _p_vf >= 0.45))
-                _promote_vt = (not _promote_vf) and (_promote_vt_full or _promote_vt_onset)
+                _best_vt_cand = max(_v4a_vt, _p_vt, _v4a_win_vt, _sl_win_vt)
+                _promote_vt = (not _promote_vf) and (_promote_vt_full or _promote_vt_onset) and (_best_vt_cand >= 0.55)
                 _promote_asy = (not _promote_vf) and (not _promote_vt) and (_promote_asy_full or _promote_asy_onset)
 
                 if _promote_vf:
@@ -5125,7 +5127,7 @@ def fastapi_app():
                         ai_intervals["axis_deg"] = None
                 elif _promote_vt:
                     arrest_crosscheck["promoted"] = "VT_MONOMORPHIC"
-                    _best_vt = max(_v4a_vt, _v4a_shock * 0.9 if _v4a_ran else 0.0, _p_vt, _v4a_win_vt, _sl_win_vt)
+                    _best_vt = max(_v4a_vt, _p_vt, _v4a_win_vt, _sl_win_vt)
                     ai_diagnoses = [
                         d for d in ai_diagnoses
                         if d.get("raw_class") not in ("ATRIAL_FLUTTER", "SVT_TACHYCARDIA", "NORMAL_SINUS_RHYTHM")
