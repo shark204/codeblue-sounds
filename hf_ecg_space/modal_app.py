@@ -4937,8 +4937,9 @@ def fastapi_app():
                 _any_vf_sig = _vf_suspect or _fine_vf_suspect
                 _promote_vf_full = (
                     (_v4a_ran and _v4a_vf >= 0.72 and _v4a_shock >= 0.80)
-                    or (_v4a_ran and _v4a_shock >= 0.65 and (_any_vf_sig or _p_vf >= 0.50))
-                    or (_p_vf >= 0.72)
+                    or (_v4a_ran and _v4a_vf >= 0.55 and _v4a_shock >= 0.68 and (_vf_suspect or _p_vf >= 0.50))
+                    or (_v4a_ran and _v4a_vf >= 0.62 and _v4a_shock >= 0.72 and _fine_vf_suspect and _v4a_non <= 0.25)
+                    or (_p_vf >= 0.72 and (not _v4a_ran or _v4a_vf >= 0.45 or _vf_suspect))
                     or (_p_vf >= 0.45 and _vf_suspect)
                 )
                 _promote_vt_full = (
@@ -5010,7 +5011,7 @@ def fastapi_app():
                                 # Early exit once arrest promotion threshold is already met
                                 if (
                                     (_v4a_win_vf >= 0.82 and _v4a_win_shock >= 0.88)
-                                    or (_any_vf_onset_sig and _v4a_win_shock >= 0.55 and _v4a_non <= 0.35)
+                                    or (_any_vf_onset_sig and _v4a_win_vf >= 0.58 and _v4a_win_vf >= _v4a_win_vt and _v4a_win_shock >= 0.68 and _v4a_non <= 0.30)
                                     or (_v4a_win_vt >= 0.85 and _v4a_win_shock >= 0.90 and _v4a_win_vt > _v4a_win_vf)
                                     or ((_asy_onset_suspect or _asy_suspect) and _v4a_win_asy >= 0.80)
                                 ):
@@ -5038,9 +5039,9 @@ def fastapi_app():
                     _promote_vf_onset = (
                         (_v4a_ran and _v4a_win_vf >= 0.82 and _v4a_win_shock >= 0.88)
                         or (_v4a_ran and _v4a_win_vf >= 0.65 and (_sl_win_vf >= 0.50 or _any_vf_onset_sig))
-                        or (_v4a_ran and _any_vf_onset_sig and _v4a_win_shock >= 0.55 and _v4a_non <= 0.35)
-                        or (_dual_vf_sig and ((_v4a_ran and _v4a_win_shock >= 0.35) or _sl_win_vf >= 0.40))
-                        or (_sl_win_vf >= 0.78 and _any_vf_onset_sig)
+                        or (_v4a_ran and _any_vf_onset_sig and _v4a_win_vf >= 0.58 and _v4a_win_vf >= _v4a_win_vt and _v4a_win_shock >= 0.68 and _v4a_non <= 0.30)
+                        or (_dual_vf_sig and ((_v4a_ran and _v4a_win_vf >= 0.55 and _v4a_win_shock >= 0.65) or (_sl_win_vf >= 0.60 and (not _v4a_ran or _v4a_win_vf >= 0.40))))
+                        or (_sl_win_vf >= 0.78 and _any_vf_onset_sig and (not _v4a_ran or _v4a_win_vf >= 0.40 or _vf_suspect))
                     )
                     _promote_vt_onset = (
                         (not _promote_vf_onset)
@@ -5090,7 +5091,8 @@ def fastapi_app():
                     "promoted": None,
                 }
 
-                _promote_vf = _promote_vf_full or _promote_vf_onset
+                _best_vf_cand = max(_v4a_vf, _v4a_shock if _vf_suspect else _v4a_vf, _p_vf, _v4a_win_vf, _sl_win_vf)
+                _promote_vf = (_promote_vf_full or _promote_vf_onset) and (_best_vf_cand >= 0.55 or (_vf_suspect and _p_vf >= 0.45))
                 _promote_vt = (not _promote_vf) and (_promote_vt_full or _promote_vt_onset)
                 _promote_asy = (not _promote_vf) and (not _promote_vt) and (_promote_asy_full or _promote_asy_onset)
 
