@@ -1616,8 +1616,11 @@ export function EcgPitfallsStack({
   cardCls: string;
   onApplyCheck: (checkId: string, flagKey: keyof WizardFeatures) => void;
 }) {
-  const primary = result.findings[0];
-  if (result.conditionalChecks.length === 0 && result.aggregatedPitfalls.length === 0) return null;
+  const primary =
+    result.primaryFindings?.find((f) => !("isDemoted" in f && f.isDemoted)) ??
+    result.primaryFindings?.[0] ??
+    result.rulesResult?.findings?.[0];
+  if ((result.conditionalChecks?.length ?? 0) === 0 && (result.aggregatedPitfalls?.length ?? 0) === 0) return null;
   return (
     <div className="space-y-2.5">
       {result.conditionalChecks.length > 0 && (
@@ -1913,7 +1916,7 @@ export function EcgMeasurementsPanel({
                   : axisNum > 90
                     ? "high"
                     : "ok";
-          const allFindingCodes = (result.findings || []).map((f) => String(f.code || ""));
+          const allFindingCodes = (result.primaryFindings || result.rulesResult?.findings || []).map((f) => String(f.code || ""));
           const rhythmText = shortRhythmLabel(primary?.code, isAr, allFindingCodes, m.hr_bpm);
           const stText = hasLeadReversalRisk
             ? isAr ? "غير موثوق (عكس أقطاب)" : "Unreliable (Lead Swap)"
