@@ -576,12 +576,15 @@ def fastapi_app():
         "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "COMPLETE_HEART_BLOCK", "PVC_ECTOPY", "PAC_ECTOPY",
         "RBBB", "LBBB",
     ]
-    # Only promote verified high-AUROC classes (>=0.95); weak classes (HIGH_GRADE 0.54, LBBB 0.77) remain on v3/v4!
+    # Only promote verified high-AUROC classes (>=0.97 on v5.3-real 12-style Fold-10); SBRAD/STACH stay HR-derived!
     V52_RHYTHM_PROMOTE_THRS = {
         "ATRIAL_FLUTTER": 0.86,
+        "SVT_NARROW": 0.85,
         "PVC_ECTOPY": 0.80,
         "RBBB": 0.78,
+        "LBBB": 0.82,
         "FIRST_DEGREE_AV_BLOCK": 0.82,
+        "HIGH_GRADE_OR_2_TO_1_AV_BLOCK": 0.84,
         "ATRIAL_FIBRILLATION": 0.78,
         "COMPLETE_HEART_BLOCK": 0.85,
     }
@@ -5001,7 +5004,12 @@ def fastapi_app():
             _ts_int = time.time()
             try:
                 import math as _math
-                x_int = _bgr_to_rgb_tensor(img_bgr, (IMG_H, IMG_W))
+                _int_h, _int_w = IMG_H, IMG_W
+                if INT_ONNX_SESS is not None:
+                    _ish = INT_ONNX_SESS.get_inputs()[0].shape
+                    if len(_ish) == 4 and isinstance(_ish[2], int) and isinstance(_ish[3], int) and _ish[2] > 0 and _ish[3] > 0:
+                        _int_h, _int_w = int(_ish[2]), int(_ish[3])
+                x_int = _bgr_to_rgb_tensor(img_bgr, (_int_h, _int_w))
                 if INT_ONNX_SESS is not None:
                     iv = INT_ONNX_SESS.run(None, {INT_ONNX_SESS.get_inputs()[0].name: x_int.unsqueeze(0).numpy().astype(np.float32)})[0][0]
                 else:
@@ -5742,17 +5750,20 @@ def fastapi_app():
                         _rp = _rh_map[_rk]
                         if _rk == "ATRIAL_FLUTTER":
                             _upsert_v52_dx("ATRIAL_FLUTTER", _rp, "rhythm_avb_pwave_v52", promote_top=(not _has_omi_top))
+                        elif _rk == "SVT_NARROW":
+                            _upsert_v52_dx("SVT_NARROW", _rp, "rhythm_avb_pwave_v52", promote_top=(not _has_omi_top))
+                        elif _rk == "HIGH_GRADE_OR_2_TO_1_AV_BLOCK":
+                            _upsert_v52_dx("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", _rp, "rhythm_avb_pwave_v52", promote_top=(not _has_omi_top))
                         elif _rk == "COMPLETE_HEART_BLOCK":
                             _upsert_v52_dx("HIGH_GRADE_AV_BLOCK", _rp, "rhythm_avb_pwave_v52", promote_top=True)
-                        elif _rk in ("ATRIAL_FIBRILLATION", "FIRST_DEGREE_AV_BLOCK", "RBBB", "PVC_ECTOPY"):
+                        elif _rk in ("ATRIAL_FIBRILLATION", "FIRST_DEGREE_AV_BLOCK", "RBBB", "LBBB", "PVC_ECTOPY"):
                             _upsert_v52_dx(_rk, _rp, "rhythm_avb_pwave_v52", promote_top=False)
 
-                # (C) Lead Placement / Dextrocardia / Tremor / Artifact (8 classes, softmax, 98.38% F1)
+                # (C) Lead Placement / Dextrocardia / Tremor / Artifact (8 classes, sigmoid v5.3-real, 0.993-1.000 AUROC)
                 if V52_PLACEMENT_SESS is not None and not _is_arrest_now:
                     _in_name = V52_PLACEMENT_SESS.get_inputs()[0].name
                     _logits_pl = V52_PLACEMENT_SESS.run(None, {_in_name: _x_v52})[0][0]
-                    _ex_pl = np.exp(_logits_pl - float(np.max(_logits_pl)))
-                    _probs_pl = _ex_pl / (float(np.sum(_ex_pl)) + 1e-8)
+                    _probs_pl = 1.0 / (1.0 + np.exp(-np.clip(_logits_pl, -30, 30)))
                     _pl_map = {
                         V52_PLACEMENT_CLASSES[i]: round(float(_probs_pl[i]), 4)
                         for i in range(min(len(V52_PLACEMENT_CLASSES), len(_probs_pl)))

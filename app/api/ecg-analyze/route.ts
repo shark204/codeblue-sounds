@@ -1245,6 +1245,49 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     );
   }
 
+  // v5.3-real Placement/Artifact Specialist (0.993-1.000 Fold-10 AUROC) -> surface Dextrocardia, Precordial Swap & Tremor/AC artifacts
+  const v52PlcObj = (
+    (v4Spec as Record<string, unknown> | null)?.v52_specialists as Record<string, unknown> | undefined
+  )?.placement_artifact as { top_class?: string; top_prob?: number; probs?: Record<string, number> } | undefined;
+  const v52PlcProbs = v52PlcObj?.probs ?? {};
+  if (!hasArrestForPlacement && v52PlcObj) {
+    const pDextro = Number(v52PlcProbs["TRUE_DEXTROCARDIA"] ?? 0);
+    const pPrecSwap = Number(v52PlcProbs["PRECORDIAL_SWAP_V1_V4"] ?? 0);
+    const pTremor = Number(v52PlcProbs["MUSCLE_TREMOR_PARKINSON"] ?? 0);
+    const pAcNoise = Number(v52PlcProbs["AC_50_60HZ_OR_BASELINE_WANDER"] ?? 0);
+    if (pDextro >= 0.85) {
+      upsertV4Ai(
+        "DEXTROCARDIA_LEAD_REVERSAL",
+        "True Dextrocardia Suspected (v5.3-real Placement AI — Repeat with Right-Sided V3R–V6R)",
+        Math.min(0.98, pDextro),
+        "placement_artifact_v52"
+      );
+    }
+    if (pPrecSwap >= 0.85) {
+      upsertV4Ai(
+        "LEAD_REVERSAL",
+        "Precordial Lead Swap Suspected (V1–V4 Reversal — Verify Chest Electrode Placement)",
+        Math.min(0.96, pPrecSwap),
+        "placement_artifact_v52"
+      );
+    }
+    if (pTremor >= 0.85) {
+      upsertV4Ai(
+        "ARTIFACT_NOISE",
+        "Muscle Tremor / Parkinsonian Artifact Detected (May Mimic Atrial Flutter — Repeat Tracing)",
+        Math.min(0.96, pTremor),
+        "placement_artifact_v52"
+      );
+    } else if (pAcNoise >= 0.88) {
+      upsertV4Ai(
+        "ARTIFACT_NOISE",
+        "50/60 Hz AC Interference or Baseline Wander Detected (Verify Grounding / Repeat Tracing)",
+        Math.min(0.95, pAcNoise),
+        "placement_artifact_v52"
+      );
+    }
+  }
+
   let qtcBogossianMs: number | null = null;
   {
     const qtForBog = pickNum("qt_ms");
