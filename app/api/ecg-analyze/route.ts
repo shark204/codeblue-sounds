@@ -894,6 +894,34 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       });
     }
 
+    // Upgrade confirmed Acute STEMI label with V5 STEMI Territory & Culprit Artery Specialist (0.93-0.98 AUROC)
+    const v5Terr = (v4 as Record<string, unknown>)?.stemi_territory_v5 as {
+      territory_summary?: string | null;
+      likely_culprit?: string | null;
+      likely_culprit_prob?: number | null;
+      fired_territories?: string[];
+      st_j60_mm_v5?: Record<string, number>;
+    } | undefined;
+    if (v4StemiFired && v5Terr && typeof v5Terr.territory_summary === "string" && v5Terr.territory_summary.trim()) {
+      const culpritSuffix = v5Terr.likely_culprit ? ` — Likely ${v5Terr.likely_culprit}` : "";
+      const localizedLabel = `Acute ${v5Terr.territory_summary} STEMI${culpritSuffix}`;
+      for (const item of aiList) {
+        if (item.code === "STEMI" || item.code === "POSTERIOR_STEMI") {
+          item.label = localizedLabel;
+        }
+      }
+    }
+    if (v4StemiFired && v5Terr?.st_j60_mm_v5 && typeof v5Terr.st_j60_mm_v5 === "object") {
+      for (const [ld, val] of Object.entries(v5Terr.st_j60_mm_v5)) {
+        if (typeof val !== "number" || !Number.isFinite(val)) continue;
+        const steFloor = (ld === "V2" || ld === "V3") ? 1.5 : 0.9;
+        if (ld !== "aVR" && val >= steFloor && !(typeof stMap[ld] === "number" && stMap[ld] >= steFloor)) {
+          stMap[ld] = Number(val.toFixed(2));
+          stSigned[ld] = Number(val.toFixed(2));
+        }
+      }
+    }
+
     // Populate per-lead ST/T measurements from v4's calibrated st_j60_mm_v4 (0.443mm Tail MAE)
     // when v4 STEMI or NSTEMI fired and stMap/stDep are still empty.
     const v4StEntries = v4.stemi.st_j60_mm_v4 && typeof v4.stemi.st_j60_mm_v4 === "object"

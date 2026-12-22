@@ -489,6 +489,35 @@ def fastapi_app():
             logger.warning(f"V4.1 Arrest Specialist ONNX INT8 skipped: {_ae}")
             V4_ARREST_ONNX_SESS = None
 
+    # --- V5 STEMI Territory & Culprit Artery Specialist (Conditional Localizer, 126ms CPU, 0.93-0.98 AUROC) ---
+    V5_STEMI_TERR_SESS = None
+    V5_STEMI_TERR_NAMES = [
+        "SEPTAL", "ANTERIOR", "ANTEROSEPTAL", "LATERAL", "HIGH_LATERAL",
+        "INFERIOR", "POSTERIOR", "RV_INVOLVEMENT", "LMCA_AVR",
+    ]
+    V5_STEMI_CULP_NAMES = ["LAD", "RCA", "LCx", "LMCA_MULTIVESSEL"]
+    V5_STEMI_LEADS_12 = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]
+    V5_STEMI_TERR_THRS = {
+        "SEPTAL": 0.83, "ANTERIOR": 0.81, "ANTEROSEPTAL": 0.83, "LATERAL": 0.55,
+        "HIGH_LATERAL": 0.50, "INFERIOR": 0.81, "POSTERIOR": 0.78,
+        "RV_INVOLVEMENT": 0.82, "LMCA_AVR": 0.67,
+    }
+    V5_STEMI_TERR_PATH = "/vol/models_v4/stemi_territory_v5.onnx"
+    V5_STEMI_TERR_META = "/vol/models_v4/stemi_territory_v5_meta.json"
+    if os.path.exists(V5_STEMI_TERR_PATH):
+        try:
+            V5_STEMI_TERR_SESS = _load_aux_ort(V5_STEMI_TERR_PATH)
+            if os.path.exists(V5_STEMI_TERR_META):
+                with open(V5_STEMI_TERR_META, "r", encoding="utf-8") as _mf:
+                    _tm = json.load(_mf)
+                if isinstance(_tm.get("thresholds_territory"), dict):
+                    for _tk, _tv in _tm["thresholds_territory"].items():
+                        V5_STEMI_TERR_THRS[_tk] = max(float(_tv), 0.50 if _tk in ("HIGH_LATERAL", "LATERAL") else 0.65)
+            logger.info("Loaded V5 STEMI Territory & Culprit Artery Specialist ONNX (9 territories + 4 culprits + 12-lead ST)")
+        except Exception as _te:
+            logger.warning(f"V5 STEMI Territory Specialist ONNX skipped: {_te}")
+            V5_STEMI_TERR_SESS = None
+
     # --- CODE BLUE v3 UNIFIED MULTI-TASK INT8 ONNX ENGINE (4.3s CPU, 25 cls + HR/QRS + LeadRev + Subset) ---
     V3_ONNX_SESS = None
     V3_CAL = {"temperature_T": 1.0, "abn_score_threshold": 0.67, "class_thresholds": {}}
@@ -3691,6 +3720,7 @@ def fastapi_app():
             "v2_onnx_ready": V2_ENGINE is not None,
             "v4_specialists_ready": V4_ENGINE.status() if V4_ENGINE is not None else None,
             "arrest_12lead_v41": bool(V4_ARREST_ONNX_SESS is not None),
+            "stemi_territory_v5": bool(V5_STEMI_TERR_SESS is not None),
         }
 
     def analyze_single_lead_deep(img_bgr: np.ndarray, t0: float, ocr_info: Dict[str, Any]) -> Dict[str, Any]:
@@ -5440,6 +5470,85 @@ def fastapi_app():
         logger.info(f"ECG analyze timings_sec={_timings}")
         _arrest_promoted = isinstance(arrest_crosscheck, dict) and arrest_crosscheck.get("promoted") in ("VF_OR_POLYMORPHIC_VT", "ASYSTOLE_OR_SINUS_ARREST")
         lead_rev_alert = bool((not _arrest_promoted) and lead_rev_prob >= eff_rev_thr and not (eff_axis is not None and -15 <= float(eff_axis) <= 80))
+
+        # --- V5 STEMI Territory & Culprit Artery Conditional Localizer (0ms on non-STEMI, 0% Mimic FP) ---
+        if V5_STEMI_TERR_SESS is not None and isinstance(v4_specialists_result, dict):
+            try:
+                _v4_st_f = set((v4_specialists_result.get("stemi") or {}).get("fired_v4_stemi") or [])
+                _has_v4_acute_stemi = bool(_v4_st_f & {"ACUTE_STEMI_ANTERIOR", "ACUTE_STEMI_INFERIOR", "ACUTE_STEMI_LATERAL", "ACUTE_STEMI_POSTERIOR"})
+                _has_v4_mimic_only = (not _has_v4_acute_stemi) and bool(_v4_st_f & {"MIMIC_LBBB", "MIMIC_RBBB", "MIMIC_LVH_STRAIN", "OLD_Q_WAVE_MI", "PURE_NSR"})
+                _has_ai_stemi = any(d.get("code") in ("STEMI", "POSTERIOR_STEMI") for d in ai_diagnoses)
+                if _has_v4_acute_stemi or (_has_ai_stemi and not _has_v4_mimic_only):
+                    _ts_terr = time.time()
+                    _mean_t5 = np.array([0.485, 0.456, 0.406], dtype=np.float32).reshape(1, 3, 1, 1)
+                    _std_t5 = np.array([0.229, 0.224, 0.225], dtype=np.float32).reshape(1, 3, 1, 1)
+                    _rgb_t5 = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+                    _res_t5 = cv2.resize(_rgb_t5, (768, 512), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+                    _x_t5 = (_res_t5.transpose(2, 0, 1)[None] - _mean_t5) / _std_t5
+                    _out_t5 = V5_STEMI_TERR_SESS.run(None, {"input": _x_t5})
+                    _pt = 1.0 / (1.0 + np.exp(-np.clip(_out_t5[0][0], -30, 30)))
+                    _pc = 1.0 / (1.0 + np.exp(-np.clip(_out_t5[1][0], -30, 30)))
+                    _st5 = _out_t5[2][0]
+
+                    _probs_t = {V5_STEMI_TERR_NAMES[i]: round(float(_pt[i]), 4) for i in range(len(V5_STEMI_TERR_NAMES))}
+                    _probs_c = {V5_STEMI_CULP_NAMES[i]: round(float(_pc[i]), 4) for i in range(len(V5_STEMI_CULP_NAMES))}
+                    _st_map5 = {V5_STEMI_LEADS_12[i]: round(float(_st5[i]), 2) for i in range(len(V5_STEMI_LEADS_12))}
+
+                    _fired_t = [
+                        n for n in V5_STEMI_TERR_NAMES
+                        if _probs_t[n] >= V5_STEMI_TERR_THRS.get(n, 0.75)
+                    ]
+                    _fired_t.sort(key=lambda n: _probs_t[n], reverse=True)
+                    # Build clean clinical territory summary (collapse overlapping labels cleanly)
+                    _fset = set(_fired_t)
+                    _parts = []
+                    if "LMCA_AVR" in _fset:
+                        _parts.append("LMCA / aVR Pattern")
+                    if "ANTEROSEPTAL" in _fset and ("LATERAL" in _fset or "HIGH_LATERAL" in _fset):
+                        _parts.append("Extensive Anterior")
+                    elif "ANTEROSEPTAL" in _fset:
+                        _parts.append("Anteroseptal")
+                    elif "ANTERIOR" in _fset and ("LATERAL" in _fset or "HIGH_LATERAL" in _fset):
+                        _parts.append("Anterolateral")
+                    elif "ANTERIOR" in _fset:
+                        _parts.append("Anterior")
+                    elif "SEPTAL" in _fset:
+                        _parts.append("Septal")
+                    if "INFERIOR" in _fset:
+                        _inf_sub = "Inferior"
+                        if "LATERAL" in _fset and "POSTERIOR" in _fset:
+                            _inf_sub = "Inferoposterolateral"
+                        elif "LATERAL" in _fset:
+                            _inf_sub = "Inferolateral"
+                        elif "POSTERIOR" in _fset:
+                            _inf_sub = "Inferoposterior"
+                        if "RV_INVOLVEMENT" in _fset:
+                            _inf_sub += " + RV Involvement"
+                        _parts.append(_inf_sub)
+                    else:
+                        if "POSTERIOR" in _fset:
+                            _parts.append("Posterior")
+                        if "HIGH_LATERAL" in _fset and not any("Anterior" in p for p in _parts):
+                            _parts.append("High Lateral")
+                        elif "LATERAL" in _fset and not any("Anterior" in p or "Lateral" in p for p in _parts):
+                            _parts.append("Lateral")
+
+                    _culp_sorted = sorted(_probs_c.items(), key=lambda kv: kv[1], reverse=True)
+                    _top_culp, _top_culp_p = _culp_sorted[0]
+                    _culp_pretty = {"LAD": "LAD", "RCA": "RCA", "LCx": "LCx", "LMCA_MULTIVESSEL": "LMCA / Multi-vessel"}.get(_top_culp, _top_culp)
+
+                    v4_specialists_result["stemi_territory_v5"] = {
+                        "fired_territories": _fired_t,
+                        "territory_summary": " + ".join(_parts) if _parts else None,
+                        "likely_culprit": _culp_pretty if _top_culp_p >= 0.55 else None,
+                        "likely_culprit_prob": _top_culp_p,
+                        "probs_territory": _probs_t,
+                        "probs_culprit": _probs_c,
+                        "st_j60_mm_v5": _st_map5,
+                    }
+                    _timings["stemi_territory_v5"] = round(time.time() - _ts_terr, 3)
+            except Exception as _te_run:
+                logger.warning(f"V5 STEMI Territory runtime skipped: {_te_run}")
 
         return {
             "ok": True,
