@@ -2829,6 +2829,48 @@ def fastapi_app():
             logger.warning(f"Frontal axis fit skipped: {_fe}")
             return {"axis_deg": None, "reason": "exception", "leads_used": [], "dropped": {}}
 
+    def _detect_muscle_tremor_artifact(img_bgr: np.ndarray) -> Tuple[bool, Dict[str, Any]]:
+        """Detect somatic muscle tremor / Parkinsonian baseline fuzz (high-freq low-amp oscillations WITH preserved QRS spikes)."""
+        try:
+            ih, iw = img_bgr.shape[:2]
+            if ih < 200 or iw < 300:
+                return False, {}
+            # Inspect bottom rhythm strip (or mid strip) for rapid baseline reversals alongside preserved QRS peaks
+            strip = img_bgr[int(ih * 0.76):int(ih * 0.94), int(iw * 0.06):int(iw * 0.94)]
+            if strip.size == 0 or strip.shape[0] < 24 or strip.shape[1] < 200:
+                return False, {}
+            gray = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY)
+            # Extract darkest ink trace per column (sub-pixel vertical centroid of dark ink)
+            thr = max(30, int(np.percentile(gray, 8)) + 25)
+            mask = gray < thr
+            col_has = mask.any(axis=0)
+            if float(np.mean(col_has)) < 0.45:
+                return False, {}
+            ys = np.zeros(mask.shape[1], dtype=np.float32)
+            idx_y = np.arange(mask.shape[0], dtype=np.float32)
+            for cx in range(mask.shape[1]):
+                col = mask[:, cx]
+                if col.any():
+                    ys[cx] = float(np.median(idx_y[col]))
+                else:
+                    ys[cx] = ys[cx - 1] if cx > 0 else mask.shape[0] * 0.5
+            # Detrend slow baseline wander
+            k_win = max(15, (mask.shape[1] // 25) | 1)
+            base = cv2.blur(ys.reshape(1, -1), (k_win, 1)).ravel()
+            sig = ys - base
+            # Measure QRS prominence vs high-frequency baseline fuzz
+            p98 = float(np.percentile(np.abs(sig), 98))
+            p60 = float(np.percentile(np.abs(sig), 60))
+            diff1 = np.diff(sig)
+            # Count sign changes of first derivative (local extrema / fuzz density)
+            s_chg = np.sum((diff1[:-1] * diff1[1:]) < 0)
+            rev_rate = float(s_chg) / max(1.0, float(len(sig)) / 100.0)  # reversals per 100 px
+            # Preserved QRS spikes (p98 >= 6 px) + high baseline fuzz (rev_rate >= 32/100px) + small fuzz amp (p60 <= 3.5 px)
+            is_tremor = bool(p98 >= 6.0 and p60 >= 0.8 and p60 <= 3.8 and rev_rate >= 34.0 and (p98 / max(0.5, p60)) >= 2.8)
+            return is_tremor, {"rev_per_100px": round(rev_rate, 1), "qrs_p98_px": round(p98, 1), "fuzz_p60_px": round(p60, 2)}
+        except Exception:
+            return False, {}
+
     def validate_ecg_image(img_bgr: np.ndarray) -> Tuple[bool, Optional[str], str]:
         """Fast (<15ms) physics-based OOD Gate + Grid-Aware Single-Lead vs 12-Lead Detector."""
         if img_bgr is None or img_bgr.size == 0:
@@ -4890,7 +4932,13 @@ def fastapi_app():
         arrest_crosscheck: Optional[Dict[str, Any]] = None
         _wf_coh = (waveform_metrics or {}).get("rhythm_coherence") if isinstance(waveform_metrics, dict) else None
         _vf_suspect = bool(isinstance(_wf_coh, dict) and _wf_coh.get("vf_suspect"))
-        _fine_vf_suspect = bool(isinstance(_wf_coh, dict) and _wf_coh.get("fine_vf_suspect"))
+        tremor_artifact_detected, tremor_artifact_meta = _detect_muscle_tremor_artifact(img_bgr)
+        _fine_vf_suspect = bool(isinstance(_wf_coh, dict) and _wf_coh.get("fine_vf_suspect")) and (not tremor_artifact_detected)
+        if tremor_artifact_detected and "ATRIAL_FLUTTER" not in _v4_rhy_fired:
+            ai_diagnoses = [
+                d for d in ai_diagnoses
+                if not (d.get("raw_class") == "ATRIAL_FLUTTER" and float(d.get("prob") or 0.0) < 0.78)
+            ]
         _vf_onset_suspect = bool(isinstance(_wf_coh, dict) and _wf_coh.get("vf_onset_suspect"))
         _vf_onset_col = (_wf_coh.get("vf_onset_column") if isinstance(_wf_coh, dict) else None)
         _vf_strip_win = (_wf_coh.get("vf_strip_window") if isinstance(_wf_coh, dict) else None)
@@ -5502,8 +5550,11 @@ def fastapi_app():
                     # Build clean clinical territory summary (collapse overlapping labels cleanly)
                     _fset = set(_fired_t)
                     _parts = []
-                    if "LMCA_AVR" in _fset:
+                    if "LMCA_AVR" in _fset and (_probs_t.get("LMCA_AVR", 0.0) >= 0.82 or _st_map5.get("aVR", 0.0) >= 0.75):
                         _parts.append("LMCA / aVR Pattern")
+                    elif "LMCA_AVR" in _fset:
+                        _fset.discard("LMCA_AVR")
+                        _fired_t = [x for x in _fired_t if x != "LMCA_AVR"]
                     if "ANTEROSEPTAL" in _fset and ("LATERAL" in _fset or "HIGH_LATERAL" in _fset):
                         _parts.append("Extensive Anterior")
                     elif "ANTEROSEPTAL" in _fset:
@@ -5622,6 +5673,7 @@ def fastapi_app():
             "hr_boundary_zone": _hr_boundary_zone,
             "hr_tolerance_bpm": _hr_tolerance_bpm,
             "auto_rotated_180": bool(auto_rotated_180),
+            "tremor_artifact_detected": bool(tremor_artifact_detected),
             "dark_monitor_inverted": bool(dark_monitor_inverted),
             "auto_dewarped": bool(auto_dewarped),
             "lead_subset_info": lead_subset_info,

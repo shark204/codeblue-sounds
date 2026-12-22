@@ -838,6 +838,17 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     }
   };
 
+  const demoPre = (modalData.demographics || {}) as { age?: number | null; sex?: "male" | "female" | "unknown" | null };
+  const effAgePre = cards.age ?? demoPre.age ?? null;
+  const effSexPre: "male" | "female" | "unknown" = (cards.sex ?? demoPre.sex ?? "unknown") as "male" | "female" | "unknown";
+  // ESC / ACC-AHA Age & Sex-specific V2-V3 STEMI ST-elevation thresholds:
+  // Female: >= 1.5 mm | Male < 40y: >= 2.5 mm | Male >= 40y or unknown: >= 2.0 mm (1.5 mm if v4_stemi already corroborated)
+  const getV2V3SteFloor = (corroborated: boolean): number => {
+    if (effSexPre === "female") return 1.5;
+    if (effSexPre === "male") return (effAgePre != null && effAgePre < 40) ? 2.5 : 2.0;
+    return corroborated ? 1.5 : 2.0;
+  };
+
   let v4HasSt = false;
   if (v4?.stemi && typeof v4.stemi === "object") {
     const stProbs = v4.stemi.probs_v4_stemi ?? {};
@@ -914,7 +925,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     if (v4StemiFired && v5Terr?.st_j60_mm_v5 && typeof v5Terr.st_j60_mm_v5 === "object") {
       for (const [ld, val] of Object.entries(v5Terr.st_j60_mm_v5)) {
         if (typeof val !== "number" || !Number.isFinite(val)) continue;
-        const steFloor = (ld === "V2" || ld === "V3") ? 1.5 : 0.9;
+        const steFloor = (ld === "V2" || ld === "V3") ? getV2V3SteFloor(v4StemiFired) : 0.9;
         if (ld !== "aVR" && val >= steFloor && !(typeof stMap[ld] === "number" && stMap[ld] >= steFloor)) {
           stMap[ld] = Number(val.toFixed(2));
           stSigned[ld] = Number(val.toFixed(2));
@@ -931,7 +942,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       v4HasSt = true;
       if (v4StemiFired) {
         for (const [ld, val] of v4StEntries) {
-          const steFloor = (ld === "V2" || ld === "V3") ? 1.5 : 0.9;
+          const steFloor = (ld === "V2" || ld === "V3") ? getV2V3SteFloor(v4StemiFired) : 0.9;
           if (ld !== "aVR" && val >= steFloor && !(typeof stMap[ld] === "number" && stMap[ld] >= steFloor)) {
             stMap[ld] = Number(val.toFixed(2));
             stSigned[ld] = Number(val.toFixed(2));
@@ -1140,6 +1151,85 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     }
   }
 
+
+  // --- SMITH-MODIFIED SGARBOSSA CRITERIA (Acute MI / OMI inside LBBB or Ventricular Paced Rhythm) ---
+  let sgarbossaResult: { positive: boolean; criteria_met: string[]; context: "LBBB" | "PACEMAKER" | null } = {
+    positive: false,
+    criteria_met: [],
+    context: null,
+  };
+  {
+    const hasLbbb = v4RhythmFiredSet.has("LBBB") || v4StemiFiredSet.has("MIMIC_LBBB") || aiList.some((d) => String(d.code) === "LBBB");
+    const hasPaced = v4RhythmFiredSet.has("PACEMAKER_RHYTHM") || aiList.some((d) => String(d.code) === "PACEMAKER_RHYTHM");
+    if (hasLbbb || hasPaced) {
+      const stJ4 = (v4?.stemi?.st_j60_mm_v4 && typeof v4.stemi.st_j60_mm_v4 === "object") ? v4.stemi.st_j60_mm_v4 : {};
+      const stJ5 = ((v4 as Record<string, unknown>)?.stemi_territory_v5 as { st_j60_mm_v5?: Record<string, number> } | undefined)?.st_j60_mm_v5 ?? {};
+      const getLeadSt = (ld: string): number | null => {
+        const vals = [stJ5[ld], stJ4[ld], stSigned[ld], stMap[ld]].filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+        return vals.length ? vals[0] : null;
+      };
+      const met: string[] = [];
+      // Criterion 1: Concordant ST elevation >= 1.0 mm in positive-QRS LBBB leads (I, aVL, V5, V6)
+      const concSteLeads = ["I", "aVL", "V5", "V6"].filter((ld) => {
+        const v = getLeadSt(ld);
+        return v != null && v >= 1.0;
+      });
+      if (concSteLeads.length > 0) {
+        met.push(`Concordant ST elevation >= 1.0 mm in ${concSteLeads.join(", ")}`);
+      }
+      // Criterion 2: Concordant ST depression <= -1.0 mm in V1, V2, or V3
+      const concStdLeads = ["V1", "V2", "V3"].filter((ld) => {
+        const v = getLeadSt(ld);
+        return v != null && v <= -1.0;
+      });
+      if (concStdLeads.length > 0) {
+        met.push(`Concordant ST depression >= 1.0 mm in ${concStdLeads.join(", ")}`);
+      }
+      // Criterion 3: Extreme discordant ST elevation >= 5.0 mm in V1-V4
+      const extDiscLeads = ["V1", "V2", "V3", "V4"].filter((ld) => {
+        const v = getLeadSt(ld);
+        return v != null && v >= 5.0;
+      });
+      if (extDiscLeads.length > 0) {
+        met.push(`Excessively discordant ST elevation >= 5.0 mm in ${extDiscLeads.join(", ")}`);
+      }
+      if (met.length > 0) {
+        sgarbossaResult = { positive: true, criteria_met: met, context: hasLbbb ? "LBBB" : "PACEMAKER" };
+        upsertV4Ai(
+          "STEMI",
+          `Acute MI in ${hasLbbb ? "LBBB" : "Paced Rhythm"} (Modified Sgarbossa Positive)`,
+          0.88,
+          "modified_sgarbossa_criteria"
+        );
+      }
+    }
+  }
+
+  // --- BOGOSSIAN QTc CORRECTION FOR WIDE QRS (LBBB / Pacemaker / QRS >= 120 ms) ---
+  // Prevents false Long-QT alarms in LBBB/Paced rhythms using QTm = QT - 0.485 * QRS (Fridericia corrected).
+  let qtcBogossianMs: number | null = null;
+  {
+    const qtForBog = pickNum("qt_ms");
+    const qrsForBog = pickNum("qrs_ms");
+    const hrForBog = pickNum("hr_bpm");
+    const isWideQrsBog =
+      (qrsForBog != null && qrsForBog >= 120) ||
+      v4RhythmFiredSet.has("LBBB") ||
+      v4RhythmFiredSet.has("PACEMAKER_RHYTHM");
+    if (isWideQrsBog && qtForBog != null && qrsForBog != null && hrForBog != null && hrForBog > 25) {
+      const qtm = qtForBog - 0.485 * qrsForBog;
+      const qtcB = qtm / Math.cbrt(60 / hrForBog);
+      if (Number.isFinite(qtcB) && qtcB >= 250 && qtcB <= 700) {
+        qtcBogossianMs = Math.round(qtcB);
+        if (qtcBogossianMs < 470) {
+          for (let idx = aiList.length - 1; idx >= 0; idx--) {
+            const c = String(aiList[idx]?.code ?? "");
+            if (c === "LONG_QT" || c === "LONG_QT_CRITICAL") aiList.splice(idx, 1);
+          }
+        }
+      }
+    }
+  }
 
   // --- PHYSIOLOGICAL SANITY & MULTI-SPECIALIST PURE_NSR CONSENSUS GUARD ---
   // 1) Never allow SVT or Sinus Tachycardia when measured HR < 95 bpm.
@@ -1603,6 +1693,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     return {
       cardMode: res.cardMode ?? cardMode,
       cardsAutoDisabled: Boolean(res.cardsAutoDisabled),
+      sgarbossa_criteria: sgarbossaResult.positive ? sgarbossaResult : null,
+      qtc_bogossian_ms: qtcBogossianMs,
       finalUrgency: computedFinalUrgency,
       measurement_provenance: reportProvenance,
       rules_qtc: {
