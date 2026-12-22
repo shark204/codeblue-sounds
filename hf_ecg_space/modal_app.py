@@ -5571,6 +5571,76 @@ def fastapi_app():
                     _so_fired.sort(key=lambda k: _so_map[k], reverse=True)
                     _v52_out["subtle_omi"] = {"probs": _so_map, "fired": _so_fired, "pure_nsr_prob": _nsr_p}
 
+                    # --- Conditional Compression-Risk Gate + Aspect-Preserving Fallback (0ms on standard ECGs) ---
+                    _oh52, _ow52 = img_bgr.shape[:2]
+                    _ar52 = float(_ow52) / max(1.0, float(_oh52))
+                    _aspect_mismatch = (_ar52 > 1.85) or (_ar52 < 1.15)
+                    _ink_loss = 0.0
+                    try:
+                        _g_orig = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
+                        _g_res = cv2.cvtColor(cv2.resize(img_bgr, (768, 512), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+                        _c_orig = float(np.median(_g_orig) - np.percentile(_g_orig, 2))
+                        _c_res = float(np.median(_g_res) - np.percentile(_g_res, 2))
+                        if _c_orig > 15.0:
+                            _ink_loss = max(0.0, (_c_orig - _c_res) / _c_orig)
+                    except Exception:
+                        _ink_loss = 0.0
+                    _ink_loss_flag = (_ink_loss > 0.35)
+                    _borderline_omi = (not _so_fired) and (_nsr_p < 0.85)
+
+                    if _borderline_omi and (_aspect_mismatch or _ink_loss_flag):
+                        _reasons = []
+                        if _aspect_mismatch:
+                            _reasons.append(f"aspect={_ar52:.2f}")
+                        if _ink_loss_flag:
+                            _reasons.append(f"ink_loss={_ink_loss:.2f}")
+                        # Fit original image with preserved aspect ratio into the upper 75% (3-row zone) on paper-color canvas
+                        _target_h = 384 if _ar52 > 1.85 else 512
+                        _scale52 = min(768.0 / max(1.0, float(_ow52)), float(_target_h) / max(1.0, float(_oh52)))
+                        _nw52 = max(1, int(round(_ow52 * _scale52)))
+                        _nh52 = max(1, int(round(_oh52 * _scale52)))
+                        _interp52 = cv2.INTER_AREA if _scale52 < 1.0 else cv2.INTER_CUBIC
+                        _fit_rgb = cv2.resize(_rgb_52, (_nw52, _nh52), interpolation=_interp52)
+                        # Sample paper background median color from outer border pixels
+                        _bg_rgb = np.median(np.concatenate([_rgb_52[0, :, :], _rgb_52[-1, :, :]], axis=0), axis=0).astype(np.uint8)
+                        _canvas = np.broadcast_to(_bg_rgb.reshape(1, 1, 3), (512, 768, 3)).copy()
+                        _ox52 = (768 - _nw52) // 2
+                        _oy52 = max(0, (_target_h - _nh52) // 2)
+                        _canvas[_oy52:_oy52 + _nh52, _ox52:_ox52 + _nw52] = _fit_rgb
+                        _x_fb = ((_canvas.astype(np.float32) / 255.0).transpose(2, 0, 1)[None] - _mean_52) / _std_52
+                        _logits_fb = V52_SUBTLE_OMI_SESS.run(None, {_in_name: _x_fb})[0][0]
+                        _probs_fb = 1.0 / (1.0 + np.exp(-np.clip(_logits_fb, -30, 30)))
+                        _fb_map = {
+                            V52_SUBTLE_OMI_CLASSES[i]: round(float(_probs_fb[i]), 4)
+                            for i in range(min(len(V52_SUBTLE_OMI_CLASSES), len(_probs_fb)))
+                        }
+                        _fb_nsr = _fb_map.get("PURE_NSR", 0.0)
+                        _fb_fired = [
+                            k for k, v in _fb_map.items()
+                            if k != "PURE_NSR" and v >= max(0.82, V52_SUBTLE_OMI_THRS.get(k, 0.80))
+                        ]
+                        _fb_fired.sort(key=lambda k: _fb_map[k], reverse=True)
+                        _v52_out["subtle_omi_fallback"] = {
+                            "triggered": True,
+                            "reasons": _reasons,
+                            "pure_nsr_prob": _fb_nsr,
+                            "fired": _fb_fired,
+                            "probs": _fb_map,
+                        }
+                        logger.info(
+                            f"v52_compression_gate TRIGGERED ({', '.join(_reasons)}): "
+                            f"std_nsr={_nsr_p} -> fb_nsr={_fb_nsr} "
+                            f"fb_top={sorted(_fb_map.items(), key=lambda kv: -kv[1])[:3]} "
+                            f"fb_fired={_fb_fired}"
+                        )
+                        if _fb_fired and _fb_nsr < 0.65:
+                            _so_map = _fb_map
+                            _so_fired = _fb_fired
+                            _nsr_p = _fb_nsr
+                            _v52_out["subtle_omi"]["fired"] = _so_fired
+                            _v52_out["subtle_omi"]["pure_nsr_prob"] = _nsr_p
+                            _v52_out["subtle_omi"]["from_aspect_fallback"] = True
+
                     if _so_fired and _nsr_p < 0.72:
                         _re_dict = v4_specialists_result.setdefault("rare_er", {})
                         _re_list = list(_re_dict.get("fired_v5_rare_er") or [])
