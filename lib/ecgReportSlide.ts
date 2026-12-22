@@ -621,63 +621,197 @@ export function buildClinicalHandoffText(opts: ReportSlideOptions): string {
     (f) => !("isDemoted" in f && f.isDemoted),
   );
   const topList = active.slice(0, 3);
+  const coList = (result.coExistingFindings ?? []).slice(0, 2);
   const urgency = result.finalUrgency;
   const lines: string[] = [];
 
   lines.push(
     isAr
-      ? `🫀 *تقرير Code Blue ECG* — درجة الخطورة: *${urgency}*`
-      : `🫀 *Code Blue ECG Summary* — Urgency: *${urgency}*`,
+      ? `🫀 *استشارة قلب SBAR — Code Blue ECG* | الخطورة: *${urgency}*`
+      : `🫀 *Cardiology Consult (SBAR) — Code Blue ECG* | Urgency: *${urgency}*`,
   );
 
   if (topList.length > 0) {
-    lines.push(isAr ? "📌 *التشخيصات المؤكدة:*" : "📌 *Confirmed Findings:*");
+    lines.push(isAr ? "📌 *التشخيص الأساسي (Assessment):*" : "📌 *Primary Assessment:*");
     topList.forEach((f, idx) => {
       const name = isAr ? f.name_ar || f.name_en : f.name_en;
       lines.push(`${idx + 1}. ${name} (${f.urgency})`);
     });
+  }
+  if (coList.length > 0) {
+    const coNames = coList.map((f) => (isAr ? f.name_ar || f.name_en : f.name_en)).join(isAr ? "، " : ", ");
+    lines.push(isAr ? `📎 *ملاحظات مصاحبة:* ${coNames}` : `📎 *Co-existing:* ${coNames}`);
+  }
+
+  const m = result.rulesResult?.measurements;
+  const iv = aiIntervals;
+  const hrVal = m?.hr_bpm ?? iv?.hr_bpm ?? null;
+  const prVal = m?.pr_ms ?? iv?.pr_ms ?? null;
+  const qrsVal = m?.qrs_ms ?? iv?.qrs_ms ?? null;
+  const axisVal = m?.axis_deg ?? iv?.axis_deg ?? null;
+  const qtcMs = getPrimaryQtcDisplay(m).valueMs;
+  const parts: string[] = [];
+  if (hrVal) parts.push(`HR: ${Math.round(hrVal)} bpm`);
+  if (prVal) parts.push(`PR: ${Math.round(prVal)} ms`);
+  if (qrsVal) parts.push(`QRS: ${Math.round(qrsVal)} ms`);
+  if (qtcMs) {
+    const qTag = qtcSource === "printed_header" ? "printed" : qtcSource === "manual" ? "manual" : "AI";
+    parts.push(`QTc: ${Math.round(qtcMs)} ms (${qTag})`);
+  }
+  if (axisVal != null && Number.isFinite(axisVal)) parts.push(`Axis: ${Math.round(axisVal)}°`);
+
+  if (parts.length > 0) {
+    const provLabel =
+      measurementProvenance && Object.values(measurementProvenance).some((v) => v?.source === "device_ocr" || v?.source === "printed_header")
+        ? isAr ? "مطبوع/هجين" : "Printed/Hybrid"
+        : isAr ? "تقدير AI" : "AI Estimate";
+    lines.push(
+      isAr
+        ? `📏 *القياسات (${provLabel}):* ${parts.join(" | ")}`
+        : `📏 *Intervals (${provLabel}):* ${parts.join(" | ")}`,
+    );
   }
 
   const cardWarn = extractCardWarning(result, isAr);
   if (cardWarn) {
     lines.push(
       isAr
-        ? `⚠️ *السياق السريري (الكروت):* ${cardWarn}`
+        ? `⚠️ *تنبيه السياق السريري:* ${cardWarn}`
         : `⚠️ *Clinical Context Alert:* ${cardWarn}`,
     );
   }
 
-  const iv = aiIntervals;
-  if (iv) {
-    const parts: string[] = [];
-    if (iv.hr_bpm) parts.push(`HR: ${Math.round(iv.hr_bpm)} bpm`);
-    if (iv.pr_ms) parts.push(`PR: ${Math.round(iv.pr_ms)} ms`);
-    if (iv.qrs_ms) parts.push(`QRS: ${Math.round(iv.qrs_ms)} ms`);
-    const qtcMs = getPrimaryQtcDisplay(result.rulesResult?.measurements).valueMs;
-    if (qtcMs) {
-      const qTag = qtcSource === "printed_header" ? "printed" : qtcSource === "manual" ? "manual" : "AI est.";
-      parts.push(`QTc: ${Math.round(qtcMs)} ms (${qTag})`);
+  const topPitfall = (result.aggregatedPitfalls ?? [])[0];
+  if (topPitfall) {
+    const pTxt = isAr ? topPitfall.trap_ar || topPitfall.trap_en : topPitfall.trap_en;
+    if (pTxt) {
+      lines.push(isAr ? `🛡️ *فخ تشخيصي (Pitfall):* ${pTxt}` : `🛡️ *Key Pitfall:* ${pTxt}`);
     }
-    if (parts.length > 0) {
-      const provLabel =
-        measurementProvenance && Object.values(measurementProvenance).some((v) => v?.source === "device_ocr" || v?.source === "printed_header")
-          ? isAr ? "مطبوع/هجين" : "Printed/Hybrid"
-          : isAr ? "تقدير AI" : "AI Estimate";
+  }
+
+  const primaryCode = topList[0]?.code;
+  if (primaryCode) {
+    const invTtt = getClinicalInvTtt(primaryCode);
+    const firstAction = isAr ? invTtt?.ttt_ar?.[0] : invTtt?.ttt_en?.[0];
+    if (firstAction) {
       lines.push(
         isAr
-          ? `📏 *القياسات (${provLabel}):* ${parts.join(" | ")}`
-          : `📏 *Intervals (${provLabel}):* ${parts.join(" | ")}`,
+          ? `✅ *الإجراء المقترح (Recommendation):* ${firstAction}`
+          : `✅ *Immediate Action (Recommendation):* ${firstAction}`,
       );
     }
   }
 
   lines.push(
     isAr
-      ? "⚖️ _دعم قرار سريري للتعليم فقط — يُراجع التخطيط الأصلي مع الطبيب المعالج._"
+      ? "⚖️ _دعم قرار سريري — يُراجع التخطيط الأصلي مع الطبيب المعالج قبل اتخاذ القرار._"
       : "⚖️ _AI clinical decision-support only — verify against the original tracing before action._",
   );
   lines.push("https://ecg.codebluebank.com");
   return lines.join("\n");
+}
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/**
+ * Opens a clean 1-page A4 clinical ER PDF / print sheet with the ECG image,
+ * systematic measurements, confirmed findings, red-flag pitfalls, and immediate management.
+ */
+export function openPrintableEcgPdfReport(opts: ReportSlideOptions): void {
+  if (typeof window === "undefined") return;
+  const { result, isAr, ecgImageDataUrl, aiIntervals, qtcSource } = opts;
+  const active = (result.primaryFindings ?? []).filter(
+    (f) => !("isDemoted" in f && f.isDemoted),
+  );
+  const m = result.rulesResult?.measurements;
+  const hr = m?.hr_bpm ?? aiIntervals?.hr_bpm ?? null;
+  const pr = m?.pr_ms ?? aiIntervals?.pr_ms ?? null;
+  const qrs = m?.qrs_ms ?? aiIntervals?.qrs_ms ?? null;
+  const axis = m?.axis_deg ?? aiIntervals?.axis_deg ?? null;
+  const qtc = getPrimaryQtcDisplay(m).valueMs;
+  const qTag = qtcSource === "printed_header" ? "Printed" : qtcSource === "manual" ? "Manual" : "AI Est.";
+  const primary = active[0];
+  const invTtt = primary?.code ? getClinicalInvTtt(primary.code) : null;
+  const actions = (isAr ? invTtt?.ttt_ar : invTtt?.ttt_en)?.slice(0, 4) ?? [];
+  const pitfalls = (result.aggregatedPitfalls ?? []).slice(0, 3);
+  const nowStr = new Date().toLocaleString(isAr ? "ar-EG" : "en-US", {
+    year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+
+  const urgencyColor =
+    result.finalUrgency === "CRITICAL" ? "#b91c1c"
+    : result.finalUrgency === "URGENT" ? "#b45309"
+    : result.finalUrgency === "ABNORMAL" ? "#1d4ed8"
+    : "#047857";
+
+  const html = `<!doctype html>
+<html lang="${isAr ? "ar" : "en"}" dir="${isAr ? "rtl" : "ltr"}">
+<head>
+  <meta charset="utf-8" />
+  <title>Code Blue ECG Report</title>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 12px; line-height: 1.5; }
+    .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 12px; }
+    .brand { font-size: 17px; font-weight: 900; color: #881337; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; color: #fff; font-weight: 800; font-size: 11px; background: ${urgencyColor}; }
+    .ecg-box { border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px; margin-bottom: 12px; text-align: center; background: #f8fafc; }
+    .ecg-box img { max-width: 100%; max-height: 235px; object-fit: contain; border-radius: 6px; }
+    .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 12px; }
+    .metric { border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 8px; background: #f8fafc; }
+    .metric .k { font-size: 10px; color: #475569; font-weight: 700; text-transform: uppercase; }
+    .metric .v { font-size: 14px; font-weight: 900; margin-top: 2px; }
+    .sec { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+    .sec h3 { margin: 0 0 6px; font-size: 13px; font-weight: 900; color: #0f172a; }
+    ul { margin: 0; padding-inline-start: 18px; }
+    li { margin-bottom: 4px; }
+    .foot { margin-top: 12px; padding-top: 8px; border-top: 1px solid #cbd5e1; font-size: 10px; color: #475569; display: flex; justify-content: space-between; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <div class="brand">Code Blue Bank — Clinical ECG Report</div>
+      <div style="font-size:11px;color:#475569;">${escapeHtml(nowStr)} · https://ecg.codebluebank.com</div>
+    </div>
+    <span class="badge">${escapeHtml(result.finalUrgency)}</span>
+  </div>
+  ${ecgImageDataUrl ? `<div class="ecg-box"><img src="${ecgImageDataUrl}" alt="ECG" /></div>` : ""}
+  <div class="grid">
+    <div class="metric"><div class="k">Rate</div><div class="v">${hr ? `${Math.round(hr)} bpm` : "—"}</div></div>
+    <div class="metric"><div class="k">PR</div><div class="v">${pr ? `${Math.round(pr)} ms` : "—"}</div></div>
+    <div class="metric"><div class="k">QRS</div><div class="v">${qrs ? `${Math.round(qrs)} ms` : "—"}</div></div>
+    <div class="metric"><div class="k">QTc (${qTag})</div><div class="v">${qtc ? `${Math.round(qtc)} ms` : "—"}</div></div>
+    <div class="metric"><div class="k">Axis</div><div class="v">${axis != null && Number.isFinite(axis) ? `${Math.round(axis)}°` : "—"}</div></div>
+  </div>
+  <div class="sec">
+    <h3>${isAr ? "التشخيصات المؤكدة (Confirmed Findings)" : "Confirmed Findings"}</h3>
+    <ul>
+      ${active.slice(0, 4).map((f) => `<li><strong>${escapeHtml(isAr ? f.name_ar || f.name_en : f.name_en)}</strong> (${escapeHtml(f.urgency)})</li>`).join("")}
+    </ul>
+  </div>
+  ${actions.length > 0 ? `<div class="sec"><h3>${isAr ? "التدخلات والإجراءات المقترحة (Immediate Management)" : "Immediate Management & Next Steps"}</h3><ul>${actions.map((a) => `<li>${escapeHtml(a)}</li>`).join("")}</ul></div>` : ""}
+  ${pitfalls.length > 0 ? `<div class="sec"><h3>${isAr ? "أخطاء شائعة وتنبيهات حرجة (Clinical Pitfalls)" : "Case-Specific Clinical Pitfalls"}</h3><ul>${pitfalls.map((p) => `<li>${escapeHtml(isAr ? p.trap_ar || p.trap_en : p.trap_en)}</li>`).join("")}</ul></div>` : ""}
+  <div class="foot">
+    <span>${isAr ? "دعم قرار سريري للتعليم والمساعدة فقط — يُراجع التخطيط الأصلي مع الطبيب المعالج." : "AI clinical decision-support only — verify against the original tracing before clinical action."}</span>
+    <span>Code Blue ECG Engine</span>
+  </div>
+  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };</script>
+</body>
+</html>`;
+
+  const w = window.open("", "_blank", "width=920,height=1080");
+  if (!w) return;
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
 }
 
 export function buildSerialDeltaHandoffText(

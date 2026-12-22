@@ -3,12 +3,11 @@ import { postEcgAnalyze, formatUtcResetCountdown } from "@/lib/ecgApiClient";
 import { useAppAuth } from "@/components/AuthGate";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
-  AlertTriangle, ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, FileText, GitCompareArrows, HeartPulse, History, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, Crop, Columns2, X } from "lucide-react";
+  AlertTriangle, ArrowDown, Activity, CheckCircle2, ChevronLeft, ChevronRight, Eye, FileText, HeartPulse, History, ImagePlus, Camera, ClipboardPaste, Layers, Loader2, RotateCcw, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, UserCheck, Zap, Crop, X } from "lucide-react";
 import { INITIAL_WIZARD_FEATURES, WizardFeatures, HybridDiagnosisResult, runHybridEcgDiagnosis } from "@/lib/ecgHybridEngine";
 import { getPrimaryQtcDisplay } from "@/lib/ecgRules";
 import { LocalECGAnalysisResult, analyzeEcgImageLocally } from "@/lib/ecgImageEngine";
 import { EcgResultsPanel, EcgGradCamPanel, EcgMeasurementsPanel, EcgPitfallsStack } from "@/features/ecg/EcgDiagnosisView";
-import { EcgSerialCompareView } from "@/features/ecg/EcgSerialCompareView";
 import { assessEcgImageQuality, type EcgImageQualityReport } from "@/lib/ecgImageQuality";
 import {
   listEcgScans,
@@ -20,7 +19,6 @@ import {
 import type { RhythmId } from "@/features/viewer/rhythms";
 import { EcgSmartCameraModal } from "@/features/ecg/EcgSmartCameraModal";
 import { EcgQuickCropModal } from "@/features/ecg/EcgQuickCropModal";
-import { EcgCompareModal } from "@/features/ecg/EcgCompareModal";
 import { EcgSmartConfirmCard, getSmartConfirmGroup } from "@/features/ecg/EcgSmartConfirmCard";
 import { makeProvenanced } from "@/lib/ecgMeasurementUncertainty";
 import { type MeasurementValueKey } from "@/lib/ecgMeasurementSourceDisplay";
@@ -179,7 +177,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [pasteMenu, setPasteMenu] = useState<{ x: number; y: number } | null>(null);
   const [pasteHint, setPasteHint] = useState<string | null>(null);
-  const [cameraOpen, setCameraOpen] = useState<boolean>(false); const [cropOpen, setCropOpen] = useState(false); const [compareOpen, setCompareOpen] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState<boolean>(false); const [cropOpen, setCropOpen] = useState(false);
   // Client-side Image Quality Gate state (Soft Gate + <250px Hard Block)
   const [qualityGatePending, setQualityGatePending] = useState<{
     report: EcgImageQualityReport;
@@ -188,14 +186,9 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     imageId: string;
     batchSeq: number;
   } | null>(null);
-  // Local IndexedDB History & Serial ECG Compare state
+  // Local IndexedDB History state
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyScans, setHistoryScans] = useState<EcgHistoryRecord[]>([]);
-  const [compareBaseline, setCompareBaseline] = useState<EcgHistoryRecord | null>(null);
-  const [serialComparePair, setSerialComparePair] = useState<{
-    baseline: EcgHistoryRecord;
-    followup: EcgHistoryRecord;
-  } | null>(null);
   const savedScanIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => { fetch("/api/ecg-analyze?warmup=1").catch(() => {}); }, []);
   useEffect(() => {
@@ -255,6 +248,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   const [analysisPhase, setAnalysisPhase] = useState<"idle" | "analyzing" | "queued" | "ready" | "failed">("idle");
   const [analyzeElapsedSec, setAnalyzeElapsedSec] = useState<number>(0);
   const [queueRetrySec, setQueueRetrySec] = useState<number>(0);
+  const [queueRetryUntilMs, setQueueRetryUntilMs] = useState<number>(0);
+  const [queueReason, setQueueReason] = useState<"busy" | "active_scan">("busy");
   const [queueAttempt, setQueueAttempt] = useState<number>(0);
   const queuePendingRef = useRef<{
     dataUrl: string;
@@ -281,15 +276,25 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
       return;
     }
     const t0 = Date.now();
-    const id = setInterval(() => setAnalyzeElapsedSec(Math.floor((Date.now() - t0) / 1000)), 1000);
-    return () => clearInterval(id);
+    const syncElapsed = () => setAnalyzeElapsedSec(Math.max(0, Math.floor((Date.now() - t0) / 1000)));
+    syncElapsed();
+    const id = setInterval(syncElapsed, 1000);
+    document.addEventListener("visibilitychange", syncElapsed);
+    window.addEventListener("focus", syncElapsed);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", syncElapsed);
+      window.removeEventListener("focus", syncElapsed);
+    };
   }, [analysisPhase]);
 
   useEffect(() => {
     if (analysisPhase !== "queued") return;
-    if (queueRetrySec <= 0) {
+    const triggerNow = () => {
       const pending = queuePendingRef.current;
       queuePendingRef.current = null;
+      setQueueRetryUntilMs(0);
+      setQueueRetrySec(0);
       if (pending && pending.reqSeq === uploadSeqRef.current) {
         void runImageExtraction(
           pending.dataUrl,
@@ -300,11 +305,26 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
           pending.attempt
         );
       }
+    };
+    if (queueRetryUntilMs <= Date.now()) {
+      triggerNow();
       return;
     }
-    const id = setTimeout(() => setQueueRetrySec((prev) => Math.max(0, prev - 1)), 1000);
-    return () => clearTimeout(id);
-  }, [analysisPhase, queueRetrySec]);
+    const syncQueue = () => {
+      const left = Math.max(0, Math.ceil((queueRetryUntilMs - Date.now()) / 1000));
+      setQueueRetrySec(left);
+      if (left <= 0) triggerNow();
+    };
+    syncQueue();
+    const id = setInterval(syncQueue, 1000);
+    document.addEventListener("visibilitychange", syncQueue);
+    window.addEventListener("focus", syncQueue);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", syncQueue);
+      window.removeEventListener("focus", syncQueue);
+    };
+  }, [analysisPhase, queueRetryUntilMs]);
 
   useEffect(() => {
     if (cooldownUntilMs <= Date.now()) {
@@ -321,7 +341,13 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     };
     tick();
     const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("focus", tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("focus", tick);
+    };
   }, [cooldownUntilMs]);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [analysisBackendState, setAnalysisBackendState] = useState<"cold" | "warm" | null>(null);
@@ -460,20 +486,32 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
             openPricingModal();
             return;
           }
-          if ((apiRes.err.status === 503 && retryAttempt < 3) || (apiRes.err.status === 409 && retryAttempt < 1)) {
+          if ((apiRes.err.status === 503 || apiRes.err.status === 409) && retryAttempt < 3) {
             const rawRetry = (apiRes.err as { retryAfterSec?: number; retry_after_sec?: number }).retryAfterSec ?? (apiRes.err as { retry_after_sec?: number }).retry_after_sec;
-            const defaultWait = apiRes.err.status === 409 ? 6 : 12;
-            const waitSec = typeof rawRetry === "number" && Number.isFinite(rawRetry) ? Math.max(4, Math.min(25, Math.round(rawRetry))) : defaultWait;
+            const defaultWait = 12;
+            const waitSec = typeof rawRetry === "number" && Number.isFinite(rawRetry) ? Math.max(5, Math.min(25, Math.round(rawRetry))) : defaultWait;
             const nextAttempt = retryAttempt + 1;
             queuePendingRef.current = { dataUrl, rawFile, imageId, reqSeq: mySeq, kind, attempt: nextAttempt };
+            setQueueReason(apiRes.err.status === 409 ? "active_scan" : "busy");
             setQueueAttempt(nextAttempt);
             setQueueRetrySec(waitSec);
+            setQueueRetryUntilMs(Date.now() + waitSec * 1000);
             setAnalysisPhase("queued");
             setAnalysisError(null);
             setAnalysisBackendState(apiRes.err.backendState ?? null);
             return;
           }
-          failAnalysis(`⚠️ ${msg}`, dropId, apiRes.err.backendState ?? null);
+          const actionableMsg =
+            apiRes.err.status === 409
+              ? isAr
+                ? "لا يزال هناك تحليل سابق قيد المعالجة على السيرفر — انتظر 15–20 ثانية حتى ينتهي ثم اضغط «حالة جديدة» وأعد رفع الصورة (لم يُخصم شيء من رصيدك)."
+                : "A previous ECG scan is still finishing on the server — wait 15–20 seconds, then tap 'New Case' and upload again (no quota was used)."
+              : apiRes.err.status === 503
+                ? isAr
+                  ? "السيرفر مشغول حالياً بطلبات أخرى — انتظر 15 ثانية ثم أعد رفع الصورة أو اضغط «حالة جديدة» (رصيدك محفوظ بالكامل)."
+                  : "The diagnostic server is briefly busy — wait 15 seconds and upload again or tap 'New Case' (your quota is fully protected)."
+                : `⚠️ ${msg}`;
+          failAnalysis(actionableMsg, dropId, apiRes.err.backendState ?? null);
           return;
         }
         { // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -791,8 +829,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
         failAnalysis(
           timedOut
             ? isAr
-              ? "انتهت مدة طلب التحليل قبل وصول أي نتيجة. الصورة لم تُحلَّل — أعد المحاولة."
-              : "The analysis request timed out before any result came back. The image was not analyzed — please retry."
+              ? "استغرق التحليل وقتاً أطول من المعتاد (بسبب حجم الصورة أو الخروج من التطبيق أثناء الفحص). لم يُخصم من رصيدك — قصّ حواف الصورة (Crop) أو اضغط «حالة جديدة» وأعد الرفع."
+              : "Analysis took longer than usual (often due to large image size or backgrounding the tab). No quota was deducted — try cropping the borders (Crop) or tap New Case and upload again."
             : err instanceof Error && err.message
               ? err.message
               : isAr
@@ -1282,12 +1320,8 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
       await saveEcgScan(rec);
       const updated = await listEcgScans();
       setHistoryScans(updated);
-      if (compareBaseline && compareBaseline.id !== rec.id) {
-        setSerialComparePair({ baseline: compareBaseline, followup: rec });
-        setCompareBaseline(null);
-      }
     })();
-  }, [hybridResult, activeImage, analysisPhase, gradcamUrl, features, remoteAnalysis, compareBaseline]);
+  }, [hybridResult, activeImage, analysisPhase, gradcamUrl, features, remoteAnalysis]);
 
   return (
     <div
@@ -1310,7 +1344,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
           <div className="w-full sm:w-auto flex flex-wrap items-center justify-between sm:justify-end gap-2">
             <div className={`inline-flex items-center gap-1.5 min-h-[34px] sm:min-h-[38px] px-3 py-1 rounded-full text-[11px] font-extrabold border truncate ${analysisPhase === "failed" ? (isLight ? "bg-rose-100 border-rose-400 text-rose-900" : "bg-rose-500/15 border-rose-400/45 text-rose-200") : analysisPhase === "analyzing" ? (isLight ? "bg-amber-100 border-amber-400 text-amber-900" : "bg-amber-500/15 border-amber-400/40 text-amber-200") : showResults ? (isLight ? "bg-emerald-100 border-emerald-400 text-emerald-900" : "bg-emerald-500/15 border-emerald-400/40 text-emerald-300") : analysisPhase === "ready" && hasAnalyzedImage ? (isLight ? "bg-teal-100 border-teal-400 text-teal-900" : "bg-teal-500/15 border-teal-400/40 text-teal-200") : (isLight ? "bg-slate-100 border-slate-300 text-slate-700" : "bg-white/5 border-white/10 text-slate-300")}`}>
               {analysisPhase === "analyzing" ? <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" /> : analysisPhase === "failed" ? <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> : <Activity className="w-3.5 h-3.5 shrink-0" />}
-              <span className="truncate">{analysisPhase === "analyzing" ? (isAr ? "جاري التحليل..." : "Analyzing ECG...") : analysisPhase === "failed" ? (isAr ? "إعادة المحاولة مطلوبة" : "Retry Needed") : showResults ? (isAr ? "تم التشخيص" : "Diagnosis Ready") : hasAnalyzedImage ? (isAr ? "تمت القراءة — أكمل البطاقات" : "ECG Read — Complete Cards") : (isAr ? "بانتظار صورة الـ ECG" : "Awaiting ECG Image")}</span>
+              <span className="truncate">{analysisPhase === "analyzing" ? (isAr ? "جاري التحليل..." : "Analyzing ECG...") : analysisPhase === "queued" ? (isAr ? `في انتظار الدور (${queueRetrySec}ث)` : `Queued (${queueRetrySec}s)`) : analysisPhase === "failed" ? (isAr ? "توقّف الفحص" : "Scan Incomplete") : showResults ? (isAr ? "تم التشخيص" : "Diagnosis Ready") : hasAnalyzedImage ? (isAr ? "تمت القراءة — أكمل البطاقات" : "ECG Read — Complete Cards") : (isAr ? "بانتظار صورة الـ ECG" : "Awaiting ECG Image")}</span>
             </div>
             <button
               type="button"
@@ -1376,28 +1410,12 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
             <History className="w-3.5 h-3.5 text-cyan-400" />
             <span>
               {isAr
-                ? `سجل الفحوصات والمقارنة (${historyScans.length})`
-                : `Local ECG History & Serial Compare (${historyScans.length})`}
+                ? `سجل الفحوصات (${historyScans.length})`
+                : `Local ECG History (${historyScans.length})`}
             </span>
           </button>
 
-          {compareBaseline && (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-amber-400/55 bg-amber-500/15 text-amber-200 text-xs font-bold">
-              <GitCompareArrows className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {isAr
-                  ? `وضع المقارنة نشط — ارفع الرسمة الجديدة للمقارنة مع: ${compareBaseline.topFindingAr}`
-                  : `Serial Compare active — upload follow-up ECG to compare against: ${compareBaseline.topFindingEn}`}
-              </span>
-              <button
-                type="button"
-                onClick={() => setCompareBaseline(null)}
-                className="underline font-black cursor-pointer"
-              >
-                {isAr ? "إلغاء" : "Cancel"}
-              </button>
-            </div>
-          )}
+
         </div>
 
         {historyOpen && (
@@ -1436,19 +1454,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                         {scan.finalUrgency} · {new Date(scan.createdAt).toLocaleString(isAr ? "ar-EG" : "en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                       </div>
                       <div className="flex items-center gap-1.5 pt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCompareBaseline(scan);
-                            setSerialComparePair(null);
-                            setHistoryOpen(false);
-                            setShowResults(false);
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/45 text-cyan-200 text-[10.5px] font-extrabold cursor-pointer"
-                        >
-                          <GitCompareArrows className="w-3 h-3" />
-                          <span>{isAr ? "مقارنة" : "Compare"}</span>
-                        </button>
+
                         <button
                           type="button"
                           onClick={() => {
@@ -1527,16 +1533,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
           </div>
         )}
 
-        {/* Dedicated Serial ECG Comparison View */}
-        {serialComparePair && (
-          <EcgSerialCompareView
-            baseline={serialComparePair.baseline}
-            followup={serialComparePair.followup}
-            isAr={isAr}
-            isLight={isLight}
-            onClose={() => setSerialComparePair(null)}
-          />
-        )}
+
 
         {/* Main Layout: Unified Centered Panel in Emergency Mode (before results) | 2-Column in 12-Lead */}
         {(() => {
@@ -1587,19 +1584,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                       <Crop className="w-3 h-3" />
                       <span>{isAr ? "قصّ" : "Crop"}</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setCompareOpen(true)}
-                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold transition cursor-pointer ${
-                        isLight
-                          ? "bg-rose-50 hover:bg-rose-100 text-rose-900 border-rose-300"
-                          : "bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border-rose-400/40"
-                      }`}
-                      title={isAr ? "مقارنة بتخطيط قديم" : "Compare Prior ECG"}
-                    >
-                      <Columns2 className="w-3 h-3" />
-                      <span>{isAr ? "مقارنة" : "Compare"}</span>
-                    </button>
+
                   </div>
                 )}
               </div>
@@ -1804,14 +1789,14 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   <div className="flex items-center gap-2 pt-0.5">
                     <button
                       type="button"
-                      onClick={() => setQueueRetrySec(0)}
+                      onClick={() => { setQueueRetryUntilMs(0); setQueueRetrySec(0); }}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${isLight ? "bg-sky-600 text-white border-sky-700 hover:bg-sky-700" : "bg-sky-500/25 text-sky-100 border-sky-400/40 hover:bg-sky-500/35"}`}
                     >
                       {isAr ? "جرّب الآن" : "Retry Now"}
                     </button>
                     <button
                       type="button"
-                      onClick={() => { queuePendingRef.current = null; uploadSeqRef.current += 1; setQueueRetrySec(0); setAnalyzingImg(false); setAnalysisPhase("idle"); }}
+                      onClick={() => { queuePendingRef.current = null; uploadSeqRef.current += 1; setQueueRetryUntilMs(0); setQueueRetrySec(0); setAnalyzingImg(false); setAnalysisPhase("idle"); }}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${isLight ? "bg-white text-slate-700 border-slate-300 hover:bg-slate-100" : "bg-white/5 text-slate-300 border-white/15 hover:bg-white/10"}`}
                     >
                       {isAr ? "إلغاء" : "Cancel"}
@@ -1957,7 +1942,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setQueueRetrySec(0)}
+                      onClick={() => { setQueueRetryUntilMs(0); setQueueRetrySec(0); }}
                       className="cb-btn-primary px-4 py-2 rounded-xl text-xs font-black cursor-pointer"
                     >
                       {isAr ? "ابدأ الآن" : "Try Now"}
@@ -2414,7 +2399,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
       </div>
       <EcgSmartCameraModal isOpen={cameraOpen} isAr={isAr} maxImages={MAX_MULTI_IMAGES} existingCount={images.length} existingBytes={images.reduce((acc, im) => acc + (im.sizeBytes ?? 0), 0)} onClose={() => setCameraOpen(false)} onCapture={(files) => { if (!files.length) return; const dt = new DataTransfer(); files.forEach((f) => dt.items.add(f)); addFiles(dt.files, { append: images.length > 0 }); }} />
       {activeImage && <EcgQuickCropModal isOpen={cropOpen} isAr={isAr} imageDataUrl={activeImage.dataUrl} onClose={() => setCropOpen(false)} onApplyCrop={(url, file) => { setImages((prev) => prev.map((im, i) => (i === activeImgIdx ? { ...im, dataUrl: url, name: file.name } : im))); void runImageExtraction(url, file); }} />}
-      {activeImage && <EcgCompareModal isOpen={compareOpen} isAr={isAr} currentImageUrl={activeImage.dataUrl} onClose={() => setCompareOpen(false)} />}
       {activeImage && !showResults && !cardsInView && !cameraOpen && ecgMode !== "emergency" && (
         <button type="button" onClick={() => cardsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })} className={`lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 min-h-[44px] px-5 py-2.5 rounded-full border text-xs font-extrabold flex items-center justify-center gap-2 whitespace-nowrap shadow-2xl backdrop-blur-xl cursor-pointer transition active:scale-95 ${isLight ? "border-cyan-600 bg-cyan-600/95 hover:bg-cyan-700 text-white shadow-cyan-900/25" : "border-cyan-400/60 bg-slate-900/90 hover:bg-slate-800/95 text-cyan-100 shadow-cyan-950/60"}`}>
           <ArrowDown className="w-4 h-4 animate-bounce shrink-0" />

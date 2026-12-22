@@ -590,7 +590,6 @@ export function EcgResultsPanel({
   onListenRhythm,
   emergencyMode = false,
 }: Props) {
-  const [exportingSlide, setExportingSlide] = useState(false);
   const [exportingLight, setExportingLight] = useState(false);
   const [copiedHandoff, setCopiedHandoff] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -978,7 +977,7 @@ export function EcgResultsPanel({
                   onClick={() => setExportMenuOpen((v) => !v)}
                   className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[42px] px-3.5 py-1.5 rounded-full border text-[11px] sm:text-xs font-extrabold cursor-pointer transition ${isLight ? "bg-slate-900 text-white border-slate-900 hover:bg-slate-800" : "bg-white/15 hover:bg-white/25 text-white border-white/25 backdrop-blur-sm"}`}
                 >
-                  {exportingSlide || exportingLight ? (
+                  {exportingLight ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                   ) : copiedHandoff ? (
                     <Check className="w-3.5 h-3.5 shrink-0" />
@@ -998,41 +997,12 @@ export function EcgResultsPanel({
                       aria-hidden="true"
                     />
                     <div
-                      className={`absolute end-0 mt-1.5 w-52 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl z-40 space-y-1 ${
+                      className={`absolute end-0 mt-1.5 w-56 rounded-2xl border p-1.5 shadow-2xl backdrop-blur-xl z-40 space-y-1 ${
                         isLight
                           ? "bg-white/95 border-slate-200 text-slate-900"
                           : "bg-slate-950/95 border-white/15 text-slate-100"
                       }`}
                     >
-                      <button
-                        type="button"
-                        disabled={exportingSlide}
-                        onClick={async () => {
-                          setExportMenuOpen(false);
-                          setExportingSlide(true);
-                          try {
-                            await downloadEcgReportSlide({
-                              result,
-                              isAr,
-                              ecgImageDataUrl,
-                              measurementSource,
-                              measurementProvenance,
-                              aiIntervals,
-                              manualMeasurementKeys,
-                              qtcSource,
-                              theme: "dark",
-                            });
-                          } finally {
-                            setExportingSlide(false);
-                          }
-                        }}
-                        className={`w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
-                          isLight ? "hover:bg-slate-100" : "hover:bg-white/10"
-                        }`}
-                      >
-                        <Download className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                        <span>{isAr ? "سلايد داكن (صورة)" : "Dark Slide (PNG)"}</span>
-                      </button>
                       <button
                         type="button"
                         disabled={exportingLight}
@@ -1060,7 +1030,7 @@ export function EcgResultsPanel({
                         }`}
                       >
                         <Printer className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                        <span>{isAr ? "تقرير طباعة فاتح" : "Light Print Report"}</span>
+                        <span>{isAr ? "تقرير طباعة فاتح (Light Print)" : "Light Print Report"}</span>
                       </button>
                       <button
                         type="button"
@@ -1087,7 +1057,7 @@ export function EcgResultsPanel({
                         }`}
                       >
                         <ClipboardCopy className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                        <span>{isAr ? "نسخ ملخص للواتساب" : "Copy WhatsApp Summary"}</span>
+                        <span>{isAr ? "نسخ استشارة SBAR للواتساب" : "Copy WhatsApp SBAR"}</span>
                       </button>
                     </div>
                   </>
