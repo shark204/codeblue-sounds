@@ -5412,6 +5412,7 @@ def fastapi_app():
         # (STEMI territory, Posterior MI, De Winter, Wellens, NSTEMI ST-T, or Hyperkalemia), anchor the
         # heatmap and focus label directly onto the detected lead boxes with actual ST/T deviation so the
         # visual overlay never points at Limb Leads during an Anterior STEMI (or vice versa).
+        _gc_highlighted_leads: List[str] = []
         if ENABLE_GRADCAM and not is_emergency_fast:
             try:
                 _v4_res_gc = v4_specialists_result if isinstance(v4_specialists_result, dict) else {}
@@ -5550,15 +5551,24 @@ def fastapi_app():
                     for _ld in ("I", "II", "III", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"):
                         _sv = float(_st_j60.get(_ld) or 0.0)
                         _tv = float(_t_amp.get(_ld) or 0.0)
-                        _score = (abs(_sv) if _sv <= -0.45 else 0.0) + (abs(_tv) * 2.0 if _tv <= -0.15 else 0.0)
-                        if _score >= 0.45:
+                        # V1 physiologically has inverted T-waves in normal adults; only score V1 for true ST depression
+                        _twi_part = 0.0 if _ld == "V1" else (abs(_tv) * 2.0 if _tv <= -0.18 else 0.0)
+                        _score = (abs(_sv) if _sv <= -0.50 else 0.0) + _twi_part
+                        if _score >= 0.50:
                             _lead_weights[_ld] = _score
                     if _lead_weights:
-                        _top_lds = [k for k, _ in sorted(_lead_weights.items(), key=lambda kv: -kv[1])[:4]]
+                        _top_lds = [k for k, _ in sorted(_lead_weights.items(), key=lambda kv: -kv[1])[:3]]
+                        _lead_weights = {k: _lead_weights[k] for k in _top_lds}
                         _terr_label = f"Ischemic Leads ({', '.join(_top_lds)}) — ST-T Territory"
                         _diag_cls_name = "NSTEMI_ISCHEMIA"
 
                 if _lead_weights and _terr_label:
+                    # Hard-cap Grad-CAM to at most the top 3 highest-scoring diagnostic leads so the heatmap
+                    # stays laser-focused and matches the Key Diagnostic Leads animator 1-to-1.
+                    if len(_lead_weights) > 3:
+                        _capped_keys = [k for k, _ in sorted(_lead_weights.items(), key=lambda kv: -kv[1])[:3]]
+                        _lead_weights = {k: _lead_weights[k] for k in _capped_keys}
+                    _gc_highlighted_leads = [k for k, _ in sorted(_lead_weights.items(), key=lambda kv: -kv[1])]
                     _geo_fb = _geometric_lead_boxes(img_bgr)
                     _boxes_merged: Dict[str, Tuple[int, int, int, int]] = dict(_geo_fb)
                     if isinstance(_lead_boxes, dict):
@@ -5609,9 +5619,9 @@ def fastapi_app():
                         _cx = 0.5 * (_x1 + _x2)
                         _box_cy = 0.5 * (_y1 + _y2)
                         _cy = 0.55 * (_ink_cy * _sy) + 0.45 * _box_cy
-                        # Smooth, organic elliptical heatmap cloud over the target lead (no razor-thin laser stripes)
-                        _sig_x = max(24.0, 0.40 * _bw)
-                        _sig_y = max(14.0, 0.36 * _bh)
+                        # Focused elliptical heatmap cloud tightly centered on the target lead without bleeding into neighbors
+                        _sig_x = max(18.0, 0.34 * _bw)
+                        _sig_y = max(11.0, 0.28 * _bh)
                         _g = np.exp(-0.5 * (((_xx - _cx) / _sig_x) ** 2 + ((_yy - _cy) / _sig_y) ** 2))
                         _tcam = np.maximum(_tcam, (_w / _max_w) * _g)
 
@@ -5630,7 +5640,7 @@ def fastapi_app():
                             _tcam = np.maximum(_tcam, 0.90 * _rg)
 
                     if float(_tcam.max()) > 1e-4:
-                        _tcam = cv2.GaussianBlur(_tcam, (0, 0), sigmaX=10.0, sigmaY=8.0)
+                        _tcam = cv2.GaussianBlur(_tcam, (0, 0), sigmaX=7.0, sigmaY=6.0)
                         _tcam = _tcam / (float(_tcam.max()) + 1e-8)
                         gradcam_url, _ = _render_clean_gradcam_overlay(img_bgr, _tcam, suppress_margins=False)
                         focus_region = _terr_label
@@ -5764,6 +5774,7 @@ def fastapi_app():
             "ai_diagnoses": ai_diagnoses,
             "gradcam_data_url": gradcam_url,
             "gradcam_focus_region": focus_region,
+            "gradcam_highlighted_leads": _gc_highlighted_leads,
             "lead_reversal_prob": round(lead_rev_prob, 4),
             "lead_reversal_alert": bool(lead_rev_alert),
             "lead_placement_check": lead_placement_check,

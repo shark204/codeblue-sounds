@@ -1729,6 +1729,7 @@ export function EcgGradCamPanel({
         primaryLabel={primaryLabel}
         measurements={measurements}
         urgency={urgency}
+        gradcamFocusRegion={gradcamFocusRegion}
         isAr={isAr}
         isLight={isLight}
       />

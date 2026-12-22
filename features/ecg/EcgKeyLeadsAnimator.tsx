@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Activity, ChevronLeft, ChevronRight, HelpCircle, Layers, Maximize2, Pause, Play, Sparkles, X } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, HelpCircle, Layers, Maximize2, Sparkles, X } from "lucide-react";
 
 export interface KeyLeadAnnotation {
   x: number; // 0..300 SVG coordinate
@@ -2161,11 +2161,90 @@ function getOmiClinicalPearl(profile: DiagnosisReferenceProfile): { tag: string;
   return MAP[profile.key] || null;
 }
 
+
+const CANONICAL_LEADS = ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"] as const;
+const CANONICAL_LEAD_MAP: Record<string, string> = {
+  i: "I", ii: "II", iii: "III", avr: "aVR", avl: "aVL", avf: "aVF",
+  v1: "V1", v2: "V2", v3: "V3", v4: "V4", v5: "V5", v6: "V6",
+};
+
+/** Parse concrete 12-lead names (including ranges like V1–V3 or V4-V6) from gradcamFocusRegion text. */
+function extractGradCamLeads(focusRegion?: string | null): string[] {
+  if (!focusRegion) return [];
+  const found: string[] = [];
+  const pushUnique = (ld: string) => {
+    const norm = CANONICAL_LEAD_MAP[ld.toLowerCase()];
+    if (norm && !found.includes(norm)) found.push(norm);
+  };
+
+  // 1) Expand precordial ranges like V1–V3, V2-V5, V4–V6
+  const vRangeRe = /\bV([1-6])\s*[–—-]\s*V?([1-6])\b/gi;
+  let m: RegExpExecArray | null;
+  while ((m = vRangeRe.exec(focusRegion)) !== null) {
+    const a = parseInt(m[1], 10);
+    const b = parseInt(m[2], 10);
+    if (a <= b) {
+      for (let k = a; k <= b; k++) pushUnique(`V${k}`);
+    }
+  }
+
+  // 2) Expand limb ranges like I–III
+  if (/\bI\s*[–—-]\s*III\b/.test(focusRegion)) {
+    pushUnique("I"); pushUnique("II"); pushUnique("III");
+  }
+
+  // 3) Match individual lead tokens (aVR, aVL, aVF, V1..V6, III, II, I)
+  const tokenRe = /\b(aVR|aVL|aVF|V[1-6]|III|II|I)\b/g;
+  while ((m = tokenRe.exec(focusRegion)) !== null) {
+    pushUnique(m[1]);
+  }
+
+  return found.slice(0, 3);
+}
+
+/**
+ * Keep the Key Diagnostic Leads animator 100% synchronized with the exact leads glowing
+ * on the Grad-CAM heatmap above (never showing V4/V5 when Grad-CAM highlights V2/V3/aVF).
+ */
+function syncProfileWithGradCam(
+  base: DiagnosisProfile | null,
+  gradcamFocusRegion?: string | null
+): { profile: DiagnosisProfile | null; syncedWithGradCam: boolean } {
+  if (!base || base.leads.length === 0) return { profile: base, syncedWithGradCam: false };
+  if (base.key === "NORMAL_SINUS_RHYTHM" || base.key === "SINUS_TACHYCARDIA" || base.key === "SINUS_BRADYCARDIA") {
+    return { profile: base, syncedWithGradCam: false };
+  }
+  const gcLeads = extractGradCamLeads(gradcamFocusRegion);
+  if (gcLeads.length === 0) return { profile: base, syncedWithGradCam: false };
+
+  const normalizeLeadKey = (s: string) => {
+    const first = s.split(/[\s,/–—-]+/)[0] || "";
+    return CANONICAL_LEAD_MAP[first.toLowerCase()] || s.trim().toUpperCase();
+  };
+
+  // Build up to 3 synced panels matching the exact Grad-CAM highlighted leads in order
+  const syncedLeads: LeadPanelSpec[] = gcLeads.map((ld, idx) => {
+    const exact = base.leads.find((p) => normalizeLeadKey(p.lead) === ld);
+    if (exact) return exact;
+    const template = base.leads[idx % base.leads.length];
+    return {
+      ...template,
+      lead: ld,
+    };
+  });
+
+  return {
+    profile: { ...base, leads: syncedLeads },
+    syncedWithGradCam: true,
+  };
+}
+
 export function EcgKeyLeadsAnimator({
   primaryCode,
   primaryLabel,
   measurements,
   urgency,
+  gradcamFocusRegion,
   isAr,
   isLight,
 }: {
@@ -2173,20 +2252,19 @@ export function EcgKeyLeadsAnimator({
   primaryLabel?: string | null;
   measurements?: KeyLeadsMeasurements | null;
   urgency?: string | null;
+  gradcamFocusRegion?: string | null;
   isAr: boolean;
   isLight: boolean;
 }) {
-  const profile = useMemo(
-    () => resolveProfile(primaryCode, primaryLabel, measurements),
-    [primaryCode, primaryLabel, measurements]
-  );
+  const { profile, syncedWithGradCam } = useMemo(() => {
+    const base = resolveProfile(primaryCode, primaryLabel, measurements);
+    return syncProfileWithGradCam(base, gradcamFocusRegion);
+  }, [primaryCode, primaryLabel, measurements, gradcamFocusRegion]);
 
   // ALL Hooks MUST be called unconditionally before any early return (fixes React Hook crash!)
   const [zoomedIdx, setZoomedIdx] = useState<number | null>(null);
   const [openLeadInfoIdx, setOpenLeadInfoIdx] = useState<number | null>(null);
   const [mounted, setMounted] = useState<boolean>(false);
-  const [isPaused, setIsPaused] = useState<boolean>(false);
-  const [speed, setSpeed] = useState<0.5 | 1 | 1.5>(1);
   const [showNormalOverlay, setShowNormalOverlay] = useState<boolean>(false);
 
   useEffect(() => {
@@ -2225,9 +2303,8 @@ export function EcgKeyLeadsAnimator({
         : "grid-cols-3";
 
   const zPanel = zoomedIdx !== null ? profile.leads[zoomedIdx] : null;
-  const sweepDuration = `${(3.8 / speed).toFixed(2)}s`;
-  const cardSweepDuration = `${(4.2 / speed).toFixed(2)}s`;
-  const animPlayState: React.CSSProperties["animationPlayState"] = isPaused ? "paused" : "running";
+  const sweepDuration = "3.80s";
+  const cardSweepDuration = "4.20s";
   const omiPearl = getOmiClinicalPearl(profile);
   const normalGhostPath = `M 0 54 ${W_NSR} ${W_NSR} ${W_NSR}`;
 
@@ -2394,7 +2471,7 @@ export function EcgKeyLeadsAnimator({
                     preserveAspectRatio="xMidYMid meet"
                     className="absolute inset-0 w-full h-full block pointer-events-none"
                     aria-label={`${zPanel.lead} enlarged animated ECG reference strip`}
-                    style={{ animation: `cbEcgClip ${sweepDuration} linear infinite`, animationPlayState: animPlayState }}
+                    style={{ animation: `cbEcgClip ${sweepDuration} linear infinite` }}
                   >
                     {Array.isArray(zPanel.spikeXs) &&
                       zPanel.spikeXs.map((sx, sIdx) => (
@@ -2517,8 +2594,7 @@ export function EcgKeyLeadsAnimator({
                       marginLeft: "-28px",
                       background: "linear-gradient(90deg, rgba(2,132,199,0) 0%, rgba(14,165,233,0.18) 72%, rgba(2,132,199,0.62) 96%, rgba(190,18,60,0.85) 100%)",
                       animation: `cbBeamSlide ${sweepDuration} linear infinite`,
-                      animationPlayState: animPlayState,
-                    }}
+                                          }}
                   />
                 </div>
 
@@ -2601,33 +2677,11 @@ export function EcgKeyLeadsAnimator({
           )}
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsPaused((p) => !p)}
-            title={isPaused ? (isAr ? "تشغيل الأنيميشن" : "Play sweep") : (isAr ? "إيقاف مؤقت للتدقيق" : "Pause sweep")}
-            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-semibold border cursor-pointer transition ${
-              isPaused
-                ? "bg-amber-500/20 border-amber-400/50 text-amber-300"
-                : isLight
-                  ? "bg-white/90 border-slate-200 text-slate-700 hover:bg-slate-100"
-                  : "bg-black/30 border-white/15 text-slate-200 hover:bg-white/10"
-            }`}
-          >
-            {isPaused ? <Play className="w-2.5 h-2.5" /> : <Pause className="w-2.5 h-2.5" />}
-            <span>{isPaused ? (isAr ? "تشغيل" : "Play") : (isAr ? "تثبيت" : "Pause")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSpeed((s) => (s === 1 ? 0.5 : s === 0.5 ? 1.5 : 1))}
-            title={isAr ? "تغيير سرعة رسم الموجة" : "Cycle sweep speed"}
-            className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border cursor-pointer transition ${
-              isLight
-                ? "bg-white/90 border-slate-200 text-slate-700 hover:bg-slate-100"
-                : "bg-black/30 border-white/15 text-slate-200 hover:bg-white/10"
-            }`}
-          >
-            {speed}×
-          </button>
+          {syncedWithGradCam && (
+            <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[8.5px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+              {isAr ? "متطابق مع Grad-CAM" : "Synced w/ Grad-CAM"}
+            </span>
+          )}
           {profile.key !== "NORMAL_SINUS_RHYTHM" && (
             <button
               type="button"
@@ -2779,7 +2833,7 @@ export function EcgKeyLeadsAnimator({
                   preserveAspectRatio="xMidYMid meet"
                   className="absolute inset-0 w-full h-full block pointer-events-none"
                   aria-label={`${panel.lead} ECG reference strip`}
-                  style={{ animation: `cbEcgClip ${cardSweepDuration} linear infinite`, animationPlayState: animPlayState }}
+                  style={{ animation: `cbEcgClip ${cardSweepDuration} linear infinite` }}
                 >
                   {Array.isArray(panel.spikeXs) &&
                     panel.spikeXs.map((sx, sIdx) => (
@@ -2861,8 +2915,7 @@ export function EcgKeyLeadsAnimator({
                     marginLeft: "-20px",
                     background: "linear-gradient(90deg, rgba(2,132,199,0) 0%, rgba(14,165,233,0.22) 72%, rgba(2,132,199,0.55) 95%, rgba(190,18,60,0.8) 100%)",
                     animation: `cbBeamSlide ${cardSweepDuration} linear infinite`,
-                    animationPlayState: animPlayState,
-                  }}
+                                      }}
                 />
               </div>
 
