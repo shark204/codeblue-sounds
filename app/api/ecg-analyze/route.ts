@@ -746,7 +746,13 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
           prob: pr,
           source: "v3_unified_onnx",
         });
-      } else if (pr > existing.prob) {
+      } else if (
+        pr > existing.prob &&
+        existing.source !== "subtle_omi_camera_v53" &&
+        existing.source !== "subtle_omi_camera_v52" &&
+        existing.source !== "rhythm_avb_pwave_v52" &&
+        existing.source !== "v4_stemi_specialist"
+      ) {
         existing.prob = pr;
         existing.source = "v3_unified_onnx";
       }
@@ -758,6 +764,9 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         if (
           d.source !== "v3_unified_onnx" &&
           d.source !== "v4_stemi_specialist" &&
+          d.source !== "subtle_omi_camera_v53" &&
+          d.source !== "subtle_omi_camera_v52" &&
+          d.source !== "rhythm_avb_pwave_v52" &&
           (d.code === "STEMI" || d.code === "ANTERIOR_SEPTAL_MI" || d.code === "INFERIOR_POSTERIOR_MI" || d.code === "LATERAL_MI")
         ) {
           d.v3_uncorroborated = true;
@@ -1945,11 +1954,29 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         gain_assumed_default: gainAssumedDefault,
         gain_printed_raw: gainHeaderHit ? gainHeaderHit[0] : null,
       },
-      v4_sync: {
-        ruledOutAcuteStemi: Boolean(v4StemiPresent && !v4StemiHasAcute && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))),
-        suppressWaveformAvb: Boolean(v4RhythmPresent && !v4RhythmHasHighAvb && v4RhythmFiredSet.has("SINUS_BRADYCARDIA")),
-        completeHeartBlockFired: Boolean(v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK")),
-      },
+      v4_sync: (() => {
+        const _v52s = (v4 as Record<string, unknown> | null)?.v52_specialists as {
+          subtle_omi?: { fired?: string[] };
+          rhythm_avb?: { fired?: string[] };
+        } | undefined;
+        const _v53OmiSet = new Set(Array.isArray(_v52s?.subtle_omi?.fired) ? _v52s!.subtle_omi!.fired! : []);
+        const _v52RhySet = new Set(Array.isArray(_v52s?.rhythm_avb?.fired) ? _v52s!.rhythm_avb!.fired! : []);
+        const _v53HasAcuteOmi = [
+          "POSTERIOR_OMI", "SUBTLE_OMI", "HYPERACUTE_T_WAVES_EARLY_OMI",
+          "SGARBOSSA_OMI_IN_LBBB", "AVR_LMCA_3VD_OMI", "DE_WINTER_T_WAVES",
+          "WELLENS_TYPE_A", "WELLENS_TYPE_B"
+        ].some((k) => _v53OmiSet.has(k));
+        const _anyHighAvb = v4RhythmHasHighAvb ||
+          _v52RhySet.has("COMPLETE_HEART_BLOCK") || _v52RhySet.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
+          _v53OmiSet.has("HIDDEN_P_WAVE_AV_DISSOCIATION") || _v53OmiSet.has("HIGH_GRADE_OR_MOBITZ_II_AVB");
+        const _anyChb = v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK") ||
+          _v52RhySet.has("COMPLETE_HEART_BLOCK") || _v53OmiSet.has("HIDDEN_P_WAVE_AV_DISSOCIATION");
+        return {
+          ruledOutAcuteStemi: Boolean(v4StemiPresent && !v4StemiHasAcute && !_v53HasAcuteOmi && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))),
+          suppressWaveformAvb: Boolean(v4RhythmPresent && !_anyHighAvb && v4RhythmFiredSet.has("SINUS_BRADYCARDIA")),
+          completeHeartBlockFired: Boolean(_anyChb),
+        };
+      })(),
       // Single Source of Truth: exact WizardFeatures object evaluated by runHybridEcgDiagnosis on the server
       canonical_features: features,
       resolved_st: (() => {
