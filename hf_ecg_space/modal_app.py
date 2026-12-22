@@ -5509,6 +5509,20 @@ def fastapi_app():
                 _v52_out: Dict[str, Any] = {}
                 _is_arrest_now = any(str(d.get("code") or "").upper() in ("VF_OR_POLYMORPHIC_VT", "ASYSTOLE_OR_SINUS_ARREST") for d in (ai_diagnoses or []))
 
+                _V52_DX_LABELS = {
+                    "WELLENS_SYNDROME": "Wellens Syndrome (v5.2 OMI/Camera Specialist)",
+                    "DE_WINTER_T_WAVES": "De Winter T-Wave Pattern (v5.2 OMI/Camera Specialist)",
+                    "BRUGADA_TYPE_1": "Brugada Pattern Type 1 (v5.2 OMI/Camera Specialist)",
+                    "HYPERKALEMIA": "Hyperkalemia / Peaked T-Waves (v5.2 OMI/Camera Specialist)",
+                    "NSTEMI_ISCHEMIA": "Subtle OMI / Myocardial Ischemia (v5.2 OMI/Camera Specialist)",
+                    "ATRIAL_FLUTTER": "Atrial Flutter (v5.2 Rhythm/P-Wave Specialist)",
+                    "HIGH_GRADE_AV_BLOCK": "High-Grade / Complete AV Block (v5.2 Rhythm/AVB Specialist)",
+                    "ATRIAL_FIBRILLATION": "Atrial Fibrillation (v5.2 Rhythm Specialist)",
+                    "FIRST_DEGREE_AV_BLOCK": "First-Degree AV Block (v5.2 Rhythm Specialist)",
+                    "RBBB": "Right Bundle Branch Block (v5.2 Rhythm Specialist)",
+                    "PVC_ECTOPY": "Premature Ventricular Contractions (PVCs, v5.2 Rhythm Specialist)",
+                }
+
                 def _upsert_v52_dx(code: str, prob: float, source_tag: str, promote_top: bool = False):
                     nonlocal ai_diagnoses
                     if not isinstance(ai_diagnoses, list):
@@ -5516,10 +5530,13 @@ def fastapi_app():
                     _hit = next((d for d in ai_diagnoses if str(d.get("code") or "").upper() == code), None)
                     if _hit is not None:
                         _hit["prob"] = round(max(float(_hit.get("prob") or 0.0), float(prob)), 4)
+                        if not _hit.get("label"):
+                            _hit["label"] = _V52_DX_LABELS.get(code, code)
                         _hit["v52_corroborated"] = source_tag
                     else:
                         _new_item = {
                             "code": code,
+                            "label": _V52_DX_LABELS.get(code, code),
                             "prob": round(float(prob), 4),
                             "source": source_tag,
                             "v52_corroborated": source_tag,
@@ -5557,22 +5574,27 @@ def fastapi_app():
                     if _so_fired and _nsr_p < 0.72:
                         _re_dict = v4_specialists_result.setdefault("rare_er", {})
                         _re_list = list(_re_dict.get("fired_v5_rare_er") or [])
+                        _re_probs = dict(_re_dict.get("probs_v5_rare_er") or {})
                         for _fk in _so_fired:
                             _fp = _so_map[_fk]
                             if _fk in ("WELLENS_TYPE_A", "WELLENS_TYPE_B"):
                                 _upsert_v52_dx("WELLENS_SYNDROME", _fp, "subtle_omi_camera_v52", promote_top=True)
+                                _re_probs["WELLENS_SYNDROME"] = round(max(float(_re_probs.get("WELLENS_SYNDROME") or 0.0), _fp), 4)
                                 if "WELLENS_SYNDROME" not in _re_list:
                                     _re_list.append("WELLENS_SYNDROME")
                             elif _fk == "DE_WINTER_T_WAVES":
                                 _upsert_v52_dx("DE_WINTER_T_WAVES", _fp, "subtle_omi_camera_v52", promote_top=True)
+                                _re_probs["DE_WINTER_T_WAVES"] = round(max(float(_re_probs.get("DE_WINTER_T_WAVES") or 0.0), _fp), 4)
                                 if "DE_WINTER_T_WAVES" not in _re_list:
                                     _re_list.append("DE_WINTER_T_WAVES")
                             elif _fk == "BRUGADA_TYPE_1":
                                 _upsert_v52_dx("BRUGADA_TYPE_1", _fp, "subtle_omi_camera_v52", promote_top=True)
+                                _re_probs["BRUGADA_TYPE_1"] = round(max(float(_re_probs.get("BRUGADA_TYPE_1") or 0.0), _fp), 4)
                                 if "BRUGADA_TYPE_1" not in _re_list:
                                     _re_list.append("BRUGADA_TYPE_1")
                             elif _fk == "HYPERKALEMIA_PEAKED_T":
                                 _upsert_v52_dx("HYPERKALEMIA", _fp, "subtle_omi_camera_v52", promote_top=True)
+                                _re_probs["HYPERKALEMIA"] = round(max(float(_re_probs.get("HYPERKALEMIA") or 0.0), _fp), 4)
                                 if "HYPERKALEMIA" not in _re_list:
                                     _re_list.append("HYPERKALEMIA")
                             elif _fk == "SUBTLE_OMI":
@@ -5582,6 +5604,7 @@ def fastapi_app():
                             elif _fk == "HIDDEN_P_WAVE_AV_DISSOCIATION":
                                 _upsert_v52_dx("HIGH_GRADE_AV_BLOCK", _fp, "subtle_omi_camera_v52", promote_top=True)
                         _re_dict["fired_v5_rare_er"] = _re_list
+                        _re_dict["probs_v5_rare_er"] = _re_probs
 
                 # (B) Rhythm / AVB / Hidden P-Wave (14 classes, sigmoid — only high-AUROC classes promoted)
                 if V52_RHYTHM_AVB_SESS is not None and not _is_arrest_now:
@@ -5634,6 +5657,13 @@ def fastapi_app():
 
                 v4_specialists_result["v52_specialists"] = _v52_out
                 _timings["v52_specialists"] = round(time.time() - _ts_v52, 3)
+                logger.info(
+                    f"v52_specialists: omi_fired={(_v52_out.get('subtle_omi') or {}).get('fired')} "
+                    f"nsr={(_v52_out.get('subtle_omi') or {}).get('pure_nsr_prob')} "
+                    f"omi_top={sorted(((_v52_out.get('subtle_omi') or {}).get('probs') or {}).items(), key=lambda kv: -kv[1])[:3]} "
+                    f"rhy_fired={(_v52_out.get('rhythm_avb') or {}).get('fired')} "
+                    f"plc={(_v52_out.get('placement_artifact') or {}).get('top_class')}:{(_v52_out.get('placement_artifact') or {}).get('top_prob')}"
+                )
             except Exception as _e52_run:
                 logger.warning(f"v5.2 Specialists runtime skipped: {_e52_run}")
 
