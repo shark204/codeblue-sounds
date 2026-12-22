@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Activity, ChevronLeft, ChevronRight, HelpCircle, Maximize2, X } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, HelpCircle, Layers, Maximize2, Pause, Play, Sparkles, X } from "lucide-react";
 
 export interface KeyLeadAnnotation {
   x: number; // 0..300 SVG coordinate
@@ -74,6 +74,9 @@ export interface DiagnosisReferenceProfile {
   key: string;
   titleEn: string;
   titleAr: string;
+  guidelineTag?: string;
+  omiPearlEn?: string;
+  omiPearlAr?: string;
   /** Strictly 1, 2, or 3 clinically essential leads — never padded */
   leads: KeyLeadPanelSpec[];
 }
@@ -1531,6 +1534,167 @@ const PROFILES: Record<string, DiagnosisReferenceProfile> = {
       },
     ],
   },
+  HYPERACUTE_T_WAVES: {
+    key: "HYPERACUTE_T_WAVES",
+    titleEn: "Hyperacute T-Waves (Earliest OMI Phase)",
+    titleAr: "موجات T فائقة الحدة (أبكر مرحلة لانسداد الشريان التاجي OMI)",
+    guidelineTag: "2022 ACC STEMI Equivalent",
+    omiPearlEn: "Broad, bulky, symmetrical T-waves disproportionately large vs QRS signal maximum salvageable myocardium (high Anderson-Wilkins acuity) BEFORE classic ST elevation appears. Initial hs-TnI is negative in 14.4% of OMI (26.4% if <2h) — repeat serial ECGs every 10–15 min.",
+    omiPearlAr: "موجات T عريضة وضخمة ومتماثلة مقارنة بـ QRS تعني أعلى نسبة عضلة قلب قابلة للإنقاذ قبل ظهور ارتفاع ST التقليدي. التروبونين الأولي يكون سلبياً في 14.4% من حالات OMI (و26.4% خلال أول ساعتين) — لا تؤخر القسطرة وأعد التخطيط كل 10–15 دقيقة.",
+    leads: [
+      {
+        lead: "V2 / V3",
+        findingEn: "Broad-based, tall, symmetrical 'bulky' T-waves exceeding QRS area with straight/convex ST takeoff — earliest sign of acute LAD occlusion (OMI).",
+        findingAr: "موجات T عريضة القاعدة وعالية ومتماثلة أكبر من مساحة QRS مع صعود مستقيم لقطعة ST — أبكر علامة لانسداد شريان LAD الحاد.",
+        metricBadge: "Bulky Sym. T > QRS",
+        cyclePath: "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -22 l 4 24 l 3 -5 c 8 -2 14 -34 26 -34 c 12 0 16 34 24 34 l 13 0",
+        annotations: [
+          { x: 64, y: 12, targetX: 63, targetY: 20, label: "Bulky Hyperacute T", tone: "rose" },
+          { x: 164, y: 12, targetX: 163, targetY: 20, label: "High Acuity OMI", tone: "amber" },
+        ],
+      },
+      {
+        lead: "III / aVF",
+        findingEn: "Subtle reciprocal ST depression or flattened/inverted T-waves in opposite territory often confirm true OMI over benign early repolarization.",
+        findingAr: "انخفاض ST انعكاسي بسيط أو تسطّح T في الجدار المقابل يؤكد انسداد الشريان ويفرّقه عن إعادة الاستقطاب المبكر الحميد.",
+        metricBadge: "Reciprocal STD",
+        cyclePath: "l 8 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -24 l 4 28 l 3 5 l 14 2 q 10 7 20 -7 l 28 0",
+        annotations: [
+          { x: 58, y: 74, targetX: 46, targetY: 61, label: "Reciprocal STD", tone: "amber" },
+        ],
+      },
+    ],
+  },
+  SOUTH_AFRICAN_FLAG: {
+    key: "SOUTH_AFRICAN_FLAG",
+    titleEn: "South African Flag Sign (High Lateral / D1 OMI)",
+    titleAr: "علامة علم جنوب أفريقيا (انسداد الشريان القطري D1 / الجانبي العلوي)",
+    guidelineTag: "2022 ACC OMI Pattern",
+    omiPearlEn: "Classic occlusion of the first diagonal branch (D1) of the LAD: STE in I, aVL, and V2 with deep reciprocal STD in Lead III. Often missed because I/aVL and V2 are non-contiguous on standard 12-lead paper!",
+    omiPearlAr: "انسداد كلاسيكي للفرع القطري الأول (D1) من LAD: ارتفاع ST في I و aVL و V2 مع انخفاض انعكاسي عميق في III. كثيراً ما يفوت الأطباء لأن الليدات غير متجاورة على الورقة!",
+    leads: [
+      {
+        lead: "aVL / I",
+        findingEn: "Subtle or prominent ST elevation in high lateral leads (aVL & I) — even 0.5–1.0 mm STE in aVL with reciprocal STD in III signals acute D1/LCx occlusion.",
+        findingAr: "ارتفاع ST في القطبين الجانبيين العلويين (aVL و I) — حتى 0.5–1 ملم مع انخفاض III يعني انسداد حاد في D1 أو LCx.",
+        metricBadge: "STE aVL + I",
+        cyclePath: "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -26 l 3 16 c 8 -6 18 -14 28 -4 q 6 8 11 11 l 28 0",
+        annotations: [
+          { x: 56, y: 14, targetX: 48, targetY: 36, label: "High Lateral STE", tone: "rose" },
+        ],
+      },
+      {
+        lead: "V2",
+        findingEn: "Concomitant ST elevation / hyperacute T-wave in V2 (often spared in V3–V6), completing the 'South African Flag' diagonal pattern.",
+        findingAr: "ارتفاع ST أو موجة T حادة في V2 (مع سلامة V3–V6 غالباً)، وهو ما يكمل نمط علم جنوب أفريقيا.",
+        metricBadge: "Isolated V2 STE",
+        cyclePath: "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -24 l 3 14 c 8 -7 18 -16 28 -5 q 6 9 11 12 l 28 0",
+        annotations: [
+          { x: 155, y: 14, targetX: 148, targetY: 35, label: "V2 STE (D1 Branch)", tone: "rose" },
+        ],
+      },
+      {
+        lead: "III",
+        findingEn: "Marked reciprocal ST depression in Lead III — the mirror-image anchor confirming true high lateral OMI.",
+        findingAr: "انخفاض ST انعكاسي واضح في القطب III — الدليل المرآتي القاطع على انسداد الجدار الجانبي العلوي.",
+        metricBadge: "Reciprocal STD III",
+        cyclePath: "l 8 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -20 l 4 28 l 3 6 l 15 2 q 10 8 20 -11 l 27 0",
+        annotations: [
+          { x: 56, y: 74, targetX: 46, targetY: 65, label: "Reciprocal STD", tone: "amber" },
+        ],
+      },
+    ],
+  },
+  ASLANGER_PATTERN: {
+    key: "ASLANGER_PATTERN",
+    titleEn: "Aslanger Pattern (Inferior OMI + Multivessel CAD)",
+    titleAr: "نمط أسلانجر (احتشاء سفلي OMI مع ضيق متعدد الشرايين)",
+    guidelineTag: "High-Risk OMI Equivalent",
+    omiPearlEn: "Aslanger's Pattern: (1) STE isolated to Lead III only (not II/aVF), (2) STD in V4–V6 with positive terminal T-wave, and (3) ST in V1 > ST in V2. Identifies acute inferior OMI superimposed on severe multivessel disease with high mortality!",
+    omiPearlAr: "نمط أسلانجر: (1) ارتفاع ST في III فقط، (2) انخفاض ST في V4–V6 مع T موجبة، (3) ارتفاع ST في V1 أكبر من V2. يشخص احتشاء سفلي حاد فوق ضيق متعدد الشرايين بمعدل وفيات مرتفع!",
+    leads: [
+      {
+        lead: "III",
+        findingEn: "Isolated ST elevation in Lead III ONLY (Leads II & aVF pulled down by concomitant subendocardial ischemia).",
+        findingAr: "ارتفاع ST معزول في القطب III فقط (بينما ينسحب II و aVF للأسفل بسبب نقص التروية المتزامن).",
+        metricBadge: "Isolated STE III",
+        cyclePath: "l 7 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -24 l 3 15 c 8 -6 17 -13 27 -4 q 6 7 11 10 l 29 0",
+        annotations: [
+          { x: 56, y: 14, targetX: 48, targetY: 38, label: "Isolated STE (III)", tone: "rose" },
+        ],
+      },
+      {
+        lead: "V4–V6",
+        findingEn: "Concomitant ST depression in V4–V6 with positive/upright terminal T-wave (diffuse subendocardial ischemia).",
+        findingAr: "انخفاض ST متزامن في V4–V6 مع نهاية موجة T موجبة (نقص تروية تحت الشغاف متعدد الشرايين).",
+        metricBadge: "STD V4-V6 + Pos T",
+        cyclePath: "l 8 0 q 5 -5 10 0 l 7 0 l 2 3 l 4 -26 l 4 32 l 3 6 l 12 0 q 10 -15 22 -6 l 28 0",
+        annotations: [
+          { x: 56, y: 74, targetX: 44, targetY: 64, label: "STD + Pos T", tone: "amber" },
+        ],
+      },
+    ],
+  },
+  RBBB_LAFB_PROXIMAL_LAD_OMI: {
+    key: "RBBB_LAFB_PROXIMAL_LAD_OMI",
+    titleEn: "Acute RBBB + LAFB in Proximal LAD / LMCA OMI",
+    titleAr: "حصار غصن أيمن حاد + LAFB (انسداد LAD القريب / الشريان الرئيسي)",
+    guidelineTag: "Widimsky High-Risk OMI",
+    omiPearlEn: "Widimsky et al. (Eur Heart J): Acute RBBB + LAFB in AMI carries 18.8% in-hospital mortality and highest VF/cardiogenic shock risk. RBBB hides the J-point — look for concordant anterior STE in V1–V4 and activate cath lab emergently!",
+    omiPearlAr: "دراسة Widimsky: ظهور RBBB + LAFB حاد مع ألم الصدر يحمل معدل وفيات 18.8% وخطورة قصوى للرجفان البطيني والصدمة القلبية. الـ RBBB يخفي نقطة J — ابحث عن ارتفاع ST أمامي وفعّل القسطرة فوراً!",
+    leads: [
+      {
+        lead: "V1 / V2",
+        findingEn: "Wide rsR' (RBBB) with abnormal concordant ST elevation masking the J-point in V1–V3 — proximal LAD occlusion before the first septal perforator.",
+        findingAr: "مركب rsR' عريض (RBBB) مع ارتفاع ST أمامي يخفي نقطة J في V1–V3 — انسداد LAD قبل الفرع الحاجزي الأول.",
+        metricBadge: "RBBB + Anterior STE",
+        cyclePath: "l 6 0 q 5 -5 10 0 l 6 0 l 3 -14 l 4 18 l 5 -30 l 5 16 c 8 -6 16 -12 24 -2 q 6 8 10 12 l 27 0",
+        annotations: [
+          { x: 54, y: 12, targetX: 46, targetY: 32, label: "STE Masked by RBBB", tone: "rose" },
+        ],
+      },
+      {
+        lead: "II / aVF",
+        findingEn: "Deep S-waves (Left Axis Deviation < -45° = LAFB) paired with RBBB = acute bifascicular block from massive septal ischemia.",
+        findingAr: "موجات S عميقة (انحراف محور أيسر = LAFB) مع RBBB تعني حصار ثنائي الحزمة حاد بسبب احتشاء حاجزي واسع.",
+        metricBadge: "LAFB (LAD < -45°)",
+        cyclePath: "l 8 0 q 5 -5 10 0 l 7 0 l 3 -10 l 5 34 l 4 -24 l 12 0 q 10 -8 20 0 l 31 0",
+        annotations: [
+          { x: 54, y: 74, targetX: 33, targetY: 74, label: "Deep S (LAFB)", tone: "amber" },
+        ],
+      },
+    ],
+  },
+  LIMB_LA_RA_REVERSAL: {
+    key: "LIMB_LA_RA_REVERSAL",
+    titleEn: "LA–RA Limb Lead Reversal vs True Dextrocardia",
+    titleAr: "تبديل أقطاب الذراعين (LA–RA) مقارنة بالديكستروكارديا الحقيقية",
+    guidelineTag: "Lead Placement Guard",
+    omiPearlEn: "Golden differentiation rule: Both LA–RA arm swap and Dextrocardia show inverted Lead I + positive aVR. Check V5–V6: normal upright R-wave in V5–V6 = LA–RA arm swap (repeat ECG); diminishing/negative V5–V6 = True Dextrocardia (repeat with V3R–V6R)!",
+    omiPearlAr: "القاعدة الذهبية للتفريق: كلاهما يُظهر انقلاب القطب I وإيجابية aVR. افحص V5–V6: إذا كانت موجبة طبيعية = تبديل أقطاب الذراعين (أعد التخطيط)؛ وإذا كانت سالبة متناقصة = ديكستروكارديا حقيقية (أعد التخطيط بـ V3R–V6R)!",
+    leads: [
+      {
+        lead: "Lead I",
+        findingEn: "Globally inverted P, QRS, and T waves in Lead I (mirror image) — red flag for LA–RA arm electrode reversal.",
+        findingAr: "انقلاب كامل لموجات P و QRS و T في القطب I — علامة تحذير لتبديل قطبي الذراع اليمنى واليسرى.",
+        metricBadge: "Inverted I (Swap)",
+        cyclePath: "l 8 0 q 5 6 10 0 l 8 0 l 2 -4 l 4 28 l 4 -32 l 3 8 l 10 0 q 11 10 22 0 l 29 0",
+        annotations: [
+          { x: 52, y: 74, targetX: 32, targetY: 74, label: "Global Inverted I", tone: "rose" },
+        ],
+      },
+      {
+        lead: "V5 / V6",
+        findingEn: "Preserved normal upright R-wave progression in V5–V6 proves LA–RA arm swap (and rules out true Dextrocardia!).",
+        findingAr: "بقاء موجات R موجبة طبيعية في V5–V6 يثبت تبديل أقطاب الذراعين وينفي الديكستروكارديا الحقيقية.",
+        metricBadge: "Normal Upright V6",
+        cyclePath: "l 8 0 q 5 -6 10 0 l 8 0 l 2 4 l 4 -30 l 4 35 l 3 -9 l 10 0 q 11 -11 22 0 l 29 0",
+        annotations: [
+          { x: 56, y: 14, targetX: 32, targetY: 26, label: "Upright V6 = Arm Swap", tone: "sky" },
+        ],
+      },
+    ],
+  },
 };
 
 // ============================================================================
@@ -1596,7 +1760,16 @@ function resolveProfile(
     PULMONARY_EMBOLISM_S1Q3T3: "PULMONARY_EMBOLISM",
     HYPERKALEMIA_SEVERE: "HYPERKALEMIA",
     TCA_TOXICITY: "TCA_SODIUM_BLOCKADE",
-    LEAD_REVERSAL_RA_LA: "DEXTROCARDIA_LEAD_REVERSAL",
+    LEAD_REVERSAL_RA_LA: "LIMB_LA_RA_REVERSAL",
+    LIMB_LA_RA_REVERSAL: "LIMB_LA_RA_REVERSAL",
+    LIMB_RA_LL_REVERSAL: "LIMB_LA_RA_REVERSAL",
+    HYPERACUTE_T_WAVES: "HYPERACUTE_T_WAVES",
+    SUBTLE_OMI: "HYPERACUTE_T_WAVES",
+    SOUTH_AFRICAN_FLAG: "SOUTH_AFRICAN_FLAG",
+    HIGH_LATERAL_OMI: "SOUTH_AFRICAN_FLAG",
+    ASLANGER_PATTERN: "ASLANGER_PATTERN",
+    RBBB_LAFB_PROXIMAL_LAD_OMI: "RBBB_LAFB_PROXIMAL_LAD_OMI",
+    RBBB_LAFB_OMI: "RBBB_LAFB_PROXIMAL_LAD_OMI",
   };
   if (ALIAS[c] && PROFILES[ALIAS[c]]) return PROFILES[ALIAS[c]];
 
@@ -1930,6 +2103,64 @@ function getSingleLeadExplanation(leadLabel: string): SingleLeadGuide {
   };
 }
 
+function getOmiClinicalPearl(profile: DiagnosisReferenceProfile): { tag: string; en: string; ar: string } | null {
+  if (profile.omiPearlEn && profile.omiPearlAr) {
+    return {
+      tag: profile.guidelineTag || "OMI Clinical Pearl",
+      en: profile.omiPearlEn,
+      ar: profile.omiPearlAr,
+    };
+  }
+  const MAP: Record<string, { tag: string; en: string; ar: string }> = {
+    ANTERIOR_SEPTAL_MI: {
+      tag: "2022 ACC / Smith OMI",
+      en: "30–60% of anterior OMIs lack inferior reciprocal STD; QR waves appear in 50% within Hour 1 (still high reperfusion benefit); initial hs-TnI is negative in 14.4% (26.4% if <2h) — never delay cath.",
+      ar: "30–60% من احتشاءات الجدار الأمامي لا تُظهر انخفاضاً انعكاسياً سفلياً، وتظهر موجات QR في 50% خلال أول ساعة دون تقليل فائدة القسطرة، كما يكون التروبونين الأولي سلبياً في 14.4% — لا تؤخر القسطرة.",
+    },
+    INFERIOR_POSTERIOR_MI: {
+      tag: "2022 ACC / Smith OMI",
+      en: "Always check Lead aVL for early reciprocal STD (most sensitive sign of inferior OMI), check V4R for RV involvement (avoid nitrates), and V1–V3 STD for posterior extension.",
+      ar: "افحص aVL دائماً للانخفاض الانعكاسي المبكر (أدق علامة للاحتشاء السفلي)، واطلب V4R للبطين الأيمن (تجنب النيترات)، وراقب انخفاض V1–V3 للامتداد الخلفي.",
+    },
+    POSTERIOR_STEMI: {
+      tag: "2022 ACC STEMI Equivalent",
+      en: "Horizontal STD in V1–V4 with tall R-waves represents acute posterior OMI (LCx/RCA) — missed by standard STEMI criteria in ~30% of NSTEMIs, carrying double 1-year mortality (18.1% vs 9.9%) if cath is delayed.",
+      ar: "انخفاض ST الأفقي في V1–V4 مع موجات R عالية يعني احتشاء خلفي حاد (LCx/RCA) — يفوت في ~30% من حالات NSTEMI ويضاعف الوفيات السنوية إذا تأخرت القسطرة.",
+    },
+    DE_WINTER_T_WAVES: {
+      tag: "2022 ACC STEMI Equivalent",
+      en: "Upsloping J-point STD (1–3 mm) in V1–V4 with tall symmetrical T-waves + mild aVR STE = acute proximal LAD occlusion (~2% of anterior MIs). Treat identically to STEMI with immediate cath!",
+      ar: "انخفاض صاعد لنقطة J في V1–V4 مع موجات T عالية ومتماثلة وارتفاع بسيط في aVR = انسداد LAD قريب حاد — يُعامل كـ STEMI بقسطرة فورية!",
+    },
+    WELLENS_SYNDROME: {
+      tag: "2022 ACC High-Risk OMI",
+      en: "Biphasic (Type A) or deep symmetric inverted (Type B) T-waves in V2–V3 in a pain-free patient indicate critical proximal LAD stenosis with reperfusion — NEVER perform a stress test (high risk of massive anterior MI/VF).",
+      ar: "موجات T ثنائية الطور (النوع A) أو مقلوبة عميقة متماثلة (النوع B) في V2–V3 بعد زوال الألم تعني ضيقاً حرجاً في LAD القريب — ممنوع نهائياً عمل اختبار مجهود!",
+    },
+    SGARBOSSA_POSITIVE: {
+      tag: "Smith-Modified Sgarbossa",
+      en: "In LBBB or ventricular pacing: concordant STE >= 1 mm, concordant STD >= 1 mm in V1–V3, or discordant ST/S ratio <= -0.25 (or >= 5 mm) confirms acute OMI with ~98% specificity.",
+      ar: "مع LBBB أو منظم القلب: ارتفاع ST متوافق >= 1 ملم، أو انخفاض متوافق في V1–V3، أو نسبة ST/S <= -0.25 يؤكد احتشاء حاد OMI بدقة نوعية ~98%.",
+    },
+    LMCA_OCCLUSION: {
+      tag: "2022 ACC High-Risk Pattern",
+      en: "Diffuse STD (>= 6 leads) + STE in aVR (>= 0.75–1.0 mm) signals LMCA/3-vessel subendocardial ischemia or proximal LAD occlusion. Confirm clinically & avoid premature P2Y12 loading if emergent CABG is likely.",
+      ar: "انخفاض ST منتشر (>= 6 أقطاب) مع ارتفاع aVR (>= 0.75–1 ملم) يشير لضيق الشريان الرئيسي أو 3 شرايين — يُفضّل التقييم الجراحي قبل تحميل P2Y12 إذا كان CABG وارداً.",
+    },
+    DEXTROCARDIA_LEAD_REVERSAL: {
+      tag: "Lead Placement Rule",
+      en: "Inverted Lead I + upright aVR: check V5–V6! Normal upright V5–V6 = LA–RA arm swap (repeat ECG); progressively negative V5–V6 = True Dextrocardia (repeat with right-sided V3R–V6R).",
+      ar: "انقلاب I مع إيجابية aVR: افحص V5–V6! إذا كانت موجبة طبيعية = تبديل أقطاب الذراعين؛ وإذا كانت سالبة متناقصة = ديكستروكارديا حقيقية (أعد التخطيط بـ V3R–V6R).",
+    },
+    LONG_QT: {
+      tag: "Bogossian / Fridericia QTc",
+      en: "Use Fridericia QTc for HR < 60 or > 100 bpm, and apply Bogossian correction (QTm = QT - 0.485 x QRS) in wide QRS (LBBB/Paced) to avoid false Long-QT alerts.",
+      ar: "استخدم معادلة Fridericia عند نبض < 60 أو > 100، وطبق تصحيح Bogossian مع QRS العريض لتجنب إنذارات Long-QT الكاذبة.",
+    },
+  };
+  return MAP[profile.key] || null;
+}
+
 export function EcgKeyLeadsAnimator({
   primaryCode,
   primaryLabel,
@@ -1954,6 +2185,9 @@ export function EcgKeyLeadsAnimator({
   const [zoomedIdx, setZoomedIdx] = useState<number | null>(null);
   const [openLeadInfoIdx, setOpenLeadInfoIdx] = useState<number | null>(null);
   const [mounted, setMounted] = useState<boolean>(false);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [speed, setSpeed] = useState<0.5 | 1 | 1.5>(1);
+  const [showNormalOverlay, setShowNormalOverlay] = useState<boolean>(false);
 
   useEffect(() => {
     setMounted(true);
@@ -1991,7 +2225,11 @@ export function EcgKeyLeadsAnimator({
         : "grid-cols-3";
 
   const zPanel = zoomedIdx !== null ? profile.leads[zoomedIdx] : null;
-  const sweepDuration = "3.8s";
+  const sweepDuration = `${(3.8 / speed).toFixed(2)}s`;
+  const cardSweepDuration = `${(4.2 / speed).toFixed(2)}s`;
+  const animPlayState: React.CSSProperties["animationPlayState"] = isPaused ? "paused" : "running";
+  const omiPearl = getOmiClinicalPearl(profile);
+  const normalGhostPath = `M 0 54 ${W_NSR} ${W_NSR} ${W_NSR}`;
 
   const zoomedModal =
     mounted && zPanel && zoomedIdx !== null
@@ -2156,7 +2394,7 @@ export function EcgKeyLeadsAnimator({
                     preserveAspectRatio="xMidYMid meet"
                     className="absolute inset-0 w-full h-full block pointer-events-none"
                     aria-label={`${zPanel.lead} enlarged animated ECG reference strip`}
-                    style={{ animation: `cbEcgClip ${sweepDuration} linear infinite` }}
+                    style={{ animation: `cbEcgClip ${sweepDuration} linear infinite`, animationPlayState: animPlayState }}
                   >
                     {Array.isArray(zPanel.spikeXs) &&
                       zPanel.spikeXs.map((sx, sIdx) => (
@@ -2172,11 +2410,23 @@ export function EcgKeyLeadsAnimator({
                         />
                       ))}
 
+                    {showNormalOverlay && profile.key !== "NORMAL_SINUS_RHYTHM" && (
+                      <path
+                        d={normalGhostPath}
+                        fill="none"
+                        stroke="#0284c7"
+                        strokeWidth="1.05"
+                        strokeDasharray="3 2"
+                        opacity="0.48"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    )}
                     <path
                       d={zTracePath}
                       fill="none"
                       stroke="#0f172a"
-                      strokeWidth="1.4"
+                      strokeWidth="1.45"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
@@ -2265,8 +2515,9 @@ export function EcgKeyLeadsAnimator({
                     className="pointer-events-none absolute inset-y-0 w-7"
                     style={{
                       marginLeft: "-28px",
-                      background: "linear-gradient(90deg, rgba(2,132,199,0) 0%, rgba(2,132,199,0.16) 75%, rgba(2,132,199,0.5) 100%)",
+                      background: "linear-gradient(90deg, rgba(2,132,199,0) 0%, rgba(14,165,233,0.18) 72%, rgba(2,132,199,0.62) 96%, rgba(190,18,60,0.85) 100%)",
                       animation: `cbBeamSlide ${sweepDuration} linear infinite`,
+                      animationPlayState: animPlayState,
                     }}
                   />
                 </div>
@@ -2283,6 +2534,21 @@ export function EcgKeyLeadsAnimator({
                   <p className="text-xs sm:text-sm leading-relaxed font-medium">
                     {isAr ? zPanel.findingAr : zPanel.findingEn}
                   </p>
+                  {omiPearl && (
+                    <div
+                      className={`mt-2.5 pt-2.5 border-t flex items-start gap-2 ${
+                        isLight ? "border-rose-200/80 text-rose-950" : "border-rose-400/25 text-rose-100"
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-500" />
+                      <div className="text-[11px] sm:text-xs leading-relaxed">
+                        <span className="inline-block font-extrabold uppercase tracking-wide text-[10px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-500 border border-rose-500/30 me-1.5">
+                          {omiPearl.tag}
+                        </span>
+                        <span>{isAr ? omiPearl.ar : omiPearl.en}</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>,
@@ -2320,27 +2586,66 @@ export function EcgKeyLeadsAnimator({
         }
       `}</style>
 
-      {/* Clean Single-Line Header */}
-      <div className="flex items-center justify-between gap-2">
+      {/* Interactive Animation Studio Header: Title + OMI Badge + Play/Pause + Speed + Normal Ghost Overlay */}
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
           <Activity className={`w-3.5 h-3.5 shrink-0 ${theme.accent}`} />
           <h4 className="text-[11px] sm:text-xs font-bold tracking-tight truncate">
             {isAr ? profile.titleAr : profile.titleEn}
           </h4>
+          {omiPearl && (
+            <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[8.5px] font-extrabold bg-rose-500/15 text-rose-400 border border-rose-500/30 shrink-0">
+              <Sparkles className="w-2.5 h-2.5" />
+              {omiPearl.tag}
+            </span>
+          )}
         </div>
-        <span
-          className={`shrink-0 text-[9px] font-semibold px-1.5 py-0.5 rounded border ${
-            isLight
-              ? "bg-white/80 border-slate-200 text-slate-600"
-              : "bg-black/25 border-white/10 text-slate-300"
-          }`}
-        >
-          {isAr
-            ? leadCount === 1
-              ? "ليد مرجعي"
-              : `${leadCount} ليدات مرجعية`
-            : `${leadCount} Key ${leadCount === 1 ? "Lead" : "Leads"}`}
-        </span>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsPaused((p) => !p)}
+            title={isPaused ? (isAr ? "تشغيل الأنيميشن" : "Play sweep") : (isAr ? "إيقاف مؤقت للتدقيق" : "Pause sweep")}
+            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-semibold border cursor-pointer transition ${
+              isPaused
+                ? "bg-amber-500/20 border-amber-400/50 text-amber-300"
+                : isLight
+                  ? "bg-white/90 border-slate-200 text-slate-700 hover:bg-slate-100"
+                  : "bg-black/30 border-white/15 text-slate-200 hover:bg-white/10"
+            }`}
+          >
+            {isPaused ? <Play className="w-2.5 h-2.5" /> : <Pause className="w-2.5 h-2.5" />}
+            <span>{isPaused ? (isAr ? "تشغيل" : "Play") : (isAr ? "تثبيت" : "Pause")}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSpeed((s) => (s === 1 ? 0.5 : s === 0.5 ? 1.5 : 1))}
+            title={isAr ? "تغيير سرعة رسم الموجة" : "Cycle sweep speed"}
+            className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border cursor-pointer transition ${
+              isLight
+                ? "bg-white/90 border-slate-200 text-slate-700 hover:bg-slate-100"
+                : "bg-black/30 border-white/15 text-slate-200 hover:bg-white/10"
+            }`}
+          >
+            {speed}×
+          </button>
+          {profile.key !== "NORMAL_SINUS_RHYTHM" && (
+            <button
+              type="button"
+              onClick={() => setShowNormalOverlay((v) => !v)}
+              title={isAr ? "إظهار موجة طبيعية شفافة للمقارنة" : "Toggle Normal Sinus Rhythm ghost overlay"}
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-semibold border cursor-pointer transition ${
+                showNormalOverlay
+                  ? "bg-sky-500/20 border-sky-400/55 text-sky-300"
+                  : isLight
+                    ? "bg-white/90 border-slate-200 text-slate-600 hover:bg-slate-100"
+                    : "bg-black/30 border-white/15 text-slate-300 hover:bg-white/10"
+              }`}
+            >
+              <Layers className="w-2.5 h-2.5" />
+              <span>{isAr ? "vs طبيعي" : "vs Normal"}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Responsive Grid: 1–3 Compact Animated ECG Strips (Click to Zoom) */}
@@ -2474,18 +2779,30 @@ export function EcgKeyLeadsAnimator({
                   preserveAspectRatio="xMidYMid meet"
                   className="absolute inset-0 w-full h-full block pointer-events-none"
                   aria-label={`${panel.lead} ECG reference strip`}
-                  style={{ animation: "cbEcgClip 4.2s linear infinite" }}
+                  style={{ animation: `cbEcgClip ${cardSweepDuration} linear infinite`, animationPlayState: animPlayState }}
                 >
                   {Array.isArray(panel.spikeXs) &&
                     panel.spikeXs.map((sx, sIdx) => (
                       <line key={sIdx} x1={sx} y1="28" x2={sx} y2="68" stroke="#0284c7" strokeWidth="0.85" strokeDasharray="1.5 1" />
                     ))}
 
+                  {showNormalOverlay && profile.key !== "NORMAL_SINUS_RHYTHM" && (
+                    <path
+                      d={normalGhostPath}
+                      fill="none"
+                      stroke="#0284c7"
+                      strokeWidth="0.95"
+                      strokeDasharray="2.5 1.8"
+                      opacity="0.46"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  )}
                   <path
                     d={tracePath}
                     fill="none"
                     stroke="#0f172a"
-                    strokeWidth="1.25"
+                    strokeWidth="1.3"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
@@ -2542,8 +2859,9 @@ export function EcgKeyLeadsAnimator({
                   className="pointer-events-none absolute inset-y-0 w-5"
                   style={{
                     marginLeft: "-20px",
-                    background: "linear-gradient(90deg, rgba(2,132,199,0) 0%, rgba(2,132,199,0.28) 100%)",
-                    animation: "cbBeamSlide 4.2s linear infinite",
+                    background: "linear-gradient(90deg, rgba(2,132,199,0) 0%, rgba(14,165,233,0.22) 72%, rgba(2,132,199,0.55) 95%, rgba(190,18,60,0.8) 100%)",
+                    animation: `cbBeamSlide ${cardSweepDuration} linear infinite`,
+                    animationPlayState: animPlayState,
                   }}
                 />
               </div>
@@ -2561,6 +2879,23 @@ export function EcgKeyLeadsAnimator({
           );
         })}
       </div>
+
+      {omiPearl && (
+        <div
+          dir={isAr ? "rtl" : "ltr"}
+          className={`rounded-xl border px-2.5 py-1.5 flex items-start gap-1.5 text-[10px] leading-snug ${
+            isLight
+              ? "bg-rose-50/80 border-rose-200/80 text-rose-950"
+              : "bg-rose-500/[0.08] border-rose-400/25 text-rose-100"
+          }`}
+        >
+          <Sparkles className="w-3 h-3 shrink-0 mt-0.5 text-rose-500" />
+          <p className="line-clamp-2">
+            <strong className="me-1">{omiPearl.tag}:</strong>
+            {isAr ? omiPearl.ar : omiPearl.en}
+          </p>
+        </div>
+      )}
 
       {zoomedModal}
     </div>

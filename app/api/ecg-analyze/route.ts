@@ -1728,12 +1728,42 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       }
       return printedForFindings.length > 0 ? "ABNORMAL" : "NORMAL";
     })();
+    // --- DR. SMITH OMI / 2022 ACC STEMI-EQUIVALENT CLINICAL GUIDELINES LAYER ---
+    const activeCodeSet = new Set(activePrimaryFindings.map((f) => String(f.code)));
+    const OMI_EQUIV_CODES = new Set([
+      "STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_STEMI", "RV_STEMI",
+      "LMCA_OCCLUSION", "DE_WINTER_T_WAVES", "WELLENS_SYNDROME", "SGARBOSSA_POSITIVE", "HYPERACUTE_T_WAVES",
+      "SOUTH_AFRICAN_FLAG", "ASLANGER_PATTERN", "SUBTLE_OMI", "RBBB_LAFB_PROXIMAL_LAD_OMI",
+    ]);
+    const isOmiEquivalent = Array.from(activeCodeSet).some((c) => OMI_EQUIV_CODES.has(c));
+    const hasRbbbAndLafb = activeCodeSet.has("RBBB") && (activeCodeSet.has("LAFB") || activeCodeSet.has("BIFASCICULAR_BLOCK"));
+    const widimskyRbbbLafbAlert = Boolean(
+      hasRbbbAndLafb && (cards.chest_pain_or_shock || cards.hemodynamic_unstable || isOmiEquivalent)
+    );
+    const omiGuidelinesMeta = (isOmiEquivalent || widimskyRbbbLafbAlert) ? {
+      is_omi_equivalent: isOmiEquivalent,
+      widimsky_rbbb_lafb_alert: widimskyRbbbLafbAlert,
+      widimsky_note: widimskyRbbbLafbAlert
+        ? "Acute RBBB + LAFB with ischemic presentation carries 18.8% in-hospital mortality and high VF/cardiogenic shock risk (Widimsky et al., EHJ 2012) — RBBB masks J-point STE; evaluate for emergent LAD/LMCA cath."
+        : null,
+      negative_troponin_warning: isOmiEquivalent
+        ? "Initial hs-Troponin I is below the 99th percentile in 14.4% of STEMI(+) OMIs (26.4% if <2h; Wereski et al., JAMA Cardiol 2020) — never delay emergent reperfusion for a negative initial troponin."
+        : null,
+      early_q_wave_acuity_note: (isOmiEquivalent && (activeCodeSet.has("OLD_MI") || activeCodeSet.has("OLD_MI_WIDE") || activeCodeSet.has("OLD_Q_WAVE_MI")))
+        ? "Early QR waves appear in 50% of anterior OMIs within Hour 1 — do not withhold emergent reperfusion based on Q-waves when ST elevation or upright T-waves indicate salvageable myocardium."
+        : null,
+      anterior_reciprocal_note: (activeCodeSet.has("ANTERIOR_SEPTAL_MI") || activeCodeSet.has("STEMI"))
+        ? "30–60% of anterior OMIs lack inferior reciprocal ST depression; absence of inferior STD does not exclude LAD occlusion, while presence correlates with proximal LAD."
+        : null,
+    } : null;
+
     return {
       cardMode: res.cardMode ?? cardMode,
       cardsAutoDisabled: Boolean(res.cardsAutoDisabled),
       sgarbossa_criteria: sgarbossaResult.positive ? sgarbossaResult : null,
       qtc_bogossian_ms: qtcBogossianMs,
       lead_placement_check: leadPlacementCheck,
+      omi_guidelines_meta: omiGuidelinesMeta,
       finalUrgency: computedFinalUrgency,
       measurement_provenance: reportProvenance,
       rules_qtc: {
