@@ -1247,7 +1247,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
 
   // v5.3-real Placement/Artifact Specialist (0.993-1.000 Fold-10 AUROC) -> surface Dextrocardia, Precordial Swap & Tremor/AC artifacts
   const v52PlcObj = (
-    (v4Spec as Record<string, unknown> | null)?.v52_specialists as Record<string, unknown> | undefined
+    (v4 as Record<string, unknown> | null)?.v52_specialists as Record<string, unknown> | undefined
   )?.placement_artifact as { top_class?: string; top_prob?: number; probs?: Record<string, number> } | undefined;
   const v52PlcProbs = v52PlcObj?.probs ?? {};
   if (!hasArrestForPlacement && v52PlcObj) {
@@ -2088,6 +2088,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const startedAt = Date.now();
   let quotaConsumedForUser: string | null = null;
+  let acquiredSlot: AcquiredEcgSlot | null = null;
   const usageDateUtc = new Date().toISOString().slice(0, 10);
   const refundState = { refunded: false };
   try {
@@ -2317,7 +2318,6 @@ export async function POST(req: NextRequest) {
 
     const admin = getSupabaseAdmin();
     let quotaInfo: { is_pro: boolean; daily_limit: number; used: number; remaining: number } | null = null;
-    let acquiredSlot: AcquiredEcgSlot | null = null;
 
     if (!authUser.isAdmin) {
       const nowMs = Date.now();
