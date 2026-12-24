@@ -3206,9 +3206,11 @@ def fastapi_app():
             valid_y[320:] = False
         if int(np.sum(valid_y)) < 30:
             valid_y = np.ones(340, dtype=bool)
-        ink_roi = raw_ink[valid_y]
+        # For dark-background bedside monitors (bright trace on dark screen), invert ink polarity so row-counting sees the bright trace instead of dark grid noise
+        _row_ink_map = np.clip(ng - bg, 0.0, 255.0) if (dark_ratio > 0.65 and color_mon_trace >= 0.005) else raw_ink
+        ink_roi = _row_ink_map[valid_y]
         trace_thr = max(22.0, float(np.percentile(ink_roi, 97.5)) * 0.45)
-        bin_ink = (raw_ink > trace_thr).astype(np.float32)
+        bin_ink = (_row_ink_map > trace_thr).astype(np.float32)
         # Statistical shape tests (column share, band count) removed by decision: the gate rejects blank
         # sheets, screens and receipts on ink presence and blockiness. Shape does not separate a real print
         # from a dense page (measured: no single indicator, and the OCR label path reads 16/50 prints).
@@ -3239,8 +3241,8 @@ def fastapi_app():
             return False, "incomplete_or_non_ecg_layout", "12_lead"
         if gb is None and green_trace < 0.01 and trace_row_peaks == 0:
             return False, "non_ecg_no_waveform_rows", "12_lead"
-        # Reject true Single-Lead strips (1-row OR ultra-wide <=2-band strips); preserve 12-Lead and 6-lead subsets
-        if (aspect >= 1.40 and trace_row_peaks == 1 and strong_bands <= 1) or (aspect >= 2.25 and trace_row_peaks <= 2 and strong_bands <= 2) or (aspect >= 2.65 and trace_row_peaks <= 2):
+        # Reject true Single-Lead strips (1-row, ultra-wide <=2-band, OR aspect >= 3.20 strips); preserve 12-Lead (<=2.85) and 6-lead subsets
+        if (aspect >= 1.40 and trace_row_peaks == 1 and strong_bands <= 1) or (aspect >= 2.25 and trace_row_peaks <= 2 and strong_bands <= 2) or (aspect >= 2.65 and trace_row_peaks <= 2) or (aspect >= 3.20):
             return False, "single_lead_not_supported", "single_lead"
         return True, None, "12_lead"
 
@@ -4374,6 +4376,29 @@ def fastapi_app():
                 "lead_reversal_prob": 0.0, "lead_reversal_alert": False,
             }
         # 12-lead only pipeline (Single-Lead mode removed)
+        # Aspect-preserving 3:2 canvas for wide 3-row 12-lead ECGs (no bottom rhythm strip, e.g. 2.0-2.6:1).
+        # Prevents +40-60% vertical R/S stretch (false LVH) and horizontal QRS compression across all neural models
+        # while keeping original `img_bgr` intact for OCR, grid/waveform measurements, and Grad-CAM pixel alignment.
+        img_bgr_ai = img_bgr
+        _img_h0, _img_w0 = img_bgr.shape[:2]
+        _img_ar0 = float(_img_w0) / max(1.0, float(_img_h0))
+        if 1.85 < _img_ar0 <= 2.85:
+            _target_h0 = int(round(_img_w0 / 1.50))
+            if _target_h0 > _img_h0 + 16:
+                _border0 = np.concatenate([img_bgr[0, :, :], img_bgr[-1, :, :]], axis=0)
+                _bg_bgr0 = np.median(_border0, axis=0).astype(np.uint8)
+                _pad_total0 = _target_h0 - _img_h0
+                _pad_top0 = int(round(_pad_total0 * 0.15))
+                _pad_bot0 = _pad_total0 - _pad_top0
+                img_bgr_ai = cv2.copyMakeBorder(
+                    img_bgr, _pad_top0, _pad_bot0, 0, 0,
+                    borderType=cv2.BORDER_CONSTANT,
+                    value=(int(_bg_bgr0[0]), int(_bg_bgr0[1]), int(_bg_bgr0[2])),
+                )
+                logger.info(
+                    f"Wide 3-row 12-lead aspect-preserving canvas: "
+                    f"{_img_w0}x{_img_h0} (ar={_img_ar0:.2f}) -> {img_bgr_ai.shape[1]}x{img_bgr_ai.shape[0]} (ar=1.50)"
+                )
 
         from concurrent.futures import ThreadPoolExecutor
 
@@ -4422,7 +4447,7 @@ def fastapi_app():
             x_aux = None
             x_aux_np = None
             if REV_V4_ONNX_SESS is not None or MORPH_ONNX_SESS is not None or MODEL_REV_V3 is not None or MODEL_MORPH is not None or MODEL_ST is not None:
-                x_aux_t, _ = normalize_ecg_to_clean_ink(img_bgr, (384, 512))
+                x_aux_t, _ = normalize_ecg_to_clean_ink(img_bgr_ai, (384, 512))
                 x_aux = x_aux_t.unsqueeze(0).to(DEVICE)
                 if REV_V4_ONNX_SESS is not None or MORPH_ONNX_SESS is not None:
                     x_aux_np = x_aux.numpy().astype(np.float32)
@@ -4504,7 +4529,7 @@ def fastapi_app():
 
         _timings: Dict[str, float] = {}
         _ts = time.time()
-        _v3_shared = _run_v3_unified(img_bgr)
+        _v3_shared = _run_v3_unified(img_bgr_ai)
         _timings["v3_unified"] = round(time.time() - _ts, 2)
 
         _pipe_workers = int(os.environ.get("PIPELINE_WORKERS", "1" if CPU_THREADS <= 2 else "2"))
@@ -4516,17 +4541,17 @@ def fastapi_app():
             ocr_info, lead_rev_prob, lead_rev_alert, st_elevation_mm, st_depression_leads, t_wave_inversion_leads, st_lead_confidence, st_measurable, limb_lead_amplitudes, grid_measurements, ocr_lead_anchors = _ocr_and_rev()
             _timings["ocr_and_aux"] = round(time.time() - _ts, 2)
             _ts = time.time()
-            v2_onnx_result = _run_v2_safe(img_bgr, rhythm_mode)
+            v2_onnx_result = _run_v2_safe(img_bgr_ai, rhythm_mode)
             _timings["v2_onnx"] = round(time.time() - _ts, 2)
             _ts = time.time()
-            v4_specialists_result = _run_v4_safe(img_bgr)
+            v4_specialists_result = _run_v4_safe(img_bgr_ai)
             _timings["v4_specialists"] = round(time.time() - _ts, 2)
         else:
             _ts = time.time()
             with ThreadPoolExecutor(max_workers=_pipe_workers) as pool:
                 fut_aux = pool.submit(_ocr_and_rev)
-                fut_v2 = pool.submit(_run_v2_safe, img_bgr, rhythm_mode)
-                fut_v4 = pool.submit(_run_v4_safe, img_bgr)
+                fut_v2 = pool.submit(_run_v2_safe, img_bgr_ai, rhythm_mode)
+                fut_v4 = pool.submit(_run_v4_safe, img_bgr_ai)
                 mean_p, std_p, gradcam_url, focus_region, _x_clean_shared, gradcam_diag = run_mc_and_gradcam(img_bgr, n_passes=1, precomputed_v3=_v3_shared, skip_gradcam=is_emergency_fast)
                 ocr_info, lead_rev_prob, lead_rev_alert, st_elevation_mm, st_depression_leads, t_wave_inversion_leads, st_lead_confidence, st_measurable, limb_lead_amplitudes, grid_measurements, ocr_lead_anchors = fut_aux.result()
                 v2_onnx_result = fut_v2.result()
@@ -4659,7 +4684,7 @@ def fastapi_app():
                     _ish = INT_ONNX_SESS.get_inputs()[0].shape
                     if len(_ish) == 4 and isinstance(_ish[2], int) and isinstance(_ish[3], int) and _ish[2] > 0 and _ish[3] > 0:
                         _int_h, _int_w = int(_ish[2]), int(_ish[3])
-                x_int = _bgr_to_rgb_tensor(img_bgr, (_int_h, _int_w))
+                x_int = _bgr_to_rgb_tensor(img_bgr_ai, (_int_h, _int_w))
                 if INT_ONNX_SESS is not None:
                     iv = INT_ONNX_SESS.run(None, {INT_ONNX_SESS.get_inputs()[0].name: x_int.unsqueeze(0).numpy().astype(np.float32)})[0][0]
                 else:
@@ -4825,6 +4850,93 @@ def fastapi_app():
                         "uncertainty": 0.05,
                         "source": "v4_pure_nsr_consensus",
                     })
+
+            # --- Specialist parity with route.ts: v4 QT, v4 Rhythm (High-Grade AVB / CHB / RBBB), high-conf OLD_Q_WAVE_MI ---
+            def _upsert_specialist_diag(_code: str, _label: str, _prob: float, _source: str, _signal_only: bool = False) -> None:
+                _pr = round(float(_prob), 4)
+                for _item in ai_diagnoses:
+                    if str(_item.get("code") or "") == _code:
+                        if _pr > float(_item.get("prob") or 0.0):
+                            _item["prob"] = _pr
+                            _item["raw_prob"] = _pr
+                            _item["label"] = _label
+                            _item["source"] = _source
+                        return
+                _entry = {
+                    "label": _label,
+                    "raw_class": _code,
+                    "code": _code,
+                    "prob": _pr,
+                    "raw_prob": _pr,
+                    "threshold_used": 0.5,
+                    "uncertainty_std": 0.03,
+                    "uncertainty": 0.06,
+                    "source": _source,
+                }
+                if _signal_only:
+                    _entry["signal_only"] = True
+                    _entry["requires_confirmation"] = True
+                ai_diagnoses.append(_entry)
+
+            # 1) v4 QT Specialist parity (promote reliable Long QT; strip coarse v3 LONG_QT_OR_ECTOPY when cleared)
+            _v4_qt = v4_specialists_result.get("qt") or {}
+            if isinstance(_v4_qt, dict) and _v4_qt.get("qtc_reliable") is True:
+                _qtc_f_raw = _v4_qt.get("qtc_fridericia_ms")
+                _qtc_f = float(_qtc_f_raw) if isinstance(_qtc_f_raw, (int, float)) else None
+                _p500 = float(_v4_qt.get("p_long_qt_500") or 0.0)
+                _p480 = float(_v4_qt.get("p_long_qt_480") or 0.0)
+                _strong500 = bool(_v4_qt.get("long_qt_500_fired")) and (_p500 >= 0.55 or (_qtc_f is not None and _qtc_f >= 500.0 and _p500 >= 0.35))
+                _strong480 = bool(_v4_qt.get("long_qt_480_fired")) and ((_p480 >= 0.55 and (_qtc_f is None or _qtc_f >= 465.0)) or (_qtc_f is not None and _qtc_f >= 480.0 and _p480 >= 0.35))
+                if _strong500:
+                    _upsert_specialist_diag(
+                        "LONG_QT",
+                        f"Prolonged QTc >= 500 ms (v4 QT Specialist, QTcF {round(_qtc_f) if _qtc_f is not None else '?'} ms)",
+                        max(_p500, 0.70),
+                        "v4_qt_specialist",
+                    )
+                elif _strong480:
+                    _upsert_specialist_diag(
+                        "LONG_QT",
+                        f"Prolonged QTc >= 480 ms (v4 QT Specialist, QTcF {round(_qtc_f) if _qtc_f is not None else '?'} ms)",
+                        max(_p480, 0.65),
+                        "v4_qt_specialist",
+                    )
+                else:
+                    ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "LONG_QT_OR_ECTOPY"]
+
+            # 2) v4 Rhythm Specialist parity for High-Grade AVB / Complete Heart Block / RBBB
+            _v4_rhy_probs = (v4_specialists_result.get("rhythm") or {}).get("probs_v4_rhythm") or {}
+            _v4_rhy_promotions = [
+                ("COMPLETE_HEART_BLOCK", "COMPLETE_HEART_BLOCK", "Complete Heart Block (3rd-Degree AV Block, v4 Specialist)", 0.55),
+                ("HIGH_GRADE_OR_MOBITZ_II", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "High-Grade / Mobitz II AV Block (v4 Specialist)", 0.35),
+                ("RBBB", "RBBB", "Right Bundle Branch Block (v4 Specialist)", 0.65),
+            ]
+            for _rk, _rc, _rl, _rmin in _v4_rhy_promotions:
+                if _rk in _v4_rhy_fired:
+                    _rp = float(_v4_rhy_probs.get(_rk) or 0.0)
+                    if _rp < _rmin:
+                        continue
+                    if _rk == "COMPLETE_HEART_BLOCK" and eff_hr is not None and float(eff_hr) >= 75.0 and _rp < 0.92:
+                        continue
+                    _eff_rp = max(_rp, 0.78) if _rk == "COMPLETE_HEART_BLOCK" else _rp
+                    _upsert_specialist_diag(_rc, _rl, _eff_rp, "v4_rhythm_specialist")
+            if "COMPLETE_HEART_BLOCK" in _v4_rhy_fired and any(d.get("code") == "COMPLETE_HEART_BLOCK" for d in ai_diagnoses):
+                ai_diagnoses = [d for d in ai_diagnoses if d.get("code") != "HIGH_GRADE_OR_2_TO_1_AV_BLOCK"]
+
+            # 3) High-confidence mimic-free OLD_Q_WAVE_MI parity with route.ts
+            _v4_st_probs = _v4_st.get("probs_v4_stemi") or {}
+            _p_old_mi = float(_v4_st_probs.get("OLD_Q_WAVE_MI") or 0.0)
+            _has_confounder = bool(_v4_st_fired & {"MIMIC_RBBB", "MIMIC_LBBB", "MIMIC_LVH_STRAIN"}) or bool(_v4_rhy_fired & {"RBBB", "LBBB", "WPW_PATTERN", "PACEMAKER_RHYTHM"})
+            if "OLD_Q_WAVE_MI" in _v4_st_fired and _p_old_mi >= 0.85 and _v4_st_p_nsr < 0.25 and not _has_confounder:
+                _upsert_specialist_diag(
+                    "OLD_MI_WIDE",
+                    "Old Q-Wave Myocardial Infarction (v4 Specialist)",
+                    _p_old_mi,
+                    "v4_stemi_specialist",
+                    _signal_only=True,
+                )
+
+            ai_diagnoses.sort(key=lambda x: float(x.get("prob") or 0.0), reverse=True)
         # --- PHASE 1 + V4.1 ROOT-CAUSE FIX: 12-Lead Arrest Specialist (Real-PhysioNet ONNX) + SL + Waveform Coherence ---
         # V3_CLASSES (25 classes) omits VF/Torsades/VT_MONOMORPHIC/Asystole, causing closed-set forcing
         # of 12-lead Coarse VF onto ATRIAL_FLUTTER. Consult V4.1 12-lead Arrest ONNX + MODEL_SL + waveform
@@ -4897,7 +5009,7 @@ def fastapi_app():
                 _v4a_vf, _v4a_vt, _v4a_asy, _v4a_shock, _v4a_non = 0.0, 0.0, 0.0, 0.0, 1.0
                 _v4a_ran = False
                 if V4_ARREST_ONNX_SESS is not None:
-                    _v4a_vf, _v4a_vt, _v4a_asy, _v4a_non = _run_v4a_probs(img_bgr)
+                    _v4a_vf, _v4a_vt, _v4a_asy, _v4a_non = _run_v4a_probs(img_bgr_ai)
                     _v4a_shock = _v4a_vf + _v4a_vt
                     _v4a_ran = True
 
@@ -4969,15 +5081,15 @@ def fastapi_app():
                     and (V4_ARREST_ONNX_SESS is not None or (_strip_bgr is not None and _strip_bgr.size > 0))
                 ):
                     _onset_checked = True
-                    _ih, _iw = img_bgr.shape[:2]
+                    _ih, _iw = img_bgr_ai.shape[:2]
                     if V4_ARREST_ONNX_SESS is not None and _iw >= 120:
                         _win_slices = [
-                            (img_bgr[:, int(_iw * 0.73):int(_iw * 0.99)], 4), # Pure Col 4 tail (V4-V6, last 26%)
-                            (img_bgr[:, int(_iw * 0.50):], 2),                # Right 50% (V1-V6 / right-half onset)
-                            (img_bgr[:, :int(_iw * 0.50)], 2),                # Left 50% (I-aVF / early onset)
+                            (img_bgr_ai[:, int(_iw * 0.73):int(_iw * 0.99)], 4), # Pure Col 4 tail (V4-V6, last 26%)
+                            (img_bgr_ai[:, int(_iw * 0.50):], 2),                # Right 50% (V1-V6 / right-half onset)
+                            (img_bgr_ai[:, :int(_iw * 0.50)], 2),                # Left 50% (I-aVF / early onset)
                         ]
                         if _vf_strip_win == "mid" or _vf_onset_col in ("col2", "col3"):
-                            _win_slices.append((img_bgr[:, int(_iw * 0.25):int(_iw * 0.75)], 2))
+                            _win_slices.append((img_bgr_ai[:, int(_iw * 0.25):int(_iw * 0.75)], 2))
                         for _sl_img, _rep in _win_slices:
                             if _sl_img.size > 0 and _sl_img.shape[1] >= 40:
                                 _tiled = np.concatenate([_sl_img] * _rep, axis=1)
@@ -5190,7 +5302,7 @@ def fastapi_app():
                 _ts_v52 = time.time()
                 _mean_52 = np.array([0.485, 0.456, 0.406], dtype=np.float32).reshape(1, 3, 1, 1)
                 _std_52 = np.array([0.229, 0.224, 0.225], dtype=np.float32).reshape(1, 3, 1, 1)
-                _rgb_52 = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+                _rgb_52 = cv2.cvtColor(img_bgr_ai, cv2.COLOR_BGR2RGB)
                 _res_52 = cv2.resize(_rgb_52, (768, 512), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
                 _x_v52 = (_res_52.transpose(2, 0, 1)[None] - _mean_52) / _std_52
 
@@ -5274,7 +5386,7 @@ def fastapi_app():
                     _v52_out["subtle_omi"] = {"probs": _so_map, "fired": _so_fired, "pure_nsr_prob": _nsr_p}
 
                     # --- Conditional Compression-Risk Gate + Aspect-Preserving Fallback (0ms on standard ECGs) ---
-                    _oh52, _ow52 = img_bgr.shape[:2]
+                    _oh52, _ow52 = img_bgr_ai.shape[:2]
                     _ar52 = float(_ow52) / max(1.0, float(_oh52))
                     _aspect_mismatch = (_ar52 > 1.85) or (_ar52 < 1.15)
                     _ink_loss = 0.0
@@ -5778,7 +5890,7 @@ def fastapi_app():
                     _ts_terr = time.time()
                     _mean_t5 = np.array([0.485, 0.456, 0.406], dtype=np.float32).reshape(1, 3, 1, 1)
                     _std_t5 = np.array([0.229, 0.224, 0.225], dtype=np.float32).reshape(1, 3, 1, 1)
-                    _rgb_t5 = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
+                    _rgb_t5 = cv2.cvtColor(img_bgr_ai, cv2.COLOR_BGR2RGB)
                     _res_t5 = cv2.resize(_rgb_t5, (768, 512), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
                     _x_t5 = (_res_t5.transpose(2, 0, 1)[None] - _mean_t5) / _std_t5
                     _out_t5 = V5_STEMI_TERR_SESS.run(None, {"input": _x_t5})

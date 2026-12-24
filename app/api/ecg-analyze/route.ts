@@ -901,11 +901,26 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       (stFired.has("ACUTE_STEMI_POSTERIOR") && !posteriorUncorroboratedLow);
     const v4NstemiFired = stFired.has("NSTEMI_STD_TWI");
 
+    const v4RhyFiredPre = new Set(Array.isArray(v4?.rhythm?.fired_v4_rhythm) ? v4.rhythm.fired_v4_rhythm : []);
+    const hasConfounderMimic =
+      stFired.has("MIMIC_RBBB") ||
+      stFired.has("MIMIC_LBBB") ||
+      stFired.has("MIMIC_LVH_STRAIN") ||
+      v4RhyFiredPre.has("RBBB") ||
+      v4RhyFiredPre.has("LBBB") ||
+      v4RhyFiredPre.has("WPW_PATTERN") ||
+      v4RhyFiredPre.has("PACEMAKER_RHYTHM");
+    const pureNsrStemiProb = Number(stProbs["PURE_NSR"] ?? 0);
+
     for (const h of stFired) {
       const info = V4_STEMI_MAP[h];
       if (!info) continue;
-      // Keep OLD_Q_WAVE_MI out of primary aiList (mirrors y_OLD_MI_WIDE rule) so unconfirmed Q-wave signals never hijack #1 on normal/LVH/IRBBB photos
-      if (h === "OLD_Q_WAVE_MI") continue;
+      // Keep weak/confounded OLD_Q_WAVE_MI out of primary aiList so unconfirmed Q-wave signals never hijack #1 on normal/LVH/BBB photos;
+      // allow promotion ONLY when v4 STEMI is highly confident (>=0.85), PURE_NSR < 0.25, and zero bundle-branch/LVH/WPW/pacemaker mimics fired.
+      if (h === "OLD_Q_WAVE_MI") {
+        const oldMiProb = Number(stProbs["OLD_Q_WAVE_MI"] ?? 0);
+        if (oldMiProb < 0.85 || pureNsrStemiProb >= 0.25 || hasConfounderMimic) continue;
+      }
       if (h === "ACUTE_STEMI_POSTERIOR" && posteriorUncorroboratedLow) continue;
       const pr = Number((stProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;

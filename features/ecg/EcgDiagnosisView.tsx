@@ -1904,8 +1904,20 @@ export function EcgMeasurementsPanel({
           const prFlag: "high" | "low" | "ok" | "none" = prNum == null ? "none" : prNum > 200 ? "high" : prNum < 120 ? "low" : "ok";
           const qrsNum = typeof m.qrs_ms === "number" && Number.isFinite(m.qrs_ms) ? Math.round(m.qrs_ms) : null;
           const qrsFlag: "high" | "low" | "ok" | "none" = qrsNum == null ? "none" : qrsNum >= 120 ? "high" : "ok";
+          const allFindingCodes = (result.primaryFindings || result.rulesResult?.findings || []).map((f) => String(f.code || ""));
+          const hasLongQtFinding = allFindingCodes.some((c) => c === "LONG_QT" || c === "LONG_QT_SYNDROME" || c === "PROLONGED_QT");
+          const qtcUnconfirmedAi =
+            (qtcSource === "ai_intervals" || Boolean(result.standaloneWarnings?.some((w) => w.code === "AI_QTC_ALERT_SUPPRESSED"))) &&
+            !hasLongQtFinding;
           const qtcNum = unifiedQtc.value;
-          const qtcFlag: "high" | "low" | "ok" | "none" = qtcNum == null ? "none" : qtcNum >= 450 ? "high" : qtcNum < 340 ? "low" : "ok";
+          const qtcFlag: "high" | "low" | "ok" | "none" =
+            qtcNum == null
+              ? "none"
+              : qtcNum >= 450
+                ? (qtcUnconfirmedAi ? "none" : "high")
+                : qtcNum < 340
+                  ? (qtcUnconfirmedAi ? "none" : "low")
+                  : "ok";
           const axisNum = typeof m.axis_deg === "number" && Number.isFinite(m.axis_deg) ? Math.round(m.axis_deg) : null;
           const axisFlag: "high" | "low" | "ok" | "warn" | "none" =
             axisNum == null
@@ -1917,7 +1929,6 @@ export function EcgMeasurementsPanel({
                   : axisNum > 90
                     ? "high"
                     : "ok";
-          const allFindingCodes = (result.primaryFindings || result.rulesResult?.findings || []).map((f) => String(f.code || ""));
           const rhythmText = shortRhythmLabel(primary?.code, isAr, allFindingCodes, m.hr_bpm);
           const stText = hasLeadReversalRisk
             ? isAr ? "غير موثوق (عكس أقطاب)" : "Unreliable (Lead Swap)"
@@ -1962,7 +1973,9 @@ export function EcgMeasurementsPanel({
             },
             {
               label: `QT / ${unifiedQtc.label}`,
-              value: m.qt_ms ? `${Math.round(m.qt_ms)} / ${unifiedQtc.formatted}` : unifiedQtc.formatted,
+              value: qtcUnconfirmedAi && qtcNum != null
+                ? (m.qt_ms ? `~${Math.round(m.qt_ms)} / ~${unifiedQtc.formatted}` : `~${unifiedQtc.formatted}`)
+                : (m.qt_ms ? `${Math.round(m.qt_ms)} / ${unifiedQtc.formatted}` : unifiedQtc.formatted),
               normal: "< 450 ms",
               flag: qtcFlag,
             },
