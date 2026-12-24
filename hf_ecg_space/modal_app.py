@@ -529,7 +529,7 @@ def fastapi_app():
     V52_SUBTLE_OMI_THRS = {
         "PURE_NSR": 0.76, "WELLENS_TYPE_A": 0.78, "WELLENS_TYPE_B": 0.76,
         "DE_WINTER_T_WAVES": 0.76, "BRUGADA_TYPE_1": 0.78,
-        "HYPERKALEMIA_PEAKED_T": 0.76, "HYPERKALEMIA_SEVERE_WIDE_SINE": 0.72,
+        "HYPERKALEMIA_PEAKED_T": 0.62, "HYPERKALEMIA_SEVERE_WIDE_SINE": 0.68,
         "HYPERACUTE_T_WAVES_EARLY_OMI": 0.76, "SUBTLE_OMI": 0.78,
         "POSTERIOR_OMI": 0.76, "AVR_LMCA_3VD_OMI": 0.76,
         "SGARBOSSA_OMI_IN_LBBB": 0.76, "ACUTE_PERICARDITIS_SPODICK": 0.76,
@@ -1700,7 +1700,7 @@ def fastapi_app():
             # The bottom strip is the only ROI that carries a long enough single-lead series for RR intervals
             # and ectopy. It used to be built only when the lead list came out empty, which on any page with one
             # resolvable label meant it was never built at all, so no RR series and no ectopy could exist.
-            rois.append(("BOTTOM_STRIP", int(W * 0.06), int(H * 0.78), int(W * 0.96), int(H * 0.96), float(speed_rhythm)))
+            rois.append(("BOTTOM_STRIP", int(W * 0.08), int(H * 0.79), int(W * 0.95), int(H * 0.95), float(speed_rhythm)))
 
             # The bottom strip and the rhythm-strip II are the only long single-lead series on the page, and
             # they were appended last, so the eight-ROI cap below cut exactly them: on any page with eight lead
@@ -1717,34 +1717,46 @@ def fastapi_app():
                 px_per_mm = _estimate_local_px_per_mm(patch_bgr, full_img_w=W)
                 if px_per_mm is None or px_per_mm < 2.0 or px_per_mm > 30.0:
                     continue
-                patch_ink = ink_full[y1:y2, x1:x2]
-                thr = max(18.0, float(np.percentile(patch_ink, 98.5)) * 0.38)
+                patch_ink = ink_full[y1:y2, x1:x2].copy()
+                # v6.3: Mask solid frame borders (>70% ink) & suppress grayscale grid + additive intersections (when pink grid absent)
+                patch_ink[np.mean(patch_ink > 60.0, axis=1) > 0.70, :] = 0.0
+                patch_ink[:, np.mean(patch_ink > 60.0, axis=0) > 0.70] = 0.0
+                if float(np.percentile(pink[y1:y2, x1:x2], 95.0)) < 10.0:
+                    _col_m = np.median(patch_ink, axis=0, keepdims=True)
+                    _row_m = np.median(patch_ink, axis=1, keepdims=True)
+                    patch_ink = np.clip(patch_ink - (_col_m + _row_m), 0.0, 255.0)
+                thr = max(18.0, float(np.percentile(patch_ink, 99.0)) * 0.42)
                 row_counts = np.sum(patch_ink > thr, axis=1)
-                c_lo, c_hi = max(0, patch_ink.shape[0] // 5), min(patch_ink.shape[0], (4 * patch_ink.shape[0]) // 5)
+                c_lo, c_hi = max(0, patch_ink.shape[0] // 8), min(patch_ink.shape[0], (9 * patch_ink.shape[0]) // 10)
                 y_base = float(c_lo + int(np.argmax(row_counts[c_lo:c_hi])))
                 sig = np.zeros(patch_ink.shape[1], dtype=np.float32)
                 valid = np.zeros(patch_ink.shape[1], dtype=bool)
-                max_dev = max(24, int(patch_ink.shape[0] * 0.45))
+                max_dev = max(24, int(patch_ink.shape[0] * 0.75))
                 for cx in range(patch_ink.shape[1]):
                     col_v = patch_ink[:, cx]
                     idx = np.where(col_v > thr)[0]
                     idx = idx[np.abs(idx - y_base) <= max_dev]
-                    if len(idx) == 0 or len(idx) > max(20, int(patch_ink.shape[0] * 0.32)):
+                    if len(idx) == 0 or len(idx) > max(20, int(patch_ink.shape[0] * 0.45)):
                         continue
-                    w_v = col_v[idx]
-                    sig[cx] = y_base - float(np.sum(idx * w_v) / np.sum(w_v))
+                    _best_i = idx[int(np.argmax(col_v[idx]))]
+                    _near = idx[np.abs(idx - _best_i) <= 4]
+                    w_v = col_v[_near]
+                    sig[cx] = y_base - float(np.sum(_near * w_v) / np.sum(w_v))
                     valid[cx] = True
                 if int(np.sum(valid)) < 40:
                     continue
                 xs_v = np.where(valid)[0]
                 sig = np.interp(np.arange(len(sig)), xs_v, sig[xs_v]).astype(np.float32)
                 sig = sig - np.median(sig)
+                # Suppress single-column impulse spikes while preserving sharp 3+ px QRS spikes
+                sig = cv2.GaussianBlur(sig.reshape(1, -1), (3, 1), 0.6).ravel().astype(np.float32)
                 # Derivative energy isolates sharp QRS complexes from smooth T waves
                 d1 = np.abs(np.diff(sig, prepend=sig[0]))
-                win = max(2, int(round(px_per_mm * 0.75)))
+                win = max(2, int(round(px_per_mm * 0.65)))
                 energy = np.convolve(d1, np.ones(win, dtype=np.float32) / float(win), mode="same")
                 min_rr_px = max(10, int(round(0.28 * spd * px_per_mm)))  # <= 214 bpm
-                prom = max(1.0, float(np.percentile(energy, 92.0)) * 0.45)
+                # p98.5 stays anchored to QRS energy even in severe bradycardia (<45 bpm where QRS < 5% of strip)
+                prom = max(1.0, float(np.percentile(energy, 98.5)) * 0.40)
                 # Pure-NumPy peak finder (no scipy dependency in Modal CPU image)
                 peaks_list = []
                 last_pk = -min_rr_px
@@ -1757,6 +1769,34 @@ def fastapi_app():
                         elif peaks_list and energy[pi] > energy[peaks_list[-1]]:
                             peaks_list[-1] = pi
                             last_pk = pi
+                # v6.3 Peaked T-Wave Double-Counting Guard: reject secondary T-wave peaks within 200..460 ms
+                # after a sharp R-peak when noticeably less sharp (d1 < 0.85 * R_d1) or wider (FWHM >= 1.40 * R_FWHM)
+                if len(peaks_list) >= 4:
+                    _rt_lo = 0.20 * spd * px_per_mm
+                    _rt_hi = 0.46 * spd * px_per_mm
+                    _rad = max(3, int(round(1.5 * px_per_mm)))
+                    def _pk_feats(_p: int):
+                        _w0, _w1 = max(0, _p - _rad), min(len(d1), _p + _rad + 1)
+                        _sh = float(np.max(d1[_w0:_w1]))
+                        _pa = _w0 + int(np.argmax(np.abs(sig[_w0:_w1])))
+                        _h2 = abs(float(sig[_pa])) * 0.5
+                        _L, _R = _pa, _pa
+                        while _L > 0 and abs(float(sig[_L])) > _h2: _L -= 1
+                        while _R < len(sig) - 1 and abs(float(sig[_R])) > _h2: _R += 1
+                        return _sh, float(_R - _L)
+                    _pf = {_p: _pk_feats(_p) for _p in peaks_list}
+                    _kept = []
+                    for _p in peaks_list:
+                        if not _kept:
+                            _kept.append(_p)
+                            continue
+                        _dt = _p - _kept[-1]
+                        _sc, _fwc = _pf[_p]
+                        _sp, _fwp = _pf[_kept[-1]]
+                        if _rt_lo <= _dt <= _rt_hi and (_sc < _sp * 0.85 or _fwc >= _fwp * 1.40):
+                            continue
+                        _kept.append(_p)
+                    peaks_list = _kept
                 peaks = np.array(peaks_list, dtype=np.int32)
                 if len(peaks) < 2:
                     continue
@@ -2832,10 +2872,12 @@ def fastapi_app():
         pr = ai.get("pr_ms")
         if qt is None:
             return None
-        if float(qt) >= 650.0 and (
-            (qrs is not None and float(qrs) >= 150.0)
-            or (hr is not None and float(hr) <= 48.0)
-            or (pr is not None and float(pr) >= 280.0)
+        # v6.3 Safety Guard: require concordant extreme doubling (QT >= 680 ms AND QRS >= 180 ms AND HR <= 45 bpm)
+        # so real 25 mm/s severe bradycardia, CHB, Long-QT, or Hyperkalemia is NEVER silently halved/doubled.
+        if (
+            float(qt) >= 680.0
+            and qrs is not None and float(qrs) >= 180.0
+            and hr is not None and float(hr) <= 45.0
         ):
             return {"speed_mm_s": 50.0, "hr_mul": 2.0, "interval_mul": 0.5, "qt_25": qt, "qrs_25": qrs, "hr_25": hr, "pr_25": pr}
         if float(qt) <= 220.0 and qrs is not None and float(qrs) <= 55.0:
@@ -4764,7 +4806,10 @@ def fastapi_app():
             _hr_diff_pct = abs(grid_hr - mod_hr) / max(1.0, float(mod_hr))
             if _hr_diff_pct > 0.10:
                 interval_disagreement_flags.append(f"hr_grid({grid_hr})_vs_model({mod_hr})_gt_10pct")
-            if _hr_diff_pct > 0.25:
+            _grid_n_beats = int((grid_measurements or {}).get("n_beats") or 0) if isinstance(grid_measurements, dict) else 0
+            _grid_rr_cv = (grid_measurements or {}).get("rr_cv") if isinstance(grid_measurements, dict) else None
+            _grid_hr_high_conf = _grid_n_beats >= 5 and (_grid_rr_cv is None or float(_grid_rr_cv) <= 0.18)
+            if _hr_diff_pct > 0.25 and not _grid_hr_high_conf:
                 interval_disagreement_flags.append(f"grid_hr_rejected_vs_model({grid_hr}_vs_{mod_hr})")
                 grid_hr = None
         if grid_qrs is not None and mod_qrs is not None:
@@ -5633,7 +5678,7 @@ def fastapi_app():
                             if _cd == "BRUGADA_TYPE_1" and _v53_brugada_p < 0.50: continue
                             if _cd == "WELLENS_SYNDROME" and _v53_wellens_p < 0.50: continue
                             if _cd == "DE_WINTER_T_WAVES" and _v53_dewinter_p < 0.50: continue
-                            if _cd in ("HYPERKALEMIA", "HYPERKALEMIA_SEVERE") and _v53_hyperk_p < 0.50: continue
+                            if _cd in ("HYPERKALEMIA", "HYPERKALEMIA_SEVERE") and _v53_hyperk_p < 0.38: continue
                             if _cd in ("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI") and (not _v4_st_acute_any) and (not _v53_omi_any) and (_v53_nsr_p >= 0.72 or _pr < 0.85): continue
                         _cleaned_ai.append(_d)
                     ai_diagnoses = _cleaned_ai
@@ -6030,31 +6075,34 @@ def fastapi_app():
             "lead_reversal_alert": bool(lead_rev_alert),
             "lead_placement_check": lead_placement_check,
             "limb_lead_amplitudes": ({**limb_lead_amplitudes, "axis_deg": eff_axis} if isinstance(limb_lead_amplitudes, dict) else ({"axis_deg": eff_axis} if eff_axis is not None else None)),
-            "effective_measurements": (lambda _hr, _qt, _o_qtc, _m_qtc: {
+            "effective_measurements": (lambda _hr, _qt, _o_qtc, _m_qtc, _af_final, _use_grid_hr: {
                 "hr_bpm": _hr,
-                "pr_ms": ocr_info.get("pr_ms") if ocr_info.get("pr_ms") is not None else (ai_intervals.get("pr_ms") if ai_intervals else None),
+                # v6.3: Suppress AI-estimated PR when final diagnoses include AFib/AFlutter (including v5.2/v5.3 rhythm specialist)
+                "pr_ms": ocr_info.get("pr_ms") if ocr_info.get("pr_ms") is not None else (None if _af_final else (ai_intervals.get("pr_ms") if ai_intervals else None)),
                 "qrs_ms": ocr_info.get("qrs_ms") if ocr_info.get("qrs_ms") is not None else (mod_qrs if mod_qrs is not None else grid_qrs),
                 "qt_ms": _qt,
-                # Never mix printed_header HR with model_fallback QT in Bazett: compute Bazett ONLY when QT and HR share the same source
+                # v6.3: Use Fridericia at HR < 50 or HR > 100 (matching ecgRules.ts), Bazett in 50..100 bpm; never mix sources
                 "qtc_ms": _o_qtc if _o_qtc is not None else (
-                    int(round(float(_qt) / ((60.0 / float(_hr)) ** 0.5)))
+                    int(round(float(_qt) / ((60.0 / float(_hr)) ** ((1.0 / 3.0) if (_hr < 50 or _hr > 100) else 0.5))))
                     if (ocr_info.get("qt_ms") is not None and ocr_info.get("hr_bpm") is not None and _hr and _hr > 20)
                     else _m_qtc
                 ),
                 "axis_deg": ocr_info.get("axis_deg") if ocr_info.get("axis_deg") is not None else (_grid_axis if _grid_axis is not None else (ai_intervals.get("axis_deg") if ai_intervals else None)),
                 "sources": {
-                    "hr_bpm": "printed_header" if ocr_info.get("hr_bpm") is not None else ("model_fallback" if mod_hr is not None else ("grid" if grid_hr is not None else None)),
-                    "pr_ms": "printed_header" if ocr_info.get("pr_ms") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("pr_ms") is not None) else None),
+                    "hr_bpm": "printed_header" if ocr_info.get("hr_bpm") is not None else ("grid" if _use_grid_hr else ("model_fallback" if mod_hr is not None else ("grid" if grid_hr is not None else None))),
+                    "pr_ms": "printed_header" if ocr_info.get("pr_ms") is not None else (None if _af_final else ("model_fallback" if (ai_intervals and ai_intervals.get("pr_ms") is not None) else None)),
                     "qrs_ms": "printed_header" if ocr_info.get("qrs_ms") is not None else ("model_fallback" if mod_qrs is not None else ("grid" if grid_qrs is not None else None)),
                     "qt_ms": "printed_header" if ocr_info.get("qt_ms") is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("qt_ms") is not None) else None),
-                    "qtc_ms": "printed_header" if _o_qtc is not None else ("computed_bazett" if (ocr_info.get("qt_ms") is not None and ocr_info.get("hr_bpm") is not None and _hr and _hr > 20) else ("model_fallback" if _m_qtc is not None else None)),
+                    "qtc_ms": "printed_header" if _o_qtc is not None else (("computed_fridericia" if (_hr < 50 or _hr > 100) else "computed_bazett") if (ocr_info.get("qt_ms") is not None and ocr_info.get("hr_bpm") is not None and _hr and _hr > 20) else ("model_fallback" if _m_qtc is not None else None)),
                     "axis_deg": "printed_header" if ocr_info.get("axis_deg") is not None else ("grid" if _grid_axis is not None else ("model_fallback" if (ai_intervals and ai_intervals.get("axis_deg") is not None) else None)),
                 },
             })(
-                ocr_info.get("hr_bpm") if ocr_info.get("hr_bpm") is not None else (mod_hr if mod_hr is not None else grid_hr),
+                ocr_info.get("hr_bpm") if ocr_info.get("hr_bpm") is not None else (grid_hr if (grid_hr is not None and int((grid_measurements or {}).get("n_beats") or 0) >= 5 and (((grid_measurements or {}).get("rr_cv") is None) or float((grid_measurements or {}).get("rr_cv")) <= 0.18)) else (mod_hr if mod_hr is not None else grid_hr)),
                 ocr_info.get("qt_ms") if ocr_info.get("qt_ms") is not None else (ai_intervals.get("qt_ms") if ai_intervals else None),
                 ocr_info.get("qtc_ms"),
                 ai_intervals.get("qtc_ms") if ai_intervals else None,
+                any(d.get("raw_class") in ("ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER") or d.get("code") in ("ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR", "ATRIAL_FLUTTER") for d in ai_diagnoses) or bool(ocr_info.get("pr_absent")),
+                bool(grid_hr is not None and int((grid_measurements or {}).get("n_beats") or 0) >= 5 and (((grid_measurements or {}).get("rr_cv") is None) or float((grid_measurements or {}).get("rr_cv")) <= 0.18)),
             ),
             "ai_intervals": ai_intervals,
             "grid_measurements": grid_measurements,
