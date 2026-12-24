@@ -3239,8 +3239,8 @@ def fastapi_app():
             return False, "incomplete_or_non_ecg_layout", "12_lead"
         if gb is None and green_trace < 0.01 and trace_row_peaks == 0:
             return False, "non_ecg_no_waveform_rows", "12_lead"
-        # Reject strictly true 1-row Single-Lead strips; preserve 12-Lead and 6-lead Limb/Chest subsets (2-3 rows)
-        if aspect >= 1.40 and trace_row_peaks == 1 and strong_bands <= 1:
+        # Reject true Single-Lead strips (1-row OR ultra-wide <=2-band strips); preserve 12-Lead and 6-lead subsets
+        if (aspect >= 1.40 and trace_row_peaks == 1 and strong_bands <= 1) or (aspect >= 2.25 and trace_row_peaks <= 2 and strong_bands <= 2):
             return False, "single_lead_not_supported", "single_lead"
         return True, None, "12_lead"
 
@@ -4535,9 +4535,12 @@ def fastapi_app():
         lead_subset_info = _detect_lead_subset(ocr_info, ocr_lead_anchors)
         _v3_sub_check = _v3_shared
         if isinstance(lead_subset_info, dict) and lead_subset_info.get('mode') == 'full_12_lead' and isinstance(_v3_sub_check, dict):
-            if _v3_sub_check.get('lead_subset') in ('limb_only', 'precordial_only') and _v3_sub_check.get('lead_subset_conf', 0) >= 0.65:
+            _ocr_seen_leads = set(lead_subset_info.get('detected_leads') or [])
+            _ocr_has_both = bool(_ocr_seen_leads & {'I','II','III','aVR','aVL','aVF'}) and bool(_ocr_seen_leads & {'V1','V2','V3','V4','V5','V6'})
+            if (not _ocr_has_both) and _v3_sub_check.get('lead_subset') in ('limb_only', 'precordial_only') and _v3_sub_check.get('lead_subset_conf', 0) >= 0.85:
                 lead_subset_info['mode'] = _v3_sub_check['lead_subset']
                 lead_subset_info['source'] = 'v3_neural_subset_head'
+                lead_subset_info['lead_subset_warning'] = True
                 lead_subset_info['not_assessed'] = ['anterior_septal_V1_V6', 'brugada_V1_V2'] if _v3_sub_check['lead_subset'] == 'limb_only' else ['inferior_II_III_aVF', 'frontal_axis']
 
         # Waveform measurements: per-lead ST at J+60, chest voltages, the RR series and the ectopy pattern.
@@ -4759,13 +4762,21 @@ def fastapi_app():
                 mod_hr = ai_intervals.get("hr_bpm") if isinstance(ai_intervals, dict) else None
                 mod_qrs = ai_intervals.get("qrs_ms") if isinstance(ai_intervals, dict) else None
 
-        eff_hr = ocr_info.get("hr_bpm") if ocr_info.get("hr_bpm") is not None else (mod_hr if mod_hr is not None else grid_hr)
+        _ocr_hr_raw = ocr_info.get("hr_bpm")
+        _ocr_hr_discordant = False
+        if _ocr_hr_raw is not None and mod_hr is not None and grid_hr is not None:
+            if abs(float(mod_hr) - float(grid_hr)) / max(1.0, float(mod_hr)) <= 0.15 and abs(float(_ocr_hr_raw) - float(mod_hr)) / max(1.0, float(mod_hr)) > 0.40:
+                _ocr_hr_discordant = True
+                logger.warning(f"OCR HR discordant: ocr={_ocr_hr_raw}, mod={mod_hr}, grid={grid_hr} -> using mod_hr")
+        eff_hr = mod_hr if _ocr_hr_discordant else (_ocr_hr_raw if _ocr_hr_raw is not None else (mod_hr if mod_hr is not None else grid_hr))
         eff_qrs = ocr_info.get("qrs_ms") if ocr_info.get("qrs_ms") is not None else (mod_qrs if mod_qrs is not None else grid_qrs)
         eff_qtc = ocr_info.get("qtc_ms") if ocr_info.get("qtc_ms") is not None else (ai_intervals.get("qtc_ms") if ai_intervals else None)
         if eff_hr is not None and eff_hr >= 62:
             ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "SINUS_BRADYCARDIA"]
+        if eff_hr is not None and eff_hr < 110:
+            ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") not in ("SVT_TACHYCARDIA", "SVT_NARROW")]
         if eff_hr is not None and eff_hr < 95:
-            ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") not in ("SVT_TACHYCARDIA", "SINUS_TACHYCARDIA")]
+            ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "SINUS_TACHYCARDIA"]
         if eff_hr is not None and (eff_hr >= 110 or eff_hr <= 50):
             ai_diagnoses = [d for d in ai_diagnoses if d.get("raw_class") != "NORMAL_SINUS_RHYTHM" and d.get("code") != "NORMAL_SINUS_RHYTHM"]
         if eff_qrs is not None and eff_qrs >= 125:
@@ -4850,7 +4861,7 @@ def fastapi_app():
             or len(ai_diagnoses) == 0
             or ("ATRIAL_FLUTTER" in _v3_raw_set)
             or bool(_v4_rhy_fired & {"ATRIAL_FLUTTER", "ATRIAL_FIBRILLATION", "SVT_NARROW", "VENTRICULAR_TACHYCARDIA"})
-            or (V4_ARREST_ONNX_SESS is not None and not _v3_strong_nsr)
+            or (V4_ARREST_ONNX_SESS is not None)
             or (
                 bool(_v3_raw_set & {"ATRIAL_FIBRILLATION", "SVT_TACHYCARDIA", "LBBB", "LONG_QT_OR_ECTOPY"})
                 and ((eff_qrs is not None and eff_qrs >= 115) or (eff_hr is not None and eff_hr >= 125))
@@ -4923,8 +4934,10 @@ def fastapi_app():
                 _promote_asy_full = (
                     (not _promote_vf_full)
                     and (not _promote_vt_full)
-                    and _asy_suspect
-                    and ((_v4a_ran and _v4a_asy >= 0.80) or (_p_asy >= 0.75 and (not _v4a_ran or _v4a_asy >= 0.45)))
+                    and (
+                        (_v4a_ran and _v4a_asy >= 0.85)
+                        or (_asy_suspect and _v4a_ran and _v4a_asy >= 0.75)
+                    )
                 )
 
                 # --- GENERALIZED SCALE-PRESERVING PAROXYSMAL / ONSET ARREST SCAN ---
@@ -5275,7 +5288,7 @@ def fastapi_app():
                     except Exception:
                         _ink_loss = 0.0
                     _ink_loss_flag = (_ink_loss > 0.35)
-                    _borderline_omi = (not _so_fired) and (_nsr_p < 0.85)
+                    _borderline_omi = ((not _so_fired) or (_nsr_p >= 0.72)) and (_nsr_p < 0.85)
 
                     if _borderline_omi and (_aspect_mismatch or _ink_loss_flag):
                         _reasons = []
@@ -5335,7 +5348,7 @@ def fastapi_app():
                         if _hk_sev_p >= 0.80:
                             _omi_src_tag = "subtle_omi_camera_v53" if V52_SUBTLE_OMI_VERSION == "v5.3" else "subtle_omi_camera_v52"
                             _upsert_v52_dx("HYPERKALEMIA_SEVERE", _hk_sev_p, _omi_src_tag, promote_top=False)
-                    elif _so_fired and _nsr_p < 0.72:
+                    elif _so_fired and (_nsr_p < 0.72 or any(_so_map[k] >= max(0.88, V52_SUBTLE_OMI_THRS.get(k, 0.80) + 0.10) for k in _so_fired)):
                         _omi_src_tag = "subtle_omi_camera_v53" if V52_SUBTLE_OMI_VERSION == "v5.3" else "subtle_omi_camera_v52"
                         _re_dict = v4_specialists_result.setdefault("rare_er", {})
                         _re_list = list(_re_dict.get("fired_v5_rare_er") or [])
@@ -5459,12 +5472,39 @@ def fastapi_app():
                     lead_rev_alert = False
                 if any(str(d.get("source") or "") in ("subtle_omi_camera_v53", "subtle_omi_camera_v52", "rhythm_avb_pwave_v52") and str(d.get("code") or "").upper() != "NORMAL_SINUS_RHYTHM" for d in ai_diagnoses):
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() != "NORMAL_SINUS_RHYTHM" and str(d.get("raw_class") or "").upper() != "NORMAL_SINUS_RHYTHM"]
+                # Subordinate legacy (source=None/v3) high-FP classes to v5.3-real Subtle OMI authority (fixes C91, C95-C100)
+                _v53_so_probs = ((_v52_out.get("subtle_omi") or {}).get("probs") or {}) if isinstance(_v52_out, dict) else {}
+                _v53_so_fired = set(((_v52_out.get("subtle_omi") or {}).get("fired") or [])) if isinstance(_v52_out, dict) else set()
+                if _v53_so_probs:
+                    _v53_nsr_p = float(_v53_so_probs.get("PURE_NSR") or 0.0)
+                    _v53_brugada_p = float(_v53_so_probs.get("BRUGADA_TYPE_1") or 0.0)
+                    _v53_wellens_p = max(float(_v53_so_probs.get("WELLENS_TYPE_A") or 0.0), float(_v53_so_probs.get("WELLENS_TYPE_B") or 0.0))
+                    _v53_dewinter_p = float(_v53_so_probs.get("DE_WINTER_T_WAVES") or 0.0)
+                    _v53_hyperk_p = max(float(_v53_so_probs.get("HYPERKALEMIA_PEAKED_T") or 0.0), float(_v53_so_probs.get("HYPERKALEMIA_SEVERE_WIDE_SINE") or 0.0))
+                    _v4_st_acute_any = bool(set(((v4_specialists_result or {}).get("stemi") or {}).get("fired_v4_stemi") or []) & {"ACUTE_STEMI_ANTERIOR", "ACUTE_STEMI_INFERIOR", "ACUTE_STEMI_LATERAL", "ACUTE_STEMI_POSTERIOR", "ACUTE_STEMI_AVR_LMCA"})
+                    _v53_omi_any = bool(_v53_so_fired & {"WELLENS_TYPE_A", "WELLENS_TYPE_B", "DE_WINTER_T_WAVES", "HYPERACUTE_T_WAVES_EARLY_OMI", "SUBTLE_OMI", "POSTERIOR_OMI", "AVR_LMCA_3VD_OMI", "SGARBOSSA_OMI_IN_LBBB"})
+                    _cleaned_ai = []
+                    for _d in ai_diagnoses:
+                        _src = str(_d.get("source") or "")
+                        _cd = str(_d.get("code") or "").upper()
+                        _pr = float(_d.get("prob") or 0.0)
+                        _is_legacy = (_src == "" or _src in ("v3_unified", "v2_onnx"))
+                        if _is_legacy:
+                            if _cd == "BRUGADA_TYPE_1" and _v53_brugada_p < 0.50: continue
+                            if _cd == "WELLENS_SYNDROME" and _v53_wellens_p < 0.50: continue
+                            if _cd == "DE_WINTER_T_WAVES" and _v53_dewinter_p < 0.50: continue
+                            if _cd in ("HYPERKALEMIA", "HYPERKALEMIA_SEVERE") and _v53_hyperk_p < 0.50: continue
+                            if _cd in ("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI") and (not _v4_st_acute_any) and (not _v53_omi_any) and (_v53_nsr_p >= 0.72 or _pr < 0.45): continue
+                        _cleaned_ai.append(_d)
+                    ai_diagnoses = _cleaned_ai
+                if eff_hr is not None and eff_hr < 110:
+                    ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() not in ("SVT_NARROW", "SVT_TACHYCARDIA")]
                 if eff_hr is not None and eff_hr < 95:
-                    ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() not in ("SVT_NARROW", "SVT_TACHYCARDIA", "SINUS_TACHYCARDIA")]
+                    ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() != "SINUS_TACHYCARDIA"]
                 if eff_qrs is not None and eff_qrs >= 125:
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() not in ("SVT_NARROW", "SVT_TACHYCARDIA")]
                 if eff_hr is not None and eff_hr >= 75:
-                    ai_diagnoses = [d for d in ai_diagnoses if not (str(d.get("code") or "").upper() == "COMPLETE_HEART_BLOCK" and float(d.get("prob") or 0.0) < 0.85)]
+                    ai_diagnoses = [d for d in ai_diagnoses if not (str(d.get("code") or "").upper() == "COMPLETE_HEART_BLOCK" and float(d.get("prob") or 0.0) < 0.92)]
                 if any(str(d.get("code") or "").upper() == "COMPLETE_HEART_BLOCK" for d in ai_diagnoses):
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() not in ("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "HIGH_GRADE_AV_BLOCK")]
                 logger.info(

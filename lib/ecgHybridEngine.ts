@@ -2133,8 +2133,22 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     // Uncorroborated AI-only MI/STEMI signals (no chest pain/shock AND no measured per-lead ST elevation)
     // stay URGENT (Tier 2) — never red CRITICAL — so an unverified visual MI pattern cannot falsely hijack
     // CRITICAL ahead of non-MI rhythms, AV block, or asymptomatic athlete tracings.
-    const isV4AcuteStemiSpecialist = isAiMiCode && String(pred.label || "").includes("v4 Specialist") && !pred.v3_uncorroborated && (pred.prob >= 0.88 || Boolean(pred.v4_corroborated));
-    const aiCriticalAllowed = !isAiMiCode || hasStOrPainSupport || isV4AcuteStemiSpecialist;
+    const predSrcStr = String((pred as { source?: string }).source || "");
+    const predLblStr = String(pred.label || "");
+    const isCalibratedAcuteOmiSpecialist =
+      isAiMiCode &&
+      !pred.v3_uncorroborated &&
+      (
+        predLblStr.includes("v4 Specialist") ||
+        predLblStr.includes("v5.3 Specialist") ||
+        predLblStr.includes("v5.2 Specialist") ||
+        predSrcStr === "subtle_omi_camera_v53" ||
+        predSrcStr === "subtle_omi_camera_v52" ||
+        predSrcStr === "v5_rare_er_specialist"
+      ) &&
+      (pred.prob >= 0.76 || Boolean(pred.v4_corroborated));
+    const isPosteriorWithIschemia = (code === "POSTERIOR_STEMI" || code === "POSTERIOR_OMI") && hasIschemiaSupport;
+    const aiCriticalAllowed = !isAiMiCode || hasStOrPainSupport || isPosteriorWithIschemia || isCalibratedAcuteOmiSpecialist;
     // Uncorroborated AI-only NSTEMI_ISCHEMIA (no chest pain AND no measured ST depression/TWI)
     // stays ABNORMAL so a weak visual ST-T signal never hijacks URGENT ahead of NSR, RBBB, LVH, AFLT, LAFB, or PVCs.
     const aiUrgentAllowed = !isAiNstemi || hasIschemiaSupport;

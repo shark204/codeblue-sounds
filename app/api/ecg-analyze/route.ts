@@ -1027,14 +1027,18 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       VENTRICULAR_TACHYCARDIA: 0.55,
     };
     const effHrForRhy = pickNum("hr_bpm");
+    const v52RhyProbs: Record<string, number> = (v4 as { v52_specialists?: { rhythm_avb?: { probs?: Record<string, number> } } })?.v52_specialists?.rhythm_avb?.probs ?? {};
+    const hasV52RhyProbs = Object.keys(v52RhyProbs).length > 0;
+    const V52_SHARED_RHY_CLASSES = new Set(["ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "LBBB", "RBBB", "COMPLETE_HEART_BLOCK", "SVT_NARROW"]);
     for (const h of rFired) {
       const info = V4_RHYTHM_MAP[h];
       if (!info) continue;
+      if (hasV52RhyProbs && V52_SHARED_RHY_CLASSES.has(h) && Number(v52RhyProbs[h] ?? 0) < 0.35) continue;
       const pr = Number((rProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;
       const minFloor = V4_RHYTHM_MIN_PROB[h] ?? 0;
       if (pr < minFloor) continue;
-      if (h === "COMPLETE_HEART_BLOCK" && effHrForRhy != null && effHrForRhy >= 75 && pr < 0.75) continue;
+      if (h === "COMPLETE_HEART_BLOCK" && effHrForRhy != null && effHrForRhy >= 75 && pr < 0.92) continue;
       if (h === "VENTRICULAR_TACHYCARDIA" && effHrForRhy != null && effHrForRhy < 105 && pr < 0.78) continue;
       const effPr = (h === "COMPLETE_HEART_BLOCK" || h === "VENTRICULAR_TACHYCARDIA") ? Math.max(pr, 0.78) : pr;
       upsertV4Ai(info.code, info.label, effPr, "v4_rhythm_specialist");
@@ -1333,6 +1337,14 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   {
     const effHrPre = pickNum("hr_bpm");
     const effQrsPre = pickNum("qrs_ms");
+    if (effHrPre != null && effHrPre >= 62) {
+      for (let idx = aiList.length - 1; idx >= 0; idx--) {
+        const c = String(aiList[idx]?.code ?? "");
+        if (c === "SINUS_BRADYCARDIA" || c === "BRADYCARDIA") {
+          aiList.splice(idx, 1);
+        }
+      }
+    }
     if (effHrPre != null && effHrPre < 95) {
       for (let idx = aiList.length - 1; idx >= 0; idx--) {
         const c = String(aiList[idx]?.code ?? "");
@@ -1351,6 +1363,43 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       for (let idx = aiList.length - 1; idx >= 0; idx--) {
         const c = String(aiList[idx]?.code ?? "");
         if (c === "SVT_NARROW" || c === "SVT_TACHYCARDIA") aiList.splice(idx, 1);
+      }
+    }
+    if (effHrPre != null && effHrPre >= 75) {
+      for (let idx = aiList.length - 1; idx >= 0; idx--) {
+        const c = String(aiList[idx]?.code ?? "");
+        const p = Number(aiList[idx]?.prob ?? 0);
+        if (c === "COMPLETE_HEART_BLOCK" && p < 0.92) aiList.splice(idx, 1);
+      }
+    }
+    if (effHrPre != null && effHrPre < 100) {
+      for (let idx = aiList.length - 1; idx >= 0; idx--) {
+        const c = String(aiList[idx]?.code ?? "");
+        const p = Number(aiList[idx]?.prob ?? 0);
+        if (c === "VENTRICULAR_TACHYCARDIA" && p < 0.85) aiList.splice(idx, 1);
+      }
+    }
+    const hasAfibOrFlutter = aiList.some((d) => {
+      const c = String(d?.code ?? "");
+      return (c === "ATRIAL_FIBRILLATION" || c === "ATRIAL_FLUTTER") && Number(d?.prob ?? 0) >= 0.60;
+    });
+    const ocrPrVal = typeof ocr.pr_ms === "number" && Number.isFinite(ocr.pr_ms) ? ocr.pr_ms : null;
+    if (hasAfibOrFlutter) {
+      for (let idx = aiList.length - 1; idx >= 0; idx--) {
+        const c = String(aiList[idx]?.code ?? "");
+        if (c === "SINUS_BRADYCARDIA" || c === "SINUS_TACHYCARDIA" || c === "NORMAL_SINUS_RHYTHM" || c === "FIRST_DEGREE_AV_BLOCK") {
+          aiList.splice(idx, 1);
+        }
+      }
+    } else if (ocrPrVal != null && ocrPrVal < 190) {
+      for (let idx = aiList.length - 1; idx >= 0; idx--) {
+        if (String(aiList[idx]?.code ?? "") === "FIRST_DEGREE_AV_BLOCK") aiList.splice(idx, 1);
+      }
+    }
+    if (aiList.some((d) => String(d?.code ?? "") === "COMPLETE_HEART_BLOCK")) {
+      for (let idx = aiList.length - 1; idx >= 0; idx--) {
+        const c = String(aiList[idx]?.code ?? "");
+        if (c === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" || c === "HIGH_GRADE_AV_BLOCK") aiList.splice(idx, 1);
       }
     }
     const v52SpecPre = (v4 as Record<string, unknown> | null)?.v52_specialists as {
@@ -1373,9 +1422,13 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     }
     const v4StemiPureNsrP = Number(v4?.stemi?.probs_v4_stemi?.PURE_NSR ?? 0);
     const v5RarePureNsrP = Number(v4?.rare_er?.probs_v5_rare_er?.PURE_NSR ?? 0);
-    const v4RhythmNonNsrFired = Array.from(v4RhythmFiredSet).some((k) => k !== "PURE_NSR" && k !== "NORMAL_SINUS_RHYTHM");
-    const v5RareNonNsrFired = Array.from(v5RareFiredSet).some((k) => k !== "PURE_NSR" && k !== "NORMAL_SINUS_RHYTHM");
+    const _hrContradicted = (k: string) =>
+      (effHrPre != null && effHrPre >= 62 && (k === "SINUS_BRADYCARDIA" || k === "BRADYCARDIA")) ||
+      (effHrPre != null && effHrPre < 95 && (k === "SINUS_TACHYCARDIA" || k === "SVT_NARROW" || k === "SVT_TACHYCARDIA"));
+    const v4RhythmNonNsrFired = Array.from(v4RhythmFiredSet).some((k) => k !== "PURE_NSR" && k !== "NORMAL_SINUS_RHYTHM" && !_hrContradicted(k));
+    const v5RareNonNsrFired = Array.from(v5RareFiredSet).some((k) => k !== "PURE_NSR" && k !== "NORMAL_SINUS_RHYTHM" && !_hrContradicted(k));
     const v4PureNsrConsensus =
+      (effHrPre == null || (effHrPre > 50 && effHrPre < 110)) &&
       v4StemiFiredSet.has("PURE_NSR") &&
       v4StemiPureNsrP >= 0.75 &&
       (v5RarePureNsrP === 0 || v5RarePureNsrP >= 0.75) &&
@@ -1595,11 +1648,11 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       : null,
     // AV conduction: only measured waveform P-waves may assert AV block ratios (ecgGuards.classifyAv).
     // Unmeasured AI pwave estimates are never allowed to fabricate 2:1 AV block.
-    atrial_source: (wfAvAllowed && !(v4RhythmPresent && !v4RhythmHasHighAvb && v4RhythmFiredSet.has("SINUS_BRADYCARDIA"))) ? ("measured" as const) : ("ai_estimate" as const),
-    p_qrs_ratio: (wfAvAllowed && !(v4RhythmPresent && !v4RhythmHasHighAvb && v4RhythmFiredSet.has("SINUS_BRADYCARDIA"))) ? wfAvNum("p_qrs_ratio") : null,
+    atrial_source: (wfAvAllowed && !(v4RhythmPresent && !v4RhythmHasHighAvb && !aiList.some((x) => x.code === "COMPLETE_HEART_BLOCK" || x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK") && v4RhythmFiredSet.has("SINUS_BRADYCARDIA") && (pickNum("hr_bpm") == null || (pickNum("hr_bpm") as number) < 62))) ? ("measured" as const) : ("ai_estimate" as const),
+    p_qrs_ratio: (wfAvAllowed && !(v4RhythmPresent && !v4RhythmHasHighAvb && !aiList.some((x) => x.code === "COMPLETE_HEART_BLOCK" || x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK") && v4RhythmFiredSet.has("SINUS_BRADYCARDIA") && (pickNum("hr_bpm") == null || (pickNum("hr_bpm") as number) < 62))) ? wfAvNum("p_qrs_ratio") : null,
     atrial_rate_bpm: wfAvAllowed ? wfAvNum("p_rate_bpm") : (v2?.pwave?.p_present === true ? wfNum(v2.pwave.p_rate) : null),
     av_dissociation: wfAvAllowed ? wfAv.av_dissociation === true : false,
-    nonconducted_p_waves: (wfAvAllowed && !(v4RhythmPresent && !v4RhythmHasHighAvb && v4RhythmFiredSet.has("SINUS_BRADYCARDIA"))) ? (wfAvNum("p_qrs_ratio") ?? 0) >= 1.25 : false,
+    nonconducted_p_waves: (wfAvAllowed && !(v4RhythmPresent && !v4RhythmHasHighAvb && !aiList.some((x) => x.code === "COMPLETE_HEART_BLOCK" || x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK") && v4RhythmFiredSet.has("SINUS_BRADYCARDIA") && (pickNum("hr_bpm") == null || (pickNum("hr_bpm") as number) < 62))) ? (wfAvNum("p_qrs_ratio") ?? 0) >= 1.25 : false,
     premature_beats_wide: effectiveWfEctopyAllowed && typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
     measurement_provenance: {
       hr_bpm: pickProv("hr_bpm"),
@@ -1973,7 +2026,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
           _v52RhySet.has("COMPLETE_HEART_BLOCK") || _v53OmiSet.has("HIDDEN_P_WAVE_AV_DISSOCIATION");
         return {
           ruledOutAcuteStemi: Boolean(v4StemiPresent && !v4StemiHasAcute && !_v53HasAcuteOmi && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))),
-          suppressWaveformAvb: Boolean(v4RhythmPresent && !_anyHighAvb && v4RhythmFiredSet.has("SINUS_BRADYCARDIA")),
+          suppressWaveformAvb: Boolean(v4RhythmPresent && !_anyHighAvb && v4RhythmFiredSet.has("SINUS_BRADYCARDIA") && (pickNum("hr_bpm") == null || (pickNum("hr_bpm") as number) < 62)),
           completeHeartBlockFired: Boolean(_anyChb),
         };
       })(),
