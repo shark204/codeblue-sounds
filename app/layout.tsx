@@ -8,6 +8,22 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://ecg.codebluebank.com"),
   title: "Code Blue — ECG",
   description: "Hybrid ECG Diagnostic Engine, Interactive 3D Heart Auscultation, Live ECG Rhythms, Murmurs, and Breath Sounds Lab.",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Code Blue ECG",
+  },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
+      { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-48x48.png", sizes: "48x48", type: "image/png" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
   openGraph: {
     title: "Code Blue — ECG",
     description: "Hybrid ECG Diagnostic Engine, Interactive 3D Heart Auscultation, Live ECG Rhythms, Murmurs, and Breath Sounds Lab.",
@@ -16,11 +32,11 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/og-image.jpg",
+        url: "/og-image-1200x630.png",
         width: 1200,
         height: 630,
-        alt: "Code Blue — Hybrid ECG Diagnostic Engine & 3D Auscultation Lab",
-        type: "image/jpeg",
+        alt: "Code Blue — AI ECG & Clinical Sound Diagnostic Engine",
+        type: "image/png",
       },
     ],
   },
@@ -28,7 +44,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Code Blue — ECG",
     description: "Hybrid ECG Diagnostic Engine, Interactive 3D Heart Auscultation, Live ECG Rhythms, Murmurs, and Breath Sounds Lab.",
-    images: ["/og-image.jpg"],
+    images: ["/og-image-1200x630.png"],
   },
 };
 

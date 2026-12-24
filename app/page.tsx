@@ -169,9 +169,9 @@ export default function SoundsLabPage() {
         <header dir={isAr ? "rtl" : "ltr"} className="shrink-0 sticky top-0 sm:static mx-0 sm:mx-4 lg:mx-6 mt-0 sm:mt-2.5 cb-glass-pill cb-mobile-top-bar min-h-[46px] sm:min-h-[54px] px-2.5 sm:px-4 lg:px-6 py-1.5 flex items-center justify-between gap-1.5 sm:gap-3 z-40 max-w-full overflow-x-clip">
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <img
-              src="/icon.png"
+              src="/logo-topbar-128.png"
               alt="Code Blue"
-              className="w-7 h-7 shrink-0 rounded-lg sm:rounded-xl border border-rose-500/45 shadow-lg shadow-rose-950/40"
+              className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-lg sm:rounded-xl bg-white object-contain border border-blue-500/35 shadow-md shadow-slate-950/30"
             />
             <div className="hidden sm:block leading-tight whitespace-nowrap">
               <div className={`font-extrabold text-sm tracking-tight whitespace-nowrap ${isLight ? "text-slate-900" : "text-white"}`}>
