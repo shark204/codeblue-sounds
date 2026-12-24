@@ -3240,7 +3240,7 @@ def fastapi_app():
         if gb is None and green_trace < 0.01 and trace_row_peaks == 0:
             return False, "non_ecg_no_waveform_rows", "12_lead"
         # Reject true Single-Lead strips (1-row OR ultra-wide <=2-band strips); preserve 12-Lead and 6-lead subsets
-        if (aspect >= 1.40 and trace_row_peaks == 1 and strong_bands <= 1) or (aspect >= 2.25 and trace_row_peaks <= 2 and strong_bands <= 2):
+        if (aspect >= 1.40 and trace_row_peaks == 1 and strong_bands <= 1) or (aspect >= 2.25 and trace_row_peaks <= 2 and strong_bands <= 2) or (aspect >= 2.65 and trace_row_peaks <= 2):
             return False, "single_lead_not_supported", "single_lead"
         return True, None, "12_lead"
 
@@ -4935,8 +4935,8 @@ def fastapi_app():
                     (not _promote_vf_full)
                     and (not _promote_vt_full)
                     and (
-                        (_v4a_ran and _v4a_asy >= 0.85)
-                        or (_asy_suspect and _v4a_ran and _v4a_asy >= 0.75)
+                        (_v4a_ran and _v4a_asy >= 0.78 and _v4a_non <= 0.15)
+                        or (_asy_suspect and _v4a_ran and _v4a_asy >= 0.72)
                     )
                 )
 
@@ -5494,7 +5494,7 @@ def fastapi_app():
                             if _cd == "WELLENS_SYNDROME" and _v53_wellens_p < 0.50: continue
                             if _cd == "DE_WINTER_T_WAVES" and _v53_dewinter_p < 0.50: continue
                             if _cd in ("HYPERKALEMIA", "HYPERKALEMIA_SEVERE") and _v53_hyperk_p < 0.50: continue
-                            if _cd in ("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI") and (not _v4_st_acute_any) and (not _v53_omi_any) and (_v53_nsr_p >= 0.72 or _pr < 0.45): continue
+                            if _cd in ("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI") and (not _v4_st_acute_any) and (not _v53_omi_any) and (_v53_nsr_p >= 0.72 or _pr < 0.85): continue
                         _cleaned_ai.append(_d)
                     ai_diagnoses = _cleaned_ai
                 if eff_hr is not None and eff_hr < 110:
