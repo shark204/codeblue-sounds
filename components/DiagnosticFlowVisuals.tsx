@@ -109,8 +109,8 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
           <div className="min-w-0">
             <div className={`text-[11px] sm:text-xs font-black truncate ${isLight ? "text-slate-900" : "text-white"}`}>
               {isAr
-                ? "أهم 8 تشخيصات عالية الدقة · 1,357 رسم قلب مُحقَّق"
-                : "Top 8 High-Accuracy ECG Conditions · 1,357 Verified ECGs"}
+                ? "أهم 8 تشخيصات عالية الدقة · +1,281 رسم قلب مُحقَّق"
+                : "Top 8 High-Accuracy ECG Conditions · 1,281+ Verified ECGs"}
             </div>
             <div className={`text-[9.5px] truncate ${isLight ? "text-slate-600" : "text-slate-400"}`}>
               {activeRow
@@ -126,8 +126,8 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
                     ? `${activeRow.labelAr}: حساسية SPHDB ${activeRow.sphSens}% · نوعية ${activeRow.sphSpec}%${activeRow.codeRaw !== undefined ? ` · خام البرازيل ${activeRow.codeRaw}%` : ""}`
                     : `${activeRow.labelEn}: SPHDB Sens ${activeRow.sphSens}% · Spec ${activeRow.sphSpec}%${activeRow.codeRaw !== undefined ? ` · CODE-test Raw ${activeRow.codeRaw}%` : ""}`
                 : isAr
-                  ? "SPHDB الصين (287 هجين) + CODE-test البرازيل (827 خام) + 243 صورة حقيقية"
-                  : "SPHDB China (287 Hybrid) + CODE-test Brazil (827 Raw) + 243 Real Photos"}
+                  ? "SPHDB الصين (287 هجين) + CODE-test البرازيل (827 خام) + 167 حالة v6 واقعية"
+                  : "SPHDB China (287 Hybrid) + CODE-test Brazil (827 Raw) + 167 v6 Real-World"}
             </div>
           </div>
         </div>
@@ -156,7 +156,7 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
             }`}
           >
             <ShieldCheck className="w-3 h-3" />
-            <span>v5.12</span>
+            <span>v6</span>
           </span>
         </div>
       </div>
@@ -284,16 +284,16 @@ export function CriticalAnalyticsVisual({ isLight, isAr }: VisualProps) {
         }`}
       >
         <span className="font-bold">
-          {isAr ? "صور حقيقية (243):" : "Real Photos (243):"}
+          {isAr ? "اختبار v6 الواقعي (167):" : "v6 Real-World (167):"}
         </span>
         <div className="flex flex-wrap items-center gap-2 font-mono text-[8.5px]">
-          <span>{isAr ? "صورة" : "Img"} <strong>71.4%</strong></span>
+          <span>T1 <strong>82.0%</strong></span>
           <span>·</span>
-          <span>{isAr ? "+كروت" : "+Cards"} <strong className={isLight ? "text-[#be123c]" : "text-rose-300"}>78.4%</strong></span>
+          <span>T3 <strong className={isLight ? "text-[#be123c]" : "text-rose-300"}>89.2%</strong></span>
           <span>·</span>
-          <span>{isAr ? "حرج" : "Crit"} <strong className={isLight ? "text-[#be123c]" : "text-rose-300"}>80.0%</strong></span>
+          <span>{isAr ? "كاميرا T3" : "Camera T3"} <strong className={isLight ? "text-[#be123c]" : "text-rose-300"}>94.0%</strong></span>
           <span>·</span>
-          <span>{isAr ? "أمان الطبيعي" : "Normal Safe"} <strong className={isLight ? "text-emerald-700" : "text-emerald-300"}>100%</strong></span>
+          <span>{isAr ? "أمان الطبيعي" : "Normal Safe"} <strong className={isLight ? "text-emerald-700" : "text-emerald-300"}>100% (0/36)</strong></span>
         </div>
       </div>
       <p className={`mt-2 text-[9px] leading-snug ${isLight ? "text-slate-500" : "text-slate-400"}`}>
@@ -377,7 +377,7 @@ export function ClinicalCoverageCalendarVisual({ progress, isLight, isAr }: Visu
           </span>
           <div>
             <div className={`text-[11px] sm:text-xs font-black ${isLight ? "text-slate-900" : "text-white"}`}>
-              {isAr ? "تقويم التغطية الإكلينيكية · 37 أساسي / 73 تشخيص" : "Clinical Coverage Calendar · 37 Core / 73 Library"}
+              {isAr ? "تقويم التغطية الإكلينيكية · +100 تشخيص (37 عائلة)" : "Clinical Coverage Calendar · 100+ Diagnoses (37 Core)"}
             </div>
             <div className={`text-[9.5px] font-mono ${isLight ? "text-slate-600" : "text-slate-400"}`}>
               {isAr ? "الدائرة الخضراء = تتطلب / تترقى بـ + Cards" : "Green pen circle = Unlocked / Upgraded by + Cards"}
@@ -491,7 +491,7 @@ export function ClinicalCoverageCalendarVisual({ progress, isLight, isAr }: Visu
           <span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-emerald-500" />
           <span>{isAr ? "تحتاج كروت سريرية (+ Cards) للترقية أو التأكيد" : "Circled in green = + Cards clinical unlock / upgrade"}</span>
         </span>
-        <span className="font-mono font-bold text-[#e11d48] dark:text-rose-300">9 Context-Gated · 73 Library</span>
+        <span className="font-mono font-bold text-[#e11d48] dark:text-rose-300">{isAr ? "9 حالات سياقية · +100 تشخيص" : "9 Context-Gated · 100+ Diagnoses"}</span>
       </div>
     </div>
   );

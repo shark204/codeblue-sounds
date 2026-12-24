@@ -31,6 +31,7 @@ import { AccountMenuModals, type AccountModalType } from "./AccountMenuModals";
 import { PricingModal } from "./PricingModal";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { useUIStore } from "@/stores/uiStore";
+import { useLanguageStore } from "@/stores/languageStore";
 
 const ADMIN_EMAILS = new Set(["mohama2468d@gmail.com"]);
 
@@ -449,6 +450,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [mode, setMode] = useState<AuthMode>("signin");
+  const storeLocale = useLanguageStore((s) => s.locale);
+  const setStoreLocale = useLanguageStore((s) => s.setLocale);
   const [isAr, setIsAr] = useState(false);
 
   const [fullName, setFullName] = useState("");
@@ -466,10 +469,20 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     try {
-      const savedLang = localStorage.getItem("codeblue_lang");
-      if (savedLang === "ar") setIsAr(true);
-    } catch {}
-  }, []);
+      const savedLang =
+        localStorage.getItem("cb_locale") ||
+        localStorage.getItem("codeblue_lang") ||
+        document.documentElement.dataset.locale ||
+        document.documentElement.lang;
+      if (savedLang === "ar" || storeLocale === "ar") {
+        setIsAr(true);
+      } else if (savedLang === "en" || storeLocale === "en") {
+        setIsAr(false);
+      }
+    } catch {
+      setIsAr(storeLocale === "ar");
+    }
+  }, [storeLocale, modalOpen]);
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
@@ -597,8 +610,13 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const toggleLang = () => {
     const next = !isAr;
     setIsAr(next);
+    const nextLocale = next ? "ar" : "en";
     try {
-      localStorage.setItem("codeblue_lang", next ? "ar" : "en");
+      setStoreLocale(nextLocale);
+      localStorage.setItem("cb_locale", nextLocale);
+      localStorage.setItem("codeblue_lang", nextLocale);
+      document.documentElement.dataset.locale = nextLocale;
+      document.documentElement.lang = nextLocale;
     } catch {}
   };
 
@@ -863,44 +881,44 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
               <form onSubmit={handleEmailSubmit} className="space-y-3">
                 {mode === "signup" && (
                   <div className="relative">
-                    <UserIcon className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ltr:left-3.5 rtl:right-3.5" />
+                    <UserIcon className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 start-3.5" />
                     <input
                       type="text"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder={isAr ? "الاسم الكامل (مثال: د. محمد)" : "Full name (e.g., Dr. Mohamed)"}
-                      className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm text-white placeholder:text-slate-400 outline-none ring-2 ring-transparent transition ltr:pl-10 ltr:pr-3.5 rtl:pr-10 rtl:pl-3.5 focus:border-rose-400/70 focus:ring-rose-500/30"
+                      className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm text-white placeholder:text-slate-400 outline-none ring-2 ring-transparent transition ps-11 pe-3.5 focus:border-rose-400/70 focus:ring-rose-500/30"
                     />
                   </div>
                 )}
 
                 <div className="relative">
-                  <Mail className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ltr:left-3.5 rtl:right-3.5" />
+                  <Mail className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 start-3.5" />
                   <input
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder={isAr ? "البريد الإلكتروني" : "Email address"}
-                    className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm text-white placeholder:text-slate-400 outline-none ring-2 ring-transparent transition ltr:pl-10 ltr:pr-3.5 rtl:pr-10 rtl:pl-3.5 focus:border-rose-400/70 focus:ring-rose-500/30"
+                    className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm text-white placeholder:text-slate-400 outline-none ring-2 ring-transparent transition ps-11 pe-3.5 focus:border-rose-400/70 focus:ring-rose-500/30"
                   />
                 </div>
 
                 {mode !== "reset" && (
                   <div className="relative">
-                    <Lock className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ltr:left-3.5 rtl:right-3.5" />
+                    <Lock className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 start-3.5" />
                     <input
                       type={showPass ? "text" : "password"}
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={isAr ? "كلمة المرور" : "Password"}
-                      className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm text-white placeholder:text-slate-400 outline-none ring-2 ring-transparent transition ltr:pl-10 ltr:pr-10 rtl:pr-10 rtl:pl-10 focus:border-rose-400/70 focus:ring-rose-500/30"
+                      className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm text-white placeholder:text-slate-400 outline-none ring-2 ring-transparent transition ps-11 pe-11 focus:border-rose-400/70 focus:ring-rose-500/30"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPass((v) => !v)}
-                      className="absolute top-1/2 -translate-y-1/2 text-slate-400 hover:text-white ltr:right-3 rtl:left-3"
+                      className="absolute top-1/2 -translate-y-1/2 text-slate-400 hover:text-white end-3"
                       aria-label="Toggle password visibility"
                     >
                       {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -910,14 +928,14 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
                 {mode === "signup" && (
                   <div className="relative">
-                    <Lock className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 ltr:left-3.5 rtl:right-3.5" />
+                    <Lock className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 start-3.5" />
                     <input
                       type={showPass ? "text" : "password"}
                       required
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder={isAr ? "تأكيد كلمة المرور" : "Confirm password"}
-                      className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm text-white placeholder:text-slate-400 outline-none ring-2 ring-transparent transition ltr:pl-10 ltr:pr-3.5 rtl:pr-10 rtl:pl-3.5 focus:border-rose-400/70 focus:ring-rose-500/30"
+                      className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm text-white placeholder:text-slate-400 outline-none ring-2 ring-transparent transition ps-11 pe-3.5 focus:border-rose-400/70 focus:ring-rose-500/30"
                     />
                   </div>
                 )}

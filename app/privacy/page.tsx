@@ -1,11 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
 import ThemeRainControls from "@/components/ThemeRainControls";
+import { useLanguageStore } from "@/stores/languageStore";
 
 export default function PrivacyAndTermsPage() {
-  const [isAr, setIsAr] = useState<boolean>(true);
+  const locale = useLanguageStore((s) => s.locale);
+  const toggleLocale = useLanguageStore((s) => s.toggleLocale);
+  const isAr = locale === "ar";
 
   return (
     <main className="h-[100dvh] w-full overflow-y-auto px-4 py-8 sm:py-10 text-slate-100">
@@ -26,7 +29,7 @@ export default function PrivacyAndTermsPage() {
             <ThemeRainControls isAr={isAr} size="sm" />
             <button
               type="button"
-              onClick={() => setIsAr((v) => !v)}
+              onClick={toggleLocale}
               className="rounded-xl border border-rose-400/35 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-100 hover:bg-rose-500/25 cursor-pointer"
             >
               {isAr ? "English" : "العربية"}
@@ -87,8 +90,8 @@ export default function PrivacyAndTermsPage() {
           <ul className="list-disc ps-5 space-y-1.5 text-slate-300">
             <li>
               {isAr
-                ? "يجب رفع صور واضحة لتخطيط قلب حقيقي (JPG/PNG/WebP أو PDF بحد أقصى 4 ميجابايت). يتم رفض الملفات التالفة أو غير الصالحة أو صور الضوضاء العشوائية تلقائياً."
-                : "Upload only clear images of genuine ECG tracings (JPG/PNG/WebP or PDF, max 4 MB). Corrupted files, non-ECG uploads, and random noise are automatically rejected or flagged Low Confidence."}
+                ? "يجب رفع صور واضحة لتخطيط قلب حقيقي (JPG, PNG, WebP, HEIC/HEIF, BMP, TIFF, AVIF أو PDF بحد أقصى 4 ميجابايت). يتم رفض الملفات التالفة أو غير الصالحة أو صور الضوضاء العشوائية تلقائياً."
+                : "Upload only clear images of genuine ECG tracings (JPG, PNG, WebP, HEIC/HEIF, BMP, TIFF, AVIF, or PDF, max 4 MB). Corrupted files, non-ECG uploads, and random noise are automatically rejected or flagged Low Confidence."}
             </li>
             <li>
               {isAr

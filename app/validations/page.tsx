@@ -309,7 +309,17 @@ export default function ValidationsPage() {
                   <button
                     key={ch.id}
                     type="button"
+                    aria-current={active ? "step" : undefined}
                     onClick={() => jumpTo(ch.id)}
+                    style={{
+                      borderColor: active
+                        ? isLight
+                          ? "rgba(244, 63, 94, 0.75)"
+                          : "rgba(244, 63, 94, 0.65)"
+                        : isLight
+                        ? "rgba(226, 232, 240, 1)"
+                        : "rgba(30, 41, 59, 1)",
+                    }}
                     className={`group flex items-start gap-3 rounded-xl border p-3 text-start transition cursor-pointer ${
                       active
                         ? isLight

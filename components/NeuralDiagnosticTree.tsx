@@ -32,11 +32,11 @@ const TREE_FRUITS: TreeFruitOutput[] = [
     titleAr: "تشخيص تفريقي مرتّب وبوابة يقين",
     titleEn: "Ranked Multi-Diagnosis & Certainty Gate",
     descAr:
-      "يغطي 37 كوداً تشخيصياً (45 صيغة سريرية) ويعرض جميع التشخيصات المؤكدة المتزامنة بلا بتر، مع بوابة يقين تحجب أي انطباع ضعيف بدلاً من التخمين.",
+      "يغطي +100 تشخيص سريري عبر 37 عائلة تشخيصية أساسية ويعرض جميع التشخيصات المؤكدة المتزامنة بلا بتر، مع بوابة يقين تحجب أي انطباع ضعيف بدلاً من التخمين.",
     descEn:
-      "Covers 37 canonical diagnostic codes (45 clinical forms) displaying all confirmed co-existing findings without truncation, backed by a certainty gate that withholds uncertain outputs instead of guessing.",
-    chipsAr: ["37 كوداً تشخيصياً", "تشخيصات متزامنة", "صفر تخمين"],
-    chipsEn: ["37 Diagnostic Codes", "Co-Existing Findings", "Zero Guessing"],
+      "Covers 100+ clinical diagnoses across 37 canonical AI families displaying all confirmed co-existing findings without truncation, backed by a certainty gate that withholds uncertain outputs instead of guessing.",
+    chipsAr: ["+100 تشخيص سريري", "تشخيصات متزامنة", "صفر تخمين"],
+    chipsEn: ["100+ Clinical Diagnoses", "Co-Existing Findings", "Zero Guessing"],
   },
   {
     id: "urgency-triage",

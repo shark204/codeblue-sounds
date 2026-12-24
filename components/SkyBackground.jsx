@@ -756,6 +756,19 @@ export default function SkyBackground({
   const [wx, setWx] = useState({ intensity: 0, storm: false });
   const [soundOn, setSoundOn] = useState(true);
   const [locked, setLocked] = useState(false);
+  const [isArLang, setIsArLang] = useState(false);
+  useEffect(() => {
+    const syncLang = () => {
+      try {
+        const l = document.documentElement.dataset.locale || document.documentElement.lang || localStorage.getItem('cb_locale') || localStorage.getItem('codeblue_lang') || 'en';
+        setIsArLang(l === 'ar');
+      } catch {}
+    };
+    syncLang();
+    const obs = new MutationObserver(syncLang);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'data-locale'] });
+    return () => obs.disconnect();
+  }, []);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const starsRef = useRef(null), dayRef = useRef(null), moonRef = useRef(null), rainRef = useRef(null), lightRef = useRef(null);
   const dayEng = useRef(null), rainEng = useRef(null), sound = useRef(null), rainNow = useRef(0);
@@ -927,7 +940,7 @@ export default function SkyBackground({
     
       <button type="button" className="sky-sound" data-show={rain.intensity > 0 ? '1' : '0'}
         data-on={soundOn ? '1' : '0'} data-locked={locked ? '1' : '0'} onClick={toggleSound}
-        aria-label={!soundOn ? 'تشغيل صوت المطر' : locked ? 'اضغط لتشغيل صوت المطر' : 'إيقاف صوت المطر'} aria-pressed={soundOn}>
+        aria-label={isArLang ? (!soundOn ? 'تشغيل صوت المطر' : locked ? 'اضغط لتشغيل صوت المطر' : 'إيقاف صوت المطر') : (!soundOn ? 'Turn on rain sound' : locked ? 'Tap to enable rain sound' : 'Mute rain sound')} aria-pressed={soundOn}>
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path className="on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path className="off" d="M16 9l5 6M21 9l-5 6"/></svg>
       </button>
     </>

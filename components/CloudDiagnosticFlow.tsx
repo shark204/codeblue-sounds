@@ -129,17 +129,17 @@ export function CloudDiagnosticFlow({
       id: "step2-four-models",
       visualKind: "icon",
       artworkSrc: "/flow-step-2.webp",
-      guideTagEn: "02 · 6-MODEL SPECIALIST ENSEMBLE",
-      guideTagAr: "02 · منظومة الـ 6 نماذج المتخصصة",
-      guideHeadingEn: "Six coordinated neural modules mapped to 37+ diagnostic codes",
-      guideHeadingAr: "ستة نماذج متخصصة تعمل بالتوازي لتغطية 37+ كوداً تشخيصياً",
+      guideTagEn: "02 · 9-MODEL SPECIALIST ENSEMBLE",
+      guideTagAr: "02 · منظومة الـ 9 نماذج المتخصصة",
+      guideHeadingEn: "Nine coordinated neural modules mapped to 100+ clinical diagnoses",
+      guideHeadingAr: "تسعة نماذج متخصصة تعمل بالتوازي لتغطية +100 تشخيص سريري",
       paragraphsEn: [
         "No single model is asked to do everything alone.",
-        "Code Blue runs six specialized neural diagnostic modules in parallel—a Core Multi-Label Engine, a Broad-Spectrum Morphology Classifier, a Rhythm & Conduction Specialist (trained on 45,000+ multi-center ECGs), an Acute Coronary & ST-Mimic Specialist, a Rare Emergency & Channelopathy Specialist, and a 12-Lead Cardiac Arrest Specialist (VF, Torsades, VT & Asystole)—unified into 37 canonical diagnostic codes and 45 clinical display forms.",
+        "Code Blue v6 runs nine specialized neural diagnostic modules in parallel—including a Core Multi-Label Engine, Broad-Spectrum Morphology Classifier, Rhythm & Conduction Specialist (trained on 45,000+ multi-center ECGs), Acute Coronary & ST-Mimic Specialist, Rare Emergency & Channelopathy Specialist, 12-Lead Cardiac Arrest Specialist (VF, Torsades, VT & Asystole), and dedicated real-photo domain specialists—unified into 100+ clinical diagnoses across 37 canonical AI families.",
       ],
       paragraphsAr: [
         "لا نعتمد على نموذج واحد يحاول قراءة كل شيء بمفرده.",
-        "يشغّل Code Blue ستة نماذج تشخيصية متخصصة بالتوازي: محرك التشخيص الأساسي متعدد الفئات، ومصنّف المورفولوجيا الواسع، ومتخصص النظم والتوصيل القلبي (مُدرّب على +45,000 تخطيط متعدد المراكز)، ومتخصص الجلطات الحادة والمتشابهات، ومتخصص الطوارئ النادرة والـ Channelopathies، ومتخصص توقف القلب والرجفان البطيني (VF / Torsades / VT / Asystole) — لتخرج موحّدة في 37 كوداً تشخيصياً و45 صيغة سريرية.",
+        "يشغّل محرك Code Blue v6 تسعة نماذج تشخيصية متخصصة بالتوازي—تشمل محرك التشخيص الأساسي متعدد الفئات، ومصنّف المورفولوجيا الواسع، ومتخصص النظم والتوصيل القلبي (مُدرّب على +45,000 تخطيط متعدد المراكز)، ومتخصص الجلطات الحادة والمتشابهات، ومتخصص الطوارئ النادرة والـ Channelopathies، ومتخصص توقف القلب والرجفان البطيني (VF / Torsades / VT / Asystole)، ونماذج التكيّف مع الصور الواقعية—لتخرج موحّدة في +100 تشخيص سريري عبر 37 عائلة تشخيصية أساسية.",
       ],
     },
     {
@@ -203,12 +203,12 @@ export function CloudDiagnosticFlow({
       guideHeadingEn: "Built first so life-threatening emergencies aren't missed",
       guideHeadingAr: "مصمّم أولاً لرصد أخطر طوارئ القلب دون تأخير",
       paragraphsEn: [
-        "Verified across 1,357 real ECGs on 2 continents: on 1,114 completely unseen external hospital ECGs (SPHDB China 287 + CODE-test Brazil 827), the full hybrid engine reaches 93.5%–100% sensitivity on AFib, RBBB, LBBB, Sinus Tachycardia, Sinus Bradycardia, and 1° AV Block.",
-        "For life-threatening emergencies like STEMI heart attacks, Ventricular Tachycardia (VT), and Complete Heart Block (CHB), critical detection reaches 80% with symptom cards—backed by 100% safety with zero false critical alarms on normal ECGs and 100% blind acute injury detection.",
+        "Verified across 1,281+ real ECGs on 2 continents: on 1,114 completely unseen external hospital ECGs (SPHDB China 287 + CODE-test Brazil 827), the hybrid engine reaches 92.6%–100% sensitivity on STEMI, CHB, AFib, RBBB, LBBB, and Sinus Tachycardia.",
+        "On the v6 167-case live real-world benchmark, Top-1 accuracy reaches 82.0% and Top-3 reaches 89.2% (94.0% Top-3 on real camera photos)—backed by 100% safety with 0/36 false positives on normal ECGs and 100% blind acute injury catch.",
       ],
       paragraphsAr: [
-        "مُختبَر على 1,357 رسم قلب حقيقي عبر قارتين: في التحقق الخارجي الأعمى (1,114 حالة من الصين SPHDB والبرازيل CODE-test) وصلت حساسية المحرك الهجين إلى 93.5%–100% في الرجفان الأذيني وحصر الحزم والتسارع والتباطؤ الجيبي وإحصار الدرجة الأولى.",
-        "في أخطر الطوارئ مثل الجلطة الحادة (STEMI) والتسارع البطيني (VT) وتوقف التوصيل الكامل (CHB)، يصل رصد الحالات الحرجة إلى 80% مع كروت الأعراض، مع 100% أمان دون أي إنذار حرج كاذب على التخطيط السليم، والتقاط 100% من حالات الإصابة الحادة.",
+        "مُختبَر على +1,281 رسم قلب حقيقي عبر قارتين: في التحقق الخارجي الأعمى (1,114 حالة من الصين SPHDB والبرازيل CODE-test) وصلت حساسية المحرك الهجين إلى 92.6%–100% في STEMI والإحصار التام والرجفان الأذيني وحصر الحزم والتسارع الجيبي.",
+        "في اختبار v6 الواقعي المباشر (167 حالة)، وصلت الدقة الأولى (Top-1) إلى 82.0% وTop-3 إلى 89.2% (و94.0% Top-3 لصور الكاميرا الحقيقية)—مع 100% أمان (0/36 إنذار كاذب على التخطيط الطبيعي) والتقاط 100% لحالات الإصابة الحادة.",
       ],
     },
     {
@@ -216,15 +216,15 @@ export function CloudDiagnosticFlow({
       visualKind: "calendar",
       guideTagEn: "07 · FULL DIAGNOSTIC CALENDAR & + CARDS",
       guideTagAr: "07 · تقويم كل الأمراض وكروت السياق (+ Cards)",
-      guideHeadingEn: "73 clinical ECG patterns mapped—37 core AI codes + specialized sub-variants & + Cards",
-      guideHeadingAr: "73 نمطاً وتشخيصاً قلبياً في خريطة واحدة—37 كوداً أساسياً و36 تشخيصاً فرعياً مع + Cards",
+      guideHeadingEn: "100+ clinical ECG diagnoses mapped—37 canonical AI families + sub-variants & + Cards",
+      guideHeadingAr: "+100 تشخيص ونمط قلبي في خريطة واحدة—37 عائلة أساسية وتشخيصات فرعية مع + Cards",
       paragraphsEn: [
         "Not every dangerous ECG declares itself on paper alone.",
-        "Our 5-specialist neural engine maps 37 canonical diagnostic codes (45 clinical display forms) backed by a 73-entry clinical library covering specialized territories, composite blocks, and sub-variants. The 35-tile calendar highlights core bedside conditions, while green-circled + Cards tiles mark context-gated traps like Hyperkalemia (CKD/DKA), HCM (young athlete), Pulmonary Embolism, Pericarditis, and unstable AFib/OMI that safely unlock or escalate once you tap the patient's bedside card.",
+        "Our 9-model specialist ensemble maps 100+ clinical ECG diagnoses organized across 37 canonical AI families and a rich clinical library covering specialized territories, composite blocks, and sub-variants. The 35-tile calendar highlights core bedside conditions, while green-circled + Cards tiles mark context-gated traps like Hyperkalemia (CKD/DKA), HCM (young athlete), Pulmonary Embolism, Pericarditis, and unstable AFib/OMI that safely unlock or escalate once you tap the patient's bedside card.",
       ],
       paragraphsAr: [
         "ليس كل تخطيط خطير يكشف عن نفسه بالورقة وحدها.",
-        "يغطي محركنا ذو الـ 5 نماذج متخصصة 37 كوداً تشخيصياً أساسياً (45 صيغة سريرية) مدعومة بمكتبة سريرية من 73 تشخيصاً رئيسياً وفرعياً تشمل مواقع الجلطات الدقيقة، وحصر الحزم المركّب، ومتشابهات الطوارئ. يعرض التقويم أبرز 35 حالة أساسية، بينما الدوائر الخضراء وفوقها + Cards تميّز الحالات المعتمدة على السياق مثل Hyperkalemia (CKD/DKA) وتضخم العضلة HCM والجلطة الرئوية PE وPericarditis وOMI فتُحسم بدقة وأمان فور تفعيل كارت المريض.",
+        "تغطي منظومتنا ذات الـ 9 نماذج متخصصة أكثر من 100 تشخيص سريري موزعة على 37 عائلة تشخيصية أساسية ومكتبة سريرية متكاملة تشمل مواقع الجلطات الدقيقة، وحصر الحزم المركّب، ومتشابهات الطوارئ. يعرض التقويم أبرز 35 حالة أساسية، بينما الدوائر الخضراء وفوقها + Cards تميّز الحالات المعتمدة على السياق مثل Hyperkalemia (CKD/DKA) وتضخم العضلة HCM والجلطة الرئوية PE وPericarditis وOMI فتُحسم بدقة وأمان فور تفعيل كارت المريض.",
       ],
     },
     {
@@ -239,11 +239,11 @@ export function CloudDiagnosticFlow({
       guideHeadingAr: "استكشف كل نقطة تسمّع بالصدر عبر ثلاث زوايا",
       paragraphsEn: [
         "All respiratory sounds and 3-view chest landmarks are 100% free.",
-        "Switch smoothly between anterior, posterior, and lateral views with numbered intercostal spaces and special landmarks like Traube's space and Krönig's isthmus while listening to clean, fade-in breath audio.",
+        "Switch smoothly between anterior, posterior, and lateral views with numbered intercostal spaces and special landmarks like Traube's space, Krönig's isthmus, and the Triangle of Auscultation while listening to clean, fade-in breath audio.",
       ],
       paragraphsAr: [
         "كل أصوات التنفس ومجسم الصدر ثلاثي الزوايا متاح مجاناً بالكامل.",
-        "تنقّل بسهولة بين الصدر الأمامي والخلفي والجانبي مع ترقيم الأضلاع ونقاط تشريحية مميزة مثل Triangle of Auscultation وTraube's space أثناء استماعك للأصوات التنفسية بنقاء عالٍ.",
+        "تنقّل بسهولة بين الصدر الأمامي والخلفي والجانبي مع ترقيم الأضلاع ونقاط تشريحية مميزة مثل Traube's space وKrönig's isthmus وTriangle of Auscultation أثناء استماعك للأصوات التنفسية بنقاء عالٍ.",
       ],
     },
     {
@@ -738,7 +738,7 @@ export function CloudDiagnosticFlow({
                         : "bg-amber-500/15 border-amber-400/40 text-amber-300"
                     }`}
                   >
-                    {isAr ? "قريبًا" : "Coming Soon"}
+                    {isAr ? "قريباً" : "Coming Soon"}
                   </span>
                 </li>
                 <li className="flex flex-wrap items-center gap-1.5">
@@ -750,7 +750,7 @@ export function CloudDiagnosticFlow({
                         : "bg-amber-500/15 border-amber-400/40 text-amber-300"
                     }`}
                   >
-                    {isAr ? "قريبًا" : "Coming Soon"}
+                    {isAr ? "قريباً" : "Coming Soon"}
                   </span>
                 </li>
                 <li className="flex flex-wrap items-center gap-1.5">
@@ -762,7 +762,7 @@ export function CloudDiagnosticFlow({
                         : "bg-amber-500/15 border-amber-400/40 text-amber-300"
                     }`}
                   >
-                    {isAr ? "قريبًا" : "Coming Soon"}
+                    {isAr ? "قريباً" : "Coming Soon"}
                   </span>
                 </li>
               </ul>
