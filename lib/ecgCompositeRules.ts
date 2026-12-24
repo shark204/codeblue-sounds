@@ -115,23 +115,10 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
           }
         )
       );
-    } else {
-      out.push(
-        fromLib(
-          "PRE_EXCITED_AFIB",
-          "URGENT",
-          "co_existing",
-          "AFib + WPW History/Signal — Verify Irregular Wide-Complex Tachycardia",
-          "Atrial Fibrillation (AF) مع إشارة WPW — تحقق من وجود تسارع غير منتظم بمركب QRS عريض",
-          {
-            extraExpEn:
-              "Co-occurrence of AFib and WPW alone does not prove pre-excited AFib (patients with prior WPW may have ordinary narrow-QRS AFib). Confirm rapid irregular wide-complex QRS with delta waves manually before avoiding AV-nodal agents.",
-            extraExpAr:
-              "اجتماع AFib مع WPW وحده لا يكفي لإثبات Pre-Excited AFib (قد يكون لدى مريض WPW سابق رجفان أذيني عادي بمركب QRS ضيق). تحقق يدوياً من وجود تسارع غير منتظم عريض QRS مع موجة دلتا.",
-          }
-        )
-      );
     }
+    // Safety Guard (v6.3): NEVER emit PRE_EXCITED_AFIB (or its Procainamide/Ibutilide action) when
+    // HR < 110 bpm or QRS < 120 ms — narrow/non-rapid rhythms are NOT pre-excited AFib (FBI) and
+    // recommending Class IA/III antiarrhythmics on mimics like severe Hyperkalemia is lethal.
   }
 
   // 2. TCA_SODIUM_BLOCKADE (Wide QRS >= 100ms + Na+ channel blocker / TCA context)
@@ -309,21 +296,32 @@ export function mergeCompositeFindings<T extends { code: string; isDemoted?: boo
 ): T[] {
   const hits = evaluateCompositeEcgRules(ctx);
   if (hits.length === 0) return gatedFindings;
-  const out = [...gatedFindings];
+  let out = [...gatedFindings];
   for (const ch of hits) {
+    if (
+      ch.replaces &&
+      ch.replaces.length > 0 &&
+      (ch.tier === "primary_override" || ch.tier === "composite")
+    ) {
+      const replaceSet = new Set(ch.replaces.map((r) => r.toUpperCase()));
+      out = out.filter((g) => g.isDemoted || !replaceSet.has(g.code.toUpperCase()));
+    }
     if (!out.some((g) => g.code === ch.code)) {
+      const tierConf =
+        ch.tier === "primary_override" ? 0.85 : ch.tier === "composite" ? 0.78 : 0.62;
       const item = {
         code: ch.code,
         name_en: ch.name_en,
         name_ar: ch.name_ar,
         urgency: ch.urgency,
         source: "rules",
-        confidence: 0.85,
+        confidence: tierConf,
         explanation_en: ch.explanation_en,
         explanation_ar: ch.explanation_ar,
         immediate_action_en: ch.immediate_action_en,
         immediate_action_ar: ch.immediate_action_ar,
-        fusionConfidence: 0.85,
+        fusionConfidence: tierConf,
+        rankScore: tierConf,
         concordanceLevel: ch.urgency === "CRITICAL" ? "strong" : "moderate",
         concordanceLabelEn: ch.urgency === "CRITICAL" ? "Clinical Rule Alert" : "Clinical Suspicion",
         concordanceLabelAr: ch.urgency === "CRITICAL" ? "تنبيه قاعدة سريرية" : "اشتباه سريري",

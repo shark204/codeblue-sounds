@@ -2233,135 +2233,6 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
         }
       : null;
 
-  // FIX 8: Strict word-boundary pitfall attachment ONLY for non-normal active displayed diagnoses (never match 'MI' inside 'HYPERKALEMIA')
-  const nonNormalPrimary = gatedFindings.filter(
-    (x) =>
-      !x.isDemoted &&
-      x.code !== "INSUFFICIENT_DATA" &&
-      x.code !== "NORMAL_SINUS_RHYTHM" &&
-      x.code !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS"
-  );
-  // Root-cause fix (v5.10.3): match Clinical Pitfalls directly against KB_CASES using EXACT confirmed
-  // diagnosis_codes (primary first, then up to 2 co-existing), never loose words like "BLOCK" or stale
-  // pre-AI matchedCases. Gate athlete/nocturnal traps strictly to athlete/nocturnal/vagal-block cases.
-  const aggregatedPitfalls: (CasePitfall & { from_diagnosis: string })[] = [];
-  const seenTraps = new Set<string>();
-  const topActiveForPitfalls = nonNormalPrimary.slice(0, 3);
-  const pitfallCodeSet = new Set<string>(
-    topActiveForPitfalls.flatMap((x) => {
-      const c = x.code.toUpperCase();
-      const out = [c];
-      if (c.includes("STEMI")) out.push("STEMI");
-      if (c.includes("ATRIAL_FIBRILLATION") || c.includes("AFIB")) out.push("ATRIAL_FIBRILLATION");
-      if (c.includes("BRUGADA")) out.push("BRUGADA_TYPE_1");
-      if (c.includes("WPW") || c.includes("PREEXCIT")) out.push("WPW_PATTERN");
-      if (c.includes("VENTRICULAR_TACHYCARDIA") || c === "VT_MONOMORPHIC") out.push("VENTRICULAR_TACHYCARDIA");
-      if (c === "VF_OR_POLYMORPHIC_VT" || c === "ASYSTOLE_OR_SINUS_ARREST") out.push("VF_OR_ASYSTOLE");
-      if (c.includes("PACEMAKER") || c.includes("PACED")) out.push("PACEMAKER_RHYTHM");
-      return out;
-    })
-  );
-  const allowAthleteTrap = Boolean(
-    f.is_competitive_athlete ||
-      pitfallCodeSet.has("VAGAL_AV_BLOCK_BENIGN") ||
-      pitfallCodeSet.has("ATHLETE_HEART")
-  );
-  if (topActiveForPitfalls.length > 0 && pitfallCodeSet.size > 0) {
-    // v6.1 Clinical Pitfall Precision Fix:
-    // 1) Surface exact diagnosis-specific pitfalls from DIAGNOSIS_CLINICAL_PITFALLS FIRST (primary -> secondary)
-    //    so secondary rhythms like Sinus Bradycardia never leak unrelated Mobitz II / 2:1 AV Block traps onto Pacemaker cases.
-    const hasAvBlockActive = [...pitfallCodeSet].some((c) => /AV_BLOCK|MOBITZ|COMPLETE_HEART_BLOCK/.test(c));
-    const hasAfibActive = [...pitfallCodeSet].some((c) => /ATRIAL_FIBRILLATION|AFIB|FLUTTER/.test(c));
-    const hasWpwActive = [...pitfallCodeSet].some((c) => /WPW|PREEXCIT|PRE_EXCIT/.test(c));
-    const isUnrelatedTrap = (pf: CasePitfall): boolean => {
-      const txt = `${pf.trap || ""} ${pf.why_it_misleads || ""}`;
-      if (!allowAthleteTrap && /athlete|nocturnal/i.test(txt)) return true;
-      if (!hasAvBlockActive && /(mobitz|wenckebach|2:1\s*av\s*block|complete\s*heart\s*block|blocked\s*p\s*waves)/i.test(txt)) return true;
-      if (!hasAfibActive && /(atrial\s*fibrillation|afib|flutter)/i.test(txt)) return true;
-      if (!hasWpwActive && /(wpw|pre-?excit|delta\s*wave)/i.test(txt)) return true;
-      return false;
-    };
-
-    for (const item of topActiveForPitfalls) {
-      if (aggregatedPitfalls.length >= 3) break;
-      const codeKey = item.code.toUpperCase();
-      const normalizedKey =
-        DIAGNOSIS_CLINICAL_PITFALLS[codeKey]
-          ? codeKey
-          : codeKey.includes("PACEMAKER") || codeKey.includes("PACED")
-            ? "PACEMAKER_RHYTHM"
-            : codeKey.includes("STEMI")
-              ? "STEMI"
-              : codeKey.includes("ATRIAL_FIBRILLATION") || codeKey.includes("AFIB")
-                ? "ATRIAL_FIBRILLATION"
-                : codeKey.includes("BRUGADA")
-                  ? "BRUGADA_TYPE_1"
-                  : codeKey.includes("WPW") || codeKey.includes("PREEXCIT")
-                    ? "WPW_PATTERN"
-                    : codeKey;
-      const directPitfalls = DIAGNOSIS_CLINICAL_PITFALLS[normalizedKey] || [];
-      for (const pf of directPitfalls) {
-        if (aggregatedPitfalls.length >= 3) break;
-        if (!pf?.trap || seenTraps.has(pf.trap) || isUnrelatedTrap(pf)) continue;
-        seenTraps.add(pf.trap);
-        aggregatedPitfalls.push({ ...pf, from_diagnosis: item.name_en || codeKey });
-      }
-    }
-
-    // 2) Only fall back to KB_CASES when direct diagnosis pitfalls are < 2, and require primary-code match
-    if (aggregatedPitfalls.length < 2) {
-      const primaryCode = topActiveForPitfalls[0].code.toUpperCase();
-      const rankedKb = [...KB_CASES]
-        .map((c) => {
-          const codes: string[] = Array.isArray(c.diagnosis_codes)
-            ? c.diagnosis_codes.map((z: string) => String(z).toUpperCase())
-            : [];
-          const isAthleteCase = codes.includes("ATHLETE_HEART") || codes.includes("VAGAL_AV_BLOCK_BENIGN");
-          if (isAthleteCase && !allowAthleteTrap) return { c, hits: 0, primaryHit: false };
-          const hits = codes.filter((z) => pitfallCodeSet.has(z)).length;
-          const primaryHit =
-            codes.includes(primaryCode) ||
-            (primaryCode.includes("STEMI") && codes.includes("STEMI")) ||
-            (primaryCode.includes("ATRIAL_FIBRILLATION") && codes.includes("ATRIAL_FIBRILLATION")) ||
-            (primaryCode.includes("BRUGADA") && codes.includes("BRUGADA_TYPE_1")) ||
-            ((primaryCode.includes("PACEMAKER") || primaryCode.includes("PACED")) && codes.includes("PACEMAKER_RHYTHM"));
-          return { c, hits, primaryHit };
-        })
-        .filter((x) => x.primaryHit && x.hits > 0)
-        .sort((a, b) => b.hits - a.hits);
-
-      for (const { c } of rankedKb) {
-        if (aggregatedPitfalls.length >= 3) break;
-        const casePitfalls: CasePitfall[] = Array.isArray(c.pitfalls) ? c.pitfalls : [];
-        for (const pf of casePitfalls) {
-          if (aggregatedPitfalls.length >= 3) break;
-          if (!pf?.trap || seenTraps.has(pf.trap) || isUnrelatedTrap(pf)) continue;
-          seenTraps.add(pf.trap);
-          aggregatedPitfalls.push({ ...pf, from_diagnosis: c.final_diagnosis || "" });
-        }
-      }
-    }
-
-    // Legacy fallback guard (kept if still < 2)
-    if (aggregatedPitfalls.length < 2) {
-      for (const item of topActiveForPitfalls) {
-        if (aggregatedPitfalls.length >= 3) break;
-        const codeKey = item.code.toUpperCase();
-        const textbookList =
-          DIAGNOSIS_CLINICAL_PITFALLS[codeKey] ||
-          (codeKey.includes("STEMI") ? DIAGNOSIS_CLINICAL_PITFALLS.STEMI : undefined) ||
-          (codeKey.includes("AFIB") || codeKey.includes("ATRIAL_FIBRILLATION") ? DIAGNOSIS_CLINICAL_PITFALLS.ATRIAL_FIBRILLATION : undefined);
-        if (!textbookList) continue;
-        for (const pf of textbookList) {
-          if (aggregatedPitfalls.length >= 3) break;
-          if (!pf?.trap || seenTraps.has(pf.trap)) continue;
-          seenTraps.add(pf.trap);
-          aggregatedPitfalls.push({ ...pf, from_diagnosis: item.name_en || codeKey });
-        }
-      }
-    }
-  }
-
   // Look-alike warnings from demoted findings (Tier 3)
   const lookAlikeWarnings: { code: string; label_en: string; label_ar: string }[] = [];
   for (const item of combined) {
@@ -2374,7 +2245,27 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     }
   }
 
-  const mergedFindings = mergeCompositeFindings(gatedFindings, { confirmedCodes: gatedFindings.filter((x) => !x.isDemoted && x.code !== "INSUFFICIENT_DATA").map((x) => x.code), hrBpm: rulesResult.measurements.hr_bpm, prMs: rulesResult.measurements.pr_ms, qrsMs: rulesResult.measurements.qrs_ms, qtMs: rulesResult.measurements.qt_ms, axisDeg: rulesResult.measurements.axis_deg, spo2Low: f.spo2_status === "low", pleuriticOrDyspnea: Boolean(f.pleuritic_or_dehydration_or_bleed), sodiumBlockerOrTca: Boolean(f.fever_or_cocaine_or_sodium_blocker), syncopeOrScd: Boolean(f.syncope_or_family_scd), leadReversalDetected: Boolean(f.lead_reversal_alert), wideQrsSuspected: f.qrs_width_class === "wide", rrCv: f.rr_cv ?? null, measurementSource: (f.measurement_provenance?.qt_ms?.source === "device_ocr" || f.measurement_provenance?.pr_ms?.source === "device_ocr") ? "device_ocr" : null, qtcSource: f.qtc_source ?? null, qtcHrBpm: typeof f.qtc_hr_bpm === "number" ? f.qtc_hr_bpm : null });
+  // v6.3 Zombie-Composite Guard: exclude physiologically falsified AI-only WPW (normal/long PR >= 140 ms + narrow QRS < 110 ms,
+  // or PR >= 130 ms with RBBB/LBBB) before composite rules evaluate so suppressed WPW never spawns a zombie PRE_EXCITED_AFIB.
+  const prePrVal = rulesResult.measurements.pr_ms ?? f.pr_ms;
+  const preQrsVal = rulesResult.measurements.qrs_ms ?? f.qrs_ms;
+  const preActiveCodes = new Set(gatedFindings.filter((x) => !x.isDemoted).map((x) => x.code));
+  const preHasBbb = preActiveCodes.has("RBBB") || preActiveCodes.has("LBBB");
+  const compositeConfirmedCodes = gatedFindings
+    .filter((x) => {
+      if (x.isDemoted || x.code === "INSUFFICIENT_DATA") return false;
+      if (
+        x.source === "ai_model" &&
+        (x.code === "WPW_PATTERN" || x.code === "WPW_PREEXCITATION") &&
+        prePrVal != null &&
+        ((prePrVal >= 140 && preQrsVal != null && preQrsVal < 110) || (prePrVal >= 130 && preHasBbb))
+      ) {
+        return false;
+      }
+      return true;
+    })
+    .map((x) => x.code);
+  const mergedFindings = mergeCompositeFindings(gatedFindings, { confirmedCodes: compositeConfirmedCodes, hrBpm: rulesResult.measurements.hr_bpm, prMs: rulesResult.measurements.pr_ms, qrsMs: rulesResult.measurements.qrs_ms, qtMs: rulesResult.measurements.qt_ms, axisDeg: rulesResult.measurements.axis_deg, spo2Low: f.spo2_status === "low", pleuriticOrDyspnea: Boolean(f.pleuritic_or_dehydration_or_bleed), sodiumBlockerOrTca: Boolean(f.fever_or_cocaine_or_sodium_blocker), syncopeOrScd: Boolean(f.syncope_or_family_scd), leadReversalDetected: Boolean(f.lead_reversal_alert), wideQrsSuspected: f.qrs_width_class === "wide", rrCv: f.rr_cv ?? null, measurementSource: (f.measurement_provenance?.qt_ms?.source === "device_ocr" || f.measurement_provenance?.pr_ms?.source === "device_ocr") ? "device_ocr" : null, qtcSource: f.qtc_source ?? null, qtcHrBpm: typeof f.qtc_hr_bpm === "number" ? f.qtc_hr_bpm : null });
 
   // Duplicate normal finding: a visual-model "normal" class that carries no rule-code mapping arrives
   // as AI_NORMAL_SINUS_RHYTHM. It is the same conclusion as the rules' NORMAL_SINUS_RHYTHM /
@@ -2392,7 +2283,7 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
   // Defect 4: One single ranking — suppress NORMAL_SINUS_RHYTHM whenever ANY confirmed abnormal finding exists
   // (including post-composite additions like DEXTROCARDIA_LEAD_REVERSAL), then sort active findings by urgency descending
   // so headline (active[0]) and badge (finalUrgency) ALWAYS agree.
-  const urgRank: Record<UrgencyLevel, number> = { CRITICAL: 4, URGENT: 3, ABNORMAL: 2, NORMAL: 1 };
+  const urgRank: Record<string, number> = { CRITICAL: 4, URGENT: 3, ABNORMAL: 2, MODERATE: 2, NORMAL: 1 };
   const activeMerged = rankedSource.filter((x) => !x.isDemoted);
   const demotedMerged = rankedSource.filter((x) => x.isDemoted);
   const abnormalActive = activeMerged.filter(
@@ -2861,6 +2752,28 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       filteredAbnormalActive.push({ ...rescuedBbb, isDemoted: false, demotionReason: undefined });
       const idx = demotedMerged.findIndex((d) => d.code === rescuedBbb.code);
       if (idx >= 0) demotedMerged.splice(idx, 1);
+    }
+  }
+  // v6.3 Post-Suppression Zombie Composite Guard: never allow PRE_EXCITED_AFIB on non-rapid (<110) or narrow (<120 ms) traces
+  // or when its constituent WPW_PATTERN was suppressed; also drop UNCLASSIFIED_QT_ECTOPY if LONG_QT_OR_ECTOPY was suppressed.
+  const suppressedCodeSet = new Set(postSuppressed.map((s) => s.code));
+  const preExcitedPhysiologicallyInvalid =
+    (hrVal != null && hrVal < 110) ||
+    (qrsVal != null && qrsVal < 120 && f.qrs_width_class !== "wide") ||
+    suppressedCodeSet.has("WPW_PATTERN");
+  for (let i = filteredAbnormalActive.length - 1; i >= 0; i--) {
+    const item = filteredAbnormalActive[i]!;
+    if (item.code === "PRE_EXCITED_AFIB" && preExcitedPhysiologicallyInvalid) {
+      if (!postSuppressed.some((s) => s.code === item.code)) {
+        postSuppressed.push({
+          ...item,
+          suppressedReasonEn: "Suppressed PRE_EXCITED_AFIB: physiological FBI criteria (HR >= 110 bpm and wide QRS >= 120 ms with valid WPW) not met",
+          suppressedReasonAr: "تم كتم PRE_EXCITED_AFIB: لم تتحقق المعايير الفسيولوجية لـ FBI (نبض >= 110 و QRS عريض >= 120 ms مع WPW مؤكد)",
+        });
+      }
+      filteredAbnormalActive.splice(i, 1);
+    } else if (item.code === "UNCLASSIFIED_QT_ECTOPY" && suppressedCodeSet.has("LONG_QT_OR_ECTOPY")) {
+      filteredAbnormalActive.splice(i, 1);
     }
   }
   if (filteredAbnormalActive.length > 0) {
@@ -3608,6 +3521,140 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
   // Defect 5: Conditional pitfall checks strictly read the finalized primary findings
   const activePrimaryCodes = new Set(rankedActive.filter((x) => x.code !== "INSUFFICIENT_DATA").map((x) => x.code));
   const conditionalChecks = buildConditionalChecks(f, activePrimaryCodes);
+
+  // FIX 8: Strict word-boundary pitfall attachment ONLY for non-normal active displayed diagnoses (never match 'MI' inside 'HYPERKALEMIA')
+  // v6.3: Build Case-Specific Clinical Pitfalls strictly from the FINALIZED rankedActive findings
+  // (after composite merging, physiological suppression, vitals rules, and Emergency Mode sorting)
+  // so the Pitfalls header and traps ALWAYS match the displayed primary diagnosis.
+  const nonNormalPrimary = rankedActive.filter(
+    (x) =>
+      !x.isDemoted &&
+      x.code !== "INSUFFICIENT_DATA" &&
+      x.code !== "NORMAL_SINUS_RHYTHM" &&
+      x.code !== "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS" &&
+      !isAiDerivedNormal(x.code)
+  );
+  // Root-cause fix (v5.10.3): match Clinical Pitfalls directly against KB_CASES using EXACT confirmed
+  // diagnosis_codes (primary first, then up to 2 co-existing), never loose words like "BLOCK" or stale
+  // pre-AI matchedCases. Gate athlete/nocturnal traps strictly to athlete/nocturnal/vagal-block cases.
+  const aggregatedPitfalls: (CasePitfall & { from_diagnosis: string })[] = [];
+  const seenTraps = new Set<string>();
+  const topActiveForPitfalls = nonNormalPrimary.slice(0, 3);
+  const pitfallCodeSet = new Set<string>(
+    topActiveForPitfalls.flatMap((x) => {
+      const c = x.code.toUpperCase();
+      const out = [c];
+      if (c.includes("STEMI")) out.push("STEMI");
+      if (c.includes("ATRIAL_FIBRILLATION") || c.includes("AFIB")) out.push("ATRIAL_FIBRILLATION");
+      if (c.includes("BRUGADA")) out.push("BRUGADA_TYPE_1");
+      if (c.includes("WPW") || c.includes("PREEXCIT")) out.push("WPW_PATTERN");
+      if (c.includes("VENTRICULAR_TACHYCARDIA") || c === "VT_MONOMORPHIC") out.push("VENTRICULAR_TACHYCARDIA");
+      if (c === "VF_OR_POLYMORPHIC_VT" || c === "ASYSTOLE_OR_SINUS_ARREST") out.push("VF_OR_ASYSTOLE");
+      if (c.includes("PACEMAKER") || c.includes("PACED")) out.push("PACEMAKER_RHYTHM");
+      return out;
+    })
+  );
+  const allowAthleteTrap = Boolean(
+    f.is_competitive_athlete ||
+      pitfallCodeSet.has("VAGAL_AV_BLOCK_BENIGN") ||
+      pitfallCodeSet.has("ATHLETE_HEART")
+  );
+  if (topActiveForPitfalls.length > 0 && pitfallCodeSet.size > 0) {
+    // v6.1 Clinical Pitfall Precision Fix:
+    // 1) Surface exact diagnosis-specific pitfalls from DIAGNOSIS_CLINICAL_PITFALLS FIRST (primary -> secondary)
+    //    so secondary rhythms like Sinus Bradycardia never leak unrelated Mobitz II / 2:1 AV Block traps onto Pacemaker cases.
+    const hasAvBlockActive = [...pitfallCodeSet].some((c) => /AV_BLOCK|MOBITZ|COMPLETE_HEART_BLOCK/.test(c));
+    const hasAfibActive = [...pitfallCodeSet].some((c) => /ATRIAL_FIBRILLATION|AFIB|FLUTTER/.test(c));
+    const hasWpwActive = [...pitfallCodeSet].some((c) => /WPW|PREEXCIT|PRE_EXCIT/.test(c));
+    const isUnrelatedTrap = (pf: CasePitfall): boolean => {
+      const txt = `${pf.trap || ""} ${pf.why_it_misleads || ""}`;
+      if (!allowAthleteTrap && /athlete|nocturnal/i.test(txt)) return true;
+      if (!hasAvBlockActive && /\b(mobitz|wenckebach|2:1\s*av\s*block|complete\s*heart\s*block|blocked\s*p\s*waves)\b/i.test(txt)) return true;
+      if (!hasAfibActive && /\b(atrial\s*fibrillation|afib|flutter)\b/i.test(txt)) return true;
+      if (!hasWpwActive && /\b(wpw|pre-?excit|delta\s*wave)\b/i.test(txt)) return true;
+      return false;
+    };
+
+    for (const item of topActiveForPitfalls) {
+      if (aggregatedPitfalls.length >= 3) break;
+      const codeKey = item.code.toUpperCase();
+      const normalizedKey =
+        DIAGNOSIS_CLINICAL_PITFALLS[codeKey]
+          ? codeKey
+          : codeKey.includes("PACEMAKER") || codeKey.includes("PACED")
+            ? "PACEMAKER_RHYTHM"
+            : codeKey.includes("STEMI")
+              ? "STEMI"
+              : codeKey.includes("ATRIAL_FIBRILLATION") || codeKey.includes("AFIB")
+                ? "ATRIAL_FIBRILLATION"
+                : codeKey.includes("BRUGADA")
+                  ? "BRUGADA_TYPE_1"
+                  : codeKey.includes("WPW") || codeKey.includes("PREEXCIT")
+                    ? "WPW_PATTERN"
+                    : codeKey;
+      const directPitfalls = DIAGNOSIS_CLINICAL_PITFALLS[normalizedKey] || [];
+      for (const pf of directPitfalls) {
+        if (aggregatedPitfalls.length >= 3) break;
+        if (!pf?.trap || seenTraps.has(pf.trap) || isUnrelatedTrap(pf)) continue;
+        seenTraps.add(pf.trap);
+        aggregatedPitfalls.push({ ...pf, from_diagnosis: item.name_en || codeKey });
+      }
+    }
+
+    // 2) Only fall back to KB_CASES when direct diagnosis pitfalls are < 2, and require primary-code match
+    if (aggregatedPitfalls.length < 2) {
+      const primaryCode = topActiveForPitfalls[0].code.toUpperCase();
+      const rankedKb = [...KB_CASES]
+        .map((c) => {
+          const codes: string[] = Array.isArray(c.diagnosis_codes)
+            ? c.diagnosis_codes.map((z: string) => String(z).toUpperCase())
+            : [];
+          const isAthleteCase = codes.includes("ATHLETE_HEART") || codes.includes("VAGAL_AV_BLOCK_BENIGN");
+          if (isAthleteCase && !allowAthleteTrap) return { c, hits: 0, primaryHit: false };
+          const hits = codes.filter((z) => pitfallCodeSet.has(z)).length;
+          const primaryHit =
+            codes.includes(primaryCode) ||
+            (primaryCode.includes("STEMI") && codes.includes("STEMI")) ||
+            (primaryCode.includes("ATRIAL_FIBRILLATION") && codes.includes("ATRIAL_FIBRILLATION")) ||
+            (primaryCode.includes("BRUGADA") && codes.includes("BRUGADA_TYPE_1")) ||
+            ((primaryCode.includes("PACEMAKER") || primaryCode.includes("PACED")) && codes.includes("PACEMAKER_RHYTHM"));
+          return { c, hits, primaryHit };
+        })
+        .filter((x) => x.primaryHit && x.hits > 0)
+        .sort((a, b) => b.hits - a.hits);
+
+      for (const { c } of rankedKb) {
+        if (aggregatedPitfalls.length >= 3) break;
+        const casePitfalls: CasePitfall[] = Array.isArray(c.pitfalls) ? c.pitfalls : [];
+        for (const pf of casePitfalls) {
+          if (aggregatedPitfalls.length >= 3) break;
+          if (!pf?.trap || seenTraps.has(pf.trap) || isUnrelatedTrap(pf)) continue;
+          seenTraps.add(pf.trap);
+          aggregatedPitfalls.push({ ...pf, from_diagnosis: c.final_diagnosis || "" });
+        }
+      }
+    }
+
+    // Legacy fallback guard (kept if still < 2)
+    if (aggregatedPitfalls.length < 2) {
+      for (const item of topActiveForPitfalls) {
+        if (aggregatedPitfalls.length >= 3) break;
+        const codeKey = item.code.toUpperCase();
+        const textbookList =
+          DIAGNOSIS_CLINICAL_PITFALLS[codeKey] ||
+          (codeKey.includes("STEMI") ? DIAGNOSIS_CLINICAL_PITFALLS.STEMI : undefined) ||
+          (codeKey.includes("AFIB") || codeKey.includes("ATRIAL_FIBRILLATION") ? DIAGNOSIS_CLINICAL_PITFALLS.ATRIAL_FIBRILLATION : undefined);
+        if (!textbookList) continue;
+        for (const pf of textbookList) {
+          if (aggregatedPitfalls.length >= 3) break;
+          if (!pf?.trap || seenTraps.has(pf.trap)) continue;
+          seenTraps.add(pf.trap);
+          aggregatedPitfalls.push({ ...pf, from_diagnosis: item.name_en || codeKey });
+        }
+      }
+    }
+  }
+
 
   // ACLS Safety Guard: 12-lead classifiers lack a dedicated VFIB class and can map coarse VF / V-Flutter
   // onto ATRIAL_FLUTTER with a wide QRS estimate (>= 120 ms). Never recommend synchronized cardioversion
