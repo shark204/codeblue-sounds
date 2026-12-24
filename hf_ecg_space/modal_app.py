@@ -624,6 +624,112 @@ def fastapi_app():
             logger.warning(f"v5.2 Placement/Artifact Specialist skipped: {_e52}")
             V52_PLACEMENT_SESS = None
 
+    # --- CODE BLUE v6.2 REAL-PHOTO SPECIALISTS (Rare-ER 9-cls + Low-N 7-cls) & OmniECG v6 (5-Head Multi-Task) ---
+    V62_RARE_ER_SESS = None
+    V62_RARE_ER_T = 1.0
+    V62_RARE_ER_CLASSES = [
+        "ACUTE_PERICARDITIS", "WELLENS_SYNDROME", "DE_WINTER_T_WAVES",
+        "BRUGADA_TYPE_1", "POSTERIOR_STEMI", "HYPERKALEMIA",
+        "EARLY_REPOLARIZATION", "SUBTLE_STEMI", "NORMAL_SINUS_RHYTHM",
+    ]
+    V62_RARE_ER_THRS = {
+        "WELLENS_SYNDROME": 0.84,
+        "DE_WINTER_T_WAVES": 0.84,
+        "BRUGADA_TYPE_1": 0.84,
+        "POSTERIOR_STEMI": 0.84,
+        "HYPERKALEMIA": 0.84,
+        "ACUTE_PERICARDITIS": 0.85,
+        "SUBTLE_STEMI": 0.86,
+        "EARLY_REPOLARIZATION": 0.88,
+    }
+    _V62_RARE_PATH = "/vol/models_v4/rare_er_v62_int8.onnx"
+    _V62_RARE_META = "/vol/models_v4/rare_er_v62_meta.json"
+    if os.path.exists(_V62_RARE_PATH):
+        try:
+            V62_RARE_ER_SESS = _load_aux_ort(_V62_RARE_PATH)
+            if os.path.exists(_V62_RARE_META):
+                with open(_V62_RARE_META, "r", encoding="utf-8") as _mf:
+                    _rm62 = json.load(_mf)
+                if isinstance(_rm62.get("classes"), list) and _rm62["classes"]:
+                    V62_RARE_ER_CLASSES = list(_rm62["classes"])
+                if _rm62.get("temperature_T"):
+                    V62_RARE_ER_T = max(0.25, float(_rm62["temperature_T"]))
+            logger.info(f"Loaded v6.2 Rare-ER Real-Photo Specialist ONNX ({len(V62_RARE_ER_CLASSES)} classes, T={V62_RARE_ER_T})")
+        except Exception as _e62:
+            logger.warning(f"v6.2 Rare-ER Specialist skipped: {_e62}")
+            V62_RARE_ER_SESS = None
+
+    V62_LOW_N_SESS = None
+    V62_LOW_N_T = 1.0
+    V62_LOW_N_CLASSES = [
+        "ATRIAL_FLUTTER", "HIGH_GRADE_AV_BLOCK", "WPW_PREEXCITATION",
+        "PACEMAKER_RHYTHM", "ATRIAL_FIBRILLATION", "SINUS_BRADYCARDIA",
+        "NORMAL_SINUS_RHYTHM",
+    ]
+    V62_LOW_N_THRS = {
+        "ATRIAL_FLUTTER": 0.85,
+        "HIGH_GRADE_AV_BLOCK": 0.86,
+        "WPW_PREEXCITATION": 0.85,
+        "PACEMAKER_RHYTHM": 0.85,
+        "ATRIAL_FIBRILLATION": 0.82,
+        "SINUS_BRADYCARDIA": 0.85,
+    }
+    _V62_LOWN_PATH = "/vol/models_v4/low_n_v62_int8.onnx"
+    _V62_LOWN_META = "/vol/models_v4/low_n_v62_meta.json"
+    if os.path.exists(_V62_LOWN_PATH):
+        try:
+            V62_LOW_N_SESS = _load_aux_ort(_V62_LOWN_PATH)
+            if os.path.exists(_V62_LOWN_META):
+                with open(_V62_LOWN_META, "r", encoding="utf-8") as _mf:
+                    _lm62 = json.load(_mf)
+                if isinstance(_lm62.get("classes"), list) and _lm62["classes"]:
+                    V62_LOW_N_CLASSES = list(_lm62["classes"])
+                if _lm62.get("temperature_T"):
+                    V62_LOW_N_T = max(0.25, float(_lm62["temperature_T"]))
+            logger.info(f"Loaded v6.2 Low-N Real-Photo Specialist ONNX ({len(V62_LOW_N_CLASSES)} classes, T={V62_LOW_N_T})")
+        except Exception as _e62:
+            logger.warning(f"v6.2 Low-N Specialist skipped: {_e62}")
+            V62_LOW_N_SESS = None
+
+    OMNI_V6_SESS = None
+    OMNI_V6_RHYTHM_NAMES = [
+        "NORMAL_SINUS_RHYTHM", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "SVT_NARROW",
+        "SINUS_BRADYCARDIA", "SINUS_TACHYCARDIA", "FIRST_DEGREE_AV_BLOCK", "MOBITZ_I_AV_BLOCK",
+        "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "COMPLETE_HEART_BLOCK", "RBBB", "LBBB",
+        "LAFB", "LPFB", "LVH", "RVH", "WPW_PATTERN", "PACEMAKER_RHYTHM", "PVC_ECTOPY", "PAC_ECTOPY",
+    ]
+    OMNI_V6_ISCHEMIA_NAMES = [
+        "ACUTE_MI_ANY", "NSTEMI_ISCHEMIA", "OLD_Q_WAVE_MI",
+        "SEPTAL", "ANTERIOR", "ANTEROSEPTAL", "LATERAL", "HIGH_LATERAL",
+        "INFERIOR", "POSTERIOR", "RV_INVOLVEMENT", "LMCA_AVR",
+        "EARLY_REPOLARIZATION", "LOW_QRS_VOLTAGE",
+    ]
+    OMNI_V6_CULPRIT_NAMES = ["LAD", "RCA", "LCx", "LMCA_MULTIVESSEL"]
+    OMNI_V6_ARREST_NAMES = ["NON_ARREST", "VF_OR_POLYMORPHIC_VT", "VT_MONOMORPHIC", "ASYSTOLE_OR_SINUS_ARREST"]
+    OMNI_V6_QUANT_NAMES = ["hr_bpm", "pr_ms", "qrs_ms", "qt_ms", "qtc_ms"] + [f"st_{l}" for l in ["I", "II", "III", "aVR", "aVL", "aVF", "V1", "V2", "V3", "V4", "V5", "V6"]]
+    _OMNI_V6_PATH = "/vol/models_v4/codeblue_omni_v6_int8.onnx"
+    _OMNI_V6_META = "/vol/models_v4/codeblue_omni_v6_meta.json"
+    if os.path.exists(_OMNI_V6_PATH):
+        try:
+            OMNI_V6_SESS = _load_aux_ort(_OMNI_V6_PATH)
+            if os.path.exists(_OMNI_V6_META):
+                with open(_OMNI_V6_META, "r", encoding="utf-8") as _mf:
+                    _om6 = json.load(_mf)
+                if isinstance(_om6.get("rhythm_names"), list) and _om6["rhythm_names"]:
+                    OMNI_V6_RHYTHM_NAMES = list(_om6["rhythm_names"])
+                if isinstance(_om6.get("ischemia_names"), list) and _om6["ischemia_names"]:
+                    OMNI_V6_ISCHEMIA_NAMES = list(_om6["ischemia_names"])
+                if isinstance(_om6.get("culprit_names"), list) and _om6["culprit_names"]:
+                    OMNI_V6_CULPRIT_NAMES = list(_om6["culprit_names"])
+                if isinstance(_om6.get("arrest_names"), list) and _om6["arrest_names"]:
+                    OMNI_V6_ARREST_NAMES = list(_om6["arrest_names"])
+                if isinstance(_om6.get("quant_names"), list) and _om6["quant_names"]:
+                    OMNI_V6_QUANT_NAMES = list(_om6["quant_names"])
+            logger.info(f"Loaded OmniECG v6 5-Head Multi-Task ONNX INT8 ({len(OMNI_V6_RHYTHM_NAMES)} rhythm + {len(OMNI_V6_ISCHEMIA_NAMES)} ischemia + 4 culprit + 4 arrest + 17 quant)")
+        except Exception as _eo6:
+            logger.warning(f"OmniECG v6 skipped: {_eo6}")
+            OMNI_V6_SESS = None
+
     # --- CODE BLUE v3 UNIFIED MULTI-TASK INT8 ONNX ENGINE (4.3s CPU, 25 cls + HR/QRS + LeadRev + Subset) ---
     V3_ONNX_SESS = None
     V3_CAL = {"temperature_T": 1.0, "abn_score_threshold": 0.67, "class_thresholds": {}}
@@ -3929,6 +4035,9 @@ def fastapi_app():
             "subtle_omi_camera_v53": bool(V52_SUBTLE_OMI_SESS is not None and V52_SUBTLE_OMI_VERSION == "v5.3"),
             "rhythm_avb_pwave_v52": bool(V52_RHYTHM_AVB_SESS is not None),
             "placement_artifact_v52": bool(V52_PLACEMENT_SESS is not None),
+            "rare_er_v62": bool(V62_RARE_ER_SESS is not None),
+            "low_n_v62": bool(V62_LOW_N_SESS is not None),
+            "omni_ecg_v6": bool(OMNI_V6_SESS is not None),
         }
 
     def _normalize_dark_monitor(pil_img):
@@ -5371,7 +5480,7 @@ def fastapi_app():
                 })
 
         # --- CODE BLUE v5.2 CAMERA-ROBUST SPECIALISTS INFERENCE (Subtle OMI + Rhythm/AVB + Placement/Artifact) ---
-        if any(s is not None for s in (V52_SUBTLE_OMI_SESS, V52_RHYTHM_AVB_SESS, V52_PLACEMENT_SESS)):
+        if any(s is not None for s in (V52_SUBTLE_OMI_SESS, V52_RHYTHM_AVB_SESS, V52_PLACEMENT_SESS, V62_RARE_ER_SESS, V62_LOW_N_SESS, OMNI_V6_SESS)):
             try:
                 _ts_v52 = time.time()
                 _mean_52 = np.array([0.485, 0.456, 0.406], dtype=np.float32).reshape(1, 3, 1, 1)
@@ -5407,6 +5516,15 @@ def fastapi_app():
                     "RBBB": "Right Bundle Branch Block (v5.3-real Rhythm Specialist)",
                     "LBBB": "Left Bundle Branch Block (v5.3-real Rhythm Specialist)",
                     "VENTRICULAR_ECTOPY": "Premature Ventricular Contractions (PVCs, v5.3-real Specialist)",
+                    "WPW_PATTERN": "Wolff-Parkinson-White (WPW) Pre-Excitation (v6.2 Specialist)",
+                    "PACEMAKER_RHYTHM": "Ventricular / Dual-Chamber Paced Rhythm (v6.2 Specialist)",
+                    "SINUS_BRADYCARDIA": "Sinus Bradycardia (v6.2 Specialist)",
+                    "SINUS_TACHYCARDIA": "Sinus Tachycardia (OmniECG v6)",
+                    "EARLY_REPOLARIZATION": "Benign Early Repolarization Pattern (v6.2 Specialist)",
+                    "LVH_RVH": "Ventricular Hypertrophy (OmniECG v6)",
+                    "LAFB_LPFB": "Fascicular Block (LAFB/LPFB, OmniECG v6)",
+                    "LOW_VOLTAGE_QRS": "Low QRS Voltage (OmniECG v6)",
+                    "OLD_MI_WIDE": "Old Q-Wave Myocardial Infarction (OmniECG v6)",
                 }
 
                 def _upsert_v52_dx(code: str, prob: float, source_tag: str, promote_top: bool = False):
@@ -5643,6 +5761,159 @@ def fastapi_app():
                     if _top_pl[0] in ("LIMB_LA_RA_REVERSAL", "LIMB_RA_LL_REVERSAL", "LIMB_LA_LL_REVERSAL") and _top_pl[1] >= 0.82:
                         lead_rev_prob = max(float(lead_rev_prob or 0.0), float(_top_pl[1]))
 
+                # (D) v6.2 Real-Photo Rare-ER Specialist (9 classes, sigmoid with NSR gate)
+                if V62_RARE_ER_SESS is not None and not _is_arrest_now:
+                    try:
+                        _in_name = V62_RARE_ER_SESS.get_inputs()[0].name
+                        _logits_re62 = V62_RARE_ER_SESS.run(None, {_in_name: _x_v52})[0][0] / max(0.25, float(V62_RARE_ER_T))
+                        _probs_re62 = 1.0 / (1.0 + np.exp(-np.clip(_logits_re62, -30, 30)))
+                        _re62_map = {
+                            V62_RARE_ER_CLASSES[i]: round(float(_probs_re62[i]), 4)
+                            for i in range(min(len(V62_RARE_ER_CLASSES), len(_probs_re62)))
+                        }
+                        _re62_nsr = float(_re62_map.get("NORMAL_SINUS_RHYTHM", 0.0))
+                        _v53_so_nsr_gate = float(((_v52_out.get("subtle_omi") or {}).get("probs") or {}).get("PURE_NSR") or 0.0)
+                        _re62_fired = []
+                        if _re62_nsr < 0.45:
+                            for _k62, _thr62 in V62_RARE_ER_THRS.items():
+                                _eff_thr62 = max(_thr62, 0.90) if _v53_so_nsr_gate >= 0.85 else _thr62
+                                if _re62_map.get(_k62, 0.0) >= _eff_thr62:
+                                    _re62_fired.append(_k62)
+                            _re62_fired.sort(key=lambda k: _re62_map[k], reverse=True)
+                        _v52_out["rare_er_v62"] = {
+                            "probs": _re62_map,
+                            "nsr_prob": _re62_nsr,
+                            "fired": _re62_fired,
+                        }
+                        if _re62_fired:
+                            _re_dict62 = v4_specialists_result.setdefault("rare_er", {})
+                            _re_list62 = list(_re_dict62.get("fired_v5_rare_er") or [])
+                            _re_probs62 = dict(_re_dict62.get("probs_v5_rare_er") or {})
+                            for _fk62 in _re62_fired:
+                                _fp62 = _re62_map[_fk62]
+                                if _fk62 == "SUBTLE_STEMI":
+                                    _upsert_v52_dx("NSTEMI_ISCHEMIA", _fp62, "rare_er_v62", promote_top=False)
+                                elif _fk62 == "POSTERIOR_STEMI":
+                                    _upsert_v52_dx("POSTERIOR_STEMI", _fp62, "rare_er_v62", promote_top=True)
+                                    if "ACUTE_STEMI_POSTERIOR" not in _re_list62:
+                                        _re_list62.append("ACUTE_STEMI_POSTERIOR")
+                                    _re_probs62["ACUTE_STEMI_POSTERIOR"] = max(float(_re_probs62.get("ACUTE_STEMI_POSTERIOR", 0.0)), _fp62)
+                                elif _fk62 in ("WELLENS_SYNDROME", "DE_WINTER_T_WAVES", "BRUGADA_TYPE_1", "HYPERKALEMIA", "ACUTE_PERICARDITIS"):
+                                    _upsert_v52_dx(_fk62, _fp62, "rare_er_v62", promote_top=(_fk62 != "ACUTE_PERICARDITIS"))
+                                    if _fk62 not in _re_list62:
+                                        _re_list62.append(_fk62)
+                                    _re_probs62[_fk62] = max(float(_re_probs62.get(_fk62, 0.0)), _fp62)
+                                elif _fk62 == "EARLY_REPOLARIZATION":
+                                    _upsert_v52_dx("EARLY_REPOLARIZATION", _fp62, "rare_er_v62", promote_top=False)
+                            _re_dict62["fired_v5_rare_er"] = _re_list62
+                            _re_dict62["probs_v5_rare_er"] = _re_probs62
+                    except Exception as _e_re62:
+                        logger.warning(f"rare_er_v62 inference error: {_e_re62}")
+
+                # (E) v6.2 Real-Photo Low-N Rhythm/Conduction Specialist (7 classes, sigmoid with NSR & HR guards)
+                if V62_LOW_N_SESS is not None and not _is_arrest_now:
+                    try:
+                        _in_name = V62_LOW_N_SESS.get_inputs()[0].name
+                        _logits_ln62 = V62_LOW_N_SESS.run(None, {_in_name: _x_v52})[0][0] / max(0.25, float(V62_LOW_N_T))
+                        _probs_ln62 = 1.0 / (1.0 + np.exp(-np.clip(_logits_ln62, -30, 30)))
+                        _ln62_map = {
+                            V62_LOW_N_CLASSES[i]: round(float(_probs_ln62[i]), 4)
+                            for i in range(min(len(V62_LOW_N_CLASSES), len(_probs_ln62)))
+                        }
+                        _ln62_nsr = float(_ln62_map.get("NORMAL_SINUS_RHYTHM", 0.0))
+                        _ln62_fired = []
+                        if _ln62_nsr < 0.45:
+                            for _k62, _thr62 in V62_LOW_N_THRS.items():
+                                if _ln62_map.get(_k62, 0.0) >= _thr62:
+                                    if _k62 == "HIGH_GRADE_AV_BLOCK" and eff_hr is not None and float(eff_hr) >= 85.0:
+                                        continue
+                                    if _k62 == "SINUS_BRADYCARDIA" and eff_hr is not None and float(eff_hr) > 62.0:
+                                        continue
+                                    _ln62_fired.append(_k62)
+                            _ln62_fired.sort(key=lambda k: _ln62_map[k], reverse=True)
+                        _v52_out["low_n_v62"] = {
+                            "probs": _ln62_map,
+                            "nsr_prob": _ln62_nsr,
+                            "fired": _ln62_fired,
+                        }
+                        for _lk62 in _ln62_fired:
+                            _lp62 = _ln62_map[_lk62]
+                            if _lk62 == "HIGH_GRADE_AV_BLOCK":
+                                _upsert_v52_dx("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", _lp62, "low_n_v62", promote_top=False)
+                            elif _lk62 == "WPW_PREEXCITATION":
+                                _upsert_v52_dx("WPW_PATTERN", _lp62, "low_n_v62", promote_top=False)
+                            else:
+                                _upsert_v52_dx(_lk62, _lp62, "low_n_v62", promote_top=False)
+                    except Exception as _e_ln62:
+                        logger.warning(f"low_n_v62 inference error: {_e_ln62}")
+
+                # (F) OmniECG v6 Unified 5-Head Multi-Task Specialist (Rhythm + Ischemia + Culprit + Arrest + Quant)
+                if OMNI_V6_SESS is not None and not _is_arrest_now:
+                    try:
+                        _in_name = OMNI_V6_SESS.get_inputs()[0].name
+                        _omni_outs = OMNI_V6_SESS.run(None, {_in_name: _x_v52})
+                        _om_rhy_p = 1.0 / (1.0 + np.exp(-np.clip(_omni_outs[0][0], -30, 30)))
+                        _om_isc_p = 1.0 / (1.0 + np.exp(-np.clip(_omni_outs[1][0], -30, 30)))
+                        _om_clp_p = 1.0 / (1.0 + np.exp(-np.clip(_omni_outs[2][0], -30, 30)))
+                        _om_arr_l = _omni_outs[3][0] - float(np.max(_omni_outs[3][0]))
+                        _om_arr_e = np.exp(np.clip(_om_arr_l, -30, 30))
+                        _om_arr_p = _om_arr_e / float(np.sum(_om_arr_e) + 1e-9)
+                        _om_q = _omni_outs[4][0]
+
+                        _om_rhy_map = {OMNI_V6_RHYTHM_NAMES[i]: round(float(_om_rhy_p[i]), 4) for i in range(min(len(OMNI_V6_RHYTHM_NAMES), len(_om_rhy_p)))}
+                        _om_isc_map = {OMNI_V6_ISCHEMIA_NAMES[i]: round(float(_om_isc_p[i]), 4) for i in range(min(len(OMNI_V6_ISCHEMIA_NAMES), len(_om_isc_p)))}
+                        _om_clp_map = {OMNI_V6_CULPRIT_NAMES[i]: round(float(_om_clp_p[i]), 4) for i in range(min(len(OMNI_V6_CULPRIT_NAMES), len(_om_clp_p)))}
+                        _om_arr_map = {OMNI_V6_ARREST_NAMES[i]: round(float(_om_arr_p[i]), 4) for i in range(min(len(OMNI_V6_ARREST_NAMES), len(_om_arr_p)))}
+                        _om_quant = {OMNI_V6_QUANT_NAMES[i]: round(float(_om_q[i]), 2) for i in range(min(5, len(OMNI_V6_QUANT_NAMES), len(_om_q)))}
+
+                        _om_nsr = float(_om_rhy_map.get("NORMAL_SINUS_RHYTHM", 0.0))
+                        _om_fired = []
+                        if _om_nsr < 0.40:
+                            _om_rhy_code_map = {
+                                "ATRIAL_FIBRILLATION": "ATRIAL_FIBRILLATION",
+                                "ATRIAL_FLUTTER": "ATRIAL_FLUTTER",
+                                "SVT_NARROW": "SVT_NARROW",
+                                "SINUS_BRADYCARDIA": "SINUS_BRADYCARDIA",
+                                "SINUS_TACHYCARDIA": "SINUS_TACHYCARDIA",
+                                "FIRST_DEGREE_AV_BLOCK": "FIRST_DEGREE_AV_BLOCK",
+                                "HIGH_GRADE_OR_2_TO_1_AV_BLOCK": "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+                                "COMPLETE_HEART_BLOCK": "COMPLETE_HEART_BLOCK",
+                                "RBBB": "RBBB",
+                                "LBBB": "LBBB",
+                                "LAFB": "LAFB_LPFB",
+                                "LPFB": "LAFB_LPFB",
+                                "LVH": "LVH_RVH",
+                                "RVH": "LVH_RVH",
+                                "WPW_PATTERN": "WPW_PATTERN",
+                                "PACEMAKER_RHYTHM": "PACEMAKER_RHYTHM",
+                                "PVC_ECTOPY": "VENTRICULAR_ECTOPY",
+                            }
+                            for _ok, _oc in _om_rhy_code_map.items():
+                                _op = _om_rhy_map.get(_ok, 0.0)
+                                if _op < 0.86:
+                                    continue
+                                if _ok in ("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "COMPLETE_HEART_BLOCK") and eff_hr is not None and float(eff_hr) >= 85.0:
+                                    continue
+                                if _ok == "SINUS_BRADYCARDIA" and eff_hr is not None and float(eff_hr) > 62.0:
+                                    continue
+                                if _ok == "SINUS_TACHYCARDIA" and eff_hr is not None and float(eff_hr) < 100.0:
+                                    continue
+                                _om_fired.append(_ok)
+                                _upsert_v52_dx(_oc, _op, "omni_ecg_v6", promote_top=False)
+                            if _om_isc_map.get("LOW_QRS_VOLTAGE", 0.0) >= 0.88:
+                                _om_fired.append("LOW_QRS_VOLTAGE")
+                                _upsert_v52_dx("LOW_VOLTAGE_QRS", _om_isc_map["LOW_QRS_VOLTAGE"], "omni_ecg_v6", promote_top=False)
+                        _v52_out["omni_v6"] = {
+                            "rhythm_probs": _om_rhy_map,
+                            "ischemia_probs": _om_isc_map,
+                            "culprit_probs": _om_clp_map,
+                            "arrest_probs": _om_arr_map,
+                            "quant": _om_quant,
+                            "fired": _om_fired,
+                        }
+                    except Exception as _e_om6:
+                        logger.warning(f"omni_ecg_v6 inference error: {_e_om6}")
+
                 v4_specialists_result["v52_specialists"] = _v52_out
                 _timings["v52_specialists"] = round(time.time() - _ts_v52, 3)
 
@@ -5656,7 +5927,7 @@ def fastapi_app():
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() not in _prec_mask and str(d.get("raw_class") or "").upper() not in _prec_mask]
                     lead_rev_prob = 0.0
                     lead_rev_alert = False
-                if any(str(d.get("source") or "") in ("subtle_omi_camera_v53", "subtle_omi_camera_v52", "rhythm_avb_pwave_v52") and str(d.get("code") or "").upper() != "NORMAL_SINUS_RHYTHM" for d in ai_diagnoses):
+                if any(str(d.get("source") or "") in ("subtle_omi_camera_v53", "subtle_omi_camera_v52", "rhythm_avb_pwave_v52", "rare_er_v62", "low_n_v62", "omni_ecg_v6") and str(d.get("code") or "").upper() != "NORMAL_SINUS_RHYTHM" for d in ai_diagnoses):
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() != "NORMAL_SINUS_RHYTHM" and str(d.get("raw_class") or "").upper() != "NORMAL_SINUS_RHYTHM"]
                 # Subordinate legacy (source=None/v3) high-FP classes to v5.3-real Subtle OMI authority (fixes C91, C95-C100)
                 _v53_so_probs = ((_v52_out.get("subtle_omi") or {}).get("probs") or {}) if isinstance(_v52_out, dict) else {}
