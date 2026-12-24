@@ -909,7 +909,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       v4RhyFiredPre.has("RBBB") ||
       v4RhyFiredPre.has("LBBB") ||
       v4RhyFiredPre.has("WPW_PATTERN") ||
-      v4RhyFiredPre.has("PACEMAKER_RHYTHM");
+      v4RhyFiredPre.has("PACEMAKER_RHYTHM") ||
+      v4RhyFiredPre.has("ATRIAL_FLUTTER");
     const pureNsrStemiProb = Number(stProbs["PURE_NSR"] ?? 0);
 
     for (const h of stFired) {

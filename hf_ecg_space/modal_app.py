@@ -4559,6 +4559,34 @@ def fastapi_app():
             _timings["parallel_stage"] = round(time.time() - _ts, 2)
         lead_subset_info = _detect_lead_subset(ocr_info, ocr_lead_anchors)
         _v3_sub_check = _v3_shared
+        # Guard against OCR missing tiny V1-V6 (or limb) labels on full 12-lead ECGs and falsely triggering limb_only/precordial_only masking.
+        if isinstance(lead_subset_info, dict) and lead_subset_info.get("mode") in ("limb_only", "precordial_only"):
+            _v3_says_full12 = (
+                isinstance(_v3_sub_check, dict)
+                and _v3_sub_check.get("lead_subset") == "full_12_lead"
+                and float(_v3_sub_check.get("lead_subset_conf") or 0.0) >= 0.70
+            )
+            _limb_left_half_only = False
+            if lead_subset_info.get("mode") == "limb_only" and isinstance(ocr_lead_anchors, dict) and img_bgr is not None:
+                _img_w_sub = max(1.0, float(img_bgr.shape[1]))
+                _limb_xs = [
+                    float(v[0]) / _img_w_sub
+                    for k, v in ocr_lead_anchors.items()
+                    if str(k).upper().strip() in {"I", "II", "III", "AVR", "AVL", "AVF"}
+                    and isinstance(v, (tuple, list)) and len(v) >= 2
+                ]
+                if _limb_xs and max(_limb_xs) < 0.48:
+                    _limb_left_half_only = True
+            if _v3_says_full12 or _limb_left_half_only:
+                logger.info(
+                    f"Overriding OCR {lead_subset_info.get('mode')} -> full_12_lead "
+                    f"(v3_full12={_v3_says_full12}, limb_left_half_only={_limb_left_half_only})"
+                )
+                lead_subset_info["mode"] = "full_12_lead"
+                lead_subset_info["not_assessed_territories"] = []
+                lead_subset_info["advisory_en"] = None
+                lead_subset_info["advisory_ar"] = None
+                lead_subset_info["ocr_subset_overridden"] = True
         if isinstance(lead_subset_info, dict) and lead_subset_info.get('mode') == 'full_12_lead' and isinstance(_v3_sub_check, dict):
             _ocr_seen_leads = set(lead_subset_info.get('detected_leads') or [])
             _ocr_has_both = bool(_ocr_seen_leads & {'I','II','III','aVR','aVL','aVF'}) and bool(_ocr_seen_leads & {'V1','V2','V3','V4','V5','V6'})
@@ -4926,7 +4954,7 @@ def fastapi_app():
             # 3) High-confidence mimic-free OLD_Q_WAVE_MI parity with route.ts
             _v4_st_probs = _v4_st.get("probs_v4_stemi") or {}
             _p_old_mi = float(_v4_st_probs.get("OLD_Q_WAVE_MI") or 0.0)
-            _has_confounder = bool(_v4_st_fired & {"MIMIC_RBBB", "MIMIC_LBBB", "MIMIC_LVH_STRAIN"}) or bool(_v4_rhy_fired & {"RBBB", "LBBB", "WPW_PATTERN", "PACEMAKER_RHYTHM"})
+            _has_confounder = bool(_v4_st_fired & {"MIMIC_RBBB", "MIMIC_LBBB", "MIMIC_LVH_STRAIN"}) or bool(_v4_rhy_fired & {"RBBB", "LBBB", "WPW_PATTERN", "PACEMAKER_RHYTHM", "ATRIAL_FLUTTER"})
             if "OLD_Q_WAVE_MI" in _v4_st_fired and _p_old_mi >= 0.85 and _v4_st_p_nsr < 0.25 and not _has_confounder:
                 _upsert_specialist_diag(
                     "OLD_MI_WIDE",
