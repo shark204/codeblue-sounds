@@ -8,8 +8,12 @@ import {
   Check,
   CheckCircle2,
   ClipboardCopy,
+  Clock,
+  Columns2,
   GitCompareArrows,
+  Layers,
   Minus,
+  Printer,
   Plus,
   ShieldAlert,
   TrendingDown,
@@ -40,6 +44,17 @@ function fmtTime(ts: number, isAr: boolean): string {
   }
 }
 
+function fmtElapsedBetween(ts1: number, ts2: number, isAr: boolean): string {
+  const diffMin = Math.round(Math.abs(ts2 - ts1) / 60000);
+  if (diffMin < 1) return isAr ? "أقل من دقيقة" : "<1 min";
+  if (diffMin < 60) return isAr ? `بعد ${diffMin} دقيقة` : `Δ ${diffMin} min`;
+  const h = Math.floor(diffMin / 60);
+  const m = diffMin % 60;
+  return isAr
+    ? `بعد ${h} س${m > 0 ? ` و ${m} د` : ""}`
+    : `Δ ${h}h${m > 0 ? ` ${m}m` : ""}`;
+}
+
 export function EcgSerialCompareView({
   baseline,
   followup,
@@ -48,6 +63,8 @@ export function EcgSerialCompareView({
   onClose,
 }: EcgSerialCompareViewProps) {
   const [copied, setCopied] = useState(false);
+  const [visualMode, setVisualMode] = useState<"split" | "flicker">("split");
+  const [flickerShowFollowup, setFlickerShowFollowup] = useState(true);
 
   const delta = useMemo(
     () =>
@@ -112,7 +129,29 @@ export function EcgSerialCompareView({
           <span>{isAr ? "العودة للاستوديو" : "Back to Studio"}</span>
         </button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-extrabold ${
+              isLight
+                ? "bg-sky-50 border-sky-200 text-sky-900"
+                : "bg-sky-500/15 border-sky-400/35 text-sky-200"
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>{fmtElapsedBetween(baseline.createdAt, followup.createdAt, isAr)}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-bold cursor-pointer transition ${
+              isLight
+                ? "bg-white border-slate-300 text-slate-800 hover:bg-slate-50"
+                : "bg-slate-800/80 border-white/20 text-slate-100 hover:bg-slate-700"
+            }`}
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>{isAr ? "طباعة / PDF" : "Print / PDF"}</span>
+          </button>
           <button
             type="button"
             onClick={() => void handleCopySummary()}
@@ -323,34 +362,109 @@ export function EcgSerialCompareView({
         )}
       </div>
 
-      {/* Side-by-Side Visual Comparison */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {[
-          { tagEn: "Baseline ECG", tagAr: "الرسمة الأساسية (Baseline)", rec: baseline },
-          { tagEn: "Follow-up ECG", tagAr: "الرسمة المتابعة (Follow-up)", rec: followup },
-        ].map(({ tagEn, tagAr, rec }) => (
-          <div key={rec.id} className={`rounded-2xl border p-3 space-y-2 ${cardBg}`}>
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-black">{isAr ? tagAr : tagEn}</span>
-              <span className="opacity-70">{fmtTime(rec.createdAt, isAr)}</span>
+      {/* Visual Comparison: Side-by-Side or Flicker Toggle */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-black opacity-85">
+            {isAr ? "المقارنة البصرية للتخطيطين" : "Visual Tracing Comparison"}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setVisualMode("split")}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                visualMode === "split"
+                  ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
+                  : isLight
+                    ? "border-slate-300 bg-white text-slate-700"
+                    : "border-white/15 bg-white/5 text-slate-300"
+              }`}
+            >
+              <Columns2 className="w-3.5 h-3.5" />
+              <span>{isAr ? "جنباً إلى جنب" : "Side-by-Side"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setVisualMode("flicker")}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                visualMode === "flicker"
+                  ? "border-cyan-400 bg-cyan-500/20 text-cyan-200"
+                  : isLight
+                    ? "border-slate-300 bg-white text-slate-700"
+                    : "border-white/15 bg-white/5 text-slate-300"
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>{isAr ? "تبديل سريع (Flicker)" : "Flicker Toggle"}</span>
+            </button>
+          </div>
+        </div>
+
+        {visualMode === "split" ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {[
+              { tagEn: "Baseline ECG", tagAr: "الرسمة الأساسية (Baseline)", rec: baseline },
+              { tagEn: "Follow-up ECG", tagAr: "الرسمة المتابعة (Follow-up)", rec: followup },
+            ].map(({ tagEn, tagAr, rec }) => (
+              <div key={rec.id} className={`rounded-2xl border p-3 space-y-2 ${cardBg}`}>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-black">{isAr ? tagAr : tagEn}</span>
+                  <span className="opacity-70">{fmtTime(rec.createdAt, isAr)}</span>
+                </div>
+                {rec.thumbnailDataUrl ? (
+                  <img
+                    src={rec.thumbnailDataUrl}
+                    alt={tagEn}
+                    className="w-full max-h-60 object-contain rounded-xl bg-black/30 border border-white/10"
+                  />
+                ) : (
+                  <div className="h-36 rounded-xl bg-black/20 flex items-center justify-center text-xs opacity-60">
+                    {isAr ? "لا توجد معاينة صورة" : "No image preview"}
+                  </div>
+                )}
+                <div className="text-xs font-bold">
+                  {isAr ? rec.topFindingAr : rec.topFindingEn}{" "}
+                  <span className="opacity-70">({rec.finalUrgency})</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className={`rounded-2xl border p-3.5 space-y-3 ${cardBg}`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-black">
+                {flickerShowFollowup
+                  ? isAr
+                    ? `المعروض الآن: الرسمة المتابعة (${fmtTime(followup.createdAt, isAr)})`
+                    : `Showing: Follow-up ECG (${fmtTime(followup.createdAt, isAr)})`
+                  : isAr
+                    ? `المعروض الآن: الرسمة الأساسية (${fmtTime(baseline.createdAt, isAr)})`
+                    : `Showing: Baseline ECG (${fmtTime(baseline.createdAt, isAr)})`}
+              </div>
+              <button
+                type="button"
+                onClick={() => setFlickerShowFollowup((v) => !v)}
+                className="px-3 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 text-xs font-extrabold cursor-pointer hover:bg-cyan-500/30 transition"
+              >
+                {flickerShowFollowup
+                  ? isAr ? "اعرض الأساسية (Baseline)" : "Switch to Baseline"
+                  : isAr ? "اعرض المتابعة (Follow-up)" : "Switch to Follow-up"}
+              </button>
             </div>
-            {rec.thumbnailDataUrl ? (
+            {(flickerShowFollowup ? followup.thumbnailDataUrl : baseline.thumbnailDataUrl) ? (
               <img
-                src={rec.thumbnailDataUrl}
-                alt={tagEn}
-                className="w-full max-h-56 object-contain rounded-xl bg-black/30 border border-white/10"
+                src={(flickerShowFollowup ? followup.thumbnailDataUrl : baseline.thumbnailDataUrl) || ""}
+                alt="Flicker ECG"
+                onClick={() => setFlickerShowFollowup((v) => !v)}
+                className="w-full max-h-80 object-contain rounded-xl bg-black/30 border border-white/10 cursor-pointer"
               />
             ) : (
-              <div className="h-36 rounded-xl bg-black/20 flex items-center justify-center text-xs opacity-60">
+              <div className="h-44 rounded-xl bg-black/20 flex items-center justify-center text-xs opacity-60">
                 {isAr ? "لا توجد معاينة صورة" : "No image preview"}
               </div>
             )}
-            <div className="text-xs font-bold">
-              {isAr ? rec.topFindingAr : rec.topFindingEn}{" "}
-              <span className="opacity-70">({rec.finalUrgency})</span>
-            </div>
           </div>
-        ))}
+        )}
       </div>
     </div>
   );

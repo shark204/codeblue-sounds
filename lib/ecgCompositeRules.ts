@@ -13,7 +13,7 @@ export interface CompositeFinding {
   code: string;
   name_en: string;
   name_ar: string;
-  urgency: "CRITICAL" | "URGENT" | "MODERATE";
+  urgency: "CRITICAL" | "URGENT" | "MODERATE" | "ABNORMAL";
   tier: "primary_override" | "composite" | "co_existing";
   replaces?: string[];
   explanation_en: string;
@@ -94,11 +94,13 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
   const out: CompositeFinding[] = [];
   const src = inp.measurementSource ?? "device_ocr";
 
-  // 1. PRE_EXCITED_AFIB — Requires AFib + WPW + rapid rate (>=110) + wide QRS (>=120ms or wideQrsSuspected)
+  // 1. PRE_EXCITED_AFIB — Requires AFib + WPW + rapid rate (>=110) + wide QRS (>=120ms) and NO HyperK/TCA mimic
+  const hasToxicMetabolicMimic =
+    Boolean(inp.sodiumBlockerOrTca) || has("HYPERKALEMIA", "HYPERKALEMIA_SEVERE", "TCA_SODIUM_BLOCKADE");
   if (has("ATRIAL_FIBRILLATION", "ATRIAL_FIBRILLATION_RVR") && has("WPW_PATTERN", "WPW_PREEXCITATION")) {
     const isRapid = inp.hrBpm !== null && inp.hrBpm >= 110;
-    const isWide = (inp.qrsMs !== null && inp.qrsMs >= 120) || Boolean(inp.wideQrsSuspected);
-    if (isRapid && isWide) {
+    const isWide = inp.qrsMs !== null ? inp.qrsMs >= 120 : Boolean(inp.wideQrsSuspected);
+    if (isRapid && isWide && !hasToxicMetabolicMimic) {
       const qrsSrc = inp.qrsMs !== null ? hdrTag(src, false) : "";
       const qrsSrcAr = inp.qrsMs !== null ? hdrTag(src, true) : "";
       out.push(
@@ -202,7 +204,12 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
     inp.hrBpm !== null &&
     inp.hrBpm >= 150 &&
     preAfCheck.status === "confirmed";
-  if (isFastBroadIrregular && !has("PRE_EXCITED_AFIB", "VENTRICULAR_TACHYCARDIA", "TORSADES_DE_POINTES")) {
+  if (
+    isFastBroadIrregular &&
+    !hasToxicMetabolicMimic &&
+    (inp.qrsMs === null || inp.qrsMs >= 115) &&
+    !has("PRE_EXCITED_AFIB", "VENTRICULAR_TACHYCARDIA", "TORSADES_DE_POINTES")
+  ) {
     out.push(
       fromLib(
         "PRE_EXCITED_AFIB",
@@ -258,9 +265,7 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
     out.push(
       fromLib(
         "DEXTROCARDIA_LEAD_REVERSAL",
-        // Type-only: "ABNORMAL" is not in CompositeFinding["urgency"] (CRITICAL/URGENT/MODERATE) and
-        // reaches the rankers as an unmapped level; kept exactly as emitted.
-        "ABNORMAL" as CompositeFinding["urgency"],
+        "ABNORMAL",
         "co_existing",
         "Suspected Limb Lead Reversal vs Dextrocardia",
         "⚠️ اشتباه خطأ في تركيب أقطاب الـ ECG أو انعكاس موضع القلب — راجع الأقطاب وأعد التخطيط"

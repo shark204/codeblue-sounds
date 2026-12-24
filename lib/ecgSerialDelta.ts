@@ -87,9 +87,13 @@ const ACUTE_ISCHEMIA_CODES = new Set([
   "LATERAL_MI",
   "WELLENS_SYNDROME",
   "DE_WINTER_T_WAVES",
+  "HYPERACUTE_T_WAVES",
+  "SGARBOSSA_POSITIVE",
   "NSTEMI_ISCHEMIA",
   "LMCA_OCCLUSION",
 ]);
+
+const HYPERKALEMIA_CODES = new Set(["HYPERKALEMIA", "HYPERKALEMIA_SEVERE"]);
 
 const NEW_BBB_CODES = new Set(["LBBB", "RBBB"]);
 const HIGH_GRADE_BLOCK_CODES = new Set([
@@ -168,15 +172,69 @@ export function computeSerialEcgDelta(
 
   const resolvedIschemia = resolvedFindings.filter((f) => ACUTE_ISCHEMIA_CODES.has(f.code));
   if (resolvedIschemia.length > 0 && newIschemia.length === 0) {
+    const hadWellens = resolvedIschemia.some((x) => x.code === "WELLENS_SYNDROME");
     const namesEn = resolvedIschemia.map((x) => x.nameEn).join(", ");
     const namesAr = resolvedIschemia.map((x) => x.nameAr).join("، ");
+    if (hadWellens) {
+      clinicalAlerts.push({
+        code: "WELLENS_PSEUDONORMALIZATION_TRAP",
+        severity: "critical",
+        titleEn: "⚠️ Beware Wellens Pseudonormalization (LAD Re-Occlusion Trap)",
+        titleAr: "⚠️ احذر التطبيع الكاذب لـ Wellens (فخ إعادة انسداد LAD)",
+        detailEn:
+          "Previously inverted Wellens T-waves disappeared on follow-up. If chest pain recurred, T-wave 'normalization' signals acute LAD re-occlusion (pseudonormalization) — NOT improvement!",
+        detailAr:
+          "اختفت موجات T المقلوبة (Wellens) في المتابعة. إذا عاد ألم الصدر فهذا 'تطبيع كاذب' ينذر بإعادة انسداد حاد في الشريان الأمامي النازل (LAD) وليس تحسّناً!",
+      });
+    } else {
+      clinicalAlerts.push({
+        code: "ISCHEMIA_RESOLUTION",
+        severity: "positive",
+        titleEn: "Ischemic / ST-Segment Improvement",
+        titleAr: "تحسن / تراجع علامات نقص التروية",
+        detailEn: `Previously noted (${namesEn}) is no longer active on follow-up ECG.`,
+        detailAr: `العلامة السابقة (${namesAr}) لم تعد فعالة في الرسمة المتابعة.`,
+      });
+    }
+  }
+
+  // 1b. Hyperkalemia progression vs treatment response (QRS widening/narrowing + new/resolved K+ pattern)
+  const baseHasHyperK = baseFindings.some((f) => HYPERKALEMIA_CODES.has(f.code));
+  const fupHasHyperK = fupFindings.some((f) => HYPERKALEMIA_CODES.has(f.code));
+  const fupSevereHyperK = fupCodes.has("HYPERKALEMIA_SEVERE");
+  const rawQrsDiff =
+    baseline.measurements.qrs_ms != null && followup.measurements.qrs_ms != null
+      ? Math.round(followup.measurements.qrs_ms - baseline.measurements.qrs_ms)
+      : null;
+  if ((!baseHasHyperK && fupHasHyperK) || (fupHasHyperK && rawQrsDiff !== null && rawQrsDiff >= 20) || (fupSevereHyperK && !baseCodes.has("HYPERKALEMIA_SEVERE"))) {
     clinicalAlerts.push({
-      code: "ISCHEMIA_RESOLUTION",
+      code: "HYPERKALEMIA_PROGRESSION",
+      severity: "critical",
+      titleEn: "Worsening / New Hyperkalemia ECG Toxicity",
+      titleAr: "تفاقم أو ظهور تسمّم فرط البوتاسيوم (Hyperkalemia)",
+      detailEn:
+        rawQrsDiff !== null && rawQrsDiff >= 20
+          ? `Hyperkalemia pattern with progressive QRS widening (+${rawQrsDiff} ms) — immediate IV Calcium Gluconate membrane stabilization & repeat K⁺/ABG.`
+          : "New or escalating hyperkalemia ECG changes on follow-up — verify K⁺ immediately and prepare IV Calcium + potassium-shifting therapy.",
+      detailAr:
+        rawQrsDiff !== null && rawQrsDiff >= 20
+          ? `علامات فرط البوتاسيوم مع اتساع متزايد في QRS (+${rawQrsDiff} مللي ثانية) — أعطِ Calcium Gluconate وريدياً فوراً لحماية القلب وأعد فحص K⁺.`
+          : "ظهور أو تصاعد علامات فرط البوتاسيوم في المتابعة — افحص البوتاسيوم فوراً وجهّز الكالسيوم الوريدي وخفض البوتاسيوم.",
+    });
+  } else if (baseHasHyperK && (!fupHasHyperK || (rawQrsDiff !== null && rawQrsDiff <= -20))) {
+    clinicalAlerts.push({
+      code: "HYPERKALEMIA_RESPONSE",
       severity: "positive",
-      titleEn: "Ischemic / ST-Segment Improvement",
-      titleAr: "تحسن / تراجع علامات نقص التروية",
-      detailEn: `Previously noted (${namesEn}) is no longer active on follow-up ECG.`,
-      detailAr: `العلامة السابقة (${namesAr}) لم تعد فعالة في الرسمة المتابعة.`,
+      titleEn: "Hyperkalemia ECG Response / Stabilization",
+      titleAr: "استجابة وتراجع علامات فرط البوتاسيوم",
+      detailEn:
+        rawQrsDiff !== null && rawQrsDiff <= -20
+          ? `QRS narrowed by ${Math.abs(rawQrsDiff)} ms after baseline hyperkalemia — reflects membrane stabilization; recheck K⁺ to prevent rebound.`
+          : "Baseline hyperkalemia pattern improved on follow-up ECG — continue monitoring serum K⁺ for rebound.",
+      detailAr:
+        rawQrsDiff !== null && rawQrsDiff <= -20
+          ? `ضاق مركّب QRS بمقدار ${Math.abs(rawQrsDiff)} مللي ثانية — يشير لاستجابة غشاء القلب للعلاج؛ تابع البوتاسيوم لمنع الارتداد.`
+          : "تحسّنت علامات فرط البوتاسيوم مقارنة بالتخطيط السابق — استمر في متابعة البوتاسيوم بالدم.",
     });
   }
 

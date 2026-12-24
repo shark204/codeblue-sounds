@@ -1198,12 +1198,14 @@ function buildConditionalChecks(f: WizardFeatures, activePrimaryCodes: Set<strin
       question_ar: "فحص فخ سريري: هل المريض لديه فشل كلوي (CKD) أو DKA أو اشتباه ارتفاع بوتاسيوم؟",
       question_en: "Pitfall Check: Does the patient have CKD, DKA, or suspected hyperkalemia?",
       why_ar: "ارتفاع البوتاسيوم الشديد (K+ > 7) قد يحاكي جلطة STEMI تماماً ويحتاج كالسيوم وريدي فوراً.",
-      why_en: "Severe hyperkalemia can mimic acute anteroseptal STEMI and requires immediate IV calcium.",
+      why_en: "Severe hyperkalemia (K+ > 6.5 mmol/L) can mimic acute STEMI/OMI, de Winter, or Brugada patterns and requires immediate IV calcium.",
       severity: "critical",
     });
   }
 
+  const hrForVagal = f.hr_bpm ?? null;
   if (
+    (hrForVagal == null || hrForVagal <= 65) &&
     (activePrimaryCodes.has("COMPLETE_HEART_BLOCK") ||
       activePrimaryCodes.has("HIGH_GRADE_OR_2_TO_1_AV_BLOCK") ||
       activePrimaryCodes.has("PAUSES_POSSIBLE_AV_BLOCK")) &&
@@ -1703,7 +1705,7 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       f.peaked_t_waves ||
       f.qrs_width_class === "wide" ||
       (f.qrs_ms != null && f.qrs_ms >= 120) ||
-      hasAnyCode("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "LBBB", "RBBB", "HIGH_GRADE_AV_BLOCK"))
+      hasAnyCode("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_STEMI", "LMCA_OCCLUSION", "LBBB", "RBBB", "HIGH_GRADE_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "COMPLETE_HEART_BLOCK"))
   ) {
     adjustments.push({
       code: "HYPERKALEMIA_SEVERE",
@@ -2099,7 +2101,7 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     }
     const isV4CorroboratedStemi = Boolean(isAiMiCode && pred?.v4_corroborated);
     const minAiProb = isHypertrophyClass
-      ? 0.18
+      ? 0.40
       : isAiMiCode
         ? (isV4CorroboratedStemi ? 0.20 : (hasStOrPainSupport ? 0.30 : 0.48))
         : isAiNstemi
@@ -2370,15 +2372,17 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
   let suppressedSvtForSinusTachy = false;
   let suppressedWpwForBbb = false;
 
+  // v6.4 Physiological AVB Guard: true sinus 2:1 AVB yields ventricular HR ~30-50 bpm;
+  // regular ventricular HR >= 85 bpm is physiologically atypical AFL/ATach with 2:1 conduction, NEVER sinus 2:1 AVB.
   const isSuppressedAi2to1 = (x: FusedECGFinding) =>
-    x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" &&
+    (x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" || x.code === "HIGH_GRADE_AV_BLOCK") &&
     x.source === "ai_model" &&
     f.atrial_source !== "measured" &&
     !f.nonconducted_p_waves &&
     !f.av_dissociation &&
-    hrVal != null &&
-    hrVal >= 38 &&
-    (x.fusionConfidence ?? 0) < 0.85;
+    ((hrVal != null && hrVal >= 85) ||
+      (hrVal != null && hrVal >= 38 && (x.fusionConfidence ?? 0) < 0.90) ||
+      (hrVal == null && (x.fusionConfidence ?? 0) < 0.85));
   const survivingAbnormalCodes = new Set(
     abnormalActive.filter((x) => !isSuppressedAi2to1(x)).map((x) => x.code)
   );
@@ -2404,11 +2408,14 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     if (x.code === "BRADYCARDIA" && hasRealSpecificBrady) return false;
     if ((x.code === "SINUS_BRADYCARDIA" || x.code === "MARKED_BRADYCARDIA") && hasHighGradeAvBlock) return false;
     if (x.code === "FIRST_DEGREE_AV_BLOCK" && activeCodeSet.has("VAGAL_AV_BLOCK_BENIGN")) return false;
-    // v6.1 Guard C: AFib / Atrial Flutter has no sinus P waves — suppress contradictory 1st-degree AV block & Sinus rhythm labels
-    const hasAfibOrFlutterActive =
+    // v6.4 Guard C: AFib / Atrial Flutter has no sinus P waves — suppress contradictory 1st-degree AV block & Sinus rhythm labels.
+    // In AFib specifically (no discrete P waves), Mobitz I/II and unmeasured AI 2:1 AVB are physiologically impossible,
+    // while COMPLETE_HEART_BLOCK is strictly PRESERVED to protect AFib + Regularized Slow CHB Escape (Digoxin toxicity).
+    const hasAfibActive =
       activeCodeSet.has("ATRIAL_FIBRILLATION") ||
-      activeCodeSet.has("ATRIAL_FIBRILLATION_RVR") ||
-      activeCodeSet.has("ATRIAL_FLUTTER");
+      activeCodeSet.has("ATRIAL_FIBRILLATION_RVR");
+    const hasAfibOrFlutterActive =
+      hasAfibActive || activeCodeSet.has("ATRIAL_FLUTTER");
     if (
       hasAfibOrFlutterActive &&
       (x.code === "FIRST_DEGREE_AV_BLOCK" ||
@@ -2418,7 +2425,19 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     ) {
       return false;
     }
-    // v6.1 Guard D: Complete Heart Block (AV dissociation) precludes lower-grade AV block labels
+    if (
+      hasAfibActive &&
+      (x.code === "MOBITZ_I_AV_BLOCK" ||
+        x.code === "MOBITZ_II_AV_BLOCK" ||
+        x.code === "MOBITZ_TYPE_2_AV_BLOCK" ||
+        x.code === "SECOND_DEGREE_AV_BLOCK_MOBITZ_II" ||
+        ((x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" || x.code === "HIGH_GRADE_AV_BLOCK") &&
+          x.source === "ai_model" &&
+          !f.av_dissociation))
+    ) {
+      return false;
+    }
+    // v6.4 Guard D: Complete Heart Block (AV dissociation) precludes all lower-grade / 2:1 AV block labels
     const hasChbActive =
       activeCodeSet.has("COMPLETE_HEART_BLOCK") ||
       activeCodeSet.has("THIRD_DEGREE_COMPLETE_AV_BLOCK");
@@ -2426,7 +2445,11 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       hasChbActive &&
       (x.code === "FIRST_DEGREE_AV_BLOCK" ||
         x.code === "MOBITZ_I_AV_BLOCK" ||
-        x.code === "MOBITZ_II_AV_BLOCK")
+        x.code === "MOBITZ_II_AV_BLOCK" ||
+        x.code === "MOBITZ_TYPE_2_AV_BLOCK" ||
+        x.code === "SECOND_DEGREE_AV_BLOCK_MOBITZ_II" ||
+        x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK" ||
+        x.code === "HIGH_GRADE_AV_BLOCK")
     ) {
       return false;
     }
@@ -2527,10 +2550,11 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     if (x.code === "TACHYCARDIA_UNSPECIFIED" && hasSpecificTachy) return false;
     if (x.code === "LONG_QT" && activeCodeSet.has("LONG_QT_CRITICAL")) return false;
     if (x.code === "WELLENS_SYNDROME" && x.source === "rules" && (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN") || activeCodeSet.has("RVH"))) return false;
+    if (x.code === "WELLENS_SYNDROME" && x.source === "ai_model" && (x.fusionConfidence ?? 0) < 0.80 && (activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN"))) return false;
     if (x.code === "IVCD" && x.source === "rules" && (activeCodeSet.has("LBBB") || activeCodeSet.has("RBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN") || activeCodeSet.has("VENTRICULAR_TACHYCARDIA"))) return false;
-    // v5.9 physiological narrow-QRS guard: monomorphic VT requires wide QRS (>=120 ms).
-    // If model-only VENTRICULAR_TACHYCARDIA fires on a verified narrow QRS (<105 ms) with active Sinus Tachycardia
-    // (and no hemodynamic instability / pulselessness), suppress it into postSuppressed instead of false CRITICAL.
+    // v6.4 physiological narrow-QRS guard: monomorphic VT requires wide QRS (>=120 ms; fascicular VT >= ~105-110 ms).
+    // Suppress AI-only monomorphic VT on verified narrow QRS (<105 ms) regardless of HR (closing the HR > 155 bpm loophole)
+    // when no hemodynamic instability / pulselessness / BBB is present.
     if (
       (x.code === "VENTRICULAR_TACHYCARDIA" || x.code === "VT_MONOMORPHIC") &&
       x.source === "ai_model" &&
@@ -2539,13 +2563,14 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       typeof f.qrs_ms === "number" &&
       f.qrs_ms > 40 &&
       f.qrs_ms < 105 &&
-      (activeCodeSet.has("SINUS_TACHYCARDIA") || (typeof f.hr_bpm === "number" && f.hr_bpm >= 100 && f.hr_bpm <= 155 && !activeCodeSet.has("LBBB") && !activeCodeSet.has("RBBB")))
+      !activeCodeSet.has("LBBB") &&
+      !activeCodeSet.has("RBBB")
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: `Narrow QRS (${Math.round(f.qrs_ms)} ms) with Sinus Tachycardia — monomorphic VT physiologically excluded; verify rhythm strip`,
-          suppressedReasonAr: `مركب QRS ضيق (${Math.round(f.qrs_ms)} مللي ثانية) مع تسارع جيبي — تسارع البطين أحادي الشكل مستبعد فسيولوجياً؛ راجع الشريط`,
+          suppressedReasonEn: `Verified narrow QRS (${Math.round(f.qrs_ms)} ms < 105 ms) — monomorphic VT physiologically excluded; evaluate for SVT / Sinus Tachycardia`,
+          suppressedReasonAr: `مركب QRS ضيق مؤكد (${Math.round(f.qrs_ms)} مللي ثانية < 105) — تسارع البطين أحادي الشكل مستبعد فسيولوجياً؛ قيّم لـ SVT أو التسارع الجيبي`,
         });
       }
       suppressedVtForNarrowQrs = true;
@@ -2555,7 +2580,7 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     // Suppress uncorroborated STEMI/MI mimic (capped below CRITICAL or AI-only without measured ST elevation)
     // when LBBB, confirmed WPW, Pacemaker, AFib/AFLT, or benign vagal pattern explains secondary ST changes
     const hasMeasuredStElev = f.st_provenance !== "pixel_estimate" && Object.keys(f.st_elevation_mm || {}).length > 0;
-    const isStemiFamily = x.code === "STEMI" || x.code === "POSTERIOR_STEMI" || x.code === "ANTERIOR_SEPTAL_MI" || x.code === "INFERIOR_POSTERIOR_MI" || x.code === "LATERAL_MI" || x.code === "STEMI_ANTERIOR" || x.code === "STEMI_INFERIOR" || x.code === "STEMI_LATERAL" || x.code === "STEMI_POSTERIOR" || x.code === "DE_WINTER_STEMI" || x.code === "RV_STEMI";
+    const isStemiFamily = x.code === "STEMI" || x.code === "POSTERIOR_STEMI" || x.code === "LMCA_OCCLUSION" || x.code === "ASLANGER_PATTERN" || x.code === "SOUTH_AFRICAN_FLAG" || x.code === "HYPERACUTE_T_WAVES" || x.code === "ANTERIOR_SEPTAL_MI" || x.code === "INFERIOR_POSTERIOR_MI" || x.code === "LATERAL_MI" || x.code === "STEMI_ANTERIOR" || x.code === "STEMI_INFERIOR" || x.code === "STEMI_LATERAL" || x.code === "STEMI_POSTERIOR" || x.code === "DE_WINTER_STEMI" || x.code === "RV_STEMI";
     const hasWideConductionMimic = activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM");
     const hasRbbbOrLvhMimic = activeCodeSet.has("RBBB") || activeCodeSet.has("LVH");
     const hasSgarbossaPositive = activeCodeSet.has("SGARBOSSA_POSITIVE");
@@ -2757,10 +2782,15 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
   // v6.3 Post-Suppression Zombie Composite Guard: never allow PRE_EXCITED_AFIB on non-rapid (<110) or narrow (<120 ms) traces
   // or when its constituent WPW_PATTERN was suppressed; also drop UNCLASSIFIED_QT_ECTOPY if LONG_QT_OR_ECTOPY was suppressed.
   const suppressedCodeSet = new Set(postSuppressed.map((s) => s.code));
+  const hasToxicMetabolicWctMimic =
+    activeCodeSet.has("HYPERKALEMIA_SEVERE") ||
+    activeCodeSet.has("TCA_SODIUM_BLOCKADE") ||
+    Boolean(f.dka_ckd_or_high_k && qrsVal != null && qrsVal >= 120);
   const preExcitedPhysiologicallyInvalid =
     (hrVal != null && hrVal < 110) ||
-    (qrsVal != null && qrsVal < 120 && f.qrs_width_class !== "wide") ||
-    suppressedCodeSet.has("WPW_PATTERN");
+    (qrsVal != null && qrsVal < 120) ||
+    suppressedCodeSet.has("WPW_PATTERN") ||
+    hasToxicMetabolicWctMimic;
   for (let i = filteredAbnormalActive.length - 1; i >= 0; i--) {
     const item = filteredAbnormalActive[i]!;
     if (item.code === "PRE_EXCITED_AFIB" && preExcitedPhysiologicallyInvalid) {
@@ -2864,18 +2894,18 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
         explanation_ar: `نظم جيبي بمعدل بطيني ${Math.round(hrVal)} نبضة/دقيقة (أقل من 60).`,
         immediate_action_en: "Assess symptoms (dizziness, syncope, hypotension) and review beta-blockers/CCBs/digoxin.",
         immediate_action_ar: "قيّم الأعراض (دوخة، إغماء، هبوط ضغط) وراجع أدوية إبطاء النبض.",
-        confidence: "high",
+        confidence: "moderate",
         source: "rules",
         sourceLabel: "Clinical Rules",
         canonicalParent: "BRADYCARDIA",
-        fusionConfidence: 0.85,
+        fusionConfidence: 0.75,
         rankScore: bradyRank,
         tier: 2,
         nStrongSources: 1,
         isDemoted: false,
-        concordanceLevel: "high",
-        concordanceLabelEn: "High",
-        concordanceLabelAr: "مرتفع",
+        concordanceLevel: "moderate",
+        concordanceLabelEn: "Moderate",
+        concordanceLabelAr: "متوسط",
         isConfirmed: true,
         certaintyTier: "confirmed",
         sourceBreakdown: [],
@@ -2898,7 +2928,7 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
   }
   const isPvcCode = (c: string) => c === "VENTRICULAR_ECTOPY" || c === "PVC_VENTRICULAR_ECTOPY";
   const isStemiRankCode = (c: string) =>
-    c === "STEMI" || c === "ANTERIOR_SEPTAL_MI" || c === "INFERIOR_POSTERIOR_MI" || c === "LATERAL_MI" || c === "POSTERIOR_STEMI" || c === "RV_STEMI" ||
+    c === "STEMI" || c === "LMCA_OCCLUSION" || c === "ASLANGER_PATTERN" || c === "SOUTH_AFRICAN_FLAG" || c === "HYPERACUTE_T_WAVES" || c === "ANTERIOR_SEPTAL_MI" || c === "INFERIOR_POSTERIOR_MI" || c === "LATERAL_MI" || c === "POSTERIOR_STEMI" || c === "RV_STEMI" ||
     c === "STEMI_ANTERIOR" || c === "STEMI_INFERIOR" || c === "STEMI_LATERAL" || c === "STEMI_POSTERIOR" || c === "INFERIOR_POSTEROLATERAL_MI" || c === "DE_WINTER_STEMI" || c === "DE_WINTER_T_WAVES" || c === "CARDIOGENIC_SHOCK_RV_MI" || c === "SGARBOSSA_POSITIVE";
   const isPacedCode = (c: string) => c === "PACEMAKER_RHYTHM" || c === "PACED_RHYTHM";
   // Safe Pacemaker allow-list: Paced rhythm ONLY outranks pacing-induced mimics & secondary findings,
@@ -2946,7 +2976,7 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
   const hasVerifiedStDep =
     (f.st_depression_leads?.length ?? 0) > 0 &&
     (f.st_provenance === "manual" || f.st_provenance === "printed_header");
-  const hasStrongLvhConfounder = rankedActive.some((x) => (x.code === "LVH" || x.code === "LVH_STRAIN") && (x.fusionConfidence ?? 0) >= 0.50);
+  const hasStrongLvhConfounder = rankedActive.some((x) => (x.code === "LVH" || x.code === "LVH_STRAIN") && (hasWaveformLvh || x.source !== "ai_model" || (x.fusionConfidence ?? 0) >= 0.80));
   const hasLongQtPrimary = rankedActive.some((x) => x.code === "LONG_QT" || x.code === "LONG_QT_CRITICAL");
   const hasDigitalisPrimary = rankedActive.some((x) => x.code === "DIGITALIS_EFFECT");
   const hasAcsClinicalCardPre = Boolean(f.chest_pain_or_shock || f.pain_free_window || f.hemodynamic_unstable);
@@ -3454,7 +3484,7 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     const EMERGENCY_CRITICAL_CODES = new Set([
       "VFIB_PMVT", "VENTRICULAR_FIBRILLATION", "POLYMORPHIC_VT_TORSADES", "TORSADES_DE_POINTES",
       "ASYSTOLE", "ASYSTOLE_OR_SINUS_ARREST", "VENTRICULAR_TACHYCARDIA", "VT_MONOMORPHIC",
-      "STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_MI", "POSTERIOR_STEMI",
+      "STEMI", "LMCA_OCCLUSION", "ASLANGER_PATTERN", "SOUTH_AFRICAN_FLAG", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI", "POSTERIOR_MI", "POSTERIOR_STEMI",
       "DE_WINTER_T_WAVES", "WELLENS_SYNDROME", "SGARBOSSA_POSITIVE", "HYPERACUTE_T_WAVES", "NSTEMI_ISCHEMIA",
       "COMPLETE_HEART_BLOCK", "THIRD_DEGREE_COMPLETE_AV_BLOCK", "HIGH_GRADE_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
       "MOBITZ_II_AV_BLOCK", "MOBITZ_TYPE_2_AV_BLOCK", "SECOND_DEGREE_AV_BLOCK_MOBITZ_II", "TRIFASCICULAR_BLOCK_PATTERN", "MARKED_BRADYCARDIA",
@@ -3647,7 +3677,7 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
         if (!textbookList) continue;
         for (const pf of textbookList) {
           if (aggregatedPitfalls.length >= 3) break;
-          if (!pf?.trap || seenTraps.has(pf.trap)) continue;
+          if (!pf?.trap || seenTraps.has(pf.trap) || isUnrelatedTrap(pf)) continue;
           seenTraps.add(pf.trap);
           aggregatedPitfalls.push({ ...pf, from_diagnosis: item.name_en || codeKey });
         }

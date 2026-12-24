@@ -4981,7 +4981,7 @@ def fastapi_app():
             _v4_rhy_probs = (v4_specialists_result.get("rhythm") or {}).get("probs_v4_rhythm") or {}
             _v4_rhy_promotions = [
                 ("COMPLETE_HEART_BLOCK", "COMPLETE_HEART_BLOCK", "Complete Heart Block (3rd-Degree AV Block, v4 Specialist)", 0.55),
-                ("HIGH_GRADE_OR_MOBITZ_II", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "High-Grade / Mobitz II AV Block (v4 Specialist)", 0.35),
+                ("HIGH_GRADE_OR_MOBITZ_II", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "High-Grade / Mobitz II AV Block (v4 Specialist)", 0.62),
                 ("RBBB", "RBBB", "Right Bundle Branch Block (v4 Specialist)", 0.65),
             ]
             for _rk, _rc, _rl, _rmin in _v4_rhy_promotions:
@@ -4989,10 +4989,11 @@ def fastapi_app():
                     _rp = float(_v4_rhy_probs.get(_rk) or 0.0)
                     if _rp < _rmin:
                         continue
-                    if _rk == "COMPLETE_HEART_BLOCK" and eff_hr is not None and float(eff_hr) >= 75.0 and _rp < 0.92:
+                    if _rk == "HIGH_GRADE_OR_MOBITZ_II" and eff_hr is not None and float(eff_hr) >= 85.0:
                         continue
-                    _eff_rp = max(_rp, 0.78) if _rk == "COMPLETE_HEART_BLOCK" else _rp
-                    _upsert_specialist_diag(_rc, _rl, _eff_rp, "v4_rhythm_specialist")
+                    if _rk == "COMPLETE_HEART_BLOCK" and eff_hr is not None and (float(eff_hr) >= 85.0 or (float(eff_hr) >= 75.0 and _rp < 0.92)):
+                        continue
+                    _upsert_specialist_diag(_rc, _rl, _rp, "v4_rhythm_specialist")
             if "COMPLETE_HEART_BLOCK" in _v4_rhy_fired and any(d.get("code") == "COMPLETE_HEART_BLOCK" for d in ai_diagnoses):
                 ai_diagnoses = [d for d in ai_diagnoses if d.get("code") != "HIGH_GRADE_OR_2_TO_1_AV_BLOCK"]
 
@@ -5688,7 +5689,9 @@ def fastapi_app():
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() != "SINUS_TACHYCARDIA"]
                 if eff_qrs is not None and eff_qrs >= 125:
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() not in ("SVT_NARROW", "SVT_TACHYCARDIA")]
-                if eff_hr is not None and eff_hr >= 75:
+                if eff_hr is not None and eff_hr >= 85:
+                    ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() not in ("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "HIGH_GRADE_AV_BLOCK", "COMPLETE_HEART_BLOCK")]
+                elif eff_hr is not None and eff_hr >= 75:
                     ai_diagnoses = [d for d in ai_diagnoses if not (str(d.get("code") or "").upper() == "COMPLETE_HEART_BLOCK" and float(d.get("prob") or 0.0) < 0.92)]
                 if any(str(d.get("code") or "").upper() == "COMPLETE_HEART_BLOCK" for d in ai_diagnoses):
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() not in ("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "HIGH_GRADE_AV_BLOCK")]

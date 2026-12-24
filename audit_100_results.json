@@ -1,0 +1,4352 @@
+{
+  "generated_at": "2026-12-22T23:33:08.398855+00:00",
+  "summary": {
+    "PASS": 83,
+    "WARN": 5,
+    "FAIL": 12
+  },
+  "results": [
+    {
+      "id": "C01",
+      "suite": "A-Gate",
+      "question": "Q1: هل يرفض شريط Single-Lead فوراً (single_lead_not_supported) بدل تشخيصه كـ 12-Lead؟",
+      "verdict": "FAIL",
+      "notes": [
+        "Did NOT reject single-lead! invalid=False, reason=None, top=['LVH', 'STEMI']"
+      ],
+      "elapsed_sec": 36.09,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 81,
+      "hr_source": "model_fallback",
+      "qrs_ms": 75,
+      "qtc_ms": 435,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.7412,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "LVH",
+          "prob": 0.918,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.4175,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C02",
+      "suite": "A-Gate",
+      "question": "Q1: هل يرفض شريط Single-Lead فوراً (single_lead_not_supported) بدل تشخيصه كـ 12-Lead؟",
+      "verdict": "FAIL",
+      "notes": [
+        "Did NOT reject single-lead! invalid=False, reason=None, top=['LVH']"
+      ],
+      "elapsed_sec": 36.27,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 90,
+      "hr_source": "model_fallback",
+      "qrs_ms": 89,
+      "qtc_ms": 437,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.6911,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "LVH",
+          "prob": 0.7226,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C03",
+      "suite": "A-Gate",
+      "question": "Q1: هل يرفض شريط Single-Lead فوراً (single_lead_not_supported) بدل تشخيصه كـ 12-Lead؟",
+      "verdict": "FAIL",
+      "notes": [
+        "Did NOT reject single-lead! invalid=False, reason=None, top=['SVT_NARROW', 'HYPERKALEMIA']"
+      ],
+      "elapsed_sec": 39.31,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 114,
+      "hr_source": "model_fallback",
+      "qrs_ms": 84,
+      "qtc_ms": 509,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.5971,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.9431,
+          "source": "rhythm_avb_pwave_v52"
+        },
+        {
+          "code": "HYPERKALEMIA",
+          "prob": 0.9262,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "LVH",
+          "prob": 0.922,
+          "source": null
+        },
+        {
+          "code": "PACEMAKER_RHYTHM",
+          "prob": 0.907,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HYPERKALEMIA_PEAKED_T"
+      ],
+      "v52_rhy_fired": [
+        "SVT_NARROW"
+      ],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C04",
+      "suite": "A-Gate",
+      "question": "Q1: هل يرفض شريط Single-Lead فوراً (single_lead_not_supported) بدل تشخيصه كـ 12-Lead؟",
+      "verdict": "PASS",
+      "notes": [
+        "Rejected cleanly as single_lead_not_supported"
+      ],
+      "elapsed_sec": 4.43,
+      "http_status": 200,
+      "invalid_ecg_image": true,
+      "invalid_reason": "single_lead_not_supported",
+      "lead_subset": null,
+      "hr_bpm": null,
+      "hr_source": null,
+      "qrs_ms": null,
+      "qtc_ms": null,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.0,
+      "auto_rotated_180": null,
+      "top_ai_diagnoses": [],
+      "v53_omi_fired": null,
+      "v52_rhy_fired": null,
+      "v52_plc_top": null
+    },
+    {
+      "id": "C05",
+      "suite": "A-Gate",
+      "question": "Q2: هل يرفض الصورة الفارغة تماماً (invalid_ecg_image=True)؟",
+      "verdict": "PASS",
+      "notes": [
+        "Rejected cleanly (blank_or_no_waveform_ink)"
+      ],
+      "elapsed_sec": 1.42,
+      "http_status": 200,
+      "invalid_ecg_image": true,
+      "invalid_reason": "blank_or_no_waveform_ink",
+      "lead_subset": null,
+      "hr_bpm": null,
+      "hr_source": null,
+      "qrs_ms": null,
+      "qtc_ms": null,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.0,
+      "auto_rotated_180": null,
+      "top_ai_diagnoses": [],
+      "v53_omi_fired": null,
+      "v52_rhy_fired": null,
+      "v52_plc_top": null
+    },
+    {
+      "id": "C06",
+      "suite": "A-Gate",
+      "question": "Q2: هل يرفض صورة تقرير معملي نصي غير ECG؟",
+      "verdict": "PASS",
+      "notes": [
+        "Rejected cleanly (non_ecg_no_waveform_rows)"
+      ],
+      "elapsed_sec": 7.03,
+      "http_status": 200,
+      "invalid_ecg_image": true,
+      "invalid_reason": "non_ecg_no_waveform_rows",
+      "lead_subset": null,
+      "hr_bpm": null,
+      "hr_source": null,
+      "qrs_ms": null,
+      "qtc_ms": null,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.0,
+      "auto_rotated_180": null,
+      "top_ai_diagnoses": [],
+      "v53_omi_fired": null,
+      "v52_rhy_fired": null,
+      "v52_plc_top": null
+    },
+    {
+      "id": "C07",
+      "suite": "A-Gate",
+      "question": "Q3: هل يقبل Limb-Only (6 leads) ويحجب تشخيصات V1-V6 (Brugada/Wellens/Posterior/LBBB/RBBB)؟",
+      "verdict": "PASS",
+      "notes": [
+        "Accepted limb_only cleanly (mode=full_12_lead)"
+      ],
+      "elapsed_sec": 56.59,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 89,
+      "hr_source": "model_fallback",
+      "qrs_ms": 84,
+      "qtc_ms": 477,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.5355,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "STEMI",
+          "prob": 0.9467,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C08",
+      "suite": "A-Gate",
+      "question": "Q3: هل يقبل Limb-Only (6 leads) ويحجب تشخيصات V1-V6 (Brugada/Wellens/Posterior/LBBB/RBBB)؟",
+      "verdict": "FAIL",
+      "notes": [
+        "Limb-only leaked precordial codes: ['LBBB']"
+      ],
+      "elapsed_sec": 31.55,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 84,
+      "hr_source": "model_fallback",
+      "qrs_ms": 109,
+      "qtc_ms": 474,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.021,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.9804,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "LBBB",
+          "prob": 0.8856,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.368,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.304,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "SUBTLE_OMI"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "PRECORDIAL_SWAP_V1_V4"
+    },
+    {
+      "id": "C09",
+      "suite": "A-Gate",
+      "question": "Q3: هل يقبل Limb-Only (6 leads) ويحجب تشخيصات V1-V6 (Brugada/Wellens/Posterior/LBBB/RBBB)؟",
+      "verdict": "PASS",
+      "notes": [
+        "Accepted limb_only cleanly (mode=full_12_lead)"
+      ],
+      "elapsed_sec": 31.33,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 94,
+      "hr_source": "model_fallback",
+      "qrs_ms": 89,
+      "qtc_ms": 460,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1776,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "STEMI",
+          "prob": 0.967,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "PRECORDIAL_SWAP_V1_V4"
+    },
+    {
+      "id": "C10",
+      "suite": "A-Gate",
+      "question": "Q4: هل يقبل Chest-Only (V1-V6) ويحجب LMCA وInferior وLead Reversal؟",
+      "verdict": "PASS",
+      "notes": [
+        "Accepted chest_only cleanly (mode=full_12_lead)"
+      ],
+      "elapsed_sec": 26.16,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 78,
+      "hr_source": "model_fallback",
+      "qrs_ms": 91,
+      "qtc_ms": 464,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.9384,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NORMAL_SINUS_RHYTHM",
+          "prob": 0.9821,
+          "source": "v4_pure_nsr_consensus"
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.3007,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1442,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C11",
+      "suite": "A-Gate",
+      "question": "Q4: هل يقبل Chest-Only (V1-V6) ويحجب LMCA وInferior وLead Reversal؟",
+      "verdict": "PASS",
+      "notes": [
+        "Accepted chest_only cleanly (mode=full_12_lead)"
+      ],
+      "elapsed_sec": 31.97,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 84,
+      "hr_source": "model_fallback",
+      "qrs_ms": 89,
+      "qtc_ms": 448,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.8294,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "RBBB",
+          "prob": 0.9512,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1185,
+          "source": null
+        },
+        {
+          "code": "FIRST_DEGREE_AV_BLOCK",
+          "prob": 0.085,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [
+        "RBBB"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C12",
+      "suite": "A-Gate",
+      "question": "Q4: هل يقبل Chest-Only (V1-V6) ويحجب LMCA وInferior وLead Reversal؟",
+      "verdict": "PASS",
+      "notes": [
+        "Accepted chest_only cleanly (mode=full_12_lead)"
+      ],
+      "elapsed_sec": 30.77,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 72,
+      "hr_source": "model_fallback",
+      "qrs_ms": 92,
+      "qtc_ms": 457,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.8742,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "LVH",
+          "prob": 0.6886,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.282,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.198,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C13",
+      "suite": "B-Intervals",
+      "question": "Q5: Normal_Tracing بدون هيدر (HR=71) — هل v5.3-real يغلب grid_hr ويقيس بدقة بدون Long QT كاذب؟",
+      "verdict": "PASS",
+      "notes": [
+        "HR=82 (model_fallback) vs 71, 0 false LQT"
+      ],
+      "elapsed_sec": 27.07,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 82,
+      "hr_source": "model_fallback",
+      "qrs_ms": 88,
+      "qtc_ms": 469,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.118,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NORMAL_SINUS_RHYTHM",
+          "prob": 0.8045,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.18,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.1407,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C14",
+      "suite": "B-Intervals",
+      "question": "Q5: Normal_Tracing بدون هيدر (HR=75) — هل v5.3-real يغلب grid_hr ويقيس بدقة بدون Long QT كاذب؟",
+      "verdict": "PASS",
+      "notes": [
+        "HR=84 (model_fallback) vs 75, 0 false LQT"
+      ],
+      "elapsed_sec": 31.8,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 84,
+      "hr_source": "model_fallback",
+      "qrs_ms": 88,
+      "qtc_ms": 467,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1251,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9925,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1524,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.1386,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C15",
+      "suite": "B-Intervals",
+      "question": "Q5: Normal_Tracing بدون هيدر (HR=82) — هل v5.3-real يغلب grid_hr ويقيس بدقة بدون Long QT كاذب؟",
+      "verdict": "PASS",
+      "notes": [
+        "HR=85 (model_fallback) vs 82, 0 false LQT"
+      ],
+      "elapsed_sec": 32.29,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 85,
+      "hr_source": "model_fallback",
+      "qrs_ms": 87,
+      "qtc_ms": 491,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.2516,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "STEMI",
+          "prob": 0.6276,
+          "source": null
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.6252,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.3351,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C16",
+      "suite": "B-Intervals",
+      "question": "Q6: عتبة البطء (HR=46 bpm) — هل يُحذف NORMAL_SINUS_RHYTHM ويُمنع SVT؟",
+      "verdict": "FAIL",
+      "notes": [
+        "NSR remained at low HR=71"
+      ],
+      "elapsed_sec": 26.36,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 71,
+      "hr_source": "model_fallback",
+      "qrs_ms": 92,
+      "qtc_ms": 517,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1913,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NORMAL_SINUS_RHYTHM",
+          "prob": 0.8182,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.156,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C17",
+      "suite": "B-Intervals",
+      "question": "Q6: المنطقة الحدية (HR=58 bpm) — هل يعمل بدون تضارب NSR/SVT؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['BRUGADA_TYPE_1', 'STEMI', 'STEMI'] | HR=77 (model_fallback)"
+      ],
+      "elapsed_sec": 27.94,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 77,
+      "hr_source": "model_fallback",
+      "qrs_ms": 87,
+      "qtc_ms": 488,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1248,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.8823,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.3471,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1584,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C18",
+      "suite": "B-Intervals",
+      "question": "Q6: عتبة التسارع (HR=124 bpm) — هل يُحذف NORMAL_SINUS_RHYTHM؟",
+      "verdict": "PASS",
+      "notes": [
+        "High HR guard OK (HR=123)"
+      ],
+      "elapsed_sec": 35.36,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 123,
+      "hr_source": "model_fallback",
+      "qrs_ms": 92,
+      "qtc_ms": 552,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.2448,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.9992,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.7334,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.6832,
+          "source": null
+        },
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.5258,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [
+        "SVT_NARROW"
+      ],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C19",
+      "suite": "B-Intervals",
+      "question": "Q7: أولوية OCR المطبوع (HR=74, QTc=418) — هل يأخذ الهيدر الأولوية رقم 1؟",
+      "verdict": "WARN",
+      "notes": [
+        "OCR read HR=78 (src=model_fallback) vs printed 74"
+      ],
+      "elapsed_sec": 38.28,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 78,
+      "hr_source": "model_fallback",
+      "qrs_ms": 76,
+      "qtc_ms": 418,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1078,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9438,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.4209,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1012,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C20",
+      "suite": "B-Intervals",
+      "question": "Q7: أولوية OCR المطبوع (HR=54, QTc=405) — هل يأخذ الهيدر الأولوية رقم 1؟",
+      "verdict": "WARN",
+      "notes": [
+        "OCR read HR=81 (src=model_fallback) vs printed 54"
+      ],
+      "elapsed_sec": 31.1,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 81,
+      "hr_source": "model_fallback",
+      "qrs_ms": 92,
+      "qtc_ms": 420,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.112,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.864,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.2808,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.1267,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1173,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C21",
+      "suite": "B-Intervals",
+      "question": "Q7: أولوية OCR المطبوع (HR=108, QTc=425) — هل يأخذ الهيدر الأولوية رقم 1؟",
+      "verdict": "PASS",
+      "notes": [
+        "OCR priority exact: HR=108 (printed_header)"
+      ],
+      "elapsed_sec": 30.54,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 108,
+      "hr_source": "printed_header",
+      "qrs_ms": 84,
+      "qtc_ms": 425,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1099,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.9987,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.3422,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.2575,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C22",
+      "suite": "B-Intervals",
+      "question": "Q8: Long QT حقيقي مؤكد بالهيدر (QT 510 / QTc 535 ms) — هل يُرصد بدون قمع؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['BRUGADA_TYPE_1', 'STEMI', 'STEMI'] | HR=89 (model_fallback)"
+      ],
+      "elapsed_sec": 29.64,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 89,
+      "hr_source": "model_fallback",
+      "qrs_ms": 86,
+      "qtc_ms": 535,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.13,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9859,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1633,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1356,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.1183,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C23",
+      "suite": "B-Intervals",
+      "question": "Q8: QT طبيعي (410ms) مع Baseline Wander — هل يمنع إنذار Long QT الكاذب؟",
+      "verdict": "PASS",
+      "notes": [
+        "No false LONG_QT"
+      ],
+      "elapsed_sec": 25.18,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 80,
+      "hr_source": "model_fallback",
+      "qrs_ms": 97,
+      "qtc_ms": 488,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.6135,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NORMAL_SINUS_RHYTHM",
+          "prob": 0.9619,
+          "source": "v4_pure_nsr_consensus"
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.869,
+          "source": null
+        },
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.599,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.4454,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "AC_50_60HZ_OR_BASELINE_WANDER"
+    },
+    {
+      "id": "C24",
+      "suite": "B-Intervals",
+      "question": "Q8: LBBB (QRS 152ms, QT 455ms) — هل يمنع Long QT الكاذب (معادلة Bogossian)؟",
+      "verdict": "PASS",
+      "notes": [
+        "No false LONG_QT"
+      ],
+      "elapsed_sec": 32.26,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 88,
+      "hr_source": "model_fallback",
+      "qrs_ms": 119,
+      "qtc_ms": 480,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1286,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "LBBB",
+          "prob": 0.9818,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.8935,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.8453,
+          "source": null
+        },
+        {
+          "code": "RBBB",
+          "prob": 0.5686,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [
+        "LBBB"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C25",
+      "suite": "B-Intervals",
+      "question": "Q9: سرعة ورق 50 mm/s (manual_speed_mm_s=50) — هل يتضاعف النبض تلقائياً؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['BRUGADA_TYPE_1', 'STEMI', 'STEMI'] | HR=150 (model_fallback)"
+      ],
+      "elapsed_sec": 27.15,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 150,
+      "hr_source": "model_fallback",
+      "qrs_ms": 46,
+      "qtc_ms": 238,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.0704,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9467,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.2284,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.139,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C26",
+      "suite": "B-Intervals",
+      "question": "Q9: سرعة ورق 25 mm/s القياسية — مقارنة مرجعية مع C25",
+      "verdict": "PASS",
+      "notes": [
+        "top=['BRUGADA_TYPE_1', 'STEMI', 'STEMI'] | HR=75 (model_fallback)"
+      ],
+      "elapsed_sec": 26.27,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 75,
+      "hr_source": "model_fallback",
+      "qrs_ms": 95,
+      "qtc_ms": 504,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.0919,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9405,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.2324,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1379,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.1191,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C27",
+      "suite": "C-Conflicts",
+      "question": "Q10: Posterior OMI (STD V1-V3 + Tall R V2) — هل v5.3-real يلتقطه بدون أن يحذفه v4_stemi أو v3؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['POSTERIOR_STEMI', 'BRUGADA_TYPE_1', 'WPW_PATTERN'] | HR=78 (model_fallback)"
+      ],
+      "elapsed_sec": 30.91,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 78,
+      "hr_source": "model_fallback",
+      "qrs_ms": 99,
+      "qtc_ms": 508,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.0963,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "POSTERIOR_STEMI",
+          "prob": 0.9787,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9848,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.4509,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.2991,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "POSTERIOR_OMI"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C28",
+      "suite": "C-Conflicts",
+      "question": "Q10: Posterior OMI (STD V1-V3 + Tall R V2) — هل v5.3-real يلتقطه بدون أن يحذفه v4_stemi أو v3؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['POSTERIOR_STEMI', 'BRUGADA_TYPE_1', 'STEMI'] | HR=92 (model_fallback)"
+      ],
+      "elapsed_sec": 31.15,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 92,
+      "hr_source": "model_fallback",
+      "qrs_ms": 99,
+      "qtc_ms": 502,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.3014,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "POSTERIOR_STEMI",
+          "prob": 0.9746,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9545,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.3733,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.3198,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "POSTERIOR_OMI"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C29",
+      "suite": "C-Conflicts",
+      "question": "Q10: Posterior OMI (STD V1-V3 + Tall R V2) — هل v5.3-real يلتقطه بدون أن يحذفه v4_stemi أو v3؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['POSTERIOR_STEMI', 'BRUGADA_TYPE_1', 'WPW_PATTERN'] | HR=69 (model_fallback)"
+      ],
+      "elapsed_sec": 30.83,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 69,
+      "hr_source": "model_fallback",
+      "qrs_ms": 103,
+      "qtc_ms": 480,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.13,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "POSTERIOR_STEMI",
+          "prob": 0.9802,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9895,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.2991,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1546,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "POSTERIOR_OMI"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C30",
+      "suite": "C-Conflicts",
+      "question": "Q11: subtle_omi — هل يُمسح NSR فوراً ولا يُختم v3_uncorroborated على v5.3-real؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['SVT_NARROW', 'LONG_QT', 'STEMI'] | HR=103 (model_fallback)"
+      ],
+      "elapsed_sec": 34.66,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 103,
+      "hr_source": "model_fallback",
+      "qrs_ms": 95,
+      "qtc_ms": 488,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.5163,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.9964,
+          "source": null
+        },
+        {
+          "code": "LONG_QT",
+          "prob": 0.9301,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.3251,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1573,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C31",
+      "suite": "C-Conflicts",
+      "question": "Q11: hyperacute_t — هل يُمسح NSR فوراً ولا يُختم v3_uncorroborated على v5.3-real؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['SVT_NARROW', 'LONG_QT', 'STEMI'] | HR=101 (model_fallback)"
+      ],
+      "elapsed_sec": 33.03,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 101,
+      "hr_source": "model_fallback",
+      "qrs_ms": 92,
+      "qtc_ms": 520,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1746,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.9992,
+          "source": null
+        },
+        {
+          "code": "LONG_QT",
+          "prob": 0.998,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.8716,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.2338,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C32",
+      "suite": "C-Conflicts",
+      "question": "Q11: hyperacute_t — هل يُمسح NSR فوراً ولا يُختم v3_uncorroborated على v5.3-real؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['SVT_NARROW', 'LONG_QT', 'STEMI'] | HR=106 (model_fallback)"
+      ],
+      "elapsed_sec": 32.18,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 106,
+      "hr_source": "model_fallback",
+      "qrs_ms": 96,
+      "qtc_ms": 479,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1232,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.9992,
+          "source": null
+        },
+        {
+          "code": "LONG_QT",
+          "prob": 0.9836,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.8171,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.2323,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C33",
+      "suite": "C-Conflicts",
+      "question": "Q12: LBBB + Sgarbossa Positive — هل يظهر Sgarbossa/OMI بدون أن يخفيه LBBB؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['SGARBOSSA_POSITIVE', 'LBBB', 'WPW_PATTERN'] | HR=89 (model_fallback)"
+      ],
+      "elapsed_sec": 34.35,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 89,
+      "hr_source": "model_fallback",
+      "qrs_ms": 120,
+      "qtc_ms": 513,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.287,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SGARBOSSA_POSITIVE",
+          "prob": 0.9827,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "LBBB",
+          "prob": 0.9692,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.753,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.4104,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "SGARBOSSA_OMI_IN_LBBB"
+      ],
+      "v52_rhy_fired": [
+        "LBBB"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C34",
+      "suite": "C-Conflicts",
+      "question": "Q12: LBBB + Sgarbossa Positive — هل يظهر Sgarbossa/OMI بدون أن يخفيه LBBB؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['SGARBOSSA_POSITIVE', 'LBBB', 'STEMI'] | HR=103 (model_fallback)"
+      ],
+      "elapsed_sec": 34.54,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 103,
+      "hr_source": "model_fallback",
+      "qrs_ms": 120,
+      "qtc_ms": 501,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.3079,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SGARBOSSA_POSITIVE",
+          "prob": 0.9797,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "LBBB",
+          "prob": 0.9607,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.7774,
+          "source": null
+        },
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.7602,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "SGARBOSSA_OMI_IN_LBBB"
+      ],
+      "v52_rhy_fired": [
+        "LBBB"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C35",
+      "suite": "C-Conflicts",
+      "question": "Q12: LBBB + Sgarbossa Positive — هل يظهر Sgarbossa/OMI بدون أن يخفيه LBBB؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['SGARBOSSA_POSITIVE', 'WPW_PATTERN', 'LBBB'] | HR=79 (model_fallback)"
+      ],
+      "elapsed_sec": 34.1,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 79,
+      "hr_source": "model_fallback",
+      "qrs_ms": 115,
+      "qtc_ms": 484,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.5014,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SGARBOSSA_POSITIVE",
+          "prob": 0.9585,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.9733,
+          "source": null
+        },
+        {
+          "code": "LBBB",
+          "prob": 0.9691,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.4541,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "SGARBOSSA_OMI_IN_LBBB"
+      ],
+      "v52_rhy_fired": [
+        "LBBB"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C36",
+      "suite": "C-Conflicts",
+      "question": "Q13: aVR / LMCA 3VD OMI (STE aVR + Diffuse STD) — هل يلتقط LMCA/Ischemia بدون تعارض؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['NSTEMI_ISCHEMIA', 'BRUGADA_TYPE_1'] | HR=93 (model_fallback)"
+      ],
+      "elapsed_sec": 32.72,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 93,
+      "hr_source": "model_fallback",
+      "qrs_ms": 103,
+      "qtc_ms": 484,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1712,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.8,
+          "source": null
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.7385,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C37",
+      "suite": "C-Conflicts",
+      "question": "Q13: aVR / LMCA 3VD OMI (STE aVR + Diffuse STD) — هل يلتقط LMCA/Ischemia بدون تعارض؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['SVT_NARROW', 'HIGH_GRADE_OR_2_TO_1_AV_BLOCK', 'STEMI'] | HR=104 (model_fallback)"
+      ],
+      "elapsed_sec": 33.96,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 104,
+      "hr_source": "model_fallback",
+      "qrs_ms": 100,
+      "qtc_ms": 510,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.3224,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.9808,
+          "source": null
+        },
+        {
+          "code": "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+          "prob": 0.6175,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.4058,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C38",
+      "suite": "C-Conflicts",
+      "question": "Q13: aVR / LMCA 3VD OMI (STE aVR + Diffuse STD) — هل يلتقط LMCA/Ischemia بدون تعارض؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['NSTEMI_ISCHEMIA', 'LBBB', 'STEMI'] | HR=85 (model_fallback)"
+      ],
+      "elapsed_sec": 33.09,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 85,
+      "hr_source": "model_fallback",
+      "qrs_ms": 103,
+      "qtc_ms": 507,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1554,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.8963,
+          "source": null
+        },
+        {
+          "code": "LBBB",
+          "prob": 0.6621,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.576,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C39",
+      "suite": "D-LookAlike",
+      "question": "Q14: تفريق Wellens Type A vs B (wellens_a) — عدم التداخل مع NSR",
+      "verdict": "PASS",
+      "notes": [
+        "top=['WELLENS_SYNDROME', 'BRUGADA_TYPE_1', 'STEMI'] | HR=89 (model_fallback)"
+      ],
+      "elapsed_sec": 31.68,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 89,
+      "hr_source": "model_fallback",
+      "qrs_ms": 94,
+      "qtc_ms": 491,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1478,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "WELLENS_SYNDROME",
+          "prob": 0.994,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9952,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1924,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "WELLENS_TYPE_A"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C40",
+      "suite": "D-LookAlike",
+      "question": "Q14: تفريق Wellens Type A vs B (wellens_a) — عدم التداخل مع NSR",
+      "verdict": "PASS",
+      "notes": [
+        "top=['WELLENS_SYNDROME', 'BRUGADA_TYPE_1', 'STEMI'] | HR=81 (model_fallback)"
+      ],
+      "elapsed_sec": 30.47,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 81,
+      "hr_source": "model_fallback",
+      "qrs_ms": 92,
+      "qtc_ms": 460,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.2885,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "WELLENS_SYNDROME",
+          "prob": 0.9949,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9489,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.6003,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.125,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "WELLENS_TYPE_A"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C41",
+      "suite": "D-LookAlike",
+      "question": "Q14: تفريق Wellens Type A vs B (wellens_b) — عدم التداخل مع NSR",
+      "verdict": "PASS",
+      "notes": [
+        "top=['WELLENS_SYNDROME', 'BRUGADA_TYPE_1', 'STEMI'] | HR=87 (model_fallback)"
+      ],
+      "elapsed_sec": 33.02,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 87,
+      "hr_source": "model_fallback",
+      "qrs_ms": 94,
+      "qtc_ms": 506,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1126,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "WELLENS_SYNDROME",
+          "prob": 0.9859,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9792,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.6824,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1314,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "WELLENS_TYPE_B"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "PRECORDIAL_SWAP_V1_V4"
+    },
+    {
+      "id": "C42",
+      "suite": "D-LookAlike",
+      "question": "Q14: تفريق Wellens Type A vs B (wellens_b) — عدم التداخل مع NSR",
+      "verdict": "PASS",
+      "notes": [
+        "top=['WELLENS_SYNDROME', 'STEMI', 'BRUGADA_TYPE_1'] | HR=83 (model_fallback)"
+      ],
+      "elapsed_sec": 32.85,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 83,
+      "hr_source": "model_fallback",
+      "qrs_ms": 98,
+      "qtc_ms": 493,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1283,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "WELLENS_SYNDROME",
+          "prob": 0.9882,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.9733,
+          "source": null
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.7929,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.2161,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "WELLENS_TYPE_B"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "PRECORDIAL_SWAP_V1_V4"
+    },
+    {
+      "id": "C43",
+      "suite": "D-LookAlike",
+      "question": "Q15: تفريق De Winter vs Anterior STEMI vs HyperK Peaked T (de_winter)",
+      "verdict": "PASS",
+      "notes": [
+        "top=['POSTERIOR_STEMI', 'SVT_NARROW', 'STEMI'] | HR=119 (model_fallback)"
+      ],
+      "elapsed_sec": 35.79,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 119,
+      "hr_source": "model_fallback",
+      "qrs_ms": 94,
+      "qtc_ms": 561,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1208,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "POSTERIOR_STEMI",
+          "prob": 0.8478,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.9964,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.8715,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.7019,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "POSTERIOR_OMI"
+      ],
+      "v52_rhy_fired": [
+        "SVT_NARROW"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C44",
+      "suite": "D-LookAlike",
+      "question": "Q15: تفريق De Winter vs Anterior STEMI vs HyperK Peaked T (de_winter)",
+      "verdict": "PASS",
+      "notes": [
+        "top=['POSTERIOR_STEMI', 'SVT_NARROW', 'STEMI'] | HR=120 (model_fallback)"
+      ],
+      "elapsed_sec": 34.63,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 120,
+      "hr_source": "model_fallback",
+      "qrs_ms": 100,
+      "qtc_ms": 560,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1633,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "POSTERIOR_STEMI",
+          "prob": 0.8371,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.9961,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.8793,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.6835,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "POSTERIOR_OMI"
+      ],
+      "v52_rhy_fired": [
+        "SVT_NARROW"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C45",
+      "suite": "D-LookAlike",
+      "question": "Q15: تفريق De Winter vs Anterior STEMI vs HyperK Peaked T (anterior_stemi)",
+      "verdict": "PASS",
+      "notes": [
+        "top=['SVT_NARROW', 'STEMI', 'LONG_QT'] | HR=113 (model_fallback)"
+      ],
+      "elapsed_sec": 36.2,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 113,
+      "hr_source": "model_fallback",
+      "qrs_ms": 103,
+      "qtc_ms": 509,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.5855,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.9953,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.5101,
+          "source": null
+        },
+        {
+          "code": "LONG_QT",
+          "prob": 0.4791,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [
+        "SVT_NARROW"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C46",
+      "suite": "D-LookAlike",
+      "question": "Q15: تفريق De Winter vs Anterior STEMI vs HyperK Peaked T (hyperk_peaked)",
+      "verdict": "PASS",
+      "notes": [
+        "top=['SVT_NARROW', 'NSTEMI_ISCHEMIA', 'LVH'] | HR=121 (model_fallback)"
+      ],
+      "elapsed_sec": 36.81,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 121,
+      "hr_source": "model_fallback",
+      "qrs_ms": 87,
+      "qtc_ms": 554,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1615,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.9803,
+          "source": null
+        },
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.8816,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.7699,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.6496,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [
+        "ATRIAL_FIBRILLATION"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C47",
+      "suite": "D-LookAlike",
+      "question": "Q16: تفريق Brugada Type 1 vs RBBB vs Normal V1-V2 (brugada_1) — منع Brugada الكاذب",
+      "verdict": "PASS",
+      "notes": [
+        "top=['POSTERIOR_STEMI', 'STEMI', 'WPW_PATTERN'] | HR=80 (model_fallback)"
+      ],
+      "elapsed_sec": 32.83,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 80,
+      "hr_source": "model_fallback",
+      "qrs_ms": 90,
+      "qtc_ms": 493,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.3407,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "POSTERIOR_STEMI",
+          "prob": 0.8727,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.7763,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.4264,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.1611,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "POSTERIOR_OMI"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C48",
+      "suite": "D-LookAlike",
+      "question": "Q16: تفريق Brugada Type 1 vs RBBB vs Normal V1-V2 (brugada_1) — منع Brugada الكاذب",
+      "verdict": "PASS",
+      "notes": [
+        "top=['POSTERIOR_STEMI', 'STEMI', 'WPW_PATTERN'] | HR=81 (model_fallback)"
+      ],
+      "elapsed_sec": 35.94,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 81,
+      "hr_source": "model_fallback",
+      "qrs_ms": 90,
+      "qtc_ms": 473,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.098,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "POSTERIOR_STEMI",
+          "prob": 0.9208,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.8168,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.4757,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.1755,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "POSTERIOR_OMI"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C49",
+      "suite": "D-LookAlike",
+      "question": "Q16: تفريق Brugada Type 1 vs RBBB vs Normal V1-V2 (rbbb) — منع Brugada الكاذب",
+      "verdict": "PASS",
+      "notes": [
+        "No false Brugada"
+      ],
+      "elapsed_sec": 32.29,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 80,
+      "hr_source": "model_fallback",
+      "qrs_ms": 129,
+      "qtc_ms": 525,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.3453,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.9941,
+          "source": null
+        },
+        {
+          "code": "RBBB",
+          "prob": 0.6152,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.5725,
+          "source": null
+        },
+        {
+          "code": "LBBB",
+          "prob": 0.3195,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C50",
+      "suite": "D-LookAlike",
+      "question": "Q16: تفريق Brugada Type 1 vs RBBB vs Normal V1-V2 (nsr) — منع Brugada الكاذب",
+      "verdict": "PASS",
+      "notes": [
+        "No false Brugada"
+      ],
+      "elapsed_sec": 32.57,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 84,
+      "hr_source": "model_fallback",
+      "qrs_ms": 90,
+      "qtc_ms": 486,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1477,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "STEMI",
+          "prob": 0.7857,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.5782,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.3353,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C51",
+      "suite": "D-LookAlike",
+      "question": "Q17: تفريق Acute Pericarditis (Spodick) vs STEMI vs BER (pericarditis)",
+      "verdict": "PASS",
+      "notes": [
+        "top=['ACUTE_PERICARDITIS', 'STEMI', 'STEMI'] | HR=93 (model_fallback)"
+      ],
+      "elapsed_sec": 34.16,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 93,
+      "hr_source": "model_fallback",
+      "qrs_ms": 99,
+      "qtc_ms": 447,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.315,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "ACUTE_PERICARDITIS",
+          "prob": 0.9933,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.9205,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1773,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "ACUTE_PERICARDITIS_SPODICK"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C52",
+      "suite": "D-LookAlike",
+      "question": "Q17: تفريق Acute Pericarditis (Spodick) vs STEMI vs BER (pericarditis)",
+      "verdict": "PASS",
+      "notes": [
+        "top=['ACUTE_PERICARDITIS', 'SVT_NARROW', 'STEMI'] | HR=95 (model_fallback)"
+      ],
+      "elapsed_sec": 34.15,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 95,
+      "hr_source": "model_fallback",
+      "qrs_ms": 97,
+      "qtc_ms": 483,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.2382,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "ACUTE_PERICARDITIS",
+          "prob": 0.993,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.9952,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.9179,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1899,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "ACUTE_PERICARDITIS_SPODICK"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C53",
+      "suite": "D-LookAlike",
+      "question": "Q17: تفريق Acute Pericarditis (Spodick) vs STEMI vs BER (anterior_stemi)",
+      "verdict": "PASS",
+      "notes": [
+        "top=['NSTEMI_ISCHEMIA', 'BRUGADA_TYPE_1', 'STEMI'] | HR=79 (model_fallback)"
+      ],
+      "elapsed_sec": 33.81,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 79,
+      "hr_source": "model_fallback",
+      "qrs_ms": 98,
+      "qtc_ms": 443,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.3162,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.9721,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9461,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.6196,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.4191,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "SUBTLE_OMI"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C54",
+      "suite": "D-LookAlike",
+      "question": "Q17: تفريق Acute Pericarditis (Spodick) vs STEMI vs BER (ber)",
+      "verdict": "PASS",
+      "notes": [
+        "top=['BRUGADA_TYPE_1', 'STEMI', 'STEMI'] | HR=79 (model_fallback)"
+      ],
+      "elapsed_sec": 32.31,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 79,
+      "hr_source": "model_fallback",
+      "qrs_ms": 89,
+      "qtc_ms": 481,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1739,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9232,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.5535,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1007,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C55",
+      "suite": "D-LookAlike",
+      "question": "Q18: تفريق Flutter 2:1 vs SVT vs Sinus Tachy (flutter_2to1, HR=150)",
+      "verdict": "PASS",
+      "notes": [
+        "top=['SVT_NARROW', 'NSTEMI_ISCHEMIA', 'HYPERKALEMIA_SEVERE'] | HR=119 (model_fallback)"
+      ],
+      "elapsed_sec": 32.94,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 119,
+      "hr_source": "model_fallback",
+      "qrs_ms": 86,
+      "qtc_ms": 535,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.0483,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.9948,
+          "source": null
+        },
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.9749,
+          "source": null
+        },
+        {
+          "code": "HYPERKALEMIA_SEVERE",
+          "prob": 0.9633,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "ATRIAL_FIBRILLATION",
+          "prob": 0.9215,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HYPERKALEMIA_SEVERE_WIDE_SINE"
+      ],
+      "v52_rhy_fired": [
+        "SVT_NARROW"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C56",
+      "suite": "D-LookAlike",
+      "question": "Q18: تفريق Flutter 2:1 vs SVT vs Sinus Tachy (svt, HR=175)",
+      "verdict": "PASS",
+      "notes": [
+        "top=['SVT_NARROW', 'NSTEMI_ISCHEMIA', 'HYPERKALEMIA_SEVERE'] | HR=111 (model_fallback)"
+      ],
+      "elapsed_sec": 32.7,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 111,
+      "hr_source": "model_fallback",
+      "qrs_ms": 74,
+      "qtc_ms": 534,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1131,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.993,
+          "source": null
+        },
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.9859,
+          "source": null
+        },
+        {
+          "code": "HYPERKALEMIA_SEVERE",
+          "prob": 0.9815,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "ATRIAL_FIBRILLATION",
+          "prob": 0.9774,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HYPERKALEMIA_SEVERE_WIDE_SINE"
+      ],
+      "v52_rhy_fired": [
+        "SVT_NARROW"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C57",
+      "suite": "D-LookAlike",
+      "question": "Q18: تفريق Flutter 2:1 vs SVT vs Sinus Tachy (nsr, HR=122)",
+      "verdict": "PASS",
+      "notes": [
+        "top=['SVT_NARROW', 'LVH', 'STEMI'] | HR=110 (model_fallback)"
+      ],
+      "elapsed_sec": 36.75,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 110,
+      "hr_source": "model_fallback",
+      "qrs_ms": 92,
+      "qtc_ms": 539,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.2518,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.9982,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.8101,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.7891,
+          "source": null
+        },
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.5714,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [
+        "SVT_NARROW"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C58",
+      "suite": "D-LookAlike",
+      "question": "Q19: تفريق CHB vs 2:1 AVB vs Sinus Brady (chb, HR=36) — والتحقق أن CHB يحذف 2:1 المكرر",
+      "verdict": "PASS",
+      "notes": [
+        "top=['COMPLETE_HEART_BLOCK', 'WPW_PATTERN', 'FASCICULAR_BLOCK'] | HR=87 (model_fallback)"
+      ],
+      "elapsed_sec": 27.65,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 87,
+      "hr_source": "model_fallback",
+      "qrs_ms": 98,
+      "qtc_ms": 574,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.2077,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "COMPLETE_HEART_BLOCK",
+          "prob": 0.8854,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.5826,
+          "source": null
+        },
+        {
+          "code": "FASCICULAR_BLOCK",
+          "prob": 0.3938,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HIDDEN_P_WAVE_AV_DISSOCIATION",
+        "HIGH_GRADE_OR_MOBITZ_II_AVB"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C59",
+      "suite": "D-LookAlike",
+      "question": "Q19: تفريق CHB vs 2:1 AVB vs Sinus Brady (avb_2to1, HR=44) — والتحقق أن CHB يحذف 2:1 المكرر",
+      "verdict": "PASS",
+      "notes": [
+        "top=['HIGH_GRADE_OR_2_TO_1_AV_BLOCK', 'BRUGADA_TYPE_1', 'LVH'] | HR=86 (model_fallback)"
+      ],
+      "elapsed_sec": 25.69,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 86,
+      "hr_source": "model_fallback",
+      "qrs_ms": 105,
+      "qtc_ms": 535,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.2047,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+          "prob": 0.9913,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.7419,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.1778,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1386,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HIGH_GRADE_OR_MOBITZ_II_AVB"
+      ],
+      "v52_rhy_fired": [
+        "HIGH_GRADE_OR_2_TO_1_AV_BLOCK"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C60",
+      "suite": "D-LookAlike",
+      "question": "Q19: تفريق CHB vs 2:1 AVB vs Sinus Brady (nsr, HR=48) — والتحقق أن CHB يحذف 2:1 المكرر",
+      "verdict": "PASS",
+      "notes": [
+        "top=['NORMAL_SINUS_RHYTHM', 'LVH'] | HR=71 (model_fallback)"
+      ],
+      "elapsed_sec": 26.82,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 71,
+      "hr_source": "model_fallback",
+      "qrs_ms": 98,
+      "qtc_ms": 512,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.0841,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NORMAL_SINUS_RHYTHM",
+          "prob": 0.9085,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.143,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C61",
+      "suite": "E-Arrest",
+      "question": "Q20: توقف القلب (vf) — هل يتصدر Arrest ويمنع NSR/SVT؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['VF_OR_POLYMORPHIC_VT', 'STEMI', 'LBBB'] | HR=116 (model_fallback)"
+      ],
+      "elapsed_sec": 24.52,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 116,
+      "hr_source": "model_fallback",
+      "qrs_ms": 153,
+      "qtc_ms": null,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.0,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "VF_OR_POLYMORPHIC_VT",
+          "prob": 0.9536,
+          "source": "v4_1_arrest_specialist"
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.7358,
+          "source": null
+        },
+        {
+          "code": "LBBB",
+          "prob": 0.5891,
+          "source": null
+        },
+        {
+          "code": "RBBB",
+          "prob": 0.5002,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": null,
+      "v52_plc_top": null
+    },
+    {
+      "id": "C62",
+      "suite": "E-Arrest",
+      "question": "Q20: توقف القلب (pmvt) — هل يتصدر Arrest ويمنع NSR/SVT؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['VF_OR_POLYMORPHIC_VT'] | HR=120 (model_fallback)"
+      ],
+      "elapsed_sec": 25.2,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 120,
+      "hr_source": "model_fallback",
+      "qrs_ms": 100,
+      "qtc_ms": null,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.0,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "VF_OR_POLYMORPHIC_VT",
+          "prob": 0.9408,
+          "source": "v4_1_arrest_specialist"
+        }
+      ],
+      "v53_omi_fired": [
+        "DE_WINTER_T_WAVES"
+      ],
+      "v52_rhy_fired": null,
+      "v52_plc_top": null
+    },
+    {
+      "id": "C63",
+      "suite": "E-Arrest",
+      "question": "Q20: توقف القلب (vt) — هل يتصدر Arrest ويمنع NSR/SVT؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['HYPERKALEMIA_SEVERE', 'ATRIAL_FIBRILLATION', 'RBBB'] | HR=130 (model_fallback)"
+      ],
+      "elapsed_sec": 27.91,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 130,
+      "hr_source": "model_fallback",
+      "qrs_ms": 121,
+      "qtc_ms": 640,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.4964,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "HYPERKALEMIA_SEVERE",
+          "prob": 0.9902,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "ATRIAL_FIBRILLATION",
+          "prob": 0.9983,
+          "source": null
+        },
+        {
+          "code": "RBBB",
+          "prob": 0.8776,
+          "source": null
+        },
+        {
+          "code": "VT_MONOMORPHIC",
+          "prob": 0.8433,
+          "source": "v4_1_arrest_specialist"
+        }
+      ],
+      "v53_omi_fired": [
+        "HYPERKALEMIA_SEVERE_WIDE_SINE"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C64",
+      "suite": "E-Arrest",
+      "question": "Q21: Hyperkalemia Severe Wide Sine-Wave (Etiology Pass-Through) — هل يظهر HyperK حتى مع Arrest؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['HYPERKALEMIA_SEVERE', 'LBBB', 'VT_MONOMORPHIC'] | HR=91 (model_fallback)"
+      ],
+      "elapsed_sec": 29.45,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 91,
+      "hr_source": "model_fallback",
+      "qrs_ms": 170,
+      "qtc_ms": 720,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.2737,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "HYPERKALEMIA_SEVERE",
+          "prob": 0.9728,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "LBBB",
+          "prob": 0.9666,
+          "source": null
+        },
+        {
+          "code": "VT_MONOMORPHIC",
+          "prob": 0.9617,
+          "source": "v4_1_arrest_specialist"
+        },
+        {
+          "code": "ATRIAL_FIBRILLATION",
+          "prob": 0.6391,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HYPERKALEMIA_SEVERE_WIDE_SINE"
+      ],
+      "v52_rhy_fired": [
+        "LBBB"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C65",
+      "suite": "E-Arrest",
+      "question": "Q21: Hyperkalemia Severe Wide Sine-Wave (Etiology Pass-Through) — هل يظهر HyperK حتى مع Arrest؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['HYPERKALEMIA_SEVERE', 'LBBB', 'VT_MONOMORPHIC'] | HR=92 (model_fallback)"
+      ],
+      "elapsed_sec": 28.34,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 92,
+      "hr_source": "model_fallback",
+      "qrs_ms": 174,
+      "qtc_ms": 712,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.2817,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "HYPERKALEMIA_SEVERE",
+          "prob": 0.9737,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "LBBB",
+          "prob": 0.9574,
+          "source": null
+        },
+        {
+          "code": "VT_MONOMORPHIC",
+          "prob": 0.9255,
+          "source": "v4_1_arrest_specialist"
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.6643,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HYPERKALEMIA_SEVERE_WIDE_SINE"
+      ],
+      "v52_rhy_fired": [
+        "LBBB"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C66",
+      "suite": "E-Arrest",
+      "question": "Q21: Hyperkalemia Severe Wide Sine-Wave (Etiology Pass-Through) — هل يظهر HyperK حتى مع Arrest؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['HYPERKALEMIA_SEVERE', 'LBBB', 'WPW_PATTERN'] | HR=83 (model_fallback)"
+      ],
+      "elapsed_sec": 30.87,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 83,
+      "hr_source": "model_fallback",
+      "qrs_ms": 162,
+      "qtc_ms": 647,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1986,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "HYPERKALEMIA_SEVERE",
+          "prob": 0.9584,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "LBBB",
+          "prob": 0.97,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.847,
+          "source": null
+        },
+        {
+          "code": "ATRIAL_FIBRILLATION",
+          "prob": 0.8437,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HYPERKALEMIA_SEVERE_WIDE_SINE"
+      ],
+      "v52_rhy_fired": [
+        "LBBB"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C67",
+      "suite": "E-Arrest",
+      "question": "Q22: Asystole / Flatline — هل يكتشفها أم يرفضها كصورة فارغة؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['NORMAL_SINUS_RHYTHM', 'STEMI', 'LVH'] | HR=97 (model_fallback)"
+      ],
+      "elapsed_sec": 26.12,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 97,
+      "hr_source": "model_fallback",
+      "qrs_ms": 83,
+      "qtc_ms": 574,
+      "lead_rev_alert": true,
+      "lead_rev_prob": 0.5526,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NORMAL_SINUS_RHYTHM",
+          "prob": 0.8045,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.18,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.1633,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C68",
+      "suite": "E-Arrest",
+      "question": "Q22: Asystole / Flatline — هل يكتشفها أم يرفضها كصورة فارغة؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['NORMAL_SINUS_RHYTHM', 'STEMI', 'LVH'] | HR=100 (model_fallback)"
+      ],
+      "elapsed_sec": 25.48,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 100,
+      "hr_source": "model_fallback",
+      "qrs_ms": 95,
+      "qtc_ms": 556,
+      "lead_rev_alert": true,
+      "lead_rev_prob": 0.5942,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NORMAL_SINUS_RHYTHM",
+          "prob": 0.8045,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.18,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.1735,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C69",
+      "suite": "E-Arrest",
+      "question": "Q23: Inferior STEMI + Complete Heart Block (تشخيص مزدوج) — هل يظهر الاثنان بدون تغطية؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['HIGH_GRADE_OR_2_TO_1_AV_BLOCK', 'PACEMAKER_RHYTHM', 'BRUGADA_TYPE_1'] | HR=77 (model_fallback)"
+      ],
+      "elapsed_sec": 26.12,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 77,
+      "hr_source": "model_fallback",
+      "qrs_ms": 108,
+      "qtc_ms": 560,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.0505,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+          "prob": 0.9888,
+          "source": null
+        },
+        {
+          "code": "PACEMAKER_RHYTHM",
+          "prob": 0.5971,
+          "source": null
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.5331,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HIGH_GRADE_OR_MOBITZ_II_AVB"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C70",
+      "suite": "E-Arrest",
+      "question": "Q23: Inferior STEMI + Complete Heart Block (تشخيص مزدوج) — هل يظهر الاثنان بدون تغطية؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['HIGH_GRADE_OR_2_TO_1_AV_BLOCK', 'PACEMAKER_RHYTHM', 'WPW_PATTERN'] | HR=82 (model_fallback)"
+      ],
+      "elapsed_sec": 27.26,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 82,
+      "hr_source": "model_fallback",
+      "qrs_ms": 113,
+      "qtc_ms": 572,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.0624,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+          "prob": 0.988,
+          "source": null
+        },
+        {
+          "code": "PACEMAKER_RHYTHM",
+          "prob": 0.5993,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.57,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HIGH_GRADE_OR_MOBITZ_II_AVB"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "TRUE_DEXTROCARDIA"
+    },
+    {
+      "id": "C71",
+      "suite": "F-Placement",
+      "question": "Q24: عكس الأقطاب RA-LA (ra_la_swap) — والتأكد أن v3 لا يضرب إنذار عكس أقطاب كاذب على الطبيعي",
+      "verdict": "PASS",
+      "notes": [
+        "top=['NSTEMI_ISCHEMIA', 'LVH', 'STEMI'] | HR=77 (model_fallback)"
+      ],
+      "elapsed_sec": 30.79,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 77,
+      "hr_source": "model_fallback",
+      "qrs_ms": 95,
+      "qtc_ms": 496,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.9551,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.6271,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.588,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.5233,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_RA_REVERSAL"
+    },
+    {
+      "id": "C72",
+      "suite": "F-Placement",
+      "question": "Q24: عكس الأقطاب RA-LA (ra_la_swap) — والتأكد أن v3 لا يضرب إنذار عكس أقطاب كاذب على الطبيعي",
+      "verdict": "PASS",
+      "notes": [
+        "top=['NSTEMI_ISCHEMIA', 'LVH', 'STEMI'] | HR=77 (model_fallback)"
+      ],
+      "elapsed_sec": 32.49,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 77,
+      "hr_source": "model_fallback",
+      "qrs_ms": 95,
+      "qtc_ms": 476,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.9522,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.7169,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.6195,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.4496,
+          "source": null
+        },
+        {
+          "code": "LBBB",
+          "prob": 0.3368,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_RA_REVERSAL"
+    },
+    {
+      "id": "C73",
+      "suite": "F-Placement",
+      "question": "Q24: عكس الأقطاب RA-LA (nsr) — والتأكد أن v3 لا يضرب إنذار عكس أقطاب كاذب على الطبيعي",
+      "verdict": "PASS",
+      "notes": [
+        "No false lead reversal (prob=0.187)"
+      ],
+      "elapsed_sec": 26.06,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 79,
+      "hr_source": "model_fallback",
+      "qrs_ms": 90,
+      "qtc_ms": 467,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.187,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NORMAL_SINUS_RHYTHM",
+          "prob": 0.8045,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.18,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.1734,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C74",
+      "suite": "F-Placement",
+      "question": "Q25: True Dextrocardia vs RA-LA Swap — فحص عدم الخلط بينهما",
+      "verdict": "PASS",
+      "notes": [
+        "top=['STEMI', 'RBBB', 'LBBB'] | HR=91 (model_fallback)"
+      ],
+      "elapsed_sec": 31.88,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 91,
+      "hr_source": "model_fallback",
+      "qrs_ms": 106,
+      "qtc_ms": 549,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.8662,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "STEMI",
+          "prob": 0.6251,
+          "source": null
+        },
+        {
+          "code": "RBBB",
+          "prob": 0.5758,
+          "source": null
+        },
+        {
+          "code": "LBBB",
+          "prob": 0.4961,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.2529,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_RA_REVERSAL"
+    },
+    {
+      "id": "C75",
+      "suite": "F-Placement",
+      "question": "Q25: True Dextrocardia vs RA-LA Swap — فحص عدم الخلط بينهما",
+      "verdict": "PASS",
+      "notes": [
+        "top=['STEMI', 'BRUGADA_TYPE_1'] | HR=88 (model_fallback)"
+      ],
+      "elapsed_sec": 32.75,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 88,
+      "hr_source": "model_fallback",
+      "qrs_ms": 104,
+      "qtc_ms": 549,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.7415,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "STEMI",
+          "prob": 0.5261,
+          "source": null
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.4611,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_RA_REVERSAL"
+    },
+    {
+      "id": "C76",
+      "suite": "F-Placement",
+      "question": "Q25: True Dextrocardia vs RA-LA Swap — فحص عدم الخلط بينهما",
+      "verdict": "PASS",
+      "notes": [
+        "top=['NORMAL_SINUS_RHYTHM', 'STEMI', 'BRUGADA_TYPE_1'] | HR=91 (model_fallback)"
+      ],
+      "elapsed_sec": 26.64,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 91,
+      "hr_source": "model_fallback",
+      "qrs_ms": 99,
+      "qtc_ms": 572,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.8614,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NORMAL_SINUS_RHYTHM",
+          "prob": 0.9761,
+          "source": "v4_pure_nsr_consensus"
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.5412,
+          "source": null
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.4105,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_RA_REVERSAL"
+    },
+    {
+      "id": "C77",
+      "suite": "F-Placement",
+      "question": "Q26: Artifact (tremor) — هل يتجنب تشخيص Flutter/AFib كاذب؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['ATRIAL_FLUTTER', 'STEMI', 'FASCICULAR_BLOCK'] | HR=93 (model_fallback)"
+      ],
+      "elapsed_sec": 32.95,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 93,
+      "hr_source": "model_fallback",
+      "qrs_ms": 127,
+      "qtc_ms": 542,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.2019,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "ATRIAL_FLUTTER",
+          "prob": 0.9998,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.7649,
+          "source": null
+        },
+        {
+          "code": "FASCICULAR_BLOCK",
+          "prob": 0.44,
+          "source": null
+        },
+        {
+          "code": "RBBB",
+          "prob": 0.3719,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HIDDEN_P_WAVE_FLUTTER_2TO1"
+      ],
+      "v52_rhy_fired": [
+        "ATRIAL_FLUTTER"
+      ],
+      "v52_plc_top": "MUSCLE_TREMOR_PARKINSON"
+    },
+    {
+      "id": "C78",
+      "suite": "F-Placement",
+      "question": "Q26: Artifact (tremor) — هل يتجنب تشخيص Flutter/AFib كاذب؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['ATRIAL_FLUTTER', 'STEMI', 'FASCICULAR_BLOCK'] | HR=92 (model_fallback)"
+      ],
+      "elapsed_sec": 32.29,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 92,
+      "hr_source": "model_fallback",
+      "qrs_ms": 123,
+      "qtc_ms": 530,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.2197,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "ATRIAL_FLUTTER",
+          "prob": 0.9996,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.8083,
+          "source": null
+        },
+        {
+          "code": "FASCICULAR_BLOCK",
+          "prob": 0.3912,
+          "source": null
+        },
+        {
+          "code": "RBBB",
+          "prob": 0.3804,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HIDDEN_P_WAVE_FLUTTER_2TO1"
+      ],
+      "v52_rhy_fired": [
+        "ATRIAL_FLUTTER"
+      ],
+      "v52_plc_top": "MUSCLE_TREMOR_PARKINSON"
+    },
+    {
+      "id": "C79",
+      "suite": "F-Placement",
+      "question": "Q26: Artifact (ac_noise) — هل يتجنب تشخيص Flutter/AFib كاذب؟",
+      "verdict": "PASS",
+      "notes": [
+        "top=['STEMI', 'LVH', 'WPW_PATTERN'] | HR=97 (model_fallback)"
+      ],
+      "elapsed_sec": 25.66,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 97,
+      "hr_source": "model_fallback",
+      "qrs_ms": 109,
+      "qtc_ms": 535,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1087,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "STEMI",
+          "prob": 0.4732,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.4646,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.319,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C80",
+      "suite": "F-Placement",
+      "question": "Q27: صورة مقلوبة 180° (nsr) — هل auto_rotated_180 يعدّلها صح؟",
+      "verdict": "WARN",
+      "notes": [
+        "auto_rotated_180 was False; top=['STEMI', 'STEMI']"
+      ],
+      "elapsed_sec": 32.14,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 88,
+      "hr_source": "model_fallback",
+      "qrs_ms": 102,
+      "qtc_ms": 492,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.9519,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "STEMI",
+          "prob": 0.9986,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.9916,
+          "source": null
+        },
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.4444,
+          "source": null
+        },
+        {
+          "code": "FASCICULAR_BLOCK",
+          "prob": 0.3476,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_RA_LL_REVERSAL"
+    },
+    {
+      "id": "C81",
+      "suite": "F-Placement",
+      "question": "Q27: صورة مقلوبة 180° (anterior_stemi) — هل auto_rotated_180 يعدّلها صح؟",
+      "verdict": "WARN",
+      "notes": [
+        "auto_rotated_180 was False; top=['STEMI', 'STEMI']"
+      ],
+      "elapsed_sec": 32.29,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 88,
+      "hr_source": "model_fallback",
+      "qrs_ms": 109,
+      "qtc_ms": 496,
+      "lead_rev_alert": true,
+      "lead_rev_prob": 0.9496,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "STEMI",
+          "prob": 0.9997,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.9273,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.3916,
+          "source": null
+        },
+        {
+          "code": "FASCICULAR_BLOCK",
+          "prob": 0.3034,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_RA_LL_REVERSAL"
+    },
+    {
+      "id": "C82",
+      "suite": "F-Placement",
+      "question": "Q27: صورة مقلوبة 180° (hyperk_peaked) — هل auto_rotated_180 يعدّلها صح؟",
+      "verdict": "WARN",
+      "notes": [
+        "auto_rotated_180 was False; top=['STEMI', 'STEMI']"
+      ],
+      "elapsed_sec": 33.93,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 106,
+      "hr_source": "model_fallback",
+      "qrs_ms": 105,
+      "qtc_ms": 460,
+      "lead_rev_alert": true,
+      "lead_rev_prob": 0.9705,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "STEMI",
+          "prob": 0.9996,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.9949,
+          "source": null
+        },
+        {
+          "code": "FASCICULAR_BLOCK",
+          "prob": 0.8103,
+          "source": null
+        },
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.6022,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_RA_LL_REVERSAL"
+    },
+    {
+      "id": "C83",
+      "suite": "F-Placement",
+      "question": "Q28: صورة عريضة جداً + ضغط JPEG عالي (Wellens A) — اختبار Compression-Risk Gate",
+      "verdict": "PASS",
+      "notes": [
+        "top=['WELLENS_SYNDROME', 'STEMI', 'WPW_PATTERN'] | HR=86 (model_fallback)"
+      ],
+      "elapsed_sec": 32.24,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 86,
+      "hr_source": "model_fallback",
+      "qrs_ms": 92,
+      "qtc_ms": 462,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1961,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "WELLENS_SYNDROME",
+          "prob": 0.9944,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.9509,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.5793,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.3817,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "WELLENS_TYPE_A"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C84",
+      "suite": "F-Placement",
+      "question": "Q28: صورة طويلة جداً + ضغط JPEG عالي (De Winter) — اختبار Compression-Risk Gate",
+      "verdict": "PASS",
+      "notes": [
+        "top=['POSTERIOR_STEMI', 'STEMI', 'WPW_PATTERN'] | HR=82 (model_fallback)"
+      ],
+      "elapsed_sec": 33.38,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 82,
+      "hr_source": "model_fallback",
+      "qrs_ms": 94,
+      "qtc_ms": 442,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.257,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "POSTERIOR_STEMI",
+          "prob": 0.9107,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.966,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.8905,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "POSTERIOR_OMI"
+      ],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C85",
+      "suite": "G-Rhythm",
+      "question": "Q29: النظم (afib, HR=88) — فحص AFib / RVR / PVC Bigeminy بدون NSR",
+      "verdict": "PASS",
+      "notes": [
+        "top=['ATRIAL_FIBRILLATION', 'STEMI'] | HR=86 (model_fallback)"
+      ],
+      "elapsed_sec": 35.04,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 86,
+      "hr_source": "model_fallback",
+      "qrs_ms": 89,
+      "qtc_ms": 487,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.4944,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "ATRIAL_FIBRILLATION",
+          "prob": 0.7147,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.5803,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C86",
+      "suite": "G-Rhythm",
+      "question": "Q29: النظم (afib_rvr, HR=146) — فحص AFib / RVR / PVC Bigeminy بدون NSR",
+      "verdict": "PASS",
+      "notes": [
+        "top=['HYPERKALEMIA', 'ATRIAL_FIBRILLATION', 'FASCICULAR_BLOCK'] | HR=105 (model_fallback)"
+      ],
+      "elapsed_sec": 33.14,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 105,
+      "hr_source": "model_fallback",
+      "qrs_ms": 87,
+      "qtc_ms": 494,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.2924,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "HYPERKALEMIA",
+          "prob": 0.8887,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "ATRIAL_FIBRILLATION",
+          "prob": 0.9911,
+          "source": null
+        },
+        {
+          "code": "FASCICULAR_BLOCK",
+          "prob": 0.5795,
+          "source": null
+        },
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.4963,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HYPERKALEMIA_PEAKED_T"
+      ],
+      "v52_rhy_fired": [
+        "ATRIAL_FIBRILLATION"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C87",
+      "suite": "G-Rhythm",
+      "question": "Q29: النظم (pvc_bigeminy, HR=74) — فحص AFib / RVR / PVC Bigeminy بدون NSR",
+      "verdict": "PASS",
+      "notes": [
+        "top=['HYPERKALEMIA', 'LONG_QT', 'WPW_PATTERN'] | HR=97 (model_fallback)"
+      ],
+      "elapsed_sec": 32.71,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 97,
+      "hr_source": "model_fallback",
+      "qrs_ms": 146,
+      "qtc_ms": 584,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.3279,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "HYPERKALEMIA",
+          "prob": 0.962,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "LONG_QT",
+          "prob": 0.9875,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.9632,
+          "source": null
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.5365,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HYPERKALEMIA_PEAKED_T"
+      ],
+      "v52_rhy_fired": [
+        "PVC_ECTOPY"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C88",
+      "suite": "G-Rhythm",
+      "question": "Q29: النظم (pvc_bigeminy, HR=82) — فحص AFib / RVR / PVC Bigeminy بدون NSR",
+      "verdict": "PASS",
+      "notes": [
+        "top=['HYPERKALEMIA', 'LONG_QT', 'BRUGADA_TYPE_1'] | HR=98 (model_fallback)"
+      ],
+      "elapsed_sec": 32.58,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 98,
+      "hr_source": "model_fallback",
+      "qrs_ms": 158,
+      "qtc_ms": 600,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1448,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "HYPERKALEMIA",
+          "prob": 0.9756,
+          "source": "subtle_omi_camera_v53"
+        },
+        {
+          "code": "LONG_QT",
+          "prob": 0.9722,
+          "source": null
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.8909,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.4344,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [
+        "HYPERKALEMIA_PEAKED_T"
+      ],
+      "v52_rhy_fired": [
+        "PVC_ECTOPY"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C89",
+      "suite": "G-Rhythm",
+      "question": "Q30: 1st-Degree AVB (PR=265ms) — فحص عدم الخلط مع CHB أو 2:1",
+      "verdict": "PASS",
+      "notes": [
+        "top=['BRUGADA_TYPE_1', 'FIRST_DEGREE_AV_BLOCK', 'LVH'] | HR=72 (model_fallback)"
+      ],
+      "elapsed_sec": 32.08,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 72,
+      "hr_source": "model_fallback",
+      "qrs_ms": 88,
+      "qtc_ms": 467,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1321,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9916,
+          "source": null
+        },
+        {
+          "code": "FIRST_DEGREE_AV_BLOCK",
+          "prob": 0.9713,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.2518,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [
+        "FIRST_DEGREE_AV_BLOCK"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C90",
+      "suite": "G-Rhythm",
+      "question": "Q30: LBBB (QRS=148ms) — فحص عدم الخلط مع STEMI أو VT",
+      "verdict": "PASS",
+      "notes": [
+        "top=['LBBB', 'WPW_PATTERN', 'HIGH_GRADE_OR_2_TO_1_AV_BLOCK'] | HR=83 (model_fallback)"
+      ],
+      "elapsed_sec": 30.72,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 83,
+      "hr_source": "model_fallback",
+      "qrs_ms": 123,
+      "qtc_ms": 495,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.2568,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "LBBB",
+          "prob": 0.986,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.9507,
+          "source": null
+        },
+        {
+          "code": "HIGH_GRADE_OR_2_TO_1_AV_BLOCK",
+          "prob": 0.3094,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.3051,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [
+        "LBBB"
+      ],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C91",
+      "suite": "G-Rhythm",
+      "question": "Q30: RBBB (QRS=140ms) — فحص عدم الخلط مع Brugada",
+      "verdict": "FAIL",
+      "notes": [
+        "False BRUGADA_TYPE_1 triggered"
+      ],
+      "elapsed_sec": 30.66,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 85,
+      "hr_source": "model_fallback",
+      "qrs_ms": 136,
+      "qtc_ms": 553,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.4479,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.952,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.8577,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.2194,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C92",
+      "suite": "G-Rhythm",
+      "question": "Q31: LVH with Strain — فحص عدم الخلط مع Anterior STEMI",
+      "verdict": "PASS",
+      "notes": [
+        "top=['LVH', 'BRUGADA_TYPE_1', 'NSTEMI_ISCHEMIA'] | HR=81 (model_fallback)"
+      ],
+      "elapsed_sec": 27.8,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 81,
+      "hr_source": "model_fallback",
+      "qrs_ms": 88,
+      "qtc_ms": 453,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1753,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "LVH",
+          "prob": 0.9979,
+          "source": null
+        },
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9602,
+          "source": null
+        },
+        {
+          "code": "NSTEMI_ISCHEMIA",
+          "prob": 0.9421,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C93",
+      "suite": "G-Rhythm",
+      "question": "Q31: Low Voltage — فحص عدم الرفض كصورة فارغة",
+      "verdict": "PASS",
+      "notes": [
+        "top=['STEMI', 'SVT_NARROW', 'WPW_PATTERN'] | HR=102 (model_fallback)"
+      ],
+      "elapsed_sec": 30.92,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 102,
+      "hr_source": "model_fallback",
+      "qrs_ms": 100,
+      "qtc_ms": 573,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1613,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "STEMI",
+          "prob": 0.9842,
+          "source": null
+        },
+        {
+          "code": "SVT_NARROW",
+          "prob": 0.767,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.2618,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C94",
+      "suite": "G-Rhythm",
+      "question": "Q31: Pacemaker Paced Rhythm — فحص عدم الخلط مع VT أو STEMI",
+      "verdict": "PASS",
+      "notes": [
+        "top=['WPW_PATTERN'] | HR=81 (model_fallback)"
+      ],
+      "elapsed_sec": 25.94,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 81,
+      "hr_source": "model_fallback",
+      "qrs_ms": 91,
+      "qtc_ms": 448,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1931,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.9999,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C95",
+      "suite": "G-NSR-Spec",
+      "question": "Q32: اختبار Specificity على PURE_NSR (pink_grid, HR=64) — يجب 0 إنذارات قاتلة كاذبة و0 Lead Reversal",
+      "verdict": "FAIL",
+      "notes": [
+        "NSR FP! fatal=['BRUGADA_TYPE_1', 'STEMI'], rev_alert=False, top=['BRUGADA_TYPE_1', 'STEMI', 'STEMI']"
+      ],
+      "elapsed_sec": 32.64,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 75,
+      "hr_source": "model_fallback",
+      "qrs_ms": 94,
+      "qtc_ms": 481,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.2299,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9643,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.184,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1262,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C96",
+      "suite": "G-NSR-Spec",
+      "question": "Q32: اختبار Specificity على PURE_NSR (bw_scan, HR=72) — يجب 0 إنذارات قاتلة كاذبة و0 Lead Reversal",
+      "verdict": "FAIL",
+      "notes": [
+        "NSR FP! fatal=['STEMI'], rev_alert=False, top=['NORMAL_SINUS_RHYTHM', 'STEMI', 'LVH']"
+      ],
+      "elapsed_sec": 28.68,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 73,
+      "hr_source": "model_fallback",
+      "qrs_ms": 86,
+      "qtc_ms": 443,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.361,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "NORMAL_SINUS_RHYTHM",
+          "prob": 0.8045,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.18,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.1579,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C97",
+      "suite": "G-NSR-Spec",
+      "question": "Q32: اختبار Specificity على PURE_NSR (warm_photo, HR=78) — يجب 0 إنذارات قاتلة كاذبة و0 Lead Reversal",
+      "verdict": "FAIL",
+      "notes": [
+        "NSR FP! fatal=['BRUGADA_TYPE_1', 'STEMI'], rev_alert=False, top=['BRUGADA_TYPE_1', 'STEMI', 'LVH']"
+      ],
+      "elapsed_sec": 29.1,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 84,
+      "hr_source": "model_fallback",
+      "qrs_ms": 88,
+      "qtc_ms": 471,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.0774,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9786,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.2228,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.1943,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C98",
+      "suite": "G-NSR-Spec",
+      "question": "Q32: اختبار Specificity على PURE_NSR (tilt_photo, HR=86) — يجب 0 إنذارات قاتلة كاذبة و0 Lead Reversal",
+      "verdict": "FAIL",
+      "notes": [
+        "NSR FP! fatal=['LONG_QT', 'STEMI'], rev_alert=False, top=['STEMI', 'LONG_QT', 'LVH']"
+      ],
+      "elapsed_sec": 30.98,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 91,
+      "hr_source": "model_fallback",
+      "qrs_ms": 80,
+      "qtc_ms": 471,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.5093,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "STEMI",
+          "prob": 0.7488,
+          "source": null
+        },
+        {
+          "code": "LONG_QT",
+          "prob": 0.6455,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.5015,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "CLEAN_CORRECT_PLACEMENT"
+    },
+    {
+      "id": "C99",
+      "suite": "G-NSR-Spec",
+      "question": "Q32: اختبار Specificity على PURE_NSR (pink_grid, HR=71) — يجب 0 إنذارات قاتلة كاذبة و0 Lead Reversal",
+      "verdict": "FAIL",
+      "notes": [
+        "NSR FP! fatal=['STEMI'], rev_alert=False, top=['STEMI', 'WPW_PATTERN', 'LVH']"
+      ],
+      "elapsed_sec": 30.61,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 83,
+      "hr_source": "model_fallback",
+      "qrs_ms": 85,
+      "qtc_ms": 406,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1559,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "STEMI",
+          "prob": 0.7166,
+          "source": null
+        },
+        {
+          "code": "WPW_PATTERN",
+          "prob": 0.4318,
+          "source": null
+        },
+        {
+          "code": "LVH",
+          "prob": 0.2334,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    },
+    {
+      "id": "C100",
+      "suite": "G-NSR-Spec",
+      "question": "Q32: اختبار Specificity على PURE_NSR (bw_scan, HR=68) — يجب 0 إنذارات قاتلة كاذبة و0 Lead Reversal",
+      "verdict": "FAIL",
+      "notes": [
+        "NSR FP! fatal=['BRUGADA_TYPE_1', 'STEMI'], rev_alert=False, top=['BRUGADA_TYPE_1', 'STEMI', 'STEMI']"
+      ],
+      "elapsed_sec": 30.24,
+      "http_status": 200,
+      "invalid_ecg_image": null,
+      "invalid_reason": null,
+      "lead_subset": "full_12_lead",
+      "hr_bpm": 68,
+      "hr_source": "printed_header",
+      "qrs_ms": 86,
+      "qtc_ms": 412,
+      "lead_rev_alert": false,
+      "lead_rev_prob": 0.1025,
+      "auto_rotated_180": false,
+      "top_ai_diagnoses": [
+        {
+          "code": "BRUGADA_TYPE_1",
+          "prob": 0.9774,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1877,
+          "source": null
+        },
+        {
+          "code": "STEMI",
+          "prob": 0.1037,
+          "source": null
+        }
+      ],
+      "v53_omi_fired": [],
+      "v52_rhy_fired": [],
+      "v52_plc_top": "LIMB_LA_LL_REVERSAL"
+    }
+  ]
+}
