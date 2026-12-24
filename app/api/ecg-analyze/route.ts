@@ -1041,15 +1041,19 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       EARLY_REPOLARIZATION: 0.45,
       COMPLETE_HEART_BLOCK: 0.55,
       VENTRICULAR_TACHYCARDIA: 0.55,
+      PACEMAKER_RHYTHM: 0.82,
     };
     const effHrForRhy = pickNum("hr_bpm");
     const v52RhyProbs: Record<string, number> = (v4 as { v52_specialists?: { rhythm_avb?: { probs?: Record<string, number> } } })?.v52_specialists?.rhythm_avb?.probs ?? {};
     const hasV52RhyProbs = Object.keys(v52RhyProbs).length > 0;
     const V52_SHARED_RHY_CLASSES = new Set(["ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER", "LBBB", "RBBB", "COMPLETE_HEART_BLOCK", "SVT_NARROW"]);
+    const v4StemiMimicLbbb = Array.isArray(v4?.stemi?.fired_v4_stemi) && v4.stemi.fired_v4_stemi.includes("MIMIC_LBBB");
     for (const h of rFired) {
       const info = V4_RHYTHM_MAP[h];
       if (!info) continue;
-      if (hasV52RhyProbs && V52_SHARED_RHY_CLASSES.has(h) && Number(v52RhyProbs[h] ?? 0) < 0.35) continue;
+      if (hasV52RhyProbs && V52_SHARED_RHY_CLASSES.has(h) && Number(v52RhyProbs[h] ?? 0) < 0.35) {
+        if (!(h === "LBBB" && (v4StemiMimicLbbb || Number(rProbs[h] ?? 0) >= 0.65))) continue;
+      }
       const pr = Number((rProbs[h] ?? 0).toFixed(4));
       if (pr <= 0) continue;
       const minFloor = V4_RHYTHM_MIN_PROB[h] ?? 0;

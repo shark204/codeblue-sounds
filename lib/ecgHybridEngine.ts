@@ -2495,10 +2495,39 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       }
       return false;
     }
-    // v6.1 Guard A & E: Ventricular Pacemaker naturally produces wide LBBB-like QRS & discordant ST-T —
-    // suppress contradictory PVC_BIGEMINY / LBBB / IVCD mimics unless clinician explicitly confirmed bigeminy.
+    // v6.5 Guard A & E: Ventricular Pacemaker naturally produces wide LBBB-like QRS & discordant ST-T —
+    // BUT deep V1-V5 LBBB complexes without pacing spikes also mimic RV pacing in AI models.
+    // Only let Pacemaker suppress LBBB when spikes/history exist or Pacemaker clearly dominates (>=0.88 & >LBBB+0.06).
+    const pacemakerItem = active.find((a) => a.code === "PACEMAKER_RHYTHM" || a.code === "PACED_RHYTHM");
+    const lbbbItem = active.find((a) => a.code === "LBBB");
+    const pacemakerConf = pacemakerItem?.fusionConfidence ?? 0;
+    const lbbbConf = lbbbItem?.fusionConfidence ?? 0;
     const hasPacemakerActive =
-      activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM");
+      Boolean(pacemakerItem) &&
+      (Boolean(f.pacing_spikes) ||
+        Boolean(f.has_pacemaker) ||
+        !lbbbItem ||
+        (pacemakerConf >= 0.88 && pacemakerConf > lbbbConf + 0.06));
+    if (
+      Boolean(pacemakerItem) &&
+      !hasPacemakerActive &&
+      (x.code === "PACEMAKER_RHYTHM" || x.code === "PACED_RHYTHM")
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Deep V1-V5 LBBB complexes without pacing spikes mimic RV pacing — native LBBB retained",
+          suppressedReasonAr: "موجات LBBB العميقة في V1–V5 بدون Pacing Spikes تشبه الـ Pacemaker — تم الإبقاء على LBBB الأصلي",
+        });
+      }
+      return false;
+    }
+    if (
+      x.code === "LAFB_LPFB" &&
+      (activeCodeSet.has("LAFB") || activeCodeSet.has("LPFB"))
+    ) {
+      return false;
+    }
     if (
       hasPacemakerActive &&
       (x.code === "LBBB" ||

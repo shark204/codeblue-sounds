@@ -5836,8 +5836,24 @@ def fastapi_app():
                             "nsr_prob": _ln62_nsr,
                             "fired": _ln62_fired,
                         }
+                        _v4_rhy_f_set = set(((v4_specialists_result or {}).get("rhythm") or {}).get("fired_v4_rhythm") or [])
+                        _v4_st_f_set = set(((v4_specialists_result or {}).get("stemi") or {}).get("fired_v4_stemi") or [])
+                        _has_lbbb_auth = (
+                            "LBBB" in _v4_rhy_f_set
+                            or "MIMIC_LBBB" in _v4_st_f_set
+                            or any(str(d.get("code") or "").upper() == "LBBB" for d in (ai_diagnoses or []))
+                            or float(((_v52_out.get("rhythm_avb") or {}).get("probs") or {}).get("LBBB") or 0.0) >= 0.65
+                        )
+                        _v4_paced_corrob = (
+                            "PACEMAKER_RHYTHM" in _v4_rhy_f_set
+                            or any(str(d.get("code") or "").upper() in ("PACEMAKER_RHYTHM", "PACED_RHYTHM") for d in (ai_diagnoses or []))
+                        )
                         for _lk62 in _ln62_fired:
                             _lp62 = _ln62_map[_lk62]
+                            if _lk62 == "PACEMAKER_RHYTHM":
+                                # LBBB deep V1-V5 S-waves mimic RV pacing; never override LBBB or fire uncorroborated synthetic pacemaker
+                                if _has_lbbb_auth or (not _v4_paced_corrob and _lp62 < 0.96):
+                                    continue
                             if _lk62 == "HIGH_GRADE_AV_BLOCK":
                                 _upsert_v52_dx("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", _lp62, "low_n_v62", promote_top=False)
                             elif _lk62 == "WPW_PREEXCITATION":
@@ -5888,9 +5904,30 @@ def fastapi_app():
                                 "PACEMAKER_RHYTHM": "PACEMAKER_RHYTHM",
                                 "PVC_ECTOPY": "VENTRICULAR_ECTOPY",
                             }
+                            _v4_rhy_f_om = set(((v4_specialists_result or {}).get("rhythm") or {}).get("fired_v4_rhythm") or [])
+                            _v4_st_f_om = set(((v4_specialists_result or {}).get("stemi") or {}).get("fired_v4_stemi") or [])
+                            _has_lbbb_om = (
+                                "LBBB" in _v4_rhy_f_om
+                                or "MIMIC_LBBB" in _v4_st_f_om
+                                or _om_rhy_map.get("LBBB", 0.0) >= 0.70
+                                or any(str(d.get("code") or "").upper() == "LBBB" for d in (ai_diagnoses or []))
+                                or float(((_v52_out.get("rhythm_avb") or {}).get("probs") or {}).get("LBBB") or 0.0) >= 0.65
+                            )
+                            _v4_paced_om = (
+                                "PACEMAKER_RHYTHM" in _v4_rhy_f_om
+                                or any(str(d.get("code") or "").upper() in ("PACEMAKER_RHYTHM", "PACED_RHYTHM") for d in (ai_diagnoses or []))
+                            )
+                            _has_fascicular_om = any(
+                                str(d.get("code") or "").upper() in ("LAFB", "LPFB", "LAFB_LPFB")
+                                for d in (ai_diagnoses or [])
+                            )
                             for _ok, _oc in _om_rhy_code_map.items():
                                 _op = _om_rhy_map.get(_ok, 0.0)
                                 if _op < 0.86:
+                                    continue
+                                if _ok == "PACEMAKER_RHYTHM" and (_has_lbbb_om or (not _v4_paced_om and _op < 0.96)):
+                                    continue
+                                if _ok in ("LAFB", "LPFB") and (_has_lbbb_om or _has_fascicular_om):
                                     continue
                                 if _ok in ("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "COMPLETE_HEART_BLOCK") and eff_hr is not None and float(eff_hr) >= 85.0:
                                     continue
