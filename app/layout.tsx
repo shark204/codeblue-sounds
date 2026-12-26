@@ -3,6 +3,7 @@ import "./globals.css";
 import "./glass-theme.css";
 import SkyBackground from "@/components/SkyBackground";
 import AuthGate from "@/components/AuthGate";
+import LaunchSplash from "@/components/LaunchSplash";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://ecg.codebluebank.com"),
@@ -63,6 +64,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       } as React.CSSProperties}
     >
       <head>
+        <link rel="preload" as="image" href="/icon-512.png" fetchPriority="high" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
@@ -71,7 +73,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         <style
           dangerouslySetInnerHTML={{
-            __html: `html[data-cb-pending="1"] .cb-glass{opacity:0!important}.cb-glass{transition:opacity 90ms ease-out}`,
+            __html: `html[data-cb-pending="1"] .cb-glass{opacity:0!important}.cb-glass{transition:opacity 90ms ease-out}@keyframes cbSplashIn{0%{opacity:0;transform:scale(0.92) translateY(8px)}100%{opacity:1;transform:scale(1) translateY(0)}}@keyframes cbSplashFloat{0%,100%{transform:translateY(0px)}50%{transform:translateY(-8px)}}@keyframes cbSplashShadow{0%,100%{transform:scaleX(1);opacity:0.95}50%{transform:scaleX(0.84);opacity:0.55}}.cb-splash-stage{animation:cbSplashIn 460ms cubic-bezier(0.22,1,0.36,1) both}.cb-splash-float{animation:cbSplashFloat 2.4s ease-in-out infinite}.cb-splash-shadow{animation:cbSplashShadow 2.4s ease-in-out infinite}@media(prefers-reduced-motion:reduce){.cb-splash-stage,.cb-splash-float,.cb-splash-shadow{animation:none!important}}`,
           }}
         />
         <script
@@ -81,6 +83,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="min-h-screen bg-transparent text-slate-100 antialiased overflow-hidden" suppressHydrationWarning>
+        <LaunchSplash />
         <Sky governorate="القاهرة" showSwitcher={false} />
         <div className="cb-glass" style={{ position: "relative", zIndex: 1 }}>
           <AuthGate>{children}</AuthGate>
