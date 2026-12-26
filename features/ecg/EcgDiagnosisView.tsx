@@ -1670,6 +1670,7 @@ export function EcgGradCamPanel({
   isLight,
   cardCls,
   gradcamUrl,
+  loading = false,
   originalImageUrl = null,
   gradcamFocusRegion,
   primaryCode,
@@ -1681,7 +1682,8 @@ export function EcgGradCamPanel({
   isAr: boolean;
   isLight: boolean;
   cardCls: string;
-  gradcamUrl: string;
+  gradcamUrl?: string | null;
+  loading?: boolean;
   originalImageUrl?: string | null;
   gradcamFocusRegion?: string | null;
   primaryCode?: string | null;
@@ -1711,7 +1713,7 @@ export function EcgGradCamPanel({
           <span>{isAr ? "منطقة التركيز البصري (Grad-CAM)" : "Visual Focus Zone (Grad-CAM)"}</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {originalImageUrl && (
+          {originalImageUrl && gradcamUrl && (
             <button
               type="button"
               onClick={() => setShowOriginal((v) => !v)}
@@ -1733,11 +1735,20 @@ export function EcgGradCamPanel({
       </div>
 
       <div className="overflow-hidden rounded-xl border border-white/10 bg-black/45">
-        <img
-          src={activeImgSrc}
-          alt={showOriginal ? "Original ECG" : "ECG Grad-CAM Heatmap"}
-          className="w-full h-auto object-contain"
-        />
+        {loading && !gradcamUrl ? (
+          <div className={`flex flex-col items-center justify-center gap-2 py-10 px-4 text-center animate-pulse ${isLight ? "bg-slate-100 text-slate-600" : "bg-slate-900/70 text-slate-300"}`}>
+            <div className="h-6 w-6 rounded-full border-2 border-rose-500/40 border-t-rose-500 animate-spin" />
+            <span className="text-xs font-bold">
+              {isAr ? "جاري تجهيز الخريطة الحرارية (Grad-CAM)..." : "Generating visual heatmap (Grad-CAM)..."}
+            </span>
+          </div>
+        ) : activeImgSrc ? (
+          <img
+            src={activeImgSrc}
+            alt={showOriginal ? "Original ECG" : "ECG Grad-CAM Heatmap"}
+            className="w-full h-auto object-contain"
+          />
+        ) : null}
       </div>
 
       {/* Compact Intensity Scale Legend */}

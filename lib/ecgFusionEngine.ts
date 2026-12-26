@@ -156,19 +156,18 @@ export const CANONICAL_HIERARCHY: Record<string, CanonicalNode> = {
   AVRT: { parent: "SVT", specificity: 3 },
   PSVT: { parent: "SVT", specificity: 4 },
 
-  // Second-Degree AV Block family — one parent, so a 2:1 pattern, a Mobitz I/II pattern and the
-  // generic "dropped beats" finding merge into a single row instead of competing as separate ones.
+  // Second-Degree AV Block (Mobitz I / generic) family
   SECOND_DEGREE_AV_BLOCK: { parent: "SECOND_DEGREE_AVB", specificity: 1 },
   MOBITZ_I_AV_BLOCK: { parent: "SECOND_DEGREE_AVB", specificity: 2 },
-  MOBITZ_II_AV_BLOCK: { parent: "SECOND_DEGREE_AVB", specificity: 3 },
-  HIGH_GRADE_OR_2_TO_1_AV_BLOCK: { parent: "SECOND_DEGREE_AVB", specificity: 3 },
 
-  // High-Grade / Complete AV Block family
+  // High-Grade / Mobitz II / 2:1 / Complete AV Block family (unified parent so Mobitz II & 2:1 never split into duplicate rows)
   HIGH_GRADE_AVB: { parent: "HIGH_GRADE_AVB", specificity: 1 },
   PAUSES_POSSIBLE_AV_BLOCK: { parent: "HIGH_GRADE_AVB", specificity: 1 },
   HIGH_GRADE_AV_BLOCK: { parent: "HIGH_GRADE_AVB", specificity: 2 },
-  THIRD_DEGREE_AV_BLOCK: { parent: "HIGH_GRADE_AVB", specificity: 3 },
+  HIGH_GRADE_OR_2_TO_1_AV_BLOCK: { parent: "HIGH_GRADE_AVB", specificity: 2 },
+  MOBITZ_II_AV_BLOCK: { parent: "HIGH_GRADE_AVB", specificity: 3 },
   MOBITZ_TYPE_2: { parent: "HIGH_GRADE_AVB", specificity: 3 },
+  THIRD_DEGREE_AV_BLOCK: { parent: "HIGH_GRADE_AVB", specificity: 3 },
   COMPLETE_HEART_BLOCK: { parent: "HIGH_GRADE_AVB", specificity: 3 },
 
   // First-Degree AV Block family
@@ -186,11 +185,10 @@ export const CANONICAL_HIERARCHY: Record<string, CanonicalNode> = {
   IVCD: { parent: "IVCD", specificity: 2 },
   RBBB: { parent: "RBBB", specificity: 2 },
   COMPLETE_RBBB: { parent: "RBBB", specificity: 3 },
-  INCOMPLETE_RBBB: { parent: "RBBB", specificity: 2 },
+  IRBBB: { parent: "RBBB", specificity: 1 },
+  INCOMPLETE_RBBB: { parent: "RBBB", specificity: 1 },
   LBBB: { parent: "LBBB", specificity: 2 },
   COMPLETE_LBBB: { parent: "LBBB", specificity: 3 },
-  IRBBB: { parent: "IRBBB", specificity: 2 },
-  INCOMPLETE_RBBB: { parent: "IRBBB", specificity: 2 },
   ILBBB: { parent: "ILBBB", specificity: 2 },
   INCOMPLETE_LBBB: { parent: "ILBBB", specificity: 2 },
   LEFT_ATRIAL_ENLARGEMENT: { parent: "LAE", specificity: 2 },
@@ -619,10 +617,22 @@ export function fuseHybridFindings(
     return /^(CARDIOGENIC_SHOCK|UNSTABLE_(TACHY|BRADY)|OBSTRUCTIVE_SHOCK_TAMPONADE|HYPOXIA_ISCHEMIA|ACUTE_PULMONARY_EDEMA)/.test(f.code);
   };
 
-  // Strictly sort by (confirmed first, tier ASC, direct cardiac first within tier, rankScore DESC, urgency severity DESC)
+  const isNormalFinding = (f: FusedECGFinding): boolean =>
+    f.urgency === "NORMAL" ||
+    f.code === "NORMAL_SINUS_RHYTHM" ||
+    f.code === "NO_ABNORMALITY_IN_ASSESSED_PARAMETERS";
+
+  // Strictly sort by (confirmed first, tier ASC, never let NORMAL outrank pathological findings,
+  // CRITICAL ahead of non-CRITICAL within Tier 2, direct cardiac first, rankScore DESC, urgency severity DESC)
   fused.sort((a, b) => {
     if (a.isConfirmed !== b.isConfirmed) return a.isConfirmed ? -1 : 1;
     if (a.tier !== b.tier) return a.tier - b.tier;
+    const aNorm = isNormalFinding(a);
+    const bNorm = isNormalFinding(b);
+    if (aNorm !== bNorm) return aNorm ? 1 : -1;
+    const aCrit = a.urgency === "CRITICAL";
+    const bCrit = b.urgency === "CRITICAL";
+    if (aCrit !== bCrit) return aCrit ? -1 : 1;
     const ca = isDirectCardiac(a) ? 0 : 1;
     const cb = isDirectCardiac(b) ? 0 : 1;
     if (ca !== cb) return ca - cb;

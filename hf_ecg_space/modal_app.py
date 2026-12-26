@@ -342,11 +342,11 @@ def fastapi_app():
     DN_IDX = [DN_CLASSES.index(c) if c in DN_CLASSES else -1 for c in CLASSES]
     logger.info(f"Loaded ECG Engine: {MODEL_DESC} ({len(CLASSES)} classes, {IMG_H}x{IMG_W}, v3_fast_ram={_V3_ONNX_EXISTS}, gradcam={ENABLE_GRADCAM}, threads={CPU_THREADS})")
 
-    def _load_aux_ort(path: str):
+    def _load_aux_ort(path: str, intra_threads: Optional[int] = None):
         import onnxruntime as _ort_aux
         _opts = _ort_aux.SessionOptions()
         _opts.graph_optimization_level = _ort_aux.GraphOptimizationLevel.ORT_ENABLE_ALL
-        _opts.intra_op_num_threads = CPU_THREADS
+        _opts.intra_op_num_threads = max(1, int(intra_threads)) if intra_threads is not None else CPU_THREADS
         _opts.inter_op_num_threads = 1
         _opts.enable_cpu_mem_arena = False
         _opts.enable_mem_pattern = False
@@ -729,6 +729,113 @@ def fastapi_app():
         except Exception as _eo6:
             logger.warning(f"OmniECG v6 skipped: {_eo6}")
             OMNI_V6_SESS = None
+
+    # --- PTB-XL SUPER11 CONVNEXT-TINY COMMERCIAL-SAFE 2D HELPER (27.3 MB INT8 ONNX, Macro AUROC 0.9465) ---
+    PTBXL_S11_SESS = None
+    PTBXL_S11_CLASSES = ["NORM", "Acute MI", "Old MI", "STTC", "CD", "HYP", "PAC", "PVC", "AFIB/AFL", "TACHY", "BRADY"]
+    PTBXL_S11_THRESHOLDS = {
+        "NORM": 0.68, "Acute MI": 0.74, "Old MI": 0.74, "STTC": 0.54, "CD": 0.54,
+        "HYP": 0.76, "PAC": 0.60, "PVC": 0.84, "AFIB/AFL": 0.72, "TACHY": 0.42, "BRADY": 0.20,
+    }
+    _PTBXL_S11_PATH = "/vol/models_v4/convnext_tiny_ptbxl_super11_int8.onnx"
+    _PTBXL_S11_META = "/vol/models_v4/convnext_tiny_ptbxl_super11_meta.json"
+    if os.path.exists(_PTBXL_S11_PATH):
+        try:
+            PTBXL_S11_SESS = _load_aux_ort(_PTBXL_S11_PATH)
+            if os.path.exists(_PTBXL_S11_META):
+                with open(_PTBXL_S11_META, "r", encoding="utf-8") as _mf:
+                    _s11m = json.load(_mf)
+                if isinstance(_s11m.get("classes"), list) and _s11m["classes"]:
+                    PTBXL_S11_CLASSES = list(_s11m["classes"])
+                if isinstance(_s11m.get("thresholds"), dict) and _s11m["thresholds"]:
+                    PTBXL_S11_THRESHOLDS.update({str(k): float(v) for k, v in _s11m["thresholds"].items()})
+            logger.info(f"Loaded PTB-XL Super11 ConvNeXt-Tiny ONNX INT8 ({len(PTBXL_S11_CLASSES)} classes, commercial-safe)")
+        except Exception as _es11:
+            logger.warning(f"PTB-XL Super11 ConvNeXt-Tiny skipped: {_es11}")
+            PTBXL_S11_SESS = None
+
+    # --- CODE BLUE V7 MULTI-SPEED 8-STUDENT MODELS (ALL 3 COMMERCIAL-SAFE INT8 ONNX, ADDITIVE TO EXISTING 14 MODELS) ---
+    V7_CORE28_SESS = None
+    V7_CORE28_DX_CLASSES = [
+        "NORMAL_SINUS_RHYTHM", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI",
+        "NSTEMI_ISCHEMIA", "OLD_MI_WIDE", "ATRIAL_FIBRILLATION", "ATRIAL_FLUTTER",
+        "SVT_NARROW", "SINUS_TACHYCARDIA", "SINUS_BRADYCARDIA", "PVC_ECTOPY",
+        "PAC_ECTOPY", "PACEMAKER_RHYTHM", "WPW_PATTERN", "COMPLETE_HEART_BLOCK",
+        "HIGH_GRADE_AV_BLOCK", "MOBITZ_I_AV_BLOCK", "FIRST_DEGREE_AV_BLOCK",
+        "LBBB", "RBBB", "INCOMPLETE_RBBB", "LAFB_LPFB", "LONG_QT", "LVH", "RVH",
+        "LAE_RAE", "LOW_QRS_VOLTAGE",
+    ]
+    V7_CORE28_SPEED_CLASSES = ["25mm/s", "50mm/s", "12.5mm/s"]
+    V7_CORE28_GAIN_CLASSES = ["10mm/mV", "5mm/mV", "20mm/mV"]
+    V7_CORE28_THRESHOLDS = {
+        "NORMAL_SINUS_RHYTHM": 0.77, "ANTERIOR_SEPTAL_MI": 0.85, "INFERIOR_POSTERIOR_MI": 0.85,
+        "LATERAL_MI": 0.70, "NSTEMI_ISCHEMIA": 0.77, "OLD_MI_WIDE": 0.80,
+        "ATRIAL_FIBRILLATION": 0.68, "ATRIAL_FLUTTER": 0.85, "SVT_NARROW": 0.70,
+        "SINUS_TACHYCARDIA": 0.50, "SINUS_BRADYCARDIA": 0.50, "PVC_ECTOPY": 0.82,
+        "PAC_ECTOPY": 0.80, "PACEMAKER_RHYTHM": 0.75, "WPW_PATTERN": 0.68,
+        "COMPLETE_HEART_BLOCK": 0.55, "HIGH_GRADE_AV_BLOCK": 0.50, "MOBITZ_I_AV_BLOCK": 0.50,
+        "FIRST_DEGREE_AV_BLOCK": 0.85, "LBBB": 0.82, "RBBB": 0.62, "INCOMPLETE_RBBB": 0.80,
+        "LAFB_LPFB": 0.82, "LONG_QT": 0.62, "LVH": 0.75, "RVH": 0.25, "LAE_RAE": 0.65,
+        "LOW_QRS_VOLTAGE": 0.50,
+    }
+    _V7_CORE28_PATH = "/vol/models_v4/codeblue_v7_core28_multispeed_int8.onnx"
+    _V7_CORE28_META = "/vol/models_v4/codeblue_v7_core28_multispeed_meta.json"
+    if os.path.exists(_V7_CORE28_PATH):
+        try:
+            V7_CORE28_SESS = _load_aux_ort(_V7_CORE28_PATH)
+            if os.path.exists(_V7_CORE28_META):
+                with open(_V7_CORE28_META, "r", encoding="utf-8") as _f:
+                    _m = json.load(_f)
+                V7_CORE28_DX_CLASSES = _m.get("dx_classes", V7_CORE28_DX_CLASSES)
+                V7_CORE28_SPEED_CLASSES = _m.get("speed_classes", V7_CORE28_SPEED_CLASSES)
+                V7_CORE28_GAIN_CLASSES = _m.get("gain_classes", V7_CORE28_GAIN_CLASSES)
+                V7_CORE28_THRESHOLDS = _m.get("thresholds", V7_CORE28_THRESHOLDS)
+            logger.info(f"Loaded V7 Core28 Multi-Speed INT8 ONNX ({len(V7_CORE28_DX_CLASSES)} dx + speed + gain)")
+        except Exception as _ev7c:
+            logger.warning(f"V7 Core28 Multi-Speed skipped: {_ev7c}")
+            V7_CORE28_SESS = None
+
+    V7_RAREER20_SESS = None
+    V7_RAREER20_CLASSES = [
+        "BRUGADA_TYPE_1", "BRUGADA_TYPE_2", "WPW_PREEXCITATION", "WELLENS_TYPE_A",
+        "WELLENS_TYPE_B", "DE_WINTER_T_WAVES", "HYPERACUTE_T_WAVES", "LMCA_OCCLUSION",
+        "SGARBOSSA_POSITIVE", "HYPERKALEMIA_MILD_MOD", "HYPERKALEMIA_SEVERE",
+        "HYPOKALEMIA_U_WAVE", "ACUTE_PERICARDITIS", "TCA_SODIUM_BLOCKADE", "PE_S1Q3T3",
+        "ARVD_EPSILON", "PURE_RBBB", "PURE_LBBB", "PURE_LVH", "PURE_NSR",
+    ]
+    _V7_RARE_PATH = "/vol/models_v4/codeblue_v7_rareer20_multispeed_int8.onnx"
+    _V7_RARE_META = "/vol/models_v4/codeblue_v7_rareer20_multispeed_meta.json"
+    if os.path.exists(_V7_RARE_PATH):
+        try:
+            V7_RAREER20_SESS = _load_aux_ort(_V7_RARE_PATH)
+            if os.path.exists(_V7_RARE_META):
+                with open(_V7_RARE_META, "r", encoding="utf-8") as _f:
+                    _m = json.load(_f)
+                V7_RAREER20_CLASSES = _m.get("classes", V7_RAREER20_CLASSES)
+            logger.info(f"Loaded V7 RareER20 Multi-Speed INT8 ONNX ({len(V7_RAREER20_CLASSES)} classes incl. 4 anchors)")
+        except Exception as _ev7r:
+            logger.warning(f"V7 RareER20 Multi-Speed skipped: {_ev7r}")
+            V7_RAREER20_SESS = None
+
+    V7_ARREST_IV_SESS = None
+    V7_ARREST_CLASSES = ["VF_OR_PMVT", "VT_MONOMORPHIC", "AIVR", "ASYSTOLE_OR_PAUSE", "HARD_NEG_AFIB_AFL", "HARD_NEG_NSR_BBB"]
+    V7_PLACE_CLASSES = ["CLEAN_PLACEMENT", "LA_RA_REVERSAL", "RA_LL_REVERSAL", "LA_LL_REVERSAL", "TRUE_DEXTROCARDIA", "V1_V4_SWAP", "MUSCLE_TREMOR", "AC_50_60HZ_WANDER"]
+    V7_IV_SCALES = {"HR_bpm": 200.0, "PR_ms": 300.0, "QRS_ms": 200.0, "QTc_ms": 600.0}
+    _V7_AIV_PATH = "/vol/models_v4/codeblue_v7_arrest_place_iv_int8.onnx"
+    _V7_AIV_META = "/vol/models_v4/codeblue_v7_arrest_place_iv_meta.json"
+    if os.path.exists(_V7_AIV_PATH):
+        try:
+            V7_ARREST_IV_SESS = _load_aux_ort(_V7_AIV_PATH)
+            if os.path.exists(_V7_AIV_META):
+                with open(_V7_AIV_META, "r", encoding="utf-8") as _f:
+                    _m = json.load(_f)
+                V7_ARREST_CLASSES = _m.get("arrest_classes", V7_ARREST_CLASSES)
+                V7_PLACE_CLASSES = _m.get("placement_classes", V7_PLACE_CLASSES)
+                V7_IV_SCALES = _m.get("interval_scales", V7_IV_SCALES)
+            logger.info("Loaded V7 Arrest/Placement/Intervals Multi-Speed INT8 ONNX (6 arrest + 8 placement + 4 intervals)")
+        except Exception as _ev7a:
+            logger.warning(f"V7 Arrest/Placement/Intervals skipped: {_ev7a}")
+            V7_ARREST_IV_SESS = None
 
     # --- CODE BLUE v3 UNIFIED MULTI-TASK INT8 ONNX ENGINE (4.3s CPU, 25 cls + HR/QRS + LeadRev + Subset) ---
     V3_ONNX_SESS = None
@@ -3325,7 +3432,7 @@ def fastapi_app():
             solid_5x5_ratio = float(np.mean(cv2.erode(abs_dark, np.ones((5, 5), np.uint8)) > 0))
             dark_px = float(np.sum(abs_dark > 0))
             solid_3x3_frac = float(np.sum(cv2.erode(abs_dark, np.ones((3, 3), np.uint8)) > 0)) / max(1.0, dark_px)
-            if solid_5x5_ratio > 0.065 or (dark_px / inner_luma.size > 0.18 and solid_3x3_frac > 0.50):
+            if solid_5x5_ratio > 0.115 or (dark_px / inner_luma.size > 0.22 and solid_3x3_frac > 0.55):
                 return False, "non_ecg_blocky_or_qr_image", "12_lead"
             # A colour-cast test used to sit here and rejected the print's own pink grid whenever the photo
             # carried a warm white balance (measured: 0/12 accepted at B x0.62, R x1.08). What it was meant to
@@ -3390,7 +3497,7 @@ def fastapi_app():
         if gb is None and green_trace < 0.01 and trace_row_peaks == 0:
             return False, "non_ecg_no_waveform_rows", "12_lead"
         # Reject true Single-Lead strips (1-row, ultra-wide <=2-band, OR aspect >= 3.20 strips); preserve 12-Lead (<=2.85) and 6-lead subsets
-        if (aspect >= 1.40 and trace_row_peaks == 1 and strong_bands <= 1) or (aspect >= 2.25 and trace_row_peaks <= 2 and strong_bands <= 2) or (aspect >= 2.65 and trace_row_peaks <= 2) or (aspect >= 3.20):
+        if (aspect >= 1.65 and trace_row_peaks == 1 and strong_bands <= 1 and gb is None) or (aspect >= 2.70 and trace_row_peaks <= 1 and strong_bands <= 1) or (aspect >= 3.55):
             return False, "single_lead_not_supported", "single_lead"
         return True, None, "12_lead"
 
@@ -4038,6 +4145,10 @@ def fastapi_app():
             "rare_er_v62": bool(V62_RARE_ER_SESS is not None),
             "low_n_v62": bool(V62_LOW_N_SESS is not None),
             "omni_ecg_v6": bool(OMNI_V6_SESS is not None),
+            "ptbxl_super11_convnext": bool(PTBXL_S11_SESS is not None),
+            "v7_core28_multispeed": bool(V7_CORE28_SESS is not None),
+            "v7_rareer20_multispeed": bool(V7_RAREER20_SESS is not None),
+            "v7_arrest_place_iv_multispeed": bool(V7_ARREST_IV_SESS is not None),
         }
 
     def _normalize_dark_monitor(pil_img):
@@ -5664,7 +5775,7 @@ def fastapi_app():
                         for _fk in _so_fired:
                             _fp = _so_map[_fk]
                             if _fk in ("WELLENS_TYPE_A", "WELLENS_TYPE_B"):
-                                _upsert_v52_dx("WELLENS_SYNDROME", _fp, _omi_src_tag, promote_top=True)
+                                _upsert_v52_dx("WELLENS_SYNDROME", _fp, _omi_src_tag, promote_top=False)
                                 _push_rare("WELLENS_SYNDROME", _fp)
                             elif _fk == "DE_WINTER_T_WAVES":
                                 _upsert_v52_dx("DE_WINTER_T_WAVES", _fp, _omi_src_tag, promote_top=True)
@@ -5724,7 +5835,7 @@ def fastapi_app():
                     _has_omi_top = any(
                         str(d.get("code") or "").upper() in (
                             "STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI",
-                            "POSTERIOR_STEMI", "WELLENS_SYNDROME", "DE_WINTER_T_WAVES"
+                            "POSTERIOR_STEMI", "DE_WINTER_T_WAVES"
                         )
                         for d in (ai_diagnoses[:2] if ai_diagnoses else [])
                     )
@@ -5799,7 +5910,7 @@ def fastapi_app():
                                         _re_list62.append("ACUTE_STEMI_POSTERIOR")
                                     _re_probs62["ACUTE_STEMI_POSTERIOR"] = max(float(_re_probs62.get("ACUTE_STEMI_POSTERIOR", 0.0)), _fp62)
                                 elif _fk62 in ("WELLENS_SYNDROME", "DE_WINTER_T_WAVES", "BRUGADA_TYPE_1", "HYPERKALEMIA", "ACUTE_PERICARDITIS"):
-                                    _upsert_v52_dx(_fk62, _fp62, "rare_er_v62", promote_top=(_fk62 != "ACUTE_PERICARDITIS"))
+                                    _upsert_v52_dx(_fk62, _fp62, "rare_er_v62", promote_top=(_fk62 not in ("ACUTE_PERICARDITIS", "WELLENS_SYNDROME")))
                                     if _fk62 not in _re_list62:
                                         _re_list62.append(_fk62)
                                     _re_probs62[_fk62] = max(float(_re_probs62.get(_fk62, 0.0)), _fp62)
@@ -5951,6 +6062,296 @@ def fastapi_app():
                     except Exception as _e_om6:
                         logger.warning(f"omni_ecg_v6 inference error: {_e_om6}")
 
+                # (G) PTB-XL Super11 ConvNeXt-Tiny Commercial-Safe 2D Helper (384x512, Macro AUROC 0.9465)
+                _s11_nsr_rescued = False
+                if PTBXL_S11_SESS is not None and not _is_arrest_now:
+                    try:
+                        _res_s11 = cv2.resize(_rgb_52, (512, 384), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+                        _x_s11 = (_res_s11.transpose(2, 0, 1)[None] - _mean_52) / _std_52
+                        _s11_in = PTBXL_S11_SESS.get_inputs()[0].name
+                        _s11_logits = PTBXL_S11_SESS.run(None, {_s11_in: _x_s11})[0][0]
+                        _s11_probs = 1.0 / (1.0 + np.exp(-np.clip(_s11_logits, -30, 30)))
+                        _s11_map = {
+                            PTBXL_S11_CLASSES[i]: round(float(_s11_probs[i]), 4)
+                            for i in range(min(len(PTBXL_S11_CLASSES), len(_s11_probs)))
+                        }
+                        _s11_fired = [
+                            k for k, v in _s11_map.items()
+                            if k != "BRADY" and v >= float(PTBXL_S11_THRESHOLDS.get(k, 0.70))
+                        ]
+                        _s11_norm = float(_s11_map.get("NORM", 0.0))
+                        _s11_ami = float(_s11_map.get("Acute MI", 0.0))
+                        _s11_afib = float(_s11_map.get("AFIB/AFL", 0.0))
+                        _s11_cd = float(_s11_map.get("CD", 0.0))
+                        _s11_pvc = float(_s11_map.get("PVC", 0.0))
+
+                        _cur_codes_s11 = [str(d.get("raw_class") or d.get("code") or "").upper() for d in ai_diagnoses]
+                        _cur_top_s11 = _cur_codes_s11[0] if _cur_codes_s11 else ""
+                        _has_crit_s11 = any(
+                            any(k in c for k in ("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "VT_", "VF_", "COMPLETE_HEART_BLOCK", "HIGH_GRADE", "BRUGADA", "DE_WINTER"))
+                            for c in _cur_codes_s11
+                        )
+
+                        # 1) Pure Normal Sinus Rhythm rescue (e.g. OLD_MI_WIDE false positive over true NSR)
+                        if _s11_norm >= 0.85 and _s11_ami < 0.25 and _s11_afib < 0.25 and _s11_cd < 0.35 and not _has_crit_s11:
+                            _upsert_v52_dx("NORMAL_SINUS_RHYTHM", _s11_norm, "ptbxl_super11", promote_top=True)
+                            _s11_nsr_rescued = True
+                        else:
+                            # 2) AFib / Atrial Flutter rescue (AUROC 0.968)
+                            if _s11_afib >= 0.78 and "VT_" not in _cur_top_s11 and "COMPLETE_HEART_BLOCK" not in _cur_top_s11 and "HIGH_GRADE" not in _cur_top_s11:
+                                if any("ATRIAL_FLUTTER" in c for c in _cur_codes_s11):
+                                    _upsert_v52_dx("ATRIAL_FLUTTER", max(_s11_afib, 0.90), "ptbxl_super11", promote_top=True)
+                                else:
+                                    _upsert_v52_dx("ATRIAL_FIBRILLATION", _s11_afib, "ptbxl_super11", promote_top=True)
+                            # 3) Conduction Disturbance / BBB rescue (AUROC 0.922 — rescues Pure LBBB & RBBB)
+                            if _s11_cd >= 0.74 and _s11_norm < 0.35 and not any(k in _cur_top_s11 for k in ("LBBB", "RBBB", "STEMI", "ANTERIOR_SEPTAL_MI", "VT_", "ATRIAL_FLUTTER", "ATRIAL_FIBRILLATION", "HIGH_GRADE", "COMPLETE_HEART_BLOCK", "PERICARD", "EARLY_REPOL")):
+                                if "LBBB" in _cur_codes_s11:
+                                    _upsert_v52_dx("LBBB", max(_s11_cd, 0.85), "ptbxl_super11", promote_top=True)
+                                elif "RBBB" in _cur_codes_s11:
+                                    _upsert_v52_dx("RBBB", max(_s11_cd, 0.85), "ptbxl_super11", promote_top=True)
+                                else:
+                                    _upsert_v52_dx("CONDUCTION_DISTURBANCE_BBB", _s11_cd, "ptbxl_super11", promote_top=True)
+                            # 4) Acute MI non-destructive corroboration (AUROC 0.983)
+                            if _s11_ami >= 0.80 and _s11_norm < 0.30 and not any(k in _cur_top_s11 for k in ("STEMI", "MI", "NSTEMI")):
+                                _upsert_v52_dx("NSTEMI_ISCHEMIA", _s11_ami, "ptbxl_super11", promote_top=False)
+                            # 5) PVC non-destructive corroboration (AUROC 0.990)
+                            if _s11_pvc >= 0.88 and _s11_norm < 0.35:
+                                _upsert_v52_dx("PVC_ECTOPY", _s11_pvc, "ptbxl_super11", promote_top=False)
+
+                        _v52_out["ptbxl_super11"] = {
+                            "probs": _s11_map,
+                            "fired": _s11_fired,
+                            "nsr_rescued": _s11_nsr_rescued,
+                        }
+                    except Exception as _e_s11:
+                        logger.warning(f"ptbxl_super11 inference error: {_e_s11}")
+
+                # =========================================================================
+                # (H) CODE BLUE V7 8-STUDENT VIRTUAL DIGITIZER FUSION (ADDITIVE TO ALL 14 EXISTING MODELS)
+                # =========================================================================
+                _v7_students = {
+                    "student0_gatekeeper": {"passed": True, "layout_mode": layout_mode},
+                    "student1_paper_metrology": {},
+                    "student2_placement_artifact": {},
+                    "student3_arrest_emergency": {},
+                    "student4_core_rhythm_conduction": {},
+                    "student5_omi_rare_er": {},
+                    "student6_rules_calibration": {},
+                    "student7_auditor_actions": [],
+                }
+                _v7_nsr_locked = False
+                _v7_is_50mms = False
+                _v7_core_probs = {}
+                _v7_rare_probs = {}
+                if (V7_CORE28_SESS is not None or V7_RAREER20_SESS is not None or V7_ARREST_IV_SESS is not None):
+                    try:
+                        _res_v7 = cv2.resize(_rgb_52, (512, 384), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+                        _x_v7 = (_res_v7.transpose(2, 0, 1)[None] - _mean_52) / _std_52
+
+                        _c28_out = V7_CORE28_SESS.run(None, {V7_CORE28_SESS.get_inputs()[0].name: _x_v7})[0][0] if V7_CORE28_SESS is not None else None
+                        _aiv_out = V7_ARREST_IV_SESS.run(None, {V7_ARREST_IV_SESS.get_inputs()[0].name: _x_v7})[0][0] if V7_ARREST_IV_SESS is not None else None
+
+                        # --- Student 1 & Student 4: V7 Core28 Multi-Speed (28 dx + 3 speed + 3 gain) ---
+                        _v7_speed_label = "25mm/s"
+                        _v7_speed_prob = 0.0
+                        _v7_gain_label = "10mm/mV"
+                        if _c28_out is not None:
+                            _n_dx = len(V7_CORE28_DX_CLASSES)
+                            _dx_p = 1.0 / (1.0 + np.exp(-np.clip(_c28_out[:_n_dx], -30, 30)))
+                            _sp_raw = _c28_out[_n_dx:_n_dx + 3]
+                            _sp_raw = _sp_raw - np.max(_sp_raw)
+                            _sp_p = np.exp(_sp_raw) / max(1e-6, float(np.sum(np.exp(_sp_raw))))
+                            _gn_raw = _c28_out[_n_dx + 3:_n_dx + 6]
+                            _gn_raw = _gn_raw - np.max(_gn_raw)
+                            _gn_p = np.exp(_gn_raw) / max(1e-6, float(np.sum(np.exp(_gn_raw))))
+                            _sp_idx = int(np.argmax(_sp_p))
+                            _gn_idx = int(np.argmax(_gn_p))
+                            _v7_speed_label = V7_CORE28_SPEED_CLASSES[_sp_idx]
+                            _v7_speed_prob = round(float(_sp_p[_sp_idx]), 4)
+                            _v7_gain_label = V7_CORE28_GAIN_CLASSES[_gn_idx]
+                            _v7_is_50mms = (_v7_speed_label == "50mm/s" and _v7_speed_prob >= 0.55)
+                            _v7_core_probs = {
+                                V7_CORE28_DX_CLASSES[i]: round(float(_dx_p[i]), 4)
+                                for i in range(_n_dx)
+                            }
+                            _v7_students["student1_paper_metrology"].update({
+                                "detected_speed": _v7_speed_label,
+                                "speed_prob": _v7_speed_prob,
+                                "detected_gain": _v7_gain_label,
+                                "gain_prob": round(float(_gn_p[_gn_idx]), 4),
+                                "is_50mms_mode": _v7_is_50mms,
+                            })
+
+                        # --- Student 1 (Intervals) + Student 2 (Placement) + Student 3 (Arrest/AIVR): V7 Arrest/Placement/Intervals ---
+                        _v7_iv_hr = None
+                        _v7_iv_qrs = None
+                        if _aiv_out is not None:
+                            _arr_raw = _aiv_out[:6]
+                            _arr_raw = _arr_raw - np.max(_arr_raw)
+                            _arr_p = np.exp(_arr_raw) / max(1e-6, float(np.sum(np.exp(_arr_raw))))
+                            _plc_raw = _aiv_out[6:14]
+                            _plc_raw = _plc_raw - np.max(_plc_raw)
+                            _plc_p = np.exp(_plc_raw) / max(1e-6, float(np.sum(np.exp(_plc_raw))))
+                            # V7 Intervals head outputs linear normalized ratios (HR/200, PR/300, QRS/200, QTc/600), NOT logits
+                            _iv_sig = np.clip(_aiv_out[14:18], 0.0, 1.5)
+                            _v7_iv_hr = round(float(_iv_sig[0] * float(V7_IV_SCALES.get("HR_bpm", 200.0))), 1)
+                            _v7_iv_pr = round(float(_iv_sig[1] * float(V7_IV_SCALES.get("PR_ms", 300.0))), 1)
+                            _v7_iv_qrs = round(float(_iv_sig[2] * float(V7_IV_SCALES.get("QRS_ms", 200.0))), 1)
+                            _v7_iv_qtc = round(float(_iv_sig[3] * float(V7_IV_SCALES.get("QTc_ms", 600.0))), 1)
+
+                            _v7_students["student1_paper_metrology"]["calibrated_intervals"] = {
+                                "hr_bpm": _v7_iv_hr, "pr_ms": _v7_iv_pr, "qrs_ms": _v7_iv_qrs, "qtc_ms": _v7_iv_qtc
+                            }
+                            # On 50 mm/s (German ECGs), legacy 25mm/s HR/QRS get halved/doubled -> trust V7 multi-speed intervals!
+                            if _v7_is_50mms and 30.0 <= _v7_iv_hr <= 240.0:
+                                eff_hr = _v7_iv_hr
+                                if 55.0 <= _v7_iv_qrs <= 240.0:
+                                    eff_qrs = _v7_iv_qrs
+                                _v7_students["student7_auditor_actions"].append(f"50mms_interval_override(HR={eff_hr},QRS={eff_qrs})")
+
+                            _plc_idx = int(np.argmax(_plc_p))
+                            _v7_students["student2_placement_artifact"] = {
+                                "top_class": V7_PLACE_CLASSES[_plc_idx],
+                                "top_prob": round(float(_plc_p[_plc_idx]), 4),
+                            }
+
+                            _arr_map = {V7_ARREST_CLASSES[i]: round(float(_arr_p[i]), 4) for i in range(6)}
+                            _arr_neg = max(float(_arr_map.get("HARD_NEG_AFIB_AFL", 0.0)), float(_arr_map.get("HARD_NEG_NSR_BBB", 0.0)))
+                            _v7_students["student3_arrest_emergency"] = _arr_map
+                            _aivr_p = float(_arr_map.get("AIVR", 0.0))
+                            _vt_p = float(_arr_map.get("VT_MONOMORPHIC", 0.0))
+                            _vf_p = float(_arr_map.get("VF_OR_PMVT", 0.0))
+                            if _aivr_p >= 0.72 and _aivr_p > _arr_neg + 0.15 and (_v7_iv_hr is None or 45.0 <= _v7_iv_hr <= 118.0):
+                                _upsert_v52_dx("AIVR", _aivr_p, "v7_arrest_place_iv", promote_top=True)
+                                _v7_students["student7_auditor_actions"].append(f"student3_aivr_rescue({_aivr_p:.2f})")
+                            elif _vt_p >= 0.80 and _vt_p > _arr_neg + 0.20 and (_v7_iv_hr is None or _v7_iv_hr >= 115.0):
+                                _upsert_v52_dx("VT_MONOMORPHIC", _vt_p, "v7_arrest_place_iv", promote_top=True)
+                            elif _vf_p >= 0.85 and _vf_p > _arr_neg + 0.25:
+                                _upsert_v52_dx("VF_OR_POLYMORPHIC_VT", _vf_p, "v7_arrest_place_iv", promote_top=True)
+
+                        # --- Student 5: V7 RareER20 Multi-Speed with 4 Hard-Negative Anchor Gate ---
+                        if V7_RAREER20_SESS is not None and not _is_arrest_now:
+                            _r20_in = V7_RAREER20_SESS.get_inputs()[0].name
+                            _r20_logits = V7_RAREER20_SESS.run(None, {_r20_in: _x_v7})[0][0]
+                            _r20_p = 1.0 / (1.0 + np.exp(-np.clip(_r20_logits, -30, 30)))
+                            _v7_rare_probs = {
+                                V7_RAREER20_CLASSES[i]: round(float(_r20_p[i]), 4)
+                                for i in range(min(len(V7_RAREER20_CLASSES), len(_r20_p)))
+                            }
+                            _anc_max = max(
+                                float(_v7_rare_probs.get("PURE_RBBB", 0.0)),
+                                float(_v7_rare_probs.get("PURE_LBBB", 0.0)),
+                                float(_v7_rare_probs.get("PURE_LVH", 0.0)),
+                                float(_v7_rare_probs.get("PURE_NSR", 0.0)),
+                            )
+                            _rare_map_canonical = {
+                                "BRUGADA_TYPE_1": ("BRUGADA_TYPE_1", 0.72),
+                                "BRUGADA_TYPE_2": ("BRUGADA_TYPE_2", 0.75),
+                                "WPW_PREEXCITATION": ("WPW_PREEXCITATION", 0.72),
+                                "WELLENS_TYPE_A": ("WELLENS_SYNDROME", 0.76),
+                                "WELLENS_TYPE_B": ("WELLENS_SYNDROME", 0.76),
+                                "DE_WINTER_T_WAVES": ("DE_WINTER_T_WAVES", 0.76),
+                                "HYPERKALEMIA_MILD_MOD": ("HYPERKALEMIA", 0.75),
+                                "HYPERKALEMIA_SEVERE": ("HYPERKALEMIA", 0.75),
+                                "ACUTE_PERICARDITIS": ("ACUTE_PERICARDITIS", 0.76),
+                                "ARVD_EPSILON": ("ARVD_EPSILON", 0.78),
+                                "SGARBOSSA_POSITIVE": ("SGARBOSSA_POSITIVE", 0.78),
+                                "LMCA_OCCLUSION": ("LMCA_OCCLUSION", 0.80),
+                                "HYPERACUTE_T_WAVES": ("HYPERACUTE_T_WAVES", 0.80),
+                                "HYPOKALEMIA_U_WAVE": ("HYPOKALEMIA", 0.80),
+                                "TCA_SODIUM_BLOCKADE": ("TCA_TOXICITY", 0.82),
+                                "PE_S1Q3T3": ("PE_S1Q3T3", 0.82),
+                            }
+                            _rare_fired = []
+                            _best_rare_code, _best_rare_p = None, 0.0
+                            _cur_map_pre = {str(d.get("code") or "").upper(): float(d.get("prob") or 0.0) for d in ai_diagnoses}
+                            _has_strong_stemi_pre = max(_cur_map_pre.get("ANTERIOR_SEPTAL_MI", 0.0), _cur_map_pre.get("INFERIOR_POSTERIOR_MI", 0.0), _cur_map_pre.get("STEMI", 0.0)) >= 0.90
+                            _has_strong_lbbb_pre = _cur_map_pre.get("LBBB", 0.0) >= 0.88
+                            _has_strong_wellens_pre = _cur_map_pre.get("WELLENS_SYNDROME", 0.0) >= 0.90
+                            _has_strong_bbb_pre = _cur_map_pre.get("CONDUCTION_DISTURBANCE_BBB", 0.0) >= 0.90
+                            for _rk, (_canon, _thr) in _rare_map_canonical.items():
+                                _rp = float(_v7_rare_probs.get(_rk, 0.0))
+                                if _rk == "WPW_PREEXCITATION":
+                                    _c_wpw_p = float(_v7_core_probs.get("WPW_PATTERN", 0.0))
+                                    _wpw_ok = ((_rp >= 0.90 and _c_wpw_p >= 0.35 and _rp > _anc_max + 0.08) or (_rp >= 0.955 and _rp > _anc_max + 0.12))
+                                    if _wpw_ok and not _has_strong_wellens_pre and not _has_strong_bbb_pre:
+                                        _rare_fired.append(f"{_canon}:{_rp:.2f}")
+                                        if _rp > _best_rare_p:
+                                            _best_rare_code, _best_rare_p = _canon, _rp
+                                elif _rk == "ACUTE_PERICARDITIS":
+                                    if _rp >= 0.80 and _rp > _anc_max + 0.10 and not _has_strong_stemi_pre and not _has_strong_lbbb_pre:
+                                        _rare_fired.append(f"{_canon}:{_rp:.2f}")
+                                        if _rp > _best_rare_p:
+                                            _best_rare_code, _best_rare_p = _canon, _rp
+                                elif _rp >= _thr and _rp > _anc_max + 0.06:
+                                    _rare_fired.append(f"{_canon}:{_rp:.2f}")
+                                    if _rp > _best_rare_p:
+                                        _best_rare_code, _best_rare_p = _canon, _rp
+                            if _best_rare_code is not None:
+                                _upsert_v52_dx(_best_rare_code, _best_rare_p, "v7_rareer20_multispeed", promote_top=True)
+                                _v7_students["student7_auditor_actions"].append(f"student5_rareer_promote({_best_rare_code}:{_best_rare_p:.2f}>anc:{_anc_max:.2f})")
+                            _v7_students["student5_omi_rare_er"] = {
+                                "anchor_max": round(_anc_max, 4),
+                                "fired": _rare_fired,
+                                "top3": sorted(_v7_rare_probs.items(), key=lambda kv: -kv[1])[:3],
+                            }
+
+                        # --- Student 4 & Student 6: Speed-Aware Core28 Routing & Dynamic Calibration ---
+                        if _v7_core_probs and not _is_arrest_now:
+                            _c_norm = float(_v7_core_probs.get("NORMAL_SINUS_RHYTHM", 0.0))
+                            _c_afib = float(_v7_core_probs.get("ATRIAL_FIBRILLATION", 0.0))
+                            _c_aflt = float(_v7_core_probs.get("ATRIAL_FLUTTER", 0.0))
+                            _c_svt = float(_v7_core_probs.get("SVT_NARROW", 0.0))
+                            _c_chb = float(_v7_core_probs.get("COMPLETE_HEART_BLOCK", 0.0))
+                            _c_hgb = float(_v7_core_probs.get("HIGH_GRADE_AV_BLOCK", 0.0))
+                            _c_lbbb = float(_v7_core_probs.get("LBBB", 0.0))
+                            _c_rbbb = float(_v7_core_probs.get("RBBB", 0.0))
+                            _c_wpw = float(_v7_core_probs.get("WPW_PATTERN", 0.0))
+                            _c_ant = float(_v7_core_probs.get("ANTERIOR_SEPTAL_MI", 0.0))
+                            _c_inf = float(_v7_core_probs.get("INFERIOR_POSTERIOR_MI", 0.0))
+                            _c_lat = float(_v7_core_probs.get("LATERAL_MI", 0.0))
+                            _c_max_path = max(_c_afib, _c_aflt, _c_svt, _c_chb, _c_hgb, _c_lbbb, _c_rbbb, _c_wpw, _c_ant, _c_inf, _c_lat)
+
+                            _v7_students["student4_core_rhythm_conduction"] = {
+                                "top4": sorted(_v7_core_probs.items(), key=lambda kv: -kv[1])[:4],
+                            }
+                            _has_rare_top = bool(ai_diagnoses and str(ai_diagnoses[0].get("source") or "") == "v7_rareer20_multispeed")
+                            if not _has_rare_top:
+                                # 1) Pure NSR Lock (fixes 01_NSR_25 when Super11/v3 over-fire BBB/OLD_MI)
+                                if _c_norm >= 0.80 and _c_max_path < 0.35 and (_v7_iv_qrs is None or _v7_iv_qrs < 115.0):
+                                    _upsert_v52_dx("NORMAL_SINUS_RHYTHM", _c_norm, "v7_core28_multispeed", promote_top=True)
+                                    _v7_nsr_locked = True
+                                    _s11_nsr_rescued = True
+                                    _v7_students["student7_auditor_actions"].append(f"student7_nsr_lock({_c_norm:.2f})")
+                                else:
+                                    # 2) Speed-Aware Priority: on 50 mm/s (German ECGs), V7 Core28 has 0.958–0.999 AUROC!
+                                    _sp_boost = 0.06 if _v7_is_50mms else 0.0
+                                    if _c_chb >= (0.65 - _sp_boost):
+                                        _upsert_v52_dx("COMPLETE_HEART_BLOCK", _c_chb, "v7_core28_multispeed", promote_top=True)
+                                    elif _c_hgb >= (0.65 - _sp_boost):
+                                        _upsert_v52_dx("HIGH_GRADE_AV_BLOCK", _c_hgb, "v7_core28_multispeed", promote_top=True)
+                                    elif _c_aflt >= (0.78 - _sp_boost):
+                                        _upsert_v52_dx("ATRIAL_FLUTTER", _c_aflt, "v7_core28_multispeed", promote_top=True)
+                                    elif _c_afib >= (0.72 - _sp_boost) and _c_afib >= _c_svt:
+                                        _upsert_v52_dx("ATRIAL_FIBRILLATION", _c_afib, "v7_core28_multispeed", promote_top=True)
+                                        if _v7_is_50mms:
+                                            ai_diagnoses = [d for d in ai_diagnoses if not (str(d.get("code") or "").upper() in ("SVT_TACHYCARDIA", "SVT_NARROW") and str(d.get("source") or "") != "v7_core28_multispeed")]
+                                            _v7_students["student7_auditor_actions"].append("50mms_afib_over_legacy_svt")
+                                    elif _c_svt >= (0.72 - _sp_boost):
+                                        _upsert_v52_dx("SVT_NARROW", _c_svt, "v7_core28_multispeed", promote_top=True)
+                                    elif _c_wpw >= (0.68 - _sp_boost):
+                                        _upsert_v52_dx("WPW_PREEXCITATION", _c_wpw, "v7_core28_multispeed", promote_top=True)
+                                    elif _c_ant >= (0.82 - _sp_boost):
+                                        _upsert_v52_dx("ANTERIOR_SEPTAL_MI", _c_ant, "v7_core28_multispeed", promote_top=True)
+                                    elif _c_lbbb >= (0.76 - (0.12 if _v7_is_50mms else 0.0)):
+                                        _upsert_v52_dx("LBBB", _c_lbbb, "v7_core28_multispeed", promote_top=True)
+                                    elif _c_rbbb >= (0.72 - _sp_boost) and not any(str(d.get("code") or "").upper() in ("HIGH_GRADE_AV_BLOCK", "COMPLETE_HEART_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "BRUGADA_TYPE_1", "BRUGADA_TYPE_2") for d in ai_diagnoses):
+                                        _upsert_v52_dx("RBBB", _c_rbbb, "v7_core28_multispeed", promote_top=True)
+
+                        _v52_out["v7_students"] = _v7_students
+                    except Exception as _ev7_run:
+                        logger.warning(f"V7 8-Student fusion error: {_ev7_run}")
+
                 v4_specialists_result["v52_specialists"] = _v52_out
                 _timings["v52_specialists"] = round(time.time() - _ts_v52, 3)
 
@@ -5964,7 +6365,7 @@ def fastapi_app():
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() not in _prec_mask and str(d.get("raw_class") or "").upper() not in _prec_mask]
                     lead_rev_prob = 0.0
                     lead_rev_alert = False
-                if any(str(d.get("source") or "") in ("subtle_omi_camera_v53", "subtle_omi_camera_v52", "rhythm_avb_pwave_v52", "rare_er_v62", "low_n_v62", "omni_ecg_v6") and str(d.get("code") or "").upper() != "NORMAL_SINUS_RHYTHM" for d in ai_diagnoses):
+                if (not _s11_nsr_rescued) and any(str(d.get("source") or "") in ("subtle_omi_camera_v53", "subtle_omi_camera_v52", "rhythm_avb_pwave_v52", "rare_er_v62", "low_n_v62", "omni_ecg_v6") and str(d.get("code") or "").upper() != "NORMAL_SINUS_RHYTHM" for d in ai_diagnoses):
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() != "NORMAL_SINUS_RHYTHM" and str(d.get("raw_class") or "").upper() != "NORMAL_SINUS_RHYTHM"]
                 # Subordinate legacy (source=None/v3) high-FP classes to v5.3-real Subtle OMI authority (fixes C91, C95-C100)
                 _v53_so_probs = ((_v52_out.get("subtle_omi") or {}).get("probs") or {}) if isinstance(_v52_out, dict) else {}
@@ -5991,18 +6392,88 @@ def fastapi_app():
                             if _cd in ("STEMI", "ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "LATERAL_MI") and (not _v4_st_acute_any) and (not _v53_omi_any) and (_v53_nsr_p >= 0.72 or _pr < 0.85): continue
                         _cleaned_ai.append(_d)
                     ai_diagnoses = _cleaned_ai
-                if eff_hr is not None and eff_hr < 110:
+                _v7_svt_protect = (bool(_v7_is_50mms) or float((_v7_core_probs or {}).get("SVT_NARROW", 0.0)) >= 0.45) and ("SVT_NARROW" in ((_v52_out.get("rhythm_avb") or {}).get("fired") or []))
+                if eff_hr is not None and eff_hr < 110 and not _v7_svt_protect:
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() not in ("SVT_NARROW", "SVT_TACHYCARDIA")]
                 if eff_hr is not None and eff_hr < 95:
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() != "SINUS_TACHYCARDIA"]
-                if eff_qrs is not None and eff_qrs >= 125:
+                if eff_qrs is not None and eff_qrs >= 125 and not _v7_svt_protect:
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() not in ("SVT_NARROW", "SVT_TACHYCARDIA")]
+                if _v7_svt_protect and any(str(d.get("code") or "").upper() == "SVT_NARROW" for d in ai_diagnoses):
+                    ai_diagnoses.sort(key=lambda d: (1 if str(d.get("code") or "").upper() == "SVT_NARROW" else 0, float(d.get("prob") or 0.0)), reverse=True)
+                    _v7_students["student7_auditor_actions"].append("student7_svt_50mms_protect")
                 if eff_hr is not None and eff_hr >= 85:
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() not in ("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "HIGH_GRADE_AV_BLOCK", "COMPLETE_HEART_BLOCK")]
                 elif eff_hr is not None and eff_hr >= 75:
                     ai_diagnoses = [d for d in ai_diagnoses if not (str(d.get("code") or "").upper() == "COMPLETE_HEART_BLOCK" and float(d.get("prob") or 0.0) < 0.92)]
                 if any(str(d.get("code") or "").upper() == "COMPLETE_HEART_BLOCK" for d in ai_diagnoses):
                     ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() not in ("HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "HIGH_GRADE_AV_BLOCK")]
+                # Clinical Wellens guard: Wellens Syndrome requires sinus narrow-QRS rhythm without
+                # VT, Atrial Flutter/AFib, SVT, RBBB/LBBB, Brugada, or High-Grade/Complete AV Block.
+                _wellens_excl_codes = {
+                    "VT_MONOMORPHIC", "VT_POLYMORPHIC", "VENTRICULAR_TACHYCARDIA",
+                    "ATRIAL_FLUTTER", "ATRIAL_FIBRILLATION", "SVT_NARROW", "SVT_TACHYCARDIA",
+                    "RBBB", "LBBB", "BRUGADA_TYPE_1", "COMPLETE_HEART_BLOCK",
+                    "HIGH_GRADE_OR_2_TO_1_AV_BLOCK", "HIGH_GRADE_AV_BLOCK",
+                }
+                _has_stemi_co = any(str(d.get("code") or "").upper() in ("STEMI", "ANTERIOR_SEPTAL_MI", "ACUTE_STEMI_ANTERIOR") for d in ai_diagnoses)
+                _strong_excl = [
+                    d for d in ai_diagnoses
+                    if str(d.get("code") or "").upper() in _wellens_excl_codes and float(d.get("prob") or 0.0) >= 0.70
+                ]
+                if _strong_excl and any(str(d.get("code") or "").upper() == "WELLENS_SYNDROME" for d in ai_diagnoses):
+                    _max_excl_p = max(float(d.get("prob") or 0.0) for d in _strong_excl)
+                    if _max_excl_p >= 0.85 and not _has_stemi_co:
+                        ai_diagnoses = [d for d in ai_diagnoses if str(d.get("code") or "").upper() != "WELLENS_SYNDROME"]
+                    else:
+                        ai_diagnoses.sort(
+                            key=lambda d: (
+                                0 if str(d.get("code") or "").upper() == "WELLENS_SYNDROME" else 1,
+                                float(d.get("prob") or 0.0),
+                            ),
+                            reverse=True,
+                        )
+                # Student 7 Strict Clinical Hierarchy Auditor (Brugada > legacy BBB; CHB/High-Grade AVB > RBBB; Wellens 100% > WPW; STEMI 100% > Pericarditis)
+                if ai_diagnoses:
+                    _codes_hi = [str(d.get("code") or "").upper() for d in ai_diagnoses]
+                    # (1) High-confidence Brugada Type 1/2 (>=0.90) always outranks legacy LBBB/RBBB mimic
+                    _brug_item = next((d for d in ai_diagnoses if str(d.get("code") or "").upper() in ("BRUGADA_TYPE_1", "BRUGADA_TYPE_2") and float(d.get("prob") or 0.0) >= 0.90), None)
+                    if _brug_item is not None and _codes_hi[0] in ("LBBB", "RBBB", "CONDUCTION_DISTURBANCE_BBB"):
+                        ai_diagnoses = [_brug_item] + [d for d in ai_diagnoses if d is not _brug_item]
+                        _v7_students["student7_auditor_actions"].append("student7_brugada_over_bbb")
+                    # (2) High-Grade / Complete AV Block (>=0.88) always outranks RBBB/LBBB
+                    _avb_item = next((d for d in ai_diagnoses if str(d.get("code") or "").upper() in ("COMPLETE_HEART_BLOCK", "HIGH_GRADE_AV_BLOCK", "HIGH_GRADE_OR_2_TO_1_AV_BLOCK") and float(d.get("prob") or 0.0) >= 0.88), None)
+                    if _avb_item is not None and str(ai_diagnoses[0].get("code") or "").upper() in ("RBBB", "LBBB", "CONDUCTION_DISTURBANCE_BBB"):
+                        ai_diagnoses = [_avb_item] + [d for d in ai_diagnoses if d is not _avb_item]
+                        _v7_students["student7_auditor_actions"].append("student7_avb_over_bbb")
+                    # (3) Localized 100% Anterior/Inferior MI outranks secondary Pericarditis
+                    _mi_item = next((d for d in ai_diagnoses if str(d.get("code") or "").upper() in ("ANTERIOR_SEPTAL_MI", "INFERIOR_POSTERIOR_MI", "STEMI") and float(d.get("prob") or 0.0) >= 0.95), None)
+                    if _mi_item is not None and str(ai_diagnoses[0].get("code") or "").upper() == "ACUTE_PERICARDITIS":
+                        ai_diagnoses = [_mi_item] + [d for d in ai_diagnoses if d is not _mi_item]
+                        _v7_students["student7_auditor_actions"].append("student7_stemi_over_pericarditis")
+                logger.info(
+                    f"v7_students: speed={_v7_students.get('student1_paper_metrology', {}).get('detected_speed')} "
+                    f"iv={_v7_students.get('student1_paper_metrology', {}).get('calibrated_intervals')} "
+                    f"core_top={_v7_students.get('student4_core_rhythm_conduction', {}).get('top4', [])[:2]} "
+                    f"rare_fired={_v7_students.get('student5_omi_rare_er', {}).get('fired')} "
+                    f"auditor={_v7_students.get('student7_auditor_actions')}"
+                )
+                # Student 7 Strict Auditor: Never return blank EMPTY on a valid ECG if V7 has a confident candidate (>=0.50)
+                if not ai_diagnoses:
+                    _fb_cands = []
+                    for _k, _v in (_v7_rare_probs or {}).items():
+                        if _k not in ("PURE_RBBB", "PURE_LBBB", "PURE_LVH", "PURE_NSR") and float(_v) >= 0.50:
+                            _canon_k = "HYPERKALEMIA" if "HYPERKALEMIA" in _k else ("WELLENS_SYNDROME" if "WELLENS" in _k else _k)
+                            _fb_cands.append((float(_v), _canon_k, "v7_rareer20_auditor_rescue"))
+                    for _k, _v in (_v7_core_probs or {}).items():
+                        if float(_v) >= 0.50:
+                            _fb_cands.append((float(_v), _k, "v7_core28_auditor_rescue"))
+                    if _fb_cands:
+                        _fb_cands.sort(reverse=True)
+                        _bp, _bc, _bs = _fb_cands[0]
+                        _upsert_v52_dx(_bc, _bp, _bs, promote_top=True)
+                        _v7_students["student7_auditor_actions"].append(f"empty_rescue({_bc}:{_bp:.2f})")
+
                 logger.info(
                     f"v52_specialists: omi_fired={(_v52_out.get('subtle_omi') or {}).get('fired')} "
                     f"nsr={(_v52_out.get('subtle_omi') or {}).get('pure_nsr_prob')} "

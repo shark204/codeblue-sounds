@@ -1,5 +1,5 @@
 "use client";
-import { postEcgAnalyze, formatUtcResetCountdown } from "@/lib/ecgApiClient";
+import { postEcgAnalyze, postEcgGradcam, formatUtcResetCountdown } from "@/lib/ecgApiClient";
 import { useAppAuth } from "@/components/AuthGate";
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
@@ -157,6 +157,12 @@ interface RemoteAnalysisSummary {
   } | null;
   v2_fired_signals?: { head: string; code: string; label: string; prob: number; evaluated: boolean; reason?: string | null; source?: string }[] | null;
   nsr_suppression?: { blocked: boolean; reason: string | null } | null;
+  card_input_advisory?: {
+    recommended: boolean;
+    reasons: string[];
+    message_ar?: string | null;
+    message_en?: string | null;
+  } | null;
 }
 async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   const res = await fetch(dataUrl);
@@ -172,6 +178,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   const [activeImgIdx, setActiveImgIdx] = useState<number>(0);
   const [highContrast, setHighContrast] = useState<boolean>(false);
   const [gradcamUrl, setGradcamUrl] = useState<string | null>(null);
+  const [gradcamLoading, setGradcamLoading] = useState<boolean>(false);
   const [gradcamFocusRegion, setGradcamFocusRegion] = useState<string | null>(null); const perImgRef = useRef<Record<string, PerImageAnalysis>>({}); const uploadSeqRef = useRef(0); const manualIvRef = useRef<Partial<Record<"hr_bpm" | "pr_ms" | "qrs_ms" | "qt_ms" | "axis_deg", number>>>({});
   const [measurementSource, setMeasurementSource] = useState<"device_ocr" | "auto_waveform" | "manual" | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
@@ -445,6 +452,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     setImgAnalysis(null);
     setImageQualityNote(null);
     setGradcamUrl(null);
+    setGradcamLoading(false);
     setGradcamFocusRegion(null);
     setShowResults(false);
     setMeasurementSource(null);
@@ -460,7 +468,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
   };
   const runImageExtraction = async (dataUrl: string, rawFile?: File, imageId?: string, reqSeq?: number, kind: "image" | "pdf" = "image", retryAttempt = 0, manualScale?: { speedMmS?: number | null; gainMmMv?: number | null }) => {
     const mySeq = reqSeq ?? ++uploadSeqRef.current;
-    queuePendingRef.current = null; setQueueRetrySec(0); if (retryAttempt === 0) setQueueAttempt(0); rawServerModalDataRef.current = null; lastRecomputeCardSigRef.current = ""; setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamFocusRegion(null); setAnalysisPhase("analyzing"); setAnalysisError(null); setAnalysisBackendState(null);
+    queuePendingRef.current = null; setQueueRetrySec(0); if (retryAttempt === 0) setQueueAttempt(0); rawServerModalDataRef.current = null; lastRecomputeCardSigRef.current = ""; setAnalyzingImg(true); setRemoteAnalysis(null); setGradcamUrl(null); setGradcamLoading(false); setGradcamFocusRegion(null); setAnalysisPhase("analyzing"); setAnalysisError(null); setAnalysisBackendState(null);
     try {
       try {
         const rawBlob = rawFile ?? (await dataUrlToBlob(dataUrl)); if (mySeq !== uploadSeqRef.current) return;
@@ -654,6 +662,10 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
               ai_qtc_suppressed_reason: typeof j.hybrid_diagnosis?.rules_qtc?.ai_alert_suppressed_reason === "string" ? j.hybrid_diagnosis.rules_qtc.ai_alert_suppressed_reason : null,
               v2_fired_signals: Array.isArray(j.hybrid_diagnosis?.v2_fired_signals) ? j.hybrid_diagnosis.v2_fired_signals : null,
               nsr_suppression: j.hybrid_diagnosis?.nsr_suppression ?? null,
+              card_input_advisory:
+                j.card_input_advisory && typeof j.card_input_advisory === "object"
+                  ? (j.card_input_advisory as RemoteAnalysisSummary["card_input_advisory"])
+                  : null,
             });
             // Only run the in-browser pixel fallback when the server returned no HR at all (avoids wasted CPU / dead work)
             let fallbackM: { hr_bpm?: number | null; pr_ms?: number | null; qrs_ms?: number | null; qt_ms?: number | null } = {};
@@ -815,6 +827,25 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
             setAnalysisPhase("ready");
             setAnalysisError(null);
             setAnalysisBackendState(null);
+            // Deferred Async Grad-CAM: fire silently in background in Standard mode when main response omitted Grad-CAM
+            const hasInlineGc = typeof j.gradcam_data_url === "string" && j.gradcam_data_url.startsWith("data:image/");
+            if (!hasInlineGc && ecgModeRef.current !== "emergency" && kind === "image") {
+              const topDiagCode = finalAi?.[0]?.code ?? aiList?.[0]?.code ?? null;
+              setGradcamLoading(true);
+              void postEcgGradcam(blob, uploadName, topDiagCode).then((gcRes) => {
+                if (mySeq !== uploadSeqRef.current) return;
+                if (gcRes.ok) {
+                  setGradcamUrl(gcRes.gradcam_url);
+                  if (gcRes.focus_region) setGradcamFocusRegion(gcRes.focus_region);
+                  if (perImgRef.current[curKey]) {
+                    perImgRef.current[curKey].gradcamUrl = gcRes.gradcam_url;
+                    if (gcRes.focus_region) perImgRef.current[curKey].gradcamFocusRegion = gcRes.focus_region;
+                  }
+                }
+              }).finally(() => {
+                if (mySeq === uploadSeqRef.current) setGradcamLoading(false);
+              });
+            }
             return;
           }
         }
@@ -1055,6 +1086,7 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
     setRemoteAnalysis(null);
     setBackendSource(null);
     setGradcamUrl(null);
+    setGradcamLoading(false);
     setGradcamFocusRegion(null);
     setMeasurementSource(null);
     queuePendingRef.current = null; setQueueRetrySec(0); setQueueAttempt(0);
@@ -1856,9 +1888,9 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 </div>
               </div>
             )}
-            {showResults && gradcamUrl && (
+            {showResults && ecgMode !== "emergency" && (gradcamUrl || gradcamLoading) && (
               <EcgGradCamPanel
-                isAr={isAr} isLight={isLight} cardCls={cardCls} gradcamUrl={gradcamUrl} originalImageUrl={activeImage?.dataUrl ?? null} gradcamFocusRegion={gradcamFocusRegion}
+                isAr={isAr} isLight={isLight} cardCls={cardCls} gradcamUrl={gradcamUrl} loading={gradcamLoading} originalImageUrl={activeImage?.dataUrl ?? null} gradcamFocusRegion={gradcamFocusRegion}
                 primaryCode={(hybridResult?.primaryFindings?.find((f) => !("isDemoted" in f && f.isDemoted)) ?? hybridResult?.primaryFindings?.[0])?.code ?? features.ai_predictions?.[0]?.code ?? null}
                 primaryLabel={(hybridResult?.primaryFindings?.find((f) => !("isDemoted" in f && f.isDemoted)) ?? hybridResult?.primaryFindings?.[0])?.name_en ?? features.ai_predictions?.[0]?.label ?? null}
                 extractedFindings={(hybridResult?.primaryFindings ?? []).filter((f) => !("isDemoted" in f && f.isDemoted)).map((f) => ({ code: f.code, label: f.name_en }))} measurements={{
@@ -2389,7 +2421,52 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                 onSkip={() => { setSmartConfirmOpen(false); setShowResults(true); }}
               />
             ) : (
-              hybridResult && <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => { if (ecgMode === "emergency") { resetAll(); return; } userEditingInputsRef.current = true; setShowResults(false); }} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} v2FiredSignals={remoteAnalysis?.v2_fired_signals ?? null} onListenRhythm={onOpenHeartRhythm} emergencyMode={ecgMode === "emergency"} showCalibratedPercent={ecgMode === "emergency"} />
+              hybridResult && (
+                <div className="space-y-3">
+                  {remoteAnalysis?.card_input_advisory?.recommended && (ecgMode === "emergency" || !hasAnyClinicalCardInput) && (
+                    <div
+                      dir={isAr ? "rtl" : "ltr"}
+                      className={`rounded-2xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        isLight
+                          ? "bg-amber-50/90 border-amber-300 text-amber-950"
+                          : "bg-amber-500/10 border-amber-400/35 text-amber-100"
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <SlidersHorizontal className={`w-4 h-4 mt-0.5 shrink-0 ${isLight ? "text-amber-700" : "text-amber-300"}`} />
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="text-xs font-extrabold">
+                            {isAr ? "توصية سريرية لرفع دقة التشخيص" : "Clinical Tip to Boost Diagnostic Accuracy"}
+                          </div>
+                          <p className={`text-[11px] leading-relaxed ${isLight ? "text-amber-900/90" : "text-amber-100/85"}`}>
+                            {isAr
+                              ? (remoteAnalysis.card_input_advisory.message_ar || "ننصح بإضافة بيانات البطاقات السريرية (الأعراض والعلامات الحيوية) لرفع دقة التفريق في هذه الحالة.")
+                              : (remoteAnalysis.card_input_advisory.message_en || "We recommend adding Card-Based Clinical Input (symptoms & vitals) to refine diagnostic precision on this tracing.")}
+                          </p>
+                        </div>
+                      </div>
+                      {ecgMode !== "emergency" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            userEditingInputsRef.current = true;
+                            setShowResults(false);
+                            setTimeout(() => cardsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+                          }}
+                          className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer active:scale-95 ${
+                            isLight
+                              ? "bg-amber-600 hover:bg-amber-700 text-white shadow-sm"
+                              : "bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-sm"
+                          }`}
+                        >
+                          {isAr ? "أضف البطاقات السريرية" : "Add Clinical Cards"}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => { if (ecgMode === "emergency") { resetAll(); return; } userEditingInputsRef.current = true; setShowResults(false); }} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} v2FiredSignals={remoteAnalysis?.v2_fired_signals ?? null} onListenRhythm={onOpenHeartRhythm} emergencyMode={ecgMode === "emergency"} showCalibratedPercent={ecgMode === "emergency"} />
+                </div>
+              )
             )}
           </div>
           )}

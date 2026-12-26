@@ -320,6 +320,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   const isCjkHeader = modalData.header_script === "cjk";
   const ocr = (isCjkHeader ? {} : (modalData.measurements || {})) as Record<string, number | null | undefined>;
   const eff = (modalData.effective_measurements || {}) as Record<string, unknown>;
+  const effSourcesEarly = (eff.sources || {}) as Record<string, string | null | undefined>;
   const aiIv = (modalData.ai_intervals || {}) as Record<string, number | null | undefined>;
   // The extractor can miss a header field that is plainly on the paper: on Abnormal-135 it returned no rate,
   // no QT and no axis while the record prints 78 bpm, QT/QTc 390/444 ms and a QRS axis of -26. A number
@@ -369,8 +370,12 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   const pickNum = (k: string): number | null => {
     const vOcr = ocr[k];
     if (typeof vOcr === "number" && Number.isFinite(vOcr)) return vOcr;
-    const vEff = eff[k];
-    if (typeof vEff === "number" && Number.isFinite(vEff)) return vEff;
+    const effSrc = effSourcesEarly[k];
+    // Never let raw grid/pixel digitizer estimates feed diagnostic intervals; accept printed_header or model_fallback only
+    if (effSrc !== "grid" && effSrc !== "pixel_estimate") {
+      const vEff = eff[k];
+      if (typeof vEff === "number" && Number.isFinite(vEff)) return vEff;
+    }
     const vAi = aiIv[k];
     return typeof vAi === "number" && Number.isFinite(vAi) ? vAi : null;
   };
@@ -495,12 +500,23 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   const isolatedLvhMimic = aiHasLvh && !aiHasStrongMi;
   const dominantNsrWithoutMi = aiDominantNsr && !aiHasStrongMi;
 
+  const demoPre = (modalData.demographics || {}) as { age?: number | null; sex?: "male" | "female" | "unknown" | null };
+  const effAgePre = cards.age ?? demoPre.age ?? null;
+  const effSexPre: "male" | "female" | "unknown" = (cards.sex ?? demoPre.sex ?? "unknown") as "male" | "female" | "unknown";
+  // ESC / ACC-AHA Age & Sex-specific V2-V3 STEMI ST-elevation thresholds (shared by V2 & V4):
+  // Female: >= 1.5 mm | Male < 40y: >= 2.5 mm | Male >= 40y or unknown: >= 2.0 mm (1.5 mm if already corroborated)
+  const getV2V3SteFloor = (corroborated: boolean): number => {
+    if (effSexPre === "female") return 1.5;
+    if (effSexPre === "male") return (effAgePre != null && effAgePre < 40) ? 2.5 : 2.0;
+    return corroborated ? 1.5 : 2.0;
+  };
+
   if (v2HasSt && Object.keys(stMap).length === 0 && stDep.length === 0) {
     const candSte: Record<string, number> = {};
     const candDep: string[] = [];
     const depFloor = aiHasIschemiaOrMi ? -0.8 : -1.0;
     for (const [ld, val] of v2StEntries) {
-      const steFloor = (ld === "V2" || ld === "V3") ? 2.0 : 1.0;
+      const steFloor = (ld === "V2" || ld === "V3") ? getV2V3SteFloor(aiHasIschemiaOrMi) : 1.0;
       if (ld !== "aVR" && val >= steFloor) candSte[ld] = Number(val.toFixed(2));
       if (ld !== "aVR" && val <= depFloor) candDep.push(ld);
     }
@@ -543,10 +559,11 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
       for (const ld of candTwi) twi.push(ld);
     }
   }
-  const stSigned: Record<string, number> = { ...stMap, ...(wfStAllowed ? wfSt : {}) };
+  // Neural ST heads only (v2_onnx / v4_stemi); pixel-digitizer wfSt never drives ST diagnosis
+  const stSigned: Record<string, number> = { ...stMap };
   const stLists = stLeadLists(stSigned);
   const mergedStDep = Array.from(new Set([...stDep, ...stLists.depressionLeads]));
-  const effectiveStMeasurable = modalData.st_measurable === true || v2HasSt || (hasWaveform && wfStAllowed);
+  const effectiveStMeasurable = modalData.st_measurable === true || v2HasSt;
   const hasStModel = (modalData.st_measurable === true || v2HasSt) && (Object.keys(stMap).length > 0 || stDep.length > 0 || twi.length > 0);
   type AiListEntry = {
     label: string;
@@ -849,17 +866,6 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         delete existing.v3_uncorroborated;
       }
     }
-  };
-
-  const demoPre = (modalData.demographics || {}) as { age?: number | null; sex?: "male" | "female" | "unknown" | null };
-  const effAgePre = cards.age ?? demoPre.age ?? null;
-  const effSexPre: "male" | "female" | "unknown" = (cards.sex ?? demoPre.sex ?? "unknown") as "male" | "female" | "unknown";
-  // ESC / ACC-AHA Age & Sex-specific V2-V3 STEMI ST-elevation thresholds:
-  // Female: >= 1.5 mm | Male < 40y: >= 2.5 mm | Male >= 40y or unknown: >= 2.0 mm (1.5 mm if v4_stemi already corroborated)
-  const getV2V3SteFloor = (corroborated: boolean): number => {
-    if (effSexPre === "female") return 1.5;
-    if (effSexPre === "male") return (effAgePre != null && effAgePre < 40) ? 2.5 : 2.0;
-    return corroborated ? 1.5 : 2.0;
   };
 
   let v4HasSt = false;
@@ -1418,7 +1424,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
           aiList.splice(idx, 1);
         }
       }
-    } else if (ocrPrVal != null && ocrPrVal < 190) {
+    } else if (ocrPrVal != null && ocrPrVal < 200) {
       for (let idx = aiList.length - 1; idx >= 0; idx--) {
         if (String(aiList[idx]?.code ?? "") === "FIRST_DEGREE_AV_BLOCK") aiList.splice(idx, 1);
       }
@@ -1489,7 +1495,8 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
   // A QTc HR must be a real, usable rate: finite and above the physiological floor. 0, negatives and NaN
   // are not "known" HRs — Number.isFinite(0) is true, so finiteness alone is not enough.
   const validQtcHr = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 20;
-  const hasPrintedQtHr = !isCjkHeader && typeof ocr.qt_ms === "number" && Number.isFinite(ocr.qt_ms) && validQtcHr(ocr.hr_bpm);
+  const hasPrintedQt = !isCjkHeader && typeof ocr.qt_ms === "number" && Number.isFinite(ocr.qt_ms);
+  const hasPrintedQtHr = hasPrintedQt && validQtcHr(ocr.hr_bpm);
   const v4Qt = v4?.qt && v4.qt.qtc_reliable === true && typeof v4.qt.qt_ms === "number" && Number.isFinite(v4.qt.qt_ms) && validQtcHr(v4.qt.hr_bpm)
     ? v4.qt
     : null;
@@ -1528,7 +1535,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
         : (v4QtClearedLongQt
           ? `v4_qt_specialist cleared Long QT (p480=${Number(v4?.qt?.p_long_qt_480 ?? 0).toFixed(2)}, p500=${Number(v4?.qt?.p_long_qt_500 ?? 0).toFixed(2)})`
           : null)));
-  const safeQtMs = hasPrintedQtHr
+  const safeQtMs = hasPrintedQt
     ? (ocr.qt_ms as number)
     : (v4Qt ? (v4Qt.qt_ms as number) : (hasAiQtHr ? (aiIv.qt_ms as number) : null));
   // Reported alongside the diagnosis instead of the rules-facing map, so the UI can label each value
@@ -1621,7 +1628,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     age_band: effBand,
     sex: effSex,
     ...cards,
-    paper_speed_mm_s: modalData.detected_speed_mm_s === 50 ? 50 : 25,
+    paper_speed_mm_s: speedValue,
     gain_mm_mv: gainValue,
     hr_bpm: pickNum("hr_bpm"),
     pr_ms: pickNum("pr_ms"),
@@ -1635,7 +1642,7 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
     axis_deg: pickNum("axis_deg"),
     ...(v4RhythmFiredSet.has("COMPLETE_HEART_BLOCK") ? { av_block_type: "complete" } : {}),
     st_measurable: (v4StemiPresent && !v4StemiHasAcute && !v4StemiFiredSet.has("NSTEMI_STD_TWI") && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"))) ? false : (effectiveStMeasurable || v4HasSt),
-    ...(hasStModel || v4HasSt || (hasWaveform && wfStAllowed)
+    ...(hasStModel || v4HasSt
       ? (() => {
           const ruledOutAcuteSte = v4StemiPresent && !v4StemiHasAcute && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM"));
           const wideOrMimicUninterp = ruledOutAcuteSte && (v4StemiHasMimicOrOld || v4RhythmFiredSet.has("LBBB") || v4RhythmFiredSet.has("RBBB") || v4RhythmFiredSet.has("PACEMAKER_RHYTHM") || v4RhythmFiredSet.has("ATRIAL_FLUTTER"));
@@ -1649,38 +1656,32 @@ export function buildServerHybridDiagnosis(modalData: Record<string, unknown>, c
           };
         })()
       : {}),
-    // Waveform-derived measurements, absent when the analyzer could not measure them.
-    s_v1_mm: wfNum(wfS.V1),
-    r_v1_mm: wfNum(wfR.V1),
-    r_v5_mm: wfNum(wfR.V5),
-    r_v6_mm: wfNum(wfR.V6),
-    s_v3_mm: wfNum(wfS.V3),
-    r_avl_mm: wfNum(wfR.aVL),
-    v1_r_to_s_ratio: wfNum(wfRaw.v1_r_to_s_ratio),
-    tall_r_v1_v2: (wfNum(wfR.V1) ?? 0) >= 7 || (wfNum(wfR.V2) ?? 0) >= 7 || undefined,
+    // Waveform digitizer gated out of absolute voltage/ectopy/AVB diagnostics (only scale-invariant rr_cv & n_beats kept).
+    // Neural heads (v2/v4_rhythm/v5) and printed headers remain the sole diagnostic sources.
+    s_v1_mm: undefined,
+    r_v1_mm: undefined,
+    r_v5_mm: undefined,
+    r_v6_mm: undefined,
+    s_v3_mm: undefined,
+    r_avl_mm: undefined,
+    v1_r_to_s_ratio: undefined,
+    tall_r_v1_v2: undefined,
     lvh_voltage:
       Boolean(cards.lvh_voltage) ||
-      (wfNum(wfRaw.sokolow_lyon_mm) ?? wfSokolow) >= 35 ||
-      (wfNum(wfRaw.cornell_mm) ?? wfCornell) > (effSex === "female" ? 20 : 28) ||
-      (wfNum(wfR.aVL) ?? 0) >= 11,
+      ((gainSource === "printed_header" || gainSource === "header_ocr" || gainSource === "manual_override") &&
+        ((wfNum(wfRaw.sokolow_lyon_mm) ?? wfSokolow) >= 35 ||
+          (wfNum(wfRaw.cornell_mm) ?? wfCornell) > (effSex === "female" ? 20 : 28) ||
+          (wfNum(wfR.aVL) ?? 0) >= 11)),
     rr_cv: wfNum(wfRaw.rr_cv),
-    // A pause on its own is not a blocked beat: on these prints the longest RR is a 1.75-2.25x outlier as
-    // often as it is a dropped QRS. The RR limb therefore needs the pause to reproduce across the rows AND a
-    // measurable P-to-QRS relationship to explain it, which is what av_reliable means. Without both, a printed
-    // second-degree block would be an alarming claim resting on one long interval.
-    max_rr_ratio: wfPauseAllowed && wfAvAllowed ? wfNum(wfRaw.max_rr_ratio) : null,
+    max_rr_ratio: null,
     n_beats: wfNum(wfRaw.n_beats),
-    ectopy_pattern: effectiveWfEctopyAllowed
-      ? ((wfRaw.ectopy_pattern as "bigeminy" | "trigeminy" | "frequent" | null | undefined) ?? null)
-      : null,
-    // AV conduction: only measured waveform P-waves may assert AV block ratios (ecgGuards.classifyAv).
-    // Unmeasured AI pwave estimates are never allowed to fabricate 2:1 AV block.
-    atrial_source: (wfAvAllowed && !(v4RhythmPresent && !v4RhythmHasHighAvb && !aiList.some((x) => x.code === "COMPLETE_HEART_BLOCK" || x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK") && v4RhythmFiredSet.has("SINUS_BRADYCARDIA") && (pickNum("hr_bpm") == null || (pickNum("hr_bpm") as number) < 62))) ? ("measured" as const) : ("ai_estimate" as const),
-    p_qrs_ratio: (wfAvAllowed && !(v4RhythmPresent && !v4RhythmHasHighAvb && !aiList.some((x) => x.code === "COMPLETE_HEART_BLOCK" || x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK") && v4RhythmFiredSet.has("SINUS_BRADYCARDIA") && (pickNum("hr_bpm") == null || (pickNum("hr_bpm") as number) < 62))) ? wfAvNum("p_qrs_ratio") : null,
-    atrial_rate_bpm: wfAvAllowed ? wfAvNum("p_rate_bpm") : (v2?.pwave?.p_present === true ? wfNum(v2.pwave.p_rate) : null),
-    av_dissociation: wfAvAllowed ? wfAv.av_dissociation === true : false,
-    nonconducted_p_waves: (wfAvAllowed && !(v4RhythmPresent && !v4RhythmHasHighAvb && !aiList.some((x) => x.code === "COMPLETE_HEART_BLOCK" || x.code === "HIGH_GRADE_OR_2_TO_1_AV_BLOCK") && v4RhythmFiredSet.has("SINUS_BRADYCARDIA") && (pickNum("hr_bpm") == null || (pickNum("hr_bpm") as number) < 62))) ? (wfAvNum("p_qrs_ratio") ?? 0) >= 1.25 : false,
-    premature_beats_wide: effectiveWfEctopyAllowed && typeof wfRaw.premature_beats_wide === "boolean" ? wfRaw.premature_beats_wide : undefined,
+    ectopy_pattern: null,
+    atrial_source: "ai_estimate" as const,
+    p_qrs_ratio: null,
+    atrial_rate_bpm: v2?.pwave?.p_present === true ? wfNum(v2.pwave.p_rate) : null,
+    av_dissociation: false,
+    nonconducted_p_waves: false,
+    premature_beats_wide: undefined,
     measurement_provenance: {
       hr_bpm: pickProv("hr_bpm"),
       pr_ms: pickProv("pr_ms"),

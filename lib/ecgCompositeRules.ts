@@ -204,24 +204,30 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
     inp.hrBpm !== null &&
     inp.hrBpm >= 150 &&
     preAfCheck.status === "confirmed";
+  const hasWpwDeltaFor4b = has("WPW_PATTERN", "WPW_PREEXCITATION");
   if (
     isFastBroadIrregular &&
     !hasToxicMetabolicMimic &&
-    (inp.qrsMs === null || inp.qrsMs >= 115) &&
+    inp.qrsMs !== null &&
+    inp.qrsMs >= 120 &&
     !has("PRE_EXCITED_AFIB", "VENTRICULAR_TACHYCARDIA", "TORSADES_DE_POINTES")
   ) {
     out.push(
       fromLib(
         "PRE_EXCITED_AFIB",
-        "CRITICAL",
-        // A CRITICAL finding has to lead the list. mergeCompositeFindings only unshifts on
-        // "primary_override", so the old "primary" tier buried this one at the bottom.
-        "primary_override",
-        "Suspected Pre-Excited AFib / Wide-Complex Tachycardia (Rule Out VT / WPW)",
-        "اشتباه Atrial Fibrillation (AF) مع WPW أو تسارع بطيني عريض (استبعد VT / FBI)",
+        hasWpwDeltaFor4b ? "CRITICAL" : "URGENT",
+        // Only promote to CRITICAL primary_override when WPW/delta corroborates pre-excitation;
+        // otherwise flag as URGENT wide-complex irregular tachycardia so AF with aberrancy does not fire false CRITICAL.
+        hasWpwDeltaFor4b ? "primary_override" : "composite",
+        hasWpwDeltaFor4b
+          ? "Pre-Excited AFib / Fast Broad Irregular Tachycardia (Rule Out VT / WPW)"
+          : "Suspected Wide-Complex Irregular Tachycardia (Rule Out Pre-Excited AFib / AF with Aberrancy)",
+        hasWpwDeltaFor4b
+          ? "اشتباه Atrial Fibrillation (AF) مع WPW أو تسارع بطيني عريض (استبعد VT / FBI)"
+          : "اشتباه تسارع غير منتظم بـ QRS عريض (استبعد AF مع WPW أو AF مع Aberrancy)",
         {
-          extraExpEn: `Extreme tachycardia (HR ~${Math.round(inp.hrBpm!)} bpm) with ${inp.qrsMs && inp.qrsMs >= 115 ? `wide/borderline QRS (${Math.round(inp.qrsMs)} ms)` : ""}${inp.prMs && inp.prMs < 110 ? ` short PR (${Math.round(inp.prMs)} ms)` : ""}. Discordant ST shifts during rapid wide tachycardia frequently mimic STEMI — evaluate rhythm first and AVOID AV-nodal blockers if irregular.`,
-          extraExpAr: `تسارع شديد (~${Math.round(inp.hrBpm!)} نبضة/دقيقة) مع ${inp.qrsMs && inp.qrsMs >= 115 ? `QRS عريض/حدي (${Math.round(inp.qrsMs)} ms)` : ""}${inp.prMs && inp.prMs < 110 ? ` وPR قصير (${Math.round(inp.prMs)} ms)` : ""}. تغيرات ST الثانوية أثناء التسارع العريض تحاكي STEMI — قيّم النظم أولاً وتجنّب حاصرات عقدة AV إذا كان غير منتظم.`,
+          extraExpEn: `Extreme tachycardia (HR ~${Math.round(inp.hrBpm!)} bpm) with wide QRS (${Math.round(inp.qrsMs)} ms)${inp.prMs && inp.prMs < 110 ? ` and short PR (${Math.round(inp.prMs)} ms)` : ""}. Discordant ST shifts during rapid wide tachycardia frequently mimic STEMI — evaluate rhythm first and AVOID AV-nodal blockers if pre-excitation is possible.`,
+          extraExpAr: `تسارع شديد (~${Math.round(inp.hrBpm!)} نبضة/دقيقة) مع QRS عريض (${Math.round(inp.qrsMs)} ms)${inp.prMs && inp.prMs < 110 ? ` وPR قصير (${Math.round(inp.prMs)} ms)` : ""}. تغيرات ST الثانوية أثناء التسارع العريض تحاكي STEMI — قيّم النظم أولاً وتجنّب حاصرات عقدة AV عند الاشتباه في Pre-excitation.`,
         }
       )
     );
@@ -241,7 +247,7 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
         `Bifascicular Block + 1st-Degree AVB (Suspected Trifascicular${prFromHeader ? " — Machine Header PR" : ""})`,
         `إحصار ثنائي الحزم + إحصار درجة أولى (يُشتبه trifascicular${prFromHeader ? " — قراءة الجهاز للـ PR" : ""})`,
         {
-          replaces: ["RBBB", "LAFB_LPFB", "FIRST_DEGREE_AV_BLOCK"],
+          replaces: ["RBBB", "LAFB", "LPFB", "LAFB_LPFB", "FIRST_DEGREE_AV_BLOCK"],
           extraExpEn: `Prolonged PR may reflect AV nodal delay rather than true infranodal third-fascicle disease.${prFromHeader ? ` PR ${inp.prMs} ms${hdrTag(src, false)}.` : ""}`,
           extraExpAr: `تطاول PR قد يكون من العقدة الأذينية البطينية (AV node) وليس إحصاراً حقيقياً في الحزمة الثالثة.${prFromHeader ? ` قراءة PR = ${inp.prMs} ms${hdrTag(src, true)}.` : ""}`,
         }
@@ -255,7 +261,7 @@ export function evaluateCompositeEcgRules(inp: CompositeRuleInput): CompositeFin
         "composite",
         "Bifascicular Block (RBBB + LAFB/LPFB)",
         "إحصار ثنائي الحزم (RBBB + LAFB/LPFB)",
-        { replaces: ["RBBB", "LAFB_LPFB"] }
+        { replaces: ["RBBB", "LAFB", "LPFB", "LAFB_LPFB"] }
       )
     );
   }

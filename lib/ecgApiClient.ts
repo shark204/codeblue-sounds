@@ -469,3 +469,55 @@ export function formatUtcResetCountdown(isAr: boolean): string {
   const sLeft = String(diff % 60).padStart(2, "0");
   return isAr ? `تتجدد محاولتك المجانية خلال ${h}:${m}:${sLeft}` : `Free reset in ${h}:${m}:${sLeft}`;
 }
+
+export interface EcgGradcamResult {
+  ok: true;
+  gradcam_url: string;
+  focus_region: string | null;
+  highlighted_leads?: string[];
+  elapsed_sec?: number;
+}
+
+/**
+ * Deferred Async Grad-CAM call (~0.25s on OVH, zero quota consumption).
+ * Fires silently in the background AFTER diagnosis renders in Standard mode.
+ */
+export async function postEcgGradcam(
+  file: Blob,
+  fileName: string,
+  topDiagnosis?: string | null
+): Promise<EcgGradcamResult | { ok: false }> {
+  try {
+    const { data: sessData } = await supabase.auth.getSession();
+    const token = sessData?.session?.access_token;
+    if (!token) return { ok: false };
+
+    const compressed = await compressImageBlobIfNeeded(file, fileName || "ecg.jpg");
+    const fd = new FormData();
+    fd.append("file", compressed.blob, compressed.name);
+    if (topDiagnosis && topDiagnosis.trim()) {
+      fd.append("top_diagnosis", topDiagnosis.trim());
+    }
+
+    const resp = await fetch("/api/ecg-gradcam", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: fd,
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!resp.ok) return { ok: false };
+    const j = await resp.json().catch(() => null);
+    if (j && j.ok && typeof j.gradcam_url === "string" && j.gradcam_url.startsWith("data:image/")) {
+      return {
+        ok: true,
+        gradcam_url: j.gradcam_url,
+        focus_region: typeof j.focus_region === "string" ? j.focus_region : null,
+        highlighted_leads: Array.isArray(j.highlighted_leads) ? j.highlighted_leads : undefined,
+        elapsed_sec: typeof j.elapsed_sec === "number" ? j.elapsed_sec : undefined,
+      };
+    }
+    return { ok: false };
+  } catch {
+    return { ok: false };
+  }
+}
