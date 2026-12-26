@@ -3476,10 +3476,15 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     !rankedActive.some((x) => x.code === "SGARBOSSA_POSITIVE");
   const hasCompetingNonIschemicPrimary = rankedActive.some((x) => NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(x.code));
   const hasAnyStemiInActive = rankedActive.some((x) => isStemiRankCode(x.code));
-  const hasBrugadaHijackConfounder =
-    hasAnyStemiInActive ||
+  const hasNonStemiBrugadaConfounder =
     hasSecondaryStConfounderPrimary ||
     rankedActive.some((x) => x.code === "HYPERKALEMIA" || x.code === "HYPERKALEMIA_SEVERE");
+  const hasHighConfBrugadaSpecialist = aiPreds.some(
+    (p) => p?.code === "BRUGADA_TYPE_1" && typeof p.prob === "number" && p.prob >= 0.80
+  );
+  const hasBrugadaHijackConfounder =
+    hasNonStemiBrugadaConfounder ||
+    (hasAnyStemiInActive && (Boolean(f.chest_pain_or_shock) || !hasHighConfBrugadaSpecialist));
   if (hasBrugadaHijackConfounder && f.brugada_pattern !== "type_1") {
     rankedActive = rankedActive.filter((x) => x.code !== "BRUGADA_TYPE_1");
   }
