@@ -2498,8 +2498,8 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     // v6.5 Guard A & E: Ventricular Pacemaker naturally produces wide LBBB-like QRS & discordant ST-T —
     // BUT deep V1-V5 LBBB complexes without pacing spikes also mimic RV pacing in AI models.
     // Only let Pacemaker suppress LBBB when spikes/history exist or Pacemaker clearly dominates (>=0.88 & >LBBB+0.06).
-    const pacemakerItem = active.find((a) => a.code === "PACEMAKER_RHYTHM" || a.code === "PACED_RHYTHM");
-    const lbbbItem = active.find((a) => a.code === "LBBB");
+    const pacemakerItem = abnormalActive.find((a) => a.code === "PACEMAKER_RHYTHM" || a.code === "PACED_RHYTHM");
+    const lbbbItem = abnormalActive.find((a) => a.code === "LBBB");
     const pacemakerConf = pacemakerItem?.fusionConfidence ?? 0;
     const lbbbConf = lbbbItem?.fusionConfidence ?? 0;
     const hasPacemakerActive =
