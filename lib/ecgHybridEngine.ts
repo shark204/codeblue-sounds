@@ -2502,8 +2502,17 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     const lbbbItem = abnormalActive.find((a) => a.code === "LBBB");
     const pacemakerConf = pacemakerItem?.fusionConfidence ?? 0;
     const lbbbConf = lbbbItem?.fusionConfidence ?? 0;
+    // v6.7 Guard P1: Ventricular pacing produces wide QRS (>=120 ms). Verified narrow QRS (<100 ms)
+    // without pacing spikes or pacemaker history physiologically excludes ventricular pacing (prevents LVH-voltage false pacemaker).
+    const isNarrowQrsExcludesVentricularPacing =
+      !f.pacing_spikes &&
+      !f.has_pacemaker &&
+      typeof f.qrs_ms === "number" &&
+      f.qrs_ms > 40 &&
+      f.qrs_ms < 100;
     const hasPacemakerActive =
       Boolean(pacemakerItem) &&
+      !isNarrowQrsExcludesVentricularPacing &&
       (Boolean(f.pacing_spikes) ||
         Boolean(f.has_pacemaker) ||
         !lbbbItem ||
@@ -2516,8 +2525,12 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: "Deep V1-V5 LBBB complexes without pacing spikes mimic RV pacing — native LBBB retained",
-          suppressedReasonAr: "موجات LBBB العميقة في V1–V5 بدون Pacing Spikes تشبه الـ Pacemaker — تم الإبقاء على LBBB الأصلي",
+          suppressedReasonEn: isNarrowQrsExcludesVentricularPacing
+            ? `Verified narrow QRS (${Math.round(f.qrs_ms!)} ms < 100 ms) without pacing spikes excludes ventricular pacing — evaluate for LVH voltage or narrow-QRS rhythm`
+            : "Deep V1-V5 LBBB complexes without pacing spikes mimic RV pacing — native LBBB retained",
+          suppressedReasonAr: isNarrowQrsExcludesVentricularPacing
+            ? `مركب QRS ضيق مؤكد (${Math.round(f.qrs_ms!)} مللي ثانية < 100) بدون Pacing Spikes يستبعد الـ Ventricular Pacemaker — قيّم لوجود LVH أو إيقاع ضيق QRS`
+            : "موجات LBBB العميقة في V1–V5 بدون Pacing Spikes تشبه الـ Pacemaker — تم الإبقاء على LBBB الأصلي",
         });
       }
       return false;
@@ -2578,8 +2591,41 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     }
     if (x.code === "TACHYCARDIA_UNSPECIFIED" && hasSpecificTachy) return false;
     if (x.code === "LONG_QT" && activeCodeSet.has("LONG_QT_CRITICAL")) return false;
-    if (x.code === "WELLENS_SYNDROME" && x.source === "rules" && (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN") || activeCodeSet.has("RVH"))) return false;
-    if (x.code === "WELLENS_SYNDROME" && x.source === "ai_model" && (x.fusionConfidence ?? 0) < 0.80 && (activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN"))) return false;
+    // v6.6 Guard W: Wellens syndrome requires absence of secondary repolarization confounders (LVH strain, LBBB, RBBB,
+    // Ventricular Pacemaker, WPW, RVH). Also closes the hybrid-fusion loophole where generic AI NSTEMI_ISCHEMIA merges
+    // with rules-only TWI into source="hybrid" even when the Wellens AI specialist did NOT fire (omi_fired=[]).
+    const hasAiWellens = aiPreds.some(
+      (p) =>
+        p &&
+        (p.code === "WELLENS_SYNDROME" || p.code === "WELLENS_TYPE_A" || p.code === "WELLENS_TYPE_B") &&
+        typeof p.prob === "number" &&
+        p.prob >= 0.50
+    );
+    const hasWellensRepolConfounder =
+      activeCodeSet.has("LVH") ||
+      activeCodeSet.has("LVH_STRAIN") ||
+      activeCodeSet.has("RBBB") ||
+      activeCodeSet.has("LBBB") ||
+      activeCodeSet.has("PACEMAKER_RHYTHM") ||
+      activeCodeSet.has("PACED_RHYTHM") ||
+      activeCodeSet.has("WPW_PATTERN") ||
+      activeCodeSet.has("RVH");
+    if (
+      x.code === "WELLENS_SYNDROME" &&
+      !f.chest_pain_or_shock &&
+      !f.pain_free_window &&
+      hasWellensRepolConfounder &&
+      (!hasAiWellens || (x.fusionConfidence ?? 0) < 0.84)
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Secondary T-wave inversions from LVH strain or conduction block (LBBB/RBBB/paced/WPW) mimic Wellens syndrome — correlate with angina history and serial troponin",
+          suppressedReasonAr: "انقلاب موجات T التبعي مع LVH strain أو إحصار التوصيل (LBBB/RBBB/Pacemaker/WPW) يشبه متلازمة Wellens — قارن بتاريخ ألم الصدر والتروبونين المتتابع",
+        });
+      }
+      return false;
+    }
     // v6.6 Guard F: Secondary discordant T-waves in LBBB, RV pacing, LVH, WPW, or wide QRS (>=120 ms)
     // mimic hyperkalemic peaked T-waves in single-source morphology auditors (e.g., morph1_hyperk_peaked_t).
     // Suppress uncorroborated single-source HYPERKALEMIA (<0.84) when discordant repolarization confounder is present
@@ -2707,6 +2753,113 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
           suppressedReasonAr: "ارتفاع ST التبعي مع LBBB أو الـ Pacemaker أو WPW لا يُصنّف كـ Early Repolarization حميد",
         });
       }
+      return false;
+    }
+    // v6.7 Guard P2: Complete LBBB / RBBB physiologically require wide QRS (>=120 ms; <100 ms excludes complete BBB).
+    if (
+      (x.code === "LBBB" || x.code === "RBBB") &&
+      x.source === "ai_model" &&
+      typeof f.qrs_ms === "number" &&
+      f.qrs_ms > 40 &&
+      f.qrs_ms < 100
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: `Verified narrow QRS (${Math.round(f.qrs_ms)} ms < 100 ms) physiologically excludes complete ${x.code} (requires QRS >= 120 ms)`,
+          suppressedReasonAr: `مركب QRS ضيق مؤكد (${Math.round(f.qrs_ms)} مللي ثانية < 100) يستبعد فسيولوجيًا ${x.code} الكامل (يتطلب QRS >= 120 ms)`,
+        });
+      }
+      return false;
+    }
+    // v6.7 Guard P3: Rate-physics guard — prevent AI-only tachycardia at slow/normal HR (<88 bpm) or bradycardia at normal/fast HR (>70 bpm).
+    if (
+      (x.code === "SINUS_TACHYCARDIA" || x.code === "SVT_NARROW" || x.code === "SVT_TACHYCARDIA") &&
+      x.source === "ai_model" &&
+      typeof f.hr_bpm === "number" &&
+      f.hr_bpm > 25 &&
+      f.hr_bpm < 88
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: `Measured heart rate (${Math.round(f.hr_bpm)} bpm < 88 bpm) physiologically excludes tachycardia`,
+          suppressedReasonAr: `معدل النبض المقاس (${Math.round(f.hr_bpm)} نبضة/د < 88) يستبعد التسارع فسيولوجيًا`,
+        });
+      }
+      return false;
+    }
+    if (
+      (x.code === "SINUS_BRADYCARDIA" || x.code === "MARKED_BRADYCARDIA") &&
+      x.source === "ai_model" &&
+      typeof f.hr_bpm === "number" &&
+      f.hr_bpm > 70
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: `Measured heart rate (${Math.round(f.hr_bpm)} bpm > 70 bpm) physiologically excludes bradycardia`,
+          suppressedReasonAr: `معدل النبض المقاس (${Math.round(f.hr_bpm)} نبضة/د > 70) يستبعد بطء القلب فسيولوجيًا`,
+        });
+      }
+      return false;
+    }
+    // v6.7 Guard P4: PR-physics guard — First-Degree AV Block requires PR > 200 ms (<180 ms excludes it).
+    if (
+      x.code === "FIRST_DEGREE_AV_BLOCK" &&
+      x.source === "ai_model" &&
+      typeof f.pr_ms === "number" &&
+      f.pr_ms > 60 &&
+      f.pr_ms < 180
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: `Normal PR interval (${Math.round(f.pr_ms)} ms < 180 ms) physiologically excludes First-Degree AV Block (requires PR > 200 ms)`,
+          suppressedReasonAr: `فترة PR طبيعية (${Math.round(f.pr_ms)} مللي ثانية < 180) تستبعد إحصار AV من الدرجة الأولى (يتطلب PR > 200 ms)`,
+        });
+      }
+      return false;
+    }
+    // v6.7 Guard P5: Axis-physics guard — LAFB requires LAD (axis <= -45; >-20 excludes), LPFB requires RAD (axis >= +90; <+65 excludes).
+    if (
+      x.code === "LAFB" &&
+      x.source === "ai_model" &&
+      typeof f.axis_deg === "number" &&
+      f.axis_deg > -20 &&
+      f.axis_deg <= 180
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: `Frontal axis (${Math.round(f.axis_deg)}° > -20°) physiologically excludes Left Anterior Fascicular Block (requires LAD <= -45°)`,
+          suppressedReasonAr: `محور القلب (${Math.round(f.axis_deg)}° > -20°) يستبعد LAFB فسيولوجيًا (يتطلب انحرافًا أيسر <= -45°)`,
+        });
+      }
+      return false;
+    }
+    if (
+      x.code === "LPFB" &&
+      x.source === "ai_model" &&
+      typeof f.axis_deg === "number" &&
+      f.axis_deg > -90 &&
+      f.axis_deg < 65
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: `Frontal axis (${Math.round(f.axis_deg)}° < +65°) physiologically excludes Left Posterior Fascicular Block (requires RAD >= +90°)`,
+          suppressedReasonAr: `محور القلب (${Math.round(f.axis_deg)}° < +75°) يستبعد LPFB فسيولوجيًا (يتطلب انحرافًا أيمن >= +90°)`,
+        });
+      }
+      return false;
+    }
+    // v6.7 Guard P6: Complete LBBB subsumes both left fascicles — suppress redundant LAFB / LPFB / LAFB_LPFB when LBBB is active.
+    if (
+      (x.code === "LAFB" || x.code === "LPFB" || x.code === "LAFB_LPFB") &&
+      activeCodeSet.has("LBBB") &&
+      !hasPacemakerActive
+    ) {
       return false;
     }
     if (x.code === "IVCD" && x.source === "rules" && (activeCodeSet.has("LBBB") || activeCodeSet.has("RBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN") || activeCodeSet.has("VENTRICULAR_TACHYCARDIA"))) return false;
