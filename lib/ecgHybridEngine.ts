@@ -2580,6 +2580,32 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     if (x.code === "LONG_QT" && activeCodeSet.has("LONG_QT_CRITICAL")) return false;
     if (x.code === "WELLENS_SYNDROME" && x.source === "rules" && (activeCodeSet.has("RBBB") || activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN") || activeCodeSet.has("RVH"))) return false;
     if (x.code === "WELLENS_SYNDROME" && x.source === "ai_model" && (x.fusionConfidence ?? 0) < 0.80 && (activeCodeSet.has("LBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN"))) return false;
+    // v6.6 Guard F: Secondary discordant T-waves in LBBB, RV pacing, LVH, WPW, or wide QRS (>=120 ms)
+    // mimic hyperkalemic peaked T-waves in single-source morphology auditors (e.g., morph1_hyperk_peaked_t).
+    // Suppress uncorroborated single-source HYPERKALEMIA (<0.84) when discordant repolarization confounder is present
+    // and no clinical CKD/dialysis/high-K+ context exists (preserves real multi-source or severe Hyperkalemia).
+    const hasDiscordantTConfounder =
+      hasPacemakerActive ||
+      activeCodeSet.has("LBBB") ||
+      activeCodeSet.has("LVH") ||
+      activeCodeSet.has("WPW_PATTERN") ||
+      (typeof f.qrs_ms === "number" && f.qrs_ms >= 120 && !activeCodeSet.has("HYPERKALEMIA_SEVERE"));
+    if (
+      x.code === "HYPERKALEMIA" &&
+      !f.dka_ckd_or_high_k &&
+      (x.nStrongSources ?? 1) <= 1 &&
+      (x.fusionConfidence ?? 0) < 0.84 &&
+      hasDiscordantTConfounder
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Tall discordant T-waves in LBBB / paced / wide-QRS or LVH mimic peaked T-waves — uncorroborated single-source Hyperkalemia suppressed; verify serum K+ if clinically suspected",
+          suppressedReasonAr: "موجات T المرتفعة التبعية في LBBB أو الـ Pacemaker أو Wide QRS/LVH تشبه موجات فرط البوتاسيوم — تم كتم إنذار Hyperkalemia أحادي المصدر؛ تحقّق من البوتاسيوم معمليًا عند الاشتباه السريري",
+        });
+      }
+      return false;
+    }
     if (x.code === "IVCD" && x.source === "rules" && (activeCodeSet.has("LBBB") || activeCodeSet.has("RBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN") || activeCodeSet.has("VENTRICULAR_TACHYCARDIA"))) return false;
     // v6.4 physiological narrow-QRS guard: monomorphic VT requires wide QRS (>=120 ms; fascicular VT >= ~105-110 ms).
     // Suppress AI-only monomorphic VT on verified narrow QRS (<105 ms) regardless of HR (closing the HR > 155 bpm loophole)
