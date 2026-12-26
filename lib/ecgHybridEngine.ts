@@ -2606,6 +2606,109 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       }
       return false;
     }
+    // v6.6 Guard F2: Extend secondary-repolarization mimic protection to other single-source uncorroborated
+    // ST/T/QRS mimics when LBBB, Ventricular Pacemaker, WPW, or LVH is active without matching clinical context.
+    // Never applies to cardiac arrest, VT/Torsades/CHB, HYPERKALEMIA_SEVERE, SGARBOSSA_OMI_IN_LBBB, or multi-source (>=2) findings.
+    const hasConductionRepolConfounder =
+      hasPacemakerActive ||
+      activeCodeSet.has("LBBB") ||
+      activeCodeSet.has("WPW_PATTERN");
+    const isSingleSource = (x.nStrongSources ?? 1) <= 1;
+    const conf = x.fusionConfidence ?? 0;
+    if (
+      x.code === "ACUTE_PERICARDITIS" &&
+      !f.pleuritic_or_dehydration_or_bleed &&
+      isSingleSource &&
+      conf < 0.82 &&
+      hasConductionRepolConfounder
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Diffuse discordant ST elevation in LBBB / paced / WPW rhythm mimics acute pericarditis — uncorroborated single-source alert suppressed",
+          suppressedReasonAr: "ارتفاع ST التبعي المنتشر في LBBB أو الـ Pacemaker أو WPW يشبه التهاب التامور الحاد — تم كتم التنبيه أحادي المصدر",
+        });
+      }
+      return false;
+    }
+    if (
+      (x.code === "DE_WINTER_T_WAVES" || x.code === "DE_WINTER_STEMI") &&
+      !f.chest_pain_or_shock &&
+      isSingleSource &&
+      conf < 0.84 &&
+      hasConductionRepolConfounder
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Tall anterior discordant T-waves in LBBB / paced / WPW mimic de Winter T-waves — uncorroborated single-source alert suppressed without ischemic chest pain",
+          suppressedReasonAr: "موجات T الأمامية التبعية في LBBB أو الـ Pacemaker أو WPW تشبه نمط de Winter — تم كتم التنبيه أحادي المصدر في غياب ألم الصدر",
+        });
+      }
+      return false;
+    }
+    if (
+      (x.code === "BRUGADA_TYPE_1" || x.code === "BRUGADA" || x.code === "BRUGADA_PATTERN_DRUG_INDUCED") &&
+      !f.syncope_or_family_scd &&
+      !f.fever_or_cocaine_or_sodium_blocker &&
+      isSingleSource &&
+      conf < 0.84 &&
+      hasConductionRepolConfounder
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Discordant V1-V2 ST elevation in LBBB / paced / WPW mimics Brugada pattern — uncorroborated single-source alert suppressed",
+          suppressedReasonAr: "ارتفاع ST التبعي في V1–V2 مع LBBB أو الـ Pacemaker أو WPW يشبه نمط Brugada — تم كتم التنبيه أحادي المصدر",
+        });
+      }
+      return false;
+    }
+    if (
+      x.code === "HYPOKALEMIA" &&
+      !f.hypo_k_or_diuretics &&
+      isSingleSource &&
+      conf < 0.82 &&
+      (hasConductionRepolConfounder || activeCodeSet.has("LVH"))
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Secondary ST depression / T-wave flattening in LBBB / paced / LVH strain / WPW mimics hypokalemia — verify serum K+ if clinically suspected",
+          suppressedReasonAr: "انخفاض ST وتسطّح T التبعي في LBBB أو الـ Pacemaker أو LVH strain يشبه نقص البوتاسيوم — تحقّق من البوتاسيوم معمليًا عند الاشتباه",
+        });
+      }
+      return false;
+    }
+    if (
+      (x.code === "ARVD_EPSILON" || x.code === "ARVD") &&
+      !f.syncope_or_family_scd &&
+      isSingleSource &&
+      conf < 0.82 &&
+      (hasPacemakerActive || activeCodeSet.has("LBBB"))
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Notched wide QRS in paced rhythm or LBBB mimics right-precordial epsilon waves — uncorroborated single-source ARVD alert suppressed",
+          suppressedReasonAr: "تعرّج مركب QRS العريض في الـ Pacemaker أو LBBB يشبه موجات Epsilon — تم كتم تنبيه ARVD أحادي المصدر",
+        });
+      }
+      return false;
+    }
+    if (
+      (x.code === "EARLY_REPOLARIZATION" || x.code === "BENIGN_EARLY_REPOLARIZATION") &&
+      hasConductionRepolConfounder
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Secondary ST elevation in LBBB / paced / WPW cannot be classified as Benign Early Repolarization",
+          suppressedReasonAr: "ارتفاع ST التبعي مع LBBB أو الـ Pacemaker أو WPW لا يُصنّف كـ Early Repolarization حميد",
+        });
+      }
+      return false;
+    }
     if (x.code === "IVCD" && x.source === "rules" && (activeCodeSet.has("LBBB") || activeCodeSet.has("RBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN") || activeCodeSet.has("VENTRICULAR_TACHYCARDIA"))) return false;
     // v6.4 physiological narrow-QRS guard: monomorphic VT requires wide QRS (>=120 ms; fascicular VT >= ~105-110 ms).
     // Suppress AI-only monomorphic VT on verified narrow QRS (<105 ms) regardless of HR (closing the HR > 155 bpm loophole)
