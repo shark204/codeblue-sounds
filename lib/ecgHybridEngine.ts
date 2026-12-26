@@ -2338,6 +2338,7 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
   const prVal = rulesResult.measurements.pr_ms ?? f.pr_ms;
   const qrsVal = rulesResult.measurements.qrs_ms ?? f.qrs_ms;
   const hrVal = rulesResult.measurements.hr_bpm ?? f.hr_bpm;
+  const axisVal = rulesResult.measurements.axis_deg ?? f.axis_deg;
   const nsrAiProb = aiPreds
     .filter((p) => p?.code === "NORMAL_SINUS_RHYTHM" && typeof p.prob === "number")
     .reduce((m, p) => Math.max(m, p.prob), 0);
@@ -2413,9 +2414,10 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     // while COMPLETE_HEART_BLOCK is strictly PRESERVED to protect AFib + Regularized Slow CHB Escape (Digoxin toxicity).
     const hasAfibActive =
       activeCodeSet.has("ATRIAL_FIBRILLATION") ||
-      activeCodeSet.has("ATRIAL_FIBRILLATION_RVR");
+      activeCodeSet.has("ATRIAL_FIBRILLATION_RVR") ||
+      f.rhythm_class === "irregularly_irregular";
     const hasAfibOrFlutterActive =
-      hasAfibActive || activeCodeSet.has("ATRIAL_FLUTTER");
+      hasAfibActive || activeCodeSet.has("ATRIAL_FLUTTER") || Boolean(f.sawtooth_flutter);
     if (
       hasAfibOrFlutterActive &&
       (x.code === "FIRST_DEGREE_AV_BLOCK" ||
@@ -2507,9 +2509,9 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     const isNarrowQrsExcludesVentricularPacing =
       !f.pacing_spikes &&
       !f.has_pacemaker &&
-      typeof f.qrs_ms === "number" &&
-      f.qrs_ms > 40 &&
-      f.qrs_ms < 100;
+      typeof qrsVal === "number" &&
+      qrsVal > 40 &&
+      qrsVal < 100;
     const hasPacemakerActive =
       Boolean(pacemakerItem) &&
       !isNarrowQrsExcludesVentricularPacing &&
@@ -2526,10 +2528,10 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
         postSuppressed.push({
           ...x,
           suppressedReasonEn: isNarrowQrsExcludesVentricularPacing
-            ? `Verified narrow QRS (${Math.round(f.qrs_ms!)} ms < 100 ms) without pacing spikes excludes ventricular pacing — evaluate for LVH voltage or narrow-QRS rhythm`
+            ? `Verified narrow QRS (${Math.round(qrsVal!)} ms < 100 ms) without pacing spikes excludes ventricular pacing — evaluate for LVH voltage or narrow-QRS rhythm`
             : "Deep V1-V5 LBBB complexes without pacing spikes mimic RV pacing — native LBBB retained",
           suppressedReasonAr: isNarrowQrsExcludesVentricularPacing
-            ? `مركب QRS ضيق مؤكد (${Math.round(f.qrs_ms!)} مللي ثانية < 100) بدون Pacing Spikes يستبعد الـ Ventricular Pacemaker — قيّم لوجود LVH أو إيقاع ضيق QRS`
+            ? `مركب QRS ضيق مؤكد (${Math.round(qrsVal!)} مللي ثانية < 100) بدون Pacing Spikes يستبعد الـ Ventricular Pacemaker — قيّم لوجود LVH أو إيقاع ضيق QRS`
             : "موجات LBBB العميقة في V1–V5 بدون Pacing Spikes تشبه الـ Pacemaker — تم الإبقاء على LBBB الأصلي",
         });
       }
@@ -2601,7 +2603,9 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
         typeof p.prob === "number" &&
         p.prob >= 0.50
     );
+    const hasAfibOrFlutterBaseline = hasAfibOrFlutterActive;
     const hasWellensRepolConfounder =
+      hasAfibOrFlutterBaseline ||
       activeCodeSet.has("LVH") ||
       activeCodeSet.has("LVH_STRAIN") ||
       activeCodeSet.has("RBBB") ||
@@ -2610,18 +2614,25 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       activeCodeSet.has("PACED_RHYTHM") ||
       activeCodeSet.has("WPW_PATTERN") ||
       activeCodeSet.has("RVH");
+    const wellensSingleSource = (x.nStrongSources ?? 1) <= 1;
     if (
       x.code === "WELLENS_SYNDROME" &&
       !f.chest_pain_or_shock &&
       !f.pain_free_window &&
       hasWellensRepolConfounder &&
-      (!hasAiWellens || (x.fusionConfidence ?? 0) < 0.84)
+      (!hasAiWellens ||
+        (x.fusionConfidence ?? 0) < 0.84 ||
+        (wellensSingleSource && (x.fusionConfidence ?? 0) < 0.94))
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: "Secondary T-wave inversions from LVH strain or conduction block (LBBB/RBBB/paced/WPW) mimic Wellens syndrome — correlate with angina history and serial troponin",
-          suppressedReasonAr: "انقلاب موجات T التبعي مع LVH strain أو إحصار التوصيل (LBBB/RBBB/Pacemaker/WPW) يشبه متلازمة Wellens — قارن بتاريخ ألم الصدر والتروبونين المتتابع",
+          suppressedReasonEn: hasAfibOrFlutterBaseline
+            ? "Fibrillatory/flutter baseline waves in AFib/AFlutter distort V1-V3 ST-T segments and mimic biphasic Wellens T-waves — correlate with angina history and serial ECGs/troponin"
+            : "Secondary T-wave inversions from LVH strain or conduction block (LBBB/RBBB/paced/WPW) mimic Wellens syndrome — correlate with angina history and serial troponin",
+          suppressedReasonAr: hasAfibOrFlutterBaseline
+            ? "موجات الرجفان/الرفرفة الأذينية (AFib/AFlutter) تشوّه خط ST-T في V1–V3 وتقلّد موجات Wellens ثنائية الطور — قارن بتاريخ ألم الصدر والتروبونين المتتابع"
+            : "انقلاب موجات T التبعي مع LVH strain أو إحصار التوصيل (LBBB/RBBB/Pacemaker/WPW) يشبه متلازمة Wellens — قارن بتاريخ ألم الصدر والتروبونين المتتابع",
         });
       }
       return false;
@@ -2640,7 +2651,7 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       x.code === "HYPERKALEMIA" &&
       !f.dka_ckd_or_high_k &&
       (x.nStrongSources ?? 1) <= 1 &&
-      (x.fusionConfidence ?? 0) < 0.84 &&
+      (x.fusionConfidence ?? 0) < 0.90 &&
       hasDiscordantTConfounder
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
@@ -2661,18 +2672,19 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       activeCodeSet.has("WPW_PATTERN");
     const isSingleSource = (x.nStrongSources ?? 1) <= 1;
     const conf = x.fusionConfidence ?? 0;
+    const hasMeasuredStElevPre = f.st_provenance !== "pixel_estimate" && Object.keys(f.st_elevation_mm || {}).length > 0;
     if (
       x.code === "ACUTE_PERICARDITIS" &&
       !f.pleuritic_or_dehydration_or_bleed &&
       isSingleSource &&
-      conf < 0.82 &&
-      hasConductionRepolConfounder
+      conf < 0.90 &&
+      (hasConductionRepolConfounder || hasAfibOrFlutterActive)
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: "Diffuse discordant ST elevation in LBBB / paced / WPW rhythm mimics acute pericarditis — uncorroborated single-source alert suppressed",
-          suppressedReasonAr: "ارتفاع ST التبعي المنتشر في LBBB أو الـ Pacemaker أو WPW يشبه التهاب التامور الحاد — تم كتم التنبيه أحادي المصدر",
+          suppressedReasonEn: "Secondary ST-T or fibrillatory baseline changes in LBBB / paced / WPW / AFib-AFlutter mimic acute pericarditis — uncorroborated single-source alert suppressed",
+          suppressedReasonAr: "تغيّرات ST-T التبعية أو موجات الرجفان/الرفرفة في LBBB أو الـ Pacemaker أو WPW أو AFib/AFlutter تشبه التهاب التامور الحاد — تم كتم التنبيه أحادي المصدر",
         });
       }
       return false;
@@ -2681,14 +2693,31 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       (x.code === "DE_WINTER_T_WAVES" || x.code === "DE_WINTER_STEMI") &&
       !f.chest_pain_or_shock &&
       isSingleSource &&
-      conf < 0.84 &&
-      hasConductionRepolConfounder
+      conf < 0.90 &&
+      (hasConductionRepolConfounder || hasAfibOrFlutterActive)
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: "Tall anterior discordant T-waves in LBBB / paced / WPW mimic de Winter T-waves — uncorroborated single-source alert suppressed without ischemic chest pain",
-          suppressedReasonAr: "موجات T الأمامية التبعية في LBBB أو الـ Pacemaker أو WPW تشبه نمط de Winter — تم كتم التنبيه أحادي المصدر في غياب ألم الصدر",
+          suppressedReasonEn: "Discordant anterior T-waves or fibrillatory baseline in LBBB / paced / WPW / AFib-AFlutter mimic de Winter T-waves — uncorroborated single-source alert suppressed without ischemic chest pain",
+          suppressedReasonAr: "موجات T التبعية أو خط الأساس في LBBB أو الـ Pacemaker أو WPW أو AFib/AFlutter تشبه نمط de Winter — تم كتم التنبيه أحادي المصدر في غياب ألم الصدر",
+        });
+      }
+      return false;
+    }
+    if (
+      (x.code === "HYPERACUTE_T_WAVES" || x.code === "LMCA_OCCLUSION") &&
+      !f.chest_pain_or_shock &&
+      !hasMeasuredStElevPre &&
+      isSingleSource &&
+      conf < 0.90 &&
+      (hasConductionRepolConfounder || activeCodeSet.has("LVH") || hasAfibOrFlutterActive)
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: "Secondary repolarization or fibrillatory baseline in LBBB / paced / LVH / WPW / AFib-AFlutter mimics hyperacute T-waves or LMCA pattern — uncorroborated single-source alert suppressed without ischemic chest pain",
+          suppressedReasonAr: "تغيّرات الاستقطاب التبعية أو موجات AFib/AFlutter في وجود LBBB أو Pacemaker أو LVH أو WPW تقلّد موجات T الحادة أو LMCA — تم كتم التنبيه أحادي المصدر في غياب ألم الصدر",
         });
       }
       return false;
@@ -2698,7 +2727,7 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       !f.syncope_or_family_scd &&
       !f.fever_or_cocaine_or_sodium_blocker &&
       isSingleSource &&
-      conf < 0.84 &&
+      conf < 0.90 &&
       hasConductionRepolConfounder
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
@@ -2714,14 +2743,14 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       x.code === "HYPOKALEMIA" &&
       !f.hypo_k_or_diuretics &&
       isSingleSource &&
-      conf < 0.82 &&
-      (hasConductionRepolConfounder || activeCodeSet.has("LVH"))
+      conf < 0.90 &&
+      (hasConductionRepolConfounder || activeCodeSet.has("LVH") || hasAfibOrFlutterActive)
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: "Secondary ST depression / T-wave flattening in LBBB / paced / LVH strain / WPW mimics hypokalemia — verify serum K+ if clinically suspected",
-          suppressedReasonAr: "انخفاض ST وتسطّح T التبعي في LBBB أو الـ Pacemaker أو LVH strain يشبه نقص البوتاسيوم — تحقّق من البوتاسيوم معمليًا عند الاشتباه",
+          suppressedReasonEn: "Secondary ST depression / T-wave flattening or fibrillatory/flutter waves in LBBB / paced / LVH / WPW / AFib-AFlutter mimic hypokalemia — verify serum K+ if clinically suspected",
+          suppressedReasonAr: "انخفاض ST وتسطّح T التبعي أو موجات AFib/AFlutter مع LBBB أو Pacemaker أو LVH strain تشبه نقص البوتاسيوم — تحقّق من البوتاسيوم معمليًا عند الاشتباه",
         });
       }
       return false;
@@ -2730,7 +2759,7 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       (x.code === "ARVD_EPSILON" || x.code === "ARVD") &&
       !f.syncope_or_family_scd &&
       isSingleSource &&
-      conf < 0.82 &&
+      conf < 0.90 &&
       (hasPacemakerActive || activeCodeSet.has("LBBB"))
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
@@ -2759,32 +2788,32 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     if (
       (x.code === "LBBB" || x.code === "RBBB") &&
       x.source === "ai_model" &&
-      typeof f.qrs_ms === "number" &&
-      f.qrs_ms > 40 &&
-      f.qrs_ms < 100
+      typeof qrsVal === "number" &&
+      qrsVal > 40 &&
+      qrsVal < 100
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: `Verified narrow QRS (${Math.round(f.qrs_ms)} ms < 100 ms) physiologically excludes complete ${x.code} (requires QRS >= 120 ms)`,
-          suppressedReasonAr: `مركب QRS ضيق مؤكد (${Math.round(f.qrs_ms)} مللي ثانية < 100) يستبعد فسيولوجيًا ${x.code} الكامل (يتطلب QRS >= 120 ms)`,
+          suppressedReasonEn: `Verified narrow QRS (${Math.round(qrsVal)} ms < 100 ms) physiologically excludes complete ${x.code} (requires QRS >= 120 ms)`,
+          suppressedReasonAr: `مركب QRS ضيق مؤكد (${Math.round(qrsVal)} مللي ثانية < 100) يستبعد فسيولوجيًا ${x.code} الكامل (يتطلب QRS >= 120 ms)`,
         });
       }
       return false;
     }
-    // v6.7 Guard P3: Rate-physics guard — prevent AI-only tachycardia at slow/normal HR (<88 bpm) or bradycardia at normal/fast HR (>70 bpm).
+    // v6.7 Guard P3: Rate-physics guard — prevent AI-only tachycardia/AFib-RVR at slow/normal HR (<88 bpm) or bradycardia at normal/fast HR (>70 bpm).
     if (
-      (x.code === "SINUS_TACHYCARDIA" || x.code === "SVT_NARROW" || x.code === "SVT_TACHYCARDIA") &&
+      (x.code === "SINUS_TACHYCARDIA" || x.code === "SVT_NARROW" || x.code === "SVT_TACHYCARDIA" || x.code === "ATRIAL_FIBRILLATION_RVR") &&
       x.source === "ai_model" &&
-      typeof f.hr_bpm === "number" &&
-      f.hr_bpm > 25 &&
-      f.hr_bpm < 88
+      typeof hrVal === "number" &&
+      hrVal > 25 &&
+      hrVal < 88
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: `Measured heart rate (${Math.round(f.hr_bpm)} bpm < 88 bpm) physiologically excludes tachycardia`,
-          suppressedReasonAr: `معدل النبض المقاس (${Math.round(f.hr_bpm)} نبضة/د < 88) يستبعد التسارع فسيولوجيًا`,
+          suppressedReasonEn: `Measured heart rate (${Math.round(hrVal)} bpm < 88 bpm) physiologically excludes tachycardia / RVR`,
+          suppressedReasonAr: `معدل النبض المقاس (${Math.round(hrVal)} نبضة/د < 88) يستبعد التسارع / RVR فسيولوجيًا`,
         });
       }
       return false;
@@ -2792,14 +2821,33 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     if (
       (x.code === "SINUS_BRADYCARDIA" || x.code === "MARKED_BRADYCARDIA") &&
       x.source === "ai_model" &&
-      typeof f.hr_bpm === "number" &&
-      f.hr_bpm > 70
+      typeof hrVal === "number" &&
+      hrVal > 70
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: `Measured heart rate (${Math.round(f.hr_bpm)} bpm > 70 bpm) physiologically excludes bradycardia`,
-          suppressedReasonAr: `معدل النبض المقاس (${Math.round(f.hr_bpm)} نبضة/د > 70) يستبعد بطء القلب فسيولوجيًا`,
+          suppressedReasonEn: `Measured heart rate (${Math.round(hrVal)} bpm > 70 bpm) physiologically excludes bradycardia`,
+          suppressedReasonAr: `معدل النبض المقاس (${Math.round(hrVal)} نبضة/د > 70) يستبعد بطء القلب فسيولوجيًا`,
+        });
+      }
+      return false;
+    }
+    // v6.8 Guard P7: Rate-physics guard for AI-only Complete Heart Block — escape rate in CHB is typically 25–55 bpm (>80 bpm without AV dissociation excludes AI-only CHB).
+    if (
+      (x.code === "COMPLETE_HEART_BLOCK" || x.code === "THIRD_DEGREE_COMPLETE_AV_BLOCK") &&
+      x.source === "ai_model" &&
+      !f.av_dissociation &&
+      !f.hemodynamic_unstable &&
+      !f.syncope_or_family_scd &&
+      typeof hrVal === "number" &&
+      hrVal > 80
+    ) {
+      if (!postSuppressed.some((s) => s.code === x.code)) {
+        postSuppressed.push({
+          ...x,
+          suppressedReasonEn: `Measured ventricular rate (${Math.round(hrVal)} bpm > 80 bpm) without AV dissociation excludes AI-only Complete Heart Block`,
+          suppressedReasonAr: `معدل النبض البطيني المقاس (${Math.round(hrVal)} نبضة/د > 80) بدون تفارق أذيني-بطيني (AV dissociation) يستبعد الإحصار القلبي الكامل أحادي المصدر`,
         });
       }
       return false;
@@ -2808,15 +2856,15 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     if (
       x.code === "FIRST_DEGREE_AV_BLOCK" &&
       x.source === "ai_model" &&
-      typeof f.pr_ms === "number" &&
-      f.pr_ms > 60 &&
-      f.pr_ms < 180
+      typeof prVal === "number" &&
+      prVal > 60 &&
+      prVal < 180
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: `Normal PR interval (${Math.round(f.pr_ms)} ms < 180 ms) physiologically excludes First-Degree AV Block (requires PR > 200 ms)`,
-          suppressedReasonAr: `فترة PR طبيعية (${Math.round(f.pr_ms)} مللي ثانية < 180) تستبعد إحصار AV من الدرجة الأولى (يتطلب PR > 200 ms)`,
+          suppressedReasonEn: `Normal PR interval (${Math.round(prVal)} ms < 180 ms) physiologically excludes First-Degree AV Block (requires PR > 200 ms)`,
+          suppressedReasonAr: `فترة PR طبيعية (${Math.round(prVal)} مللي ثانية < 180) تستبعد إحصار AV من الدرجة الأولى (يتطلب PR > 200 ms)`,
         });
       }
       return false;
@@ -2825,15 +2873,15 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     if (
       x.code === "LAFB" &&
       x.source === "ai_model" &&
-      typeof f.axis_deg === "number" &&
-      f.axis_deg > -20 &&
-      f.axis_deg <= 180
+      typeof axisVal === "number" &&
+      axisVal > -20 &&
+      axisVal <= 180
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: `Frontal axis (${Math.round(f.axis_deg)}° > -20°) physiologically excludes Left Anterior Fascicular Block (requires LAD <= -45°)`,
-          suppressedReasonAr: `محور القلب (${Math.round(f.axis_deg)}° > -20°) يستبعد LAFB فسيولوجيًا (يتطلب انحرافًا أيسر <= -45°)`,
+          suppressedReasonEn: `Frontal axis (${Math.round(axisVal)}° > -20°) physiologically excludes Left Anterior Fascicular Block (requires LAD <= -45°)`,
+          suppressedReasonAr: `محور القلب (${Math.round(axisVal)}° > -20°) يستبعد LAFB فسيولوجيًا (يتطلب انحرافًا أيسر <= -45°)`,
         });
       }
       return false;
@@ -2841,15 +2889,15 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
     if (
       x.code === "LPFB" &&
       x.source === "ai_model" &&
-      typeof f.axis_deg === "number" &&
-      f.axis_deg > -90 &&
-      f.axis_deg < 65
+      typeof axisVal === "number" &&
+      axisVal > -90 &&
+      axisVal < 65
     ) {
       if (!postSuppressed.some((s) => s.code === x.code)) {
         postSuppressed.push({
           ...x,
-          suppressedReasonEn: `Frontal axis (${Math.round(f.axis_deg)}° < +65°) physiologically excludes Left Posterior Fascicular Block (requires RAD >= +90°)`,
-          suppressedReasonAr: `محور القلب (${Math.round(f.axis_deg)}° < +75°) يستبعد LPFB فسيولوجيًا (يتطلب انحرافًا أيمن >= +90°)`,
+          suppressedReasonEn: `Frontal axis (${Math.round(axisVal)}° < +65°) physiologically excludes Left Posterior Fascicular Block (requires RAD >= +90°)`,
+          suppressedReasonAr: `محور القلب (${Math.round(axisVal)}° < +65°) يستبعد LPFB فسيولوجيًا (يتطلب انحرافًا أيمن >= +90°)`,
         });
       }
       return false;
@@ -2863,29 +2911,64 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       return false;
     }
     if (x.code === "IVCD" && x.source === "rules" && (activeCodeSet.has("LBBB") || activeCodeSet.has("RBBB") || activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM") || activeCodeSet.has("WPW_PATTERN") || activeCodeSet.has("VENTRICULAR_TACHYCARDIA"))) return false;
-    // v6.4 physiological narrow-QRS guard: monomorphic VT requires wide QRS (>=120 ms; fascicular VT >= ~105-110 ms).
-    // Suppress AI-only monomorphic VT on verified narrow QRS (<105 ms) regardless of HR (closing the HR > 155 bpm loophole)
-    // when no hemodynamic instability / pulselessness / BBB is present.
+    // v6.4 + v6.8 physiological VT guard: monomorphic VT requires wide QRS (>=120 ms; <105 ms excludes) AND tachycardia (>=100 bpm; <88 bpm excludes on LBBB/paced wide-QRS traces).
     if (
       (x.code === "VENTRICULAR_TACHYCARDIA" || x.code === "VT_MONOMORPHIC") &&
       x.source === "ai_model" &&
       !f.hemodynamic_unstable &&
-      !f.pulse_absent &&
-      typeof f.qrs_ms === "number" &&
-      f.qrs_ms > 40 &&
-      f.qrs_ms < 105 &&
-      !activeCodeSet.has("LBBB") &&
-      !activeCodeSet.has("RBBB")
+      !f.pulse_absent
     ) {
-      if (!postSuppressed.some((s) => s.code === x.code)) {
-        postSuppressed.push({
-          ...x,
-          suppressedReasonEn: `Verified narrow QRS (${Math.round(f.qrs_ms)} ms < 105 ms) — monomorphic VT physiologically excluded; evaluate for SVT / Sinus Tachycardia`,
-          suppressedReasonAr: `مركب QRS ضيق مؤكد (${Math.round(f.qrs_ms)} مللي ثانية < 105) — تسارع البطين أحادي الشكل مستبعد فسيولوجياً؛ قيّم لـ SVT أو التسارع الجيبي`,
-        });
+      const vtNarrowQrs =
+        typeof qrsVal === "number" &&
+        qrsVal > 40 &&
+        qrsVal < 105 &&
+        !activeCodeSet.has("LBBB") &&
+        !activeCodeSet.has("RBBB");
+      const vtTooSlow = typeof hrVal === "number" && hrVal > 25 && hrVal < 88;
+      if (vtNarrowQrs || vtTooSlow) {
+        if (!postSuppressed.some((s) => s.code === x.code)) {
+          postSuppressed.push({
+            ...x,
+            suppressedReasonEn: vtNarrowQrs
+              ? `Verified narrow QRS (${Math.round(qrsVal!)} ms < 105 ms) — monomorphic VT physiologically excluded; evaluate for SVT / Sinus Tachycardia`
+              : `Measured heart rate (${Math.round(hrVal!)} bpm < 88 bpm) physiologically excludes Ventricular Tachycardia — evaluate for LBBB / paced rhythm / AIVR`,
+            suppressedReasonAr: vtNarrowQrs
+              ? `مركب QRS ضيق مؤكد (${Math.round(qrsVal!)} مللي ثانية < 105) — تسارع البطين أحادي الشكل مستبعد فسيولوجياً؛ قيّم لـ SVT أو التسارع الجيبي`
+              : `معدل النبض المقاس (${Math.round(hrVal!)} نبضة/د < 88) يستبعد تسارع البطين (VT) فسيولوجياً — قيّم لـ LBBB أو Pacemaker أو AIVR`,
+          });
+        }
+        if (vtNarrowQrs) suppressedVtForNarrowQrs = true;
+        return false;
       }
-      suppressedVtForNarrowQrs = true;
-      return false;
+    }
+    // v6.8 Guard P8: Rate & QRS physics guard for AI-only Torsades de Pointes — polymorphic wide-QRS tachycardia (>=160 bpm);
+    // slow/normal rate (<90 bpm) or narrow QRS (<105 ms without critical Long QT) excludes AI-only Torsades.
+    if (
+      x.code === "TORSADES_DE_POINTES" &&
+      x.source === "ai_model" &&
+      !f.hemodynamic_unstable &&
+      !f.pulse_absent
+    ) {
+      const tdpTooSlow = typeof hrVal === "number" && hrVal > 25 && hrVal < 90;
+      const tdpNarrowQrs =
+        typeof qrsVal === "number" &&
+        qrsVal > 40 &&
+        qrsVal < 105 &&
+        !activeCodeSet.has("LONG_QT_CRITICAL");
+      if (tdpTooSlow || tdpNarrowQrs) {
+        if (!postSuppressed.some((s) => s.code === x.code)) {
+          postSuppressed.push({
+            ...x,
+            suppressedReasonEn: tdpTooSlow
+              ? `Measured heart rate (${Math.round(hrVal!)} bpm < 90 bpm) physiologically excludes AI-only Torsades de Pointes`
+              : `Verified narrow QRS (${Math.round(qrsVal!)} ms < 105 ms) without critical Long QT excludes AI-only Torsades de Pointes`,
+            suppressedReasonAr: tdpTooSlow
+              ? `معدل النبض المقاس (${Math.round(hrVal!)} نبضة/د < 90) يستبعد فسيولوجياً Torsades de Pointes أحادي المصدر`
+              : `مركب QRS ضيق مؤكد (${Math.round(qrsVal!)} مللي ثانية < 105) بدون تطاول QT حرج يستبعد Torsades de Pointes أحادي المصدر`,
+          });
+        }
+        return false;
+      }
     }
     if (x.code === "DEXTROCARDIA_LEAD_REVERSAL" && (activeCodeSet.has("PACEMAKER_RHYTHM") || activeCodeSet.has("PACED_RHYTHM"))) return false;
     // Suppress uncorroborated STEMI/MI mimic (capped below CRITICAL or AI-only without measured ST elevation)
@@ -3506,6 +3589,20 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
         if (uDiff !== 0) return uDiff;
         if (isHighGradeAvbCode(a.code) && isGenericBradyCode(b.code)) return -1;
         if (isHighGradeAvbCode(b.code) && isGenericBradyCode(a.code)) return 1;
+        if (isSecondaryBlindNstemi) {
+          const yieldsTo = (c: string) =>
+            NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(c) ||
+            ((c === "LVH" || c === "LVH_STRAIN") && hasStrongLvhConfounder) ||
+            c === "LONG_QT" || c === "LONG_QT_CRITICAL" || c === "DIGITALIS_EFFECT";
+          if (a.code === "NSTEMI_ISCHEMIA" && yieldsTo(b.code)) return 1;
+          if (b.code === "NSTEMI_ISCHEMIA" && yieldsTo(a.code)) return -1;
+        }
+        const aIsStruct = SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES.has(a.code);
+        const bIsStruct = SECONDARY_STRUCTURAL_OR_VOLTAGE_CODES.has(b.code);
+        const aIsPrimRhy = NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(a.code) && (a.fusionConfidence ?? 0.5) >= 0.45;
+        const bIsPrimRhy = NON_ISCHEMIC_RHYTHM_OR_CONDUCTION_PRIMARIES.has(b.code) && (b.fusionConfidence ?? 0.5) >= 0.45;
+        if (aIsStruct && bIsPrimRhy) return 1;
+        if (bIsStruct && aIsPrimRhy) return -1;
         return (b.rankScore ?? 0) - (a.rankScore ?? 0);
       });
     }
