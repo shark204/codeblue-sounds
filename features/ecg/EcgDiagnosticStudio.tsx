@@ -2437,12 +2437,12 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                           <SlidersHorizontal className={`w-4 h-4 mt-0.5 shrink-0 ${isLight ? "text-amber-700" : "text-amber-300"}`} />
                           <div className="min-w-0">
                             <div className="text-xs font-extrabold">
-                              {isAr ? "فرز سريري سريع (ضغطة واحدة لتأكيد النوادر)" : "Quick Clinical Triage (1-Tap Rare-ER Tie-Breaker)"}
+                              {isAr ? "سؤال سريع بخصوص الحالة" : "Quick Question About the Case"}
                             </div>
                             <p className={`text-[11px] leading-relaxed ${isLight ? "text-amber-900/85" : "text-amber-100/80"}`}>
                               {isAr
-                                ? "هل ينطبق أي من التالي على المريض؟ اضغط للتحديث الفوري للتشخيص:"
-                                : "Does any of the following apply? Tap to refine the diagnosis instantly:"}
+                                ? "هل ينطبق أي من التالي على المريض؟ اضغط للتحديث الفوري:"
+                                : "Does any of the following apply to the patient? Tap to update:"}
                             </p>
                           </div>
                         </div>
@@ -2478,9 +2478,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                             <span>{isAr ? "ألم صدر ضاغط حاد؟" : "Acute crushing chest pain?"}</span>
                             {features.chest_pain_or_shock && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
                           </div>
-                          <div className={`text-[10px] font-normal mt-0.5 ${features.chest_pain_or_shock ? "opacity-90" : "opacity-65"}`}>
-                            {isAr ? "يرجّح de Winter / Wellens / ACS" : "Favors de Winter / Wellens / ACS"}
-                          </div>
                         </button>
                         <button
                           type="button"
@@ -2499,9 +2496,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                             <span>{isAr ? "فشل كلوي / غسيل / K⁺ عالي؟" : "CKD / Dialysis / High K⁺?"}</span>
                             {features.dka_ckd_or_high_k && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
                           </div>
-                          <div className={`text-[10px] font-normal mt-0.5 ${features.dka_ckd_or_high_k ? "opacity-90" : "opacity-65"}`}>
-                            {isAr ? "يحسم Hyperkalemia فوراً" : "Confirms Hyperkalemia rapidly"}
-                          </div>
                         </button>
                         <button
                           type="button"
@@ -2519,9 +2513,6 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                           <div className="flex items-center justify-between gap-1">
                             <span>{isAr ? "ألم يزيد بالاستلقاء ويخف بالانحناء؟" : "Pleuritic / positional chest pain?"}</span>
                             {features.pleuritic_or_dehydration_or_bleed && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
-                          </div>
-                          <div className={`text-[10px] font-normal mt-0.5 ${features.pleuritic_or_dehydration_or_bleed ? "opacity-90" : "opacity-65"}`}>
-                            {isAr ? "يحسم Acute Pericarditis" : "Distinguishes Acute Pericarditis"}
                           </div>
                         </button>
                       </div>
