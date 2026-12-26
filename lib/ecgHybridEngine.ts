@@ -3338,7 +3338,11 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       (rrCvVal == null || rrCvVal < 0.08);
     const hasFlutterEvidence =
       Boolean(f.sawtooth_flutter) ||
-      (typeof f.atrial_rate_bpm === "number" && Number.isFinite(f.atrial_rate_bpm) && f.atrial_rate_bpm >= 240);
+      (!isIrregularlyIrregular &&
+        typeof f.atrial_rate_bpm === "number" &&
+        Number.isFinite(f.atrial_rate_bpm) &&
+        f.atrial_rate_bpm >= 240 &&
+        f.atrial_rate_bpm <= 340);
     const afibItem = rankedActive.find(
       (x) => x.code === "ATRIAL_FIBRILLATION" || x.code === "ATRIAL_FIBRILLATION_RVR"
     );
@@ -3385,11 +3389,21 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
         // Promote AFib above AFlutter (keeping AFlutter visible as secondary differential) so headline agrees with AFib rhythm display.
         const flutterRank = flutterItem?.rankScore ?? flutterItem?.fusionConfidence ?? 0.85;
         const afibConf = afibItem?.fusionConfidence ?? 0;
-        const flutterConf = flutterItem?.fusionConfidence ?? 0;
-        if (afibConf >= flutterConf - 0.18) {
+        if (afibConf >= 0.45) {
+          const targetUrg: UrgencyLevel =
+            (urgRank[afibItem?.urgency ?? "ABNORMAL"] ?? 0) >= (urgRank[flutterItem?.urgency ?? "URGENT"] ?? 0)
+              ? (afibItem?.urgency ?? "URGENT")
+              : (flutterItem?.urgency ?? "URGENT");
           rankedActive = rankedActive.map((x) =>
             x.code === "ATRIAL_FIBRILLATION" || x.code === "ATRIAL_FIBRILLATION_RVR"
-              ? { ...x, rankScore: Math.max(x.rankScore ?? 0, flutterRank + 0.03) }
+              ? {
+                  ...x,
+                  urgency: targetUrg,
+                  priority: URGENCY_PRIORITY[targetUrg],
+                  urgency_label_en: URGENCY_LABELS[targetUrg].en,
+                  urgency_label_ar: URGENCY_LABELS[targetUrg].ar,
+                  rankScore: Math.max(x.rankScore ?? 0, flutterRank + 0.05),
+                }
               : x
           );
         }
