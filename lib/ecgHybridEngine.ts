@@ -3320,6 +3320,91 @@ export function runHybridEcgDiagnosis(rawF: WizardFeatures, options?: { cardMode
       };
     }
   }
+  // v6.9 Guard R1: AFib vs Atrial Flutter Disambiguation via R-R Regularity (rr_cv / rhythm_class) & Sawtooth/Atrial Rate.
+  // Coarse AFib frequently mimics Atrial Flutter visually in single-source AI models; conversely, fixed-block AFlutter (strictly regular RR)
+  // can co-fire AI AFib. Preserves true fixed-block AFlutter (rr_cv < 0.06), sawtooth/atrial_rate >= 240 AFlutter, and AFib + CHB escape.
+  {
+    const isIrregularlyIrregular =
+      f.rhythm_class === "irregularly_irregular" ||
+      (typeof f.rr_cv === "number" && Number.isFinite(f.rr_cv) && f.rr_cv >= 0.14);
+    const isStrictlyRegular =
+      f.rhythm_class === "regular" ||
+      (typeof f.rr_cv === "number" && Number.isFinite(f.rr_cv) && f.rr_cv > 0 && f.rr_cv < 0.06);
+    const hasFlutterEvidence =
+      Boolean(f.sawtooth_flutter) ||
+      (typeof f.atrial_rate_bpm === "number" && Number.isFinite(f.atrial_rate_bpm) && f.atrial_rate_bpm >= 240);
+    const hasAfibInRanked = rankedActive.some(
+      (x) => x.code === "ATRIAL_FIBRILLATION" || x.code === "ATRIAL_FIBRILLATION_RVR"
+    );
+    const hasFlutterInRanked = rankedActive.some((x) => x.code === "ATRIAL_FLUTTER");
+    const hasChbInRanked = rankedActive.some(
+      (x) => x.code === "COMPLETE_HEART_BLOCK" || x.code === "THIRD_DEGREE_COMPLETE_AV_BLOCK"
+    );
+
+    if (isIrregularlyIrregular && !hasFlutterEvidence && hasFlutterInRanked) {
+      if (hasAfibInRanked) {
+        // Both present on an irregularly irregular trace without sawtooth/flutter rate -> suppress AI-only AFlutter so AFib leads cleanly
+        rankedActive = rankedActive.filter((x) => {
+          if (x.code === "ATRIAL_FLUTTER" && x.source === "ai_model") {
+            if (!postSuppressed.some((s) => s.code === x.code)) {
+              postSuppressed.push({
+                ...x,
+                suppressedReasonEn: "Irregularly irregular R-R intervals without sawtooth flutter waves favor Atrial Fibrillation over Atrial Flutter",
+                suppressedReasonAr: "عدم انتظام مسافات R-R بشكل عشوائي بدون موجات منشارية (Sawtooth) يرجّح الرجفان الأذيني (AFib) على الرفرفة الأذينية",
+              });
+            }
+            return false;
+          }
+          return true;
+        });
+      } else {
+        // Only single-source AI-only AFlutter fired on an irregularly irregular trace -> reclassify cleanly to Atrial Fibrillation
+        const afibLib = lookupClinicalEntry("ATRIAL_FIBRILLATION", "Atrial Fibrillation");
+        const rrNote =
+          typeof f.rr_cv === "number" && Number.isFinite(f.rr_cv)
+            ? ` (RR CV ${(f.rr_cv * 100).toFixed(0)}%)`
+            : "";
+        rankedActive = rankedActive.map((x) => {
+          if (x.code === "ATRIAL_FLUTTER" && x.source === "ai_model" && (x.nStrongSources ?? 1) <= 1) {
+            return {
+              ...x,
+              code: "ATRIAL_FIBRILLATION",
+              name_en: afibLib ? afibLib.title_en : "Atrial Fibrillation (AFib)",
+              name_ar: afibLib ? afibLib.title_ar : "الرجفان الأذيني (Atrial Fibrillation)",
+              explanation_en: afibLib
+                ? afibLib.explanation_en
+                : `Irregularly irregular rhythm${rrNote} without discrete P waves or sawtooth flutter waves favors Atrial Fibrillation (coarse AFib can visually mimic variable-block Atrial Flutter).`,
+              explanation_ar: afibLib
+                ? afibLib.explanation_ar
+                : `إيقاع غير منتظم عشوائياً${rrNote} بدون موجات P واضحة أو موجات منشارية يرجّح الرجفان الأذيني (الرجفان الخشن قد يشبه الرفرفة الأذينية بصرياً).`,
+              immediate_action_en: afibLib ? afibLib.action_en : x.immediate_action_en,
+              immediate_action_ar: afibLib ? afibLib.action_ar : x.immediate_action_ar,
+              evidence: [
+                ...(x.evidence || []),
+                `Irregularly irregular R-R intervals${rrNote} without sawtooth flutter waves favor Atrial Fibrillation (coarse AFib vs variable-block AFlutter)`,
+              ],
+            };
+          }
+          return x;
+        });
+      }
+    } else if (isStrictlyRegular && !hasChbInRanked && hasFlutterInRanked && hasAfibInRanked) {
+      // Strictly regular RR with both AFlutter and AI-only AFib (without CHB escape) -> suppress AI-only AFib so fixed-block AFlutter leads cleanly
+      rankedActive = rankedActive.filter((x) => {
+        if ((x.code === "ATRIAL_FIBRILLATION" || x.code === "ATRIAL_FIBRILLATION_RVR") && x.source === "ai_model") {
+          if (!postSuppressed.some((s) => s.code === x.code)) {
+            postSuppressed.push({
+              ...x,
+              suppressedReasonEn: "Strictly regular R-R intervals without complete heart block favor fixed-block Atrial Flutter over Atrial Fibrillation",
+              suppressedReasonAr: "انتظام مسافات R-R التام بدون إحصار قلبي كامل يرجّح الرفرفة الأذينية (Atrial Flutter) على الرجفان الأذيني",
+            });
+          }
+          return false;
+        }
+        return true;
+      });
+    }
+  }
   const isPvcCode = (c: string) => c === "VENTRICULAR_ECTOPY" || c === "PVC_VENTRICULAR_ECTOPY";
   const isStemiRankCode = (c: string) =>
     c === "STEMI" || c === "LMCA_OCCLUSION" || c === "ASLANGER_PATTERN" || c === "SOUTH_AFRICAN_FLAG" || c === "HYPERACUTE_T_WAVES" || c === "ANTERIOR_SEPTAL_MI" || c === "INFERIOR_POSTERIOR_MI" || c === "LATERAL_MI" || c === "POSTERIOR_STEMI" || c === "RV_STEMI" ||
