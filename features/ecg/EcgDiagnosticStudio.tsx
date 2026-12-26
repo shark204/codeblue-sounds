@@ -2423,29 +2423,29 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
             ) : (
               hybridResult && (
                 <div className="space-y-3">
-                  {remoteAnalysis?.card_input_advisory?.recommended && (ecgMode === "emergency" || !hasAnyClinicalCardInput) && (
+                  {remoteAnalysis?.card_input_advisory?.recommended && ecgMode !== "emergency" && (
                     <div
                       dir={isAr ? "rtl" : "ltr"}
-                      className={`rounded-2xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      className={`rounded-2xl border p-3.5 space-y-2.5 ${
                         isLight
-                          ? "bg-amber-50/90 border-amber-300 text-amber-950"
+                          ? "bg-amber-50/95 border-amber-300 text-amber-950"
                           : "bg-amber-500/10 border-amber-400/35 text-amber-100"
                       }`}
                     >
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <SlidersHorizontal className={`w-4 h-4 mt-0.5 shrink-0 ${isLight ? "text-amber-700" : "text-amber-300"}`} />
-                        <div className="space-y-0.5 min-w-0">
-                          <div className="text-xs font-extrabold">
-                            {isAr ? "توصية سريرية لرفع دقة التشخيص" : "Clinical Tip to Boost Diagnostic Accuracy"}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
+                          <SlidersHorizontal className={`w-4 h-4 mt-0.5 shrink-0 ${isLight ? "text-amber-700" : "text-amber-300"}`} />
+                          <div className="min-w-0">
+                            <div className="text-xs font-extrabold">
+                              {isAr ? "فرز سريري سريع (ضغطة واحدة لتأكيد النوادر)" : "Quick Clinical Triage (1-Tap Rare-ER Tie-Breaker)"}
+                            </div>
+                            <p className={`text-[11px] leading-relaxed ${isLight ? "text-amber-900/85" : "text-amber-100/80"}`}>
+                              {isAr
+                                ? "هل ينطبق أي من التالي على المريض؟ اضغط للتحديث الفوري للتشخيص:"
+                                : "Does any of the following apply? Tap to refine the diagnosis instantly:"}
+                            </p>
                           </div>
-                          <p className={`text-[11px] leading-relaxed ${isLight ? "text-amber-900/90" : "text-amber-100/85"}`}>
-                            {isAr
-                              ? (remoteAnalysis.card_input_advisory.message_ar || "ننصح بإضافة بيانات البطاقات السريرية (الأعراض والعلامات الحيوية) لرفع دقة التفريق في هذه الحالة.")
-                              : (remoteAnalysis.card_input_advisory.message_en || "We recommend adding Card-Based Clinical Input (symptoms & vitals) to refine diagnostic precision on this tracing.")}
-                          </p>
                         </div>
-                      </div>
-                      {ecgMode !== "emergency" && (
                         <button
                           type="button"
                           onClick={() => {
@@ -2453,15 +2453,78 @@ export function EcgDiagnosticStudio({ onOpenHeartRhythm }: { onOpenHeartRhythm?:
                             setShowResults(false);
                             setTimeout(() => cardsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
                           }}
-                          className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer active:scale-95 ${
-                            isLight
-                              ? "bg-amber-600 hover:bg-amber-700 text-white shadow-sm"
-                              : "bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-sm"
+                          className={`shrink-0 text-[10px] font-bold underline underline-offset-2 cursor-pointer ${
+                            isLight ? "text-amber-800 hover:text-amber-950" : "text-amber-300 hover:text-amber-100"
                           }`}
                         >
-                          {isAr ? "أضف البطاقات السريرية" : "Add Clinical Cards"}
+                          {isAr ? "كل البطاقات" : "All cards"}
                         </button>
-                      )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setFeatures((prev) => ({ ...prev, chest_pain_or_shock: !prev.chest_pain_or_shock }))}
+                          className={`px-3 py-2 rounded-xl border text-start text-[11px] font-bold transition cursor-pointer active:scale-[0.98] ${
+                            features.chest_pain_or_shock
+                              ? isLight
+                                ? "bg-rose-600 text-white border-rose-700 shadow-sm"
+                                : "bg-rose-500/30 text-rose-100 border-rose-400 shadow-sm"
+                              : isLight
+                                ? "bg-white hover:bg-amber-100/70 text-slate-800 border-amber-300/80"
+                                : "bg-slate-900/60 hover:bg-slate-800/80 text-slate-100 border-white/15"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span>{isAr ? "ألم صدر ضاغط حاد؟" : "Acute crushing chest pain?"}</span>
+                            {features.chest_pain_or_shock && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                          </div>
+                          <div className={`text-[10px] font-normal mt-0.5 ${features.chest_pain_or_shock ? "opacity-90" : "opacity-65"}`}>
+                            {isAr ? "يرجّح de Winter / Wellens / ACS" : "Favors de Winter / Wellens / ACS"}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFeatures((prev) => ({ ...prev, dka_ckd_or_high_k: !prev.dka_ckd_or_high_k }))}
+                          className={`px-3 py-2 rounded-xl border text-start text-[11px] font-bold transition cursor-pointer active:scale-[0.98] ${
+                            features.dka_ckd_or_high_k
+                              ? isLight
+                                ? "bg-amber-600 text-white border-amber-700 shadow-sm"
+                                : "bg-amber-500/30 text-amber-100 border-amber-400 shadow-sm"
+                              : isLight
+                                ? "bg-white hover:bg-amber-100/70 text-slate-800 border-amber-300/80"
+                                : "bg-slate-900/60 hover:bg-slate-800/80 text-slate-100 border-white/15"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span>{isAr ? "فشل كلوي / غسيل / K⁺ عالي؟" : "CKD / Dialysis / High K⁺?"}</span>
+                            {features.dka_ckd_or_high_k && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                          </div>
+                          <div className={`text-[10px] font-normal mt-0.5 ${features.dka_ckd_or_high_k ? "opacity-90" : "opacity-65"}`}>
+                            {isAr ? "يحسم Hyperkalemia فوراً" : "Confirms Hyperkalemia rapidly"}
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFeatures((prev) => ({ ...prev, pleuritic_or_dehydration_or_bleed: !prev.pleuritic_or_dehydration_or_bleed }))}
+                          className={`px-3 py-2 rounded-xl border text-start text-[11px] font-bold transition cursor-pointer active:scale-[0.98] ${
+                            features.pleuritic_or_dehydration_or_bleed
+                              ? isLight
+                                ? "bg-cyan-600 text-white border-cyan-700 shadow-sm"
+                                : "bg-cyan-500/30 text-cyan-100 border-cyan-400 shadow-sm"
+                              : isLight
+                                ? "bg-white hover:bg-amber-100/70 text-slate-800 border-amber-300/80"
+                                : "bg-slate-900/60 hover:bg-slate-800/80 text-slate-100 border-white/15"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span>{isAr ? "ألم يزيد بالاستلقاء ويخف بالانحناء؟" : "Pleuritic / positional chest pain?"}</span>
+                            {features.pleuritic_or_dehydration_or_bleed && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                          </div>
+                          <div className={`text-[10px] font-normal mt-0.5 ${features.pleuritic_or_dehydration_or_bleed ? "opacity-90" : "opacity-65"}`}>
+                            {isAr ? "يحسم Acute Pericarditis" : "Distinguishes Acute Pericarditis"}
+                          </div>
+                        </button>
+                      </div>
                     </div>
                   )}
                   <EcgResultsPanel result={hybridResult} isAr={isAr} isLight={isLight} cardCls={cardCls} onEditInputs={() => { if (ecgMode === "emergency") { resetAll(); return; } userEditingInputsRef.current = true; setShowResults(false); }} onApplyCheck={handleApplyCheck} measurementSource={measurementSource} measurementProvenance={remoteAnalysis?.measurement_provenance ?? features.measurement_provenance} aiIntervals={remoteAnalysis?.ai_intervals ?? null} manualMeasurementKeys={manualMeasurementKeys} ecgImageDataUrl={activeImage && activeImage.kind !== "pdf" ? activeImage.dataUrl : null} leadReversalAlert={Boolean(features.lead_reversal_alert)} leadReversalProb={features.lead_reversal_prob ?? 0} qtcSource={remoteAnalysis?.qtc_source ?? null} headerPrintState={remoteAnalysis?.header_print_state ?? null} paperScale={remoteAnalysis?.paper_scale ?? null} v2FiredSignals={remoteAnalysis?.v2_fired_signals ?? null} onListenRhythm={onOpenHeartRhythm} emergencyMode={ecgMode === "emergency"} showCalibratedPercent={ecgMode === "emergency"} />

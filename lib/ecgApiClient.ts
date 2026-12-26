@@ -15,8 +15,8 @@ export interface EcgApiError {
   message: string;
 }
 
-const CLIENT_COMPRESS_THRESHOLD_BYTES = 350 * 1024; // 350 KB — compresses all phone/high-res photos to ~180–280 KB JPEG
-const MAX_ECG_DIMENSION = 1600;
+const CLIENT_COMPRESS_THRESHOLD_BYTES = 450 * 1024; // 450 KB — preserves crisp 1mm grid & fine ST/PR/Epsilon details
+const MAX_ECG_DIMENSION = 2048;
 
 /**
  * Downscales & compresses ECG photos (> 350 KB) in-browser to max 1600px JPEG (86% quality).
@@ -66,7 +66,7 @@ async function compressImageBlobIfNeeded(file: Blob, fileName: string): Promise<
       ctx.drawImage(img, 0, 0, w, h);
 
       const compressed = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob((b) => resolve(b), "image/jpeg", 0.86)
+        canvas.toBlob((b) => resolve(b), "image/jpeg", 0.90)
       );
       if (compressed && compressed.size > 0 && (isNonStandardImg || compressed.size < file.size)) {
         const nextName = fileName.replace(/\.[a-z0-9]+$/i, "") + ".jpg";
